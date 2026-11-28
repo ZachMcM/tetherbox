@@ -53,17 +53,17 @@ export function IntegrationsGroup({
     onSuccess: onUpdated,
   });
 
-  const addIntegrationMutation = useMutation({
+  const copyIntegrationMutation = useMutation({
     mutationFn: async (integration: IntegrationSummary) =>
       unwrapJson(
-        await appClient.profiles[":profileId"].integrations.$post({
+        await appClient.profiles[":profileId"].integrations.copy.$post({
           param: { profileId },
           json: { integrationId: integration.catalogId },
         }),
       ),
     onSuccess: (data, integration) => {
       onUpdated(data);
-      toast.add({ type: "success", title: `Added ${integration.name}` });
+      toast.add({ type: "success", title: `Copied ${integration.name}` });
     },
   });
 
@@ -128,7 +128,14 @@ export function IntegrationsGroup({
   };
 
   const handleAddIntegration = (integration: IntegrationSummary) => {
-    if (integration.source.kind === "builtin" && integration.configFields.length > 0) {
+    if (integration.source.kind === "agent") {
+      expandIfNeedsSetup(integration);
+      copyIntegrationMutation.mutate(integration);
+
+      return;
+    }
+
+    if (integration.configFields.length > 0) {
       setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: true }));
       setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: true }));
 
@@ -136,7 +143,13 @@ export function IntegrationsGroup({
     }
 
     expandIfNeedsSetup(integration);
-    addIntegrationMutation.mutate(integration);
+    updateIntegrationsMutation.mutate(
+      {
+        integrations: [...profile.config.integrations, integration.catalogId],
+        integrationConfig: profile.config.integrationConfig,
+      },
+      { onSuccess: () => toast.add({ type: "success", title: `Enabled ${integration.name}` }) },
+    );
   };
 
   const handleRemoveIntegration = (integration: IntegrationSummary) => {
@@ -226,7 +239,7 @@ export function IntegrationsGroup({
             <Button
               type="button"
               onClick={() => setAddDialogOpen(true)}
-              disabled={integrationsQuery.isPending || addIntegrationMutation.isPending}
+              disabled={integrationsQuery.isPending || copyIntegrationMutation.isPending}
             >
               <PlusIcon />
               <span>Add integration</span>
@@ -300,8 +313,8 @@ export function IntegrationsGroup({
         {updateIntegrationMutation.error !== null && (
           <FieldError>{updateIntegrationMutation.error.message}</FieldError>
         )}
-        {addIntegrationMutation.error !== null && (
-          <FieldError>{addIntegrationMutation.error.message}</FieldError>
+        {copyIntegrationMutation.error !== null && (
+          <FieldError>{copyIntegrationMutation.error.message}</FieldError>
         )}
       </section>
     </>

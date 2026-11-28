@@ -1,20 +1,10 @@
 import { createHash, type Hash } from "node:crypto";
-import {
-  cp,
-  lstat,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  readlink,
-  realpath,
-  rename,
-  rm,
-} from "node:fs/promises";
+import { cp, lstat, mkdtemp, readdir, readFile, readlink, rename, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   RpcError,
   integrationKindDirs,
+  parseIntegrationConfig,
   integrationPath,
   type Integration,
   type IntegrationCli,
@@ -27,7 +17,7 @@ import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tethe
 import type { IntegrationCopyTable } from "../db/integration-copies.ts";
 import type { ProfileTable } from "../db/profiles.ts";
 import { isMissing, pathExists } from "../file-store.ts";
-import { addBuiltinToProfileConfig } from "./files.ts";
+import { addBuiltinToProfileConfig, profileSubdir } from "./files.ts";
 import type { LoadedProfile, ProfileRegistry } from "./registry.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
@@ -94,26 +84,14 @@ async function hashDirIfPresent(dir: string): Promise<string | undefined> {
   }
 }
 
-/**
- * Agent runs own profile directories, so a kind directory such as `skills/` may be a symlink
- * planted to redirect the daemon's writes. Resolve it and refuse anything outside the profile.
- */
 async function profileDestination(
   profileDir: string,
   integration: Pick<Integration, "id" | "kind">,
 ): Promise<string> {
-  const kindDir = join(profileDir, integrationKindDirs[integration.kind]);
-
-  await mkdir(kindDir, { recursive: true });
-
-  if (
-    (await realpath(kindDir)) !==
-    join(await realpath(profileDir), integrationKindDirs[integration.kind])
-  ) {
-    throw new RpcError(409, `${kindDir} must be a directory inside the profile`);
-  }
-
-  return join(kindDir, integration.id);
+  return join(
+    await profileSubdir(profileDir, integrationKindDirs[integration.kind]),
+    integration.id,
+  );
 }
 
 function agentCatalogId(profileId: ProfileId, name: string): string {
@@ -312,7 +290,11 @@ export class IntegrationCatalog {
         throw new RpcError(404, `unknown integration "${integrationId}"`);
       }
 
-      if (integration.source.kind === "agent" && integration.source.profileId === target.id) {
+      if (integration.source.kind === "builtin") {
+        throw new RpcError(400, `"${integration.id}" is built in; enable it instead of copying it`);
+      }
+
+      if (integration.source.profileId === target.id) {
         throw new RpcError(409, `"${integration.id}" is already in this profile`);
       }
 
@@ -325,11 +307,55 @@ export class IntegrationCatalog {
 
       await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
 
-      if (integration.source.kind === "builtin") {
-        await addBuiltinToProfileConfig(target.dir, integration.id);
+      return integration;
+    });
+  }
+
+  enableBuiltin({
+    target,
+    integrationId,
+    config,
+  }: {
+    target: LoadedProfile;
+    integrationId: string;
+    config: Readonly<Record<string, string>>;
+  }): Promise<
+    | { ok: true; integration: CatalogIntegration }
+    | { ok: false; integration: CatalogIntegration; errors: Record<string, string> }
+  > {
+    return this.#serialize(async () => {
+      const integration = this.get(integrationId);
+
+      if (integration?.source.kind !== "builtin") {
+        throw new RpcError(404, `"${integrationId}" is not a built-in integration`);
       }
 
-      return integration;
+      if (await pathExists(join(target.dir, integrationPath(integration)))) {
+        throw new RpcError(
+          409,
+          target.config.integrations.includes(integration.id)
+            ? `"${integration.id}" is already enabled in this profile`
+            : `"${integration.id}" already exists in this profile; remove it first`,
+        );
+      }
+
+      const parsed = parseIntegrationConfig(integration, {
+        ...target.config.integrationConfig[integration.id],
+        ...config,
+      });
+
+      if (!parsed.ok) {
+        return { ok: false, integration, errors: parsed.errors };
+      }
+
+      await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
+      await addBuiltinToProfileConfig({
+        profileDir: target.dir,
+        integrationId: integration.id,
+        values: parsed.values,
+      });
+
+      return { ok: true, integration };
     });
   }
 

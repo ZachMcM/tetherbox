@@ -22,7 +22,7 @@ import {
 } from "@tetherbox/core";
 import { getBuiltinIntegration } from "@tetherbox/starters";
 import { z } from "zod";
-import { isMissing, readJson } from "../file-store.ts";
+import { isMissing, pathExists, readJson } from "../file-store.ts";
 
 export interface LoadedProfile {
   id: ProfileId;
@@ -173,6 +173,18 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
       config.integrations.includes(integrationId) &&
       getBuiltinIntegration(integrationId)?.kind === kind,
   });
+
+  for (const integrationId of config.integrations) {
+    const builtin = getBuiltinIntegration(integrationId);
+
+    if (builtin !== undefined && !(await pathExists(join(dir, integrationPath(builtin))))) {
+      issues.push({
+        file: configPath,
+        message: `"${integrationId}" is enabled but ${integrationPath(builtin)} is missing; enable it again`,
+      });
+    }
+  }
+
   const profile: LoadedProfile = {
     id,
     dir,

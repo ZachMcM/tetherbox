@@ -1,5 +1,5 @@
 import {
-  integrationConfigFieldSchemas,
+  parseIntegrationConfig,
   type OAuthPresetId,
   type OAuthStatusEntry,
   type SecretListEntry,
@@ -131,15 +131,7 @@ export function isIntegrationConfigValid(
   integration: IntegrationSummary,
   draftConfig: IntegrationConfig,
 ): boolean {
-  for (const field of integration.configFields) {
-    const rawValue = draftConfig[integration.id]?.[field.key] ?? "";
-
-    if (!integrationConfigFieldSchemas[field.kind].safeParse(rawValue).success) {
-      return false;
-    }
-  }
-
-  return true;
+  return parseIntegrationConfig(integration, draftConfig[integration.id] ?? {}).ok;
 }
 
 export function validateIntegrationFields(
@@ -152,27 +144,21 @@ export function validateIntegrationFields(
     return { ok: true, values: undefined };
   }
 
-  const errors: Record<string, string> = {};
-  const values: Record<string, string> = {};
+  const parsed = parseIntegrationConfig(integration, draftConfig[integration.id] ?? {});
 
-  for (const field of integration.configFields) {
-    const rawValue = draftConfig[integration.id]?.[field.key] ?? "";
-    const parsed = integrationConfigFieldSchemas[field.kind].safeParse(rawValue);
-
-    if (!parsed.success) {
-      errors[integrationFieldKey(integration.id, field.key)] =
-        parsed.error.issues[0]?.message ?? "Invalid value";
-      continue;
-    }
-
-    values[field.key] = parsed.data;
+  if (parsed.ok) {
+    return parsed;
   }
 
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
-  }
-
-  return { ok: true, values };
+  return {
+    ok: false,
+    errors: Object.fromEntries(
+      Object.entries(parsed.errors).map(([fieldKey, message]) => [
+        integrationFieldKey(integration.id, fieldKey),
+        message,
+      ]),
+    ),
+  };
 }
 
 export function validateSelectedIntegrationConfig(

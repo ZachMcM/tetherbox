@@ -1,18 +1,31 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import { addIntegrationInputSchema, type AddIntegrationInput } from "../../../integration.ts";
+import {
+  copyIntegrationInputSchema,
+  enableIntegrationInputSchema,
+  type CopyIntegrationInput,
+  type EnableIntegrationInput,
+} from "../../../integration.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
-import type { AddedIntegration, RunIntegrationSummary } from "../schemas.ts";
+import type {
+  CopiedIntegration,
+  EnableIntegrationResult,
+  RunIntegrationSummary,
+} from "../schemas.ts";
 
-export interface IntegrationCopyHandlers {
+export interface RunIntegrationHandlers {
   list(run: RunContext): RunIntegrationSummary[];
-  add(run: RunContext, input: AddIntegrationInput): Promise<AddedIntegration>;
+  copy(run: RunContext, input: CopyIntegrationInput): Promise<CopiedIntegration>;
+  enable(run: RunContext, input: EnableIntegrationInput): Promise<EnableIntegrationResult>;
 }
 
-export function createIntegrationCopyRoutes(handlers: IntegrationCopyHandlers) {
+export function createRunIntegrationRoutes(handlers: RunIntegrationHandlers) {
   return new Hono<InternalEnv>()
     .get("/rpc/integrations", (c) => c.json({ integrations: handlers.list(c.get("run")) }))
-    .post("/rpc/integrations", zValidator("json", addIntegrationInputSchema), async (c) =>
-      c.json({ integration: await handlers.add(c.get("run"), c.req.valid("json")) }),
+    .post("/rpc/integrations/copy", zValidator("json", copyIntegrationInputSchema), async (c) =>
+      c.json({ integration: await handlers.copy(c.get("run"), c.req.valid("json")) }),
+    )
+    .post("/rpc/integrations/enable", zValidator("json", enableIntegrationInputSchema), async (c) =>
+      c.json(await handlers.enable(c.get("run"), c.req.valid("json"))),
     );
 }

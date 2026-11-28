@@ -7,8 +7,6 @@ description: Wrap a mature CLI as a markdown skill invoked through bash.
 
 Use a CLI skill (`skills/<name>/SKILL.md`) when a tool has a clean headless CLI and its credentials can live in the agent user's home directory.
 
-Before writing one, call `list_integrations`. If the user wants an integration that already exists in another profile, call `add_integration` with its id instead of writing it again. The copy is exact, so later edits in the source profile show up as updates in this profile's settings.
-
 If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service only exposes an HTTP API, write a TypeScript module instead (see the `write-module` skill).
 
 ## Inspect the CLI first

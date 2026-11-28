@@ -1,44 +1,120 @@
-import { integrationPath, RpcError, type IntegrationCopyHandlers } from "@tetherbox/core";
-import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
+import {
+  integrationPath,
+  jobPath,
+  RpcError,
+  webhookPath,
+  type IntegrationSetup,
+  type ProfileId,
+  type RunIntegrationHandlers,
+} from "@tetherbox/core";
+import type {
+  CatalogIntegration,
+  IntegrationCatalog,
+} from "../../../profiles/integration-catalog.ts";
+import { catalogJobs, copyJob, hasJob } from "../../../profiles/job-copy.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { requireProfile } from "../../app/handlers/require-profile.ts";
 
-export function createIntegrationCopyHandlers({
+function setupFor(integration: CatalogIntegration): IntegrationSetup {
+  return {
+    secrets: integration.secrets.map((secret) => secret.key),
+    oauthPreset: integration.oauthPreset ?? null,
+    cliLogin: integration.cli?.auth !== undefined,
+    setupNote: integration.setupNote ?? null,
+  };
+}
+
+export function createRunIntegrationHandlers({
   registry,
   catalog,
 }: {
   registry: ProfileRegistry;
   catalog: IntegrationCatalog;
-}): IntegrationCopyHandlers {
+}): RunIntegrationHandlers {
+  const reloadRunProfile = async (profileId: ProfileId) => {
+    const load = await registry.reload(profileId);
+
+    if (load.kind === "invalid") {
+      throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
+    }
+  };
+
   return {
     list(run) {
       const profile = requireProfile(registry, run.profileId);
-
-      return catalog.all().map((integration) => ({
-        id: integration.catalogId,
-        name: integration.name,
-        kind: integration.kind,
-        source:
-          integration.source.kind === "builtin"
-            ? { kind: "builtin" }
-            : { kind: "agent", profileName: catalog.profileName(integration.source.profileId) },
-        inThisProfile: catalog.has(profile, integration),
-      }));
-    },
-    async add(run, { integrationId }) {
-      const integration = await catalog.copyIntegration({
-        target: requireProfile(registry, run.profileId),
-        integrationId,
+      const agentSource = (profileId: ProfileId) => ({
+        kind: "agent" as const,
+        profileName: catalog.profileName(profileId),
       });
-      const load = await registry.reload(run.profileId);
 
-      if (load.kind === "invalid") {
-        throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
+      return [
+        ...catalog.all().map((integration) => ({
+          id: integration.catalogId,
+          name: integration.name,
+          kind: integration.kind,
+          source:
+            integration.source.kind === "builtin"
+              ? { kind: "builtin" as const }
+              : agentSource(integration.source.profileId),
+          inThisProfile: catalog.has(profile, integration),
+        })),
+        ...catalogJobs(registry).map((job) => ({
+          id: job.catalogId,
+          name: job.name,
+          kind: job.kind,
+          source: agentSource(job.profileId),
+          inThisProfile: hasJob(profile, job),
+        })),
+      ];
+    },
+    async copy(run, { integrationId }) {
+      const target = requireProfile(registry, run.profileId);
+      const job = catalogJobs(registry).find((entry) => entry.catalogId === integrationId);
+
+      if (job !== undefined) {
+        await copyJob({ job, target });
+        await reloadRunProfile(run.profileId);
+
+        const path = jobPath(job);
+
+        return job.kind === "cron"
+          ? { kind: job.kind, name: job.name, path }
+          : { kind: job.kind, name: job.name, path, url: webhookPath(run.profileId, job.name) };
       }
 
+      const integration = await catalog.copyIntegration({ target, integrationId });
+
+      await reloadRunProfile(run.profileId);
+
+      return { kind: integration.kind, name: integration.name, path: integrationPath(integration) };
+    },
+    async enable(run, { integrationId, config }) {
+      const result = await catalog.enableBuiltin({
+        target: requireProfile(registry, run.profileId),
+        integrationId,
+        config,
+      });
+
+      if (!result.ok) {
+        return {
+          status: "needs_config",
+          fields: result.integration.configFields.flatMap((field) => {
+            const error = result.errors[field.key];
+
+            return error === undefined
+              ? []
+              : [{ key: field.key, prompt: field.prompt, placeholder: field.placeholder, error }];
+          }),
+        };
+      }
+
+      await reloadRunProfile(run.profileId);
+
       return {
-        name: integration.name,
-        path: integrationPath(integration),
+        status: "enabled",
+        name: result.integration.name,
+        path: integrationPath(result.integration),
+        setup: setupFor(result.integration),
       };
     },
   };

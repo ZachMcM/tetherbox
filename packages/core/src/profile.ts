@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { secretKeySchema, sessionIdSchema } from "./ids.ts";
 import { llmAuthKindSchema, llmProviderSchema, supportedLlmAuthKinds } from "./llm-auth.ts";
+import { profileLayout } from "./paths.ts";
 
 export const modelEffortSchema = z.enum([
   "off",
@@ -81,6 +82,18 @@ export function defaultBuddy(profileId: string): Buddy {
     color: pick(BUDDY_COLORS, 3),
     gaze: pick(BUDDY_GAZES, 7),
   };
+}
+
+export const jobKindSchema = z.enum(["cron", "webhook"]);
+export type JobKind = z.infer<typeof jobKindSchema>;
+
+export const jobKindDirs = {
+  cron: profileLayout.cronDir,
+  webhook: profileLayout.webhooksDir,
+} as const satisfies Record<JobKind, string>;
+
+export function jobPath(job: { kind: JobKind; name: string }) {
+  return `${jobKindDirs[job.kind]}/${job.name}.json` as const;
 }
 
 export const cronJobSchema = z.object({

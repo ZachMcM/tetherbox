@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { RpcError } from "../../errors.ts";
 import { bearerToken, RUN_TOKEN_HEADER } from "../../headers.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
-import { createIntegrationCopyRoutes, type IntegrationCopyHandlers } from "./integrations.ts";
+import { createRunIntegrationRoutes, type RunIntegrationHandlers } from "./integrations.ts";
 import { createNotifyRoutes, type NotifyHandlers } from "./notify.ts";
 import { createPollJobRoutes, type PollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationRoutes, type ProfileValidationHandlers } from "./profile.ts";
@@ -12,7 +12,7 @@ import { createSecretCheckRoutes, type SecretCheckHandlers } from "./secrets.ts"
 
 export type { RunContext };
 export type {
-  IntegrationCopyHandlers,
+  RunIntegrationHandlers,
   NotifyHandlers,
   PollJobHandlers,
   ProfileValidationHandlers,
@@ -27,7 +27,7 @@ export interface InternalApiHandlers {
   secrets: SecretCheckHandlers;
   profile: ProfileValidationHandlers;
   pollJobs: PollJobHandlers;
-  integrations: IntegrationCopyHandlers;
+  integrations: RunIntegrationHandlers;
   reminders: ReminderHandlers;
   proxy: ProxyHandlers;
 }
@@ -88,7 +88,7 @@ export function createInternalApi(handlers: InternalApiHandlers) {
     .route("/", createSecretCheckRoutes(handlers.secrets))
     .route("/", createProfileValidationRoutes(handlers.profile))
     .route("/", createPollJobRoutes(handlers.pollJobs))
-    .route("/", createIntegrationCopyRoutes(handlers.integrations))
+    .route("/", createRunIntegrationRoutes(handlers.integrations))
     .route("/", createReminderRoutes(handlers.reminders))
     .route("/", createProxyRoutes(handlers.proxy));
 }

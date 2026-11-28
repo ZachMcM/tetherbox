@@ -7,8 +7,6 @@ description: Write a TypeScript module for this profile against the Tetherbox mo
 
 Write a module at `modules/<name>/index.ts` when integrating an HTTP API, when credentials must stay hidden from the agent behind the daemon's domain-pinned secret proxy, or when you need typed tools instead of shell commands.
 
-Before writing one, call `list_integrations`. If the user wants an integration that already exists in another profile, call `add_integration` with its id instead of writing it again. The copy is exact, so later edits in the source profile show up as updates in this profile's settings.
-
 ## Runtime rules
 
 - Each module lives at `modules/<name>/index.ts`, where `<name>` is a lowercase slug.

@@ -7,7 +7,7 @@ import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
-import { createIntegrationCopyHandlers } from "./integrations.ts";
+import { createRunIntegrationHandlers } from "./integrations.ts";
 import { createNotifyHandlers } from "./notify.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationHandlers } from "./profile.ts";
@@ -33,7 +33,7 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
     secrets: createSecretCheckHandlers(deps),
     profile: createProfileValidationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),
-    integrations: createIntegrationCopyHandlers(deps),
+    integrations: createRunIntegrationHandlers(deps),
     reminders: createReminderHandlers(deps),
     proxy: createProxyHandlers(deps),
   };

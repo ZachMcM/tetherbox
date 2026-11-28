@@ -169,8 +169,39 @@ export const integrationSchema = z
 export type IntegrationInput = z.input<typeof integrationSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
 
-export const addIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
-export type AddIntegrationInput = z.infer<typeof addIntegrationInputSchema>;
+export const copyIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
+export type CopyIntegrationInput = z.infer<typeof copyIntegrationInputSchema>;
+
+export const enableIntegrationInputSchema = z.object({
+  integrationId: z.string().min(1),
+  config: z.record(z.string(), z.string()).default({}),
+});
+export type EnableIntegrationInput = z.infer<typeof enableIntegrationInputSchema>;
+
+export type IntegrationConfigParse =
+  | { ok: true; values: Record<string, string> }
+  | { ok: false; errors: Record<string, string> };
+
+/** Validates raw values for an integration's config fields. Errors are keyed by field key. */
+export function parseIntegrationConfig(
+  integration: Pick<Integration, "configFields">,
+  raw: Readonly<Record<string, string>>,
+): IntegrationConfigParse {
+  const values: Record<string, string> = {};
+  const errors: Record<string, string> = {};
+
+  for (const field of integration.configFields) {
+    const parsed = integrationConfigFieldSchemas[field.kind].safeParse(raw[field.key] ?? "");
+
+    if (parsed.success) {
+      values[field.key] = parsed.data;
+    } else {
+      errors[field.key] = parsed.error.issues[0]?.message ?? "Invalid value";
+    }
+  }
+
+  return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values };
+}
 
 export type IntegrationSource = { kind: "builtin" } | { kind: "agent"; profileId: ProfileId };
 

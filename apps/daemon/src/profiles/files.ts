@@ -1,7 +1,8 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   modelSelectionSchema,
+  parseIntegrationConfig,
   profileConfigSchema,
   profileLayout,
   RpcError,
@@ -47,10 +48,31 @@ export async function writeProfileMemoryFile(profileDir: string, content: string
   await replaceFile(join(profileDir, profileLayout.memory), content);
 }
 
-export async function addBuiltinToProfileConfig(
-  profileDir: string,
-  integrationId: string,
-): Promise<void> {
+/**
+ * Agent runs own profile directories, so a subdirectory such as `skills/` may be a symlink
+ * planted to redirect the daemon's writes. Resolve it and refuse anything outside the profile.
+ */
+export async function profileSubdir(profileDir: string, name: string): Promise<string> {
+  const dir = join(profileDir, name);
+
+  await mkdir(dir, { recursive: true });
+
+  if ((await realpath(dir)) !== join(await realpath(profileDir), name)) {
+    throw new RpcError(409, `${dir} must be a directory inside the profile`);
+  }
+
+  return dir;
+}
+
+export async function addBuiltinToProfileConfig({
+  profileDir,
+  integrationId,
+  values,
+}: {
+  profileDir: string;
+  integrationId: string;
+  values: Record<string, string>;
+}): Promise<void> {
   const config = profileConfigSchema.safeParse(
     await readJson(join(profileDir, profileLayout.config)),
   );
@@ -60,8 +82,11 @@ export async function addBuiltinToProfileConfig(
   }
 
   await writeProfileConfigFile(profileDir, {
-    ...config.data,
     integrations: [...new Set([...config.data.integrations, integrationId])],
+    integrationConfig:
+      Object.keys(values).length > 0
+        ? { ...config.data.integrationConfig, [integrationId]: values }
+        : config.data.integrationConfig,
   });
 }
 
@@ -147,33 +172,49 @@ export async function updateProfileOnDisk({
   }
 
   const profile = load.profile;
+  const integrationConfig = input.integrationConfig ?? profile.config.integrationConfig;
   let integrationIds = profile.config.integrations;
 
   if (input.integrations !== undefined) {
     const requested = catalog.resolve(input.integrations);
+    const toCopy: CatalogIntegration[] = [];
 
     for (const integration of requested) {
-      if (integration.source.kind === "agent" && integration.source.profileId !== id) {
-        throw new RpcError(400, `"${integration.id}" is in another profile; add it to copy it`);
-      }
+      if (integration.source.kind === "agent") {
+        if (integration.source.profileId !== id) {
+          throw new RpcError(400, `"${integration.id}" is in another profile; copy it instead`);
+        }
 
-      if (integration.source.kind !== "builtin") {
         continue;
       }
 
+      const enabled = profile.config.integrations.includes(integration.id);
       const exists = await pathExists(join(profileDir, integrationPath(integration)));
 
-      if (exists && profile.config.integrations.includes(integration.id)) {
-        continue;
-      }
-
-      if (exists) {
+      if (exists && !enabled) {
         throw new RpcError(
           409,
           `"${integration.id}" already exists in this profile; remove it first`,
         );
       }
 
+      if (!enabled) {
+        const parsed = parseIntegrationConfig(integration, integrationConfig[integration.id] ?? {});
+
+        if (!parsed.ok) {
+          throw new RpcError(
+            400,
+            `"${integration.id}" needs valid ${Object.keys(parsed.errors).join(", ")}`,
+          );
+        }
+      }
+
+      if (!exists) {
+        toCopy.push(integration);
+      }
+    }
+
+    for (const integration of toCopy) {
       await catalog.copyInto({ profileId: id, profileDir, integration });
     }
 
@@ -190,7 +231,7 @@ export async function updateProfileOnDisk({
 
   const updated = profileConfigSchema.parse({
     integrations: integrationIds,
-    integrationConfig: input.integrationConfig ?? profile.config.integrationConfig,
+    integrationConfig,
   });
 
   await writeProfileConfigFile(profileDir, updated);

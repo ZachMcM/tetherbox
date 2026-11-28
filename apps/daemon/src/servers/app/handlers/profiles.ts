@@ -172,7 +172,7 @@ export function createProfileHandlers({
         turns.finishProfileDeletion(id);
       }
     },
-    async addIntegration(id, { integrationId }) {
+    async copyIntegration(id, { integrationId }) {
       await catalog.copyIntegration({ target: requireProfile(registry, id), integrationId });
 
       return toDetail(await reloadOrThrow(id));

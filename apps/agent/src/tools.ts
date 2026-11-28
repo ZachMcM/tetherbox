@@ -294,7 +294,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "list_integrations",
     label: "List integrations",
     description:
-      "List integrations (skills and modules) available to add to this profile, including ones written in other profiles.",
+      "List built-in integrations and the skills, modules, cron jobs, and webhooks written in other profiles, with whether this profile already has each.",
     parameters: Type.Object({}),
     async execute() {
       const response = await client.rpc.integrations.$get();
@@ -306,30 +306,68 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
       return json((await response.json()).integrations);
     },
   });
-  const addIntegration = defineTool({
-    name: "add_integration",
-    label: "Add integration",
+  const copyIntegration = defineTool({
+    name: "copy_integration",
+    label: "Copy integration",
     description:
-      "Copy an integration into this profile exactly as it is. Use this instead of rewriting an integration from another profile. The copy is available from the next turn.",
+      "Copy a skill, module, cron job, or webhook from another profile into this one exactly as it is. Built-in integrations are not copied; enable them with enable_integration.",
     parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
     async execute(_toolCallId, params) {
-      const response = await client.rpc.integrations.$post({
+      const response = await client.rpc.integrations.copy.$post({
         json: { integrationId: params.integrationId },
       });
 
       if (!response.ok) {
-        throw await failure(response, "add_integration");
+        throw await failure(response, "copy_integration");
       }
 
       const { integration } = await response.json();
 
-      return text(
-        `Copied ${integration.name} to ${integration.path}. It loads at the start of the next turn, so it is not available in this one.`,
-      );
+      switch (integration.kind) {
+        case "skill":
+        case "module":
+          return text(
+            `Copied ${integration.name} to ${integration.path}. It loads at the start of the next turn, so it is not available in this one.`,
+          );
+        case "cron":
+          return text(
+            `Copied ${integration.name} to ${integration.path}. The daemon schedules it when this turn ends, and each run starts a new session in this profile.`,
+          );
+        case "webhook":
+          return text(
+            `Copied ${integration.name} to ${integration.path}. It is served at ${integration.url} once this turn ends; point the sending service at that path on the daemon's public URL.`,
+          );
+        default: {
+          const _exhaustive: never = integration;
+
+          return _exhaustive;
+        }
+      }
+    },
+  });
+  const enableIntegration = defineTool({
+    name: "enable_integration",
+    label: "Enable integration",
+    description:
+      "Enable a built-in integration in this profile. Pass `config` with a value for each of its config fields; if any are missing or invalid, the result lists them with prompts to ask the user, then call again. Once enabled, the result lists the secrets, OAuth connection, or CLI login it needs; set those up with check_secret and request_auth. It loads at the start of the next turn.",
+    parameters: Type.Object({
+      integrationId: Type.String({ pattern: SLUG_PATTERN }),
+      config: Type.Optional(Type.Record(Type.String(), Type.String())),
+    }),
+    async execute(_toolCallId, params) {
+      const response = await client.rpc.integrations.enable.$post({
+        json: { integrationId: params.integrationId, config: params.config ?? {} },
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "enable_integration");
+      }
+
+      return json(await response.json());
     },
   });
 
-  return [listIntegrations, addIntegration];
+  return [listIntegrations, copyIntegration, enableIntegration];
 }
 
 function createWebTools(): ToolDefinition[] {
