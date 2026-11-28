@@ -5,35 +5,18 @@ import {
   ImageIcon,
   LayoutGridIcon,
   PanelRightOpenIcon,
+  type LucideIcon,
 } from "lucide-react";
+import type { ArtifactKind } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
-import type { SessionArtifact } from "../lib/artifacts.ts";
+import { artifactKindLabel, type SessionArtifact } from "../lib/artifacts.ts";
 
-function ArtifactIcon({ artifact }: { artifact: SessionArtifact }) {
-  if (artifact.kind === "ui") {
-    return <LayoutGridIcon className="size-4 shrink-0 text-muted-foreground" />;
-  }
-
-  switch (artifact.fileKind) {
-    case "markdown":
-      return <FileTextIcon className="size-4 shrink-0 text-muted-foreground" />;
-    case "image":
-      return <ImageIcon className="size-4 shrink-0 text-muted-foreground" />;
-    case "html":
-      return <CodeIcon className="size-4 shrink-0 text-muted-foreground" />;
-    case "pdf":
-      return <FileIcon className="size-4 shrink-0 text-muted-foreground" />;
-    default: {
-      const exhaustive: never = artifact.fileKind;
-
-      return exhaustive;
-    }
-  }
-}
-
-function artifactBadgeLabel(artifact: SessionArtifact): string {
-  return artifact.kind === "ui" ? "UI" : artifact.fileKind.toUpperCase();
-}
+const FILE_KIND_ICONS: Record<ArtifactKind, LucideIcon> = {
+  markdown: FileTextIcon,
+  image: ImageIcon,
+  html: CodeIcon,
+  pdf: FileIcon,
+};
 
 export function ArtifactCard({
   artifact,
@@ -45,6 +28,7 @@ export function ArtifactCard({
   onOpen: () => void;
 }) {
   const subtitle = artifact.kind === "file" ? artifact.path : "Interactive UI";
+  const Icon = artifact.kind === "file" ? FILE_KIND_ICONS[artifact.fileKind] : LayoutGridIcon;
 
   return (
     <button
@@ -55,14 +39,14 @@ export function ArtifactCard({
       }`}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <ArtifactIcon artifact={artifact} />
+        <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
           <div className="truncate text-sm font-medium text-card-foreground">{artifact.title}</div>
           <div className="truncate font-mono text-xs text-muted-foreground">{subtitle}</div>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Badge variant="secondary">{artifactBadgeLabel(artifact)}</Badge>
+        <Badge variant="secondary">{artifactKindLabel(artifact)}</Badge>
         <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
           <PanelRightOpenIcon className="size-3.5" />
           {active ? "Viewing" : "Open"}

@@ -2,7 +2,6 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import {
   artifactMimeTypeForPath,
-  isDeferredOfficePath,
   normalizeArtifactRelativePath,
   sessionIdSchema,
 } from "@tetherbox/core";
@@ -37,10 +36,6 @@ export function createSessionArtifactHandler({
 
     if (relativePath === undefined) {
       return c.json({ error: "invalid artifact path" }, 400);
-    }
-
-    if (isDeferredOfficePath(relativePath)) {
-      return c.json({ error: "office document formats are not supported" }, 415);
     }
 
     const mimeType = artifactMimeTypeForPath(relativePath);

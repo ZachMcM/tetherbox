@@ -5,12 +5,7 @@ import {
   MessageSquareIcon,
   WrenchIcon,
 } from "lucide-react";
-import {
-  PRESENT_ARTIFACT_TOOL_NAME,
-  RENDER_UI_TOOL_NAME,
-  REQUEST_AUTH_TOOL_NAME,
-  type SessionRecord,
-} from "@tetherbox/core/app";
+import { REQUEST_AUTH_TOOL_NAME, type SessionRecord } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import {
@@ -40,7 +35,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
-import { parsePresentArtifactTool, parseRenderUiTool } from "../lib/artifacts.ts";
+import { parseArtifactTool } from "../lib/artifacts.ts";
 import { usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   formatToolPayload,
@@ -138,43 +133,27 @@ function ToolBlockView({
     return <AuthRequestCard args={authArgs} onComplete={onAuthComplete} />;
   }
 
-  if (tool.toolName === PRESENT_ARTIFACT_TOOL_NAME && tool.status !== "error") {
-    const fileArtifact = parsePresentArtifactTool(tool);
+  const artifact = parseArtifactTool(tool);
 
-    if (fileArtifact !== undefined) {
-      return (
-        <ArtifactCard
-          artifact={fileArtifact}
-          active={activeArtifactId === fileArtifact.id}
-          onOpen={() => onOpenArtifact(fileArtifact.id)}
-        />
-      );
-    }
+  if (artifact?.kind === "ui" && artifact.placement === "inline") {
+    return (
+      <GenerativeUiCard
+        title={artifact.title}
+        spec={artifact.spec}
+        active={activeArtifactId === artifact.id}
+        onOpenInPanel={() => onOpenArtifact(artifact.id)}
+      />
+    );
   }
 
-  if (tool.toolName === RENDER_UI_TOOL_NAME && tool.status !== "error") {
-    const uiArtifact = parseRenderUiTool(tool);
-
-    if (uiArtifact !== undefined) {
-      if (uiArtifact.placement === "panel") {
-        return (
-          <ArtifactCard
-            artifact={uiArtifact}
-            active={activeArtifactId === uiArtifact.id}
-            onOpen={() => onOpenArtifact(uiArtifact.id)}
-          />
-        );
-      }
-
-      return (
-        <GenerativeUiCard
-          title={uiArtifact.title}
-          spec={uiArtifact.spec}
-          active={activeArtifactId === uiArtifact.id}
-          onOpenInPanel={() => onOpenArtifact(uiArtifact.id)}
-        />
-      );
-    }
+  if (artifact !== undefined) {
+    return (
+      <ArtifactCard
+        artifact={artifact}
+        active={activeArtifactId === artifact.id}
+        onOpen={() => onOpenArtifact(artifact.id)}
+      />
+    );
   }
 
   return (

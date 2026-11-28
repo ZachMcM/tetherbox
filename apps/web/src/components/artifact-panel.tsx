@@ -1,6 +1,5 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { sessionArtifactUrl } from "@tetherbox/core/app";
 import {
   AlertCircleIcon,
   ChevronLeftIcon,
@@ -14,7 +13,13 @@ import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/al
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import type { FileArtifact, SessionArtifact } from "../lib/artifacts.ts";
+import { queryKeys } from "../lib/api.ts";
+import {
+  artifactKindLabel,
+  sessionArtifactUrl,
+  type FileArtifact,
+  type SessionArtifact,
+} from "../lib/artifacts.ts";
 import { GenerativeUiView } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
 
@@ -28,14 +33,11 @@ async function fetchArtifactText(url: string): Promise<string> {
   return response.text();
 }
 
-async function fetchArtifactBlob(url: string): Promise<Blob> {
-  const response = await fetch(url, { credentials: "same-origin" });
-
-  if (!response.ok) {
-    throw new Error(`Failed to load artifact (${response.status})`);
-  }
-
-  return response.blob();
+function useArtifactText(sessionId: string, path: string) {
+  return useQuery({
+    queryKey: queryKeys.sessionArtifact(sessionId, path),
+    queryFn: () => fetchArtifactText(sessionArtifactUrl(sessionId, path)),
+  });
 }
 
 function ArtifactError({ message }: { message: string }) {
@@ -58,19 +60,14 @@ function ArtifactLoading() {
   );
 }
 
-function MarkdownArtifactViewer({
-  sessionId,
-  artifact,
-}: {
+interface ViewerProps {
   sessionId: string;
   artifact: FileArtifact;
-}) {
+}
+
+function MarkdownArtifactViewer({ sessionId, artifact }: ViewerProps) {
   const [showSource, setShowSource] = useState(false);
-  const url = sessionArtifactUrl(sessionId, artifact.path);
-  const query = useQuery({
-    queryKey: ["artifact-text", sessionId, artifact.path],
-    queryFn: () => fetchArtifactText(url),
-  });
+  const query = useArtifactText(sessionId, artifact.path);
 
   if (query.isPending) {
     return <ArtifactLoading />;
@@ -104,15 +101,8 @@ function MarkdownArtifactViewer({
   );
 }
 
-function ImageArtifactViewer({
-  sessionId,
-  artifact,
-}: {
-  sessionId: string;
-  artifact: FileArtifact;
-}) {
+function ImageArtifactViewer({ sessionId, artifact }: ViewerProps) {
   const [failed, setFailed] = useState(false);
-  const url = sessionArtifactUrl(sessionId, artifact.path);
 
   if (failed) {
     return <ArtifactError message={`Could not load image at ${artifact.path}.`} />;
@@ -121,7 +111,7 @@ function ImageArtifactViewer({
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-4">
       <img
-        src={url}
+        src={sessionArtifactUrl(sessionId, artifact.path)}
         alt={artifact.title}
         onError={() => setFailed(true)}
         className="max-h-full max-w-full rounded-md object-contain shadow-sm"
@@ -130,18 +120,8 @@ function ImageArtifactViewer({
   );
 }
 
-function HtmlArtifactViewer({
-  sessionId,
-  artifact,
-}: {
-  sessionId: string;
-  artifact: FileArtifact;
-}) {
-  const url = sessionArtifactUrl(sessionId, artifact.path);
-  const query = useQuery({
-    queryKey: ["artifact-html", sessionId, artifact.path],
-    queryFn: () => fetchArtifactText(url),
-  });
+function HtmlArtifactViewer({ sessionId, artifact }: ViewerProps) {
+  const query = useArtifactText(sessionId, artifact.path);
 
   if (query.isPending) {
     return <ArtifactLoading />;
@@ -161,52 +141,17 @@ function HtmlArtifactViewer({
   );
 }
 
-function PdfArtifactViewer({ sessionId, artifact }: { sessionId: string; artifact: FileArtifact }) {
-  const url = sessionArtifactUrl(sessionId, artifact.path);
-  const query = useQuery({
-    queryKey: ["artifact-pdf", sessionId, artifact.path],
-    queryFn: () => fetchArtifactBlob(url),
-  });
-  const [objectUrl, setObjectUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (query.data === undefined) {
-      setObjectUrl(null);
-
-      return;
-    }
-
-    const nextUrl = URL.createObjectURL(query.data);
-
-    setObjectUrl(nextUrl);
-
-    return () => {
-      URL.revokeObjectURL(nextUrl);
-    };
-  }, [query.data]);
-
-  if (query.isPending) {
-    return <ArtifactLoading />;
-  }
-
-  if (query.error !== null) {
-    return <ArtifactError message={query.error.message} />;
-  }
-
-  if (objectUrl === null) {
-    return <ArtifactLoading />;
-  }
-
+function PdfArtifactViewer({ sessionId, artifact }: ViewerProps) {
   return (
     <iframe
       title={artifact.title}
-      src={objectUrl}
+      src={sessionArtifactUrl(sessionId, artifact.path)}
       className="h-full w-full flex-1 border-0 bg-background"
     />
   );
 }
 
-function FileArtifactBody({ sessionId, artifact }: { sessionId: string; artifact: FileArtifact }) {
+function FileArtifactBody({ sessionId, artifact }: ViewerProps) {
   switch (artifact.fileKind) {
     case "markdown":
       return <MarkdownArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />;
@@ -243,14 +188,13 @@ export function ArtifactPanel({
     activeIndex >= 0 && activeIndex < artifacts.length - 1 ? artifacts[activeIndex + 1] : undefined;
   const downloadUrl =
     activeArtifact.kind === "file" ? sessionArtifactUrl(sessionId, activeArtifact.path) : undefined;
-  const kindLabel = activeArtifact.kind === "ui" ? "UI" : activeArtifact.fileKind.toUpperCase();
 
   return (
     <div className="flex h-full min-h-0 flex-col border-l border-border bg-background">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
         <div className="flex min-w-0 items-center gap-2">
           <Badge variant="secondary" className="shrink-0">
-            {kindLabel}
+            {artifactKindLabel(activeArtifact)}
           </Badge>
           <span className="truncate text-sm font-medium">{activeArtifact.title}</span>
         </div>

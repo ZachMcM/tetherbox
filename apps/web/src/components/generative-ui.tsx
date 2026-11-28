@@ -1,6 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { defineRegistry, JSONUIProvider, Renderer, type Spec } from "@json-render/react";
-import { tetherboxUiCatalog } from "@tetherbox/core/app";
+import { tetherboxUiCatalog, type UiComponentProps } from "@tetherbox/core/app";
 import {
   AlertCircleIcon,
   ArrowDownRightIcon,
@@ -97,6 +97,24 @@ const CELL_ALIGN_CLASSES = {
   right: "text-right",
 } as const;
 
+const TEXT_TONE_CLASSES = {
+  default: "text-foreground",
+  muted: "text-muted-foreground",
+  destructive: "text-destructive",
+} as const;
+
+const TEXT_SIZE_CLASSES = {
+  xs: "text-xs",
+  sm: "text-sm",
+  base: "text-base",
+} as const;
+
+const TRENDS = {
+  up: { Icon: ArrowUpRightIcon, className: "text-emerald-600 dark:text-emerald-400" },
+  down: { Icon: ArrowDownRightIcon, className: "text-destructive" },
+  neutral: { Icon: MinusIcon, className: "text-muted-foreground" },
+} as const;
+
 function formatCellValue(value: string | number | boolean | null | undefined): string {
   if (value === null || value === undefined) {
     return "—";
@@ -107,6 +125,94 @@ function formatCellValue(value: string | number | boolean | null | undefined): s
   }
 
   return String(value);
+}
+
+function ChartBody(props: UiComponentProps<"Chart"> & { showLegend: boolean }) {
+  const { showLegend } = props;
+
+  switch (props.kind) {
+    case "bar":
+      return (
+        <BarChart data={props.data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
+          <YAxis tickLine={false} axisLine={false} width={40} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          {showLegend && <ChartLegend content={<ChartLegendContent />} />}
+          {props.series.map((entry, index) => (
+            <Bar
+              key={entry.key}
+              dataKey={entry.key}
+              fill={chartColorAt(index, entry.color)}
+              radius={[4, 4, 0, 0]}
+            />
+          ))}
+        </BarChart>
+      );
+    case "line":
+      return (
+        <LineChart data={props.data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
+          <YAxis tickLine={false} axisLine={false} width={40} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          {showLegend && <ChartLegend content={<ChartLegendContent />} />}
+          {props.series.map((entry, index) => (
+            <Line
+              key={entry.key}
+              type="monotone"
+              dataKey={entry.key}
+              stroke={chartColorAt(index, entry.color)}
+              strokeWidth={2}
+              dot={false}
+            />
+          ))}
+        </LineChart>
+      );
+    case "area":
+      return (
+        <AreaChart data={props.data}>
+          <CartesianGrid vertical={false} />
+          <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
+          <YAxis tickLine={false} axisLine={false} width={40} />
+          <ChartTooltip content={<ChartTooltipContent />} />
+          {showLegend && <ChartLegend content={<ChartLegendContent />} />}
+          {props.series.map((entry, index) => {
+            const color = chartColorAt(index, entry.color);
+
+            return (
+              <Area
+                key={entry.key}
+                type="monotone"
+                dataKey={entry.key}
+                stroke={color}
+                fill={color}
+                fillOpacity={0.2}
+                strokeWidth={2}
+              />
+            );
+          })}
+        </AreaChart>
+      );
+    case "pie":
+      return (
+        <PieChart>
+          <ChartTooltip content={<ChartTooltipContent nameKey={props.xKey} />} />
+          <Pie
+            data={props.data}
+            dataKey={props.series[0].key}
+            nameKey={props.xKey}
+            innerRadius="45%"
+            outerRadius="80%"
+            paddingAngle={2}
+          >
+            {props.data.map((_datum, index) => (
+              <Cell key={index} fill={chartColorAt(index)} />
+            ))}
+          </Pie>
+        </PieChart>
+      );
+  }
 }
 
 const { registry: tetherboxUiRegistry } = defineRegistry(tetherboxUiCatalog, {
@@ -141,34 +247,16 @@ const { registry: tetherboxUiRegistry } = defineRegistry(tetherboxUiCatalog, {
           return <h4 className="text-xs font-semibold uppercase tracking-wide">{props.text}</h4>;
       }
     },
-    Text: ({ props }) => {
-      const toneClass =
-        props.tone === "muted"
-          ? "text-muted-foreground"
-          : props.tone === "destructive"
-            ? "text-destructive"
-            : "text-foreground";
-      const sizeClass =
-        props.size === "xs" ? "text-xs" : props.size === "base" ? "text-base" : "text-sm";
-
-      return <p className={`leading-relaxed ${toneClass} ${sizeClass}`}>{props.text}</p>;
-    },
+    Text: ({ props }) => (
+      <p
+        className={`leading-relaxed ${TEXT_TONE_CLASSES[props.tone ?? "default"]} ${TEXT_SIZE_CLASSES[props.size ?? "sm"]}`}
+      >
+        {props.text}
+      </p>
+    ),
     Separator: ({ props }) => <Separator orientation={props.orientation ?? "horizontal"} />,
     Metric: ({ props }) => {
-      const TrendIcon =
-        props.trend === "up"
-          ? ArrowUpRightIcon
-          : props.trend === "down"
-            ? ArrowDownRightIcon
-            : props.trend === "neutral"
-              ? MinusIcon
-              : null;
-      const trendClass =
-        props.trend === "up"
-          ? "text-emerald-600 dark:text-emerald-400"
-          : props.trend === "down"
-            ? "text-destructive"
-            : "text-muted-foreground";
+      const trend = props.trend === undefined ? undefined : TRENDS[props.trend];
 
       return (
         <Card size="sm">
@@ -178,7 +266,9 @@ const { registry: tetherboxUiRegistry } = defineRegistry(tetherboxUiCatalog, {
               <span className="text-2xl font-semibold tracking-tight tabular-nums">
                 {props.value}
               </span>
-              {TrendIcon !== null && <TrendIcon className={`size-4 shrink-0 ${trendClass}`} />}
+              {trend !== undefined && (
+                <trend.Icon className={`size-4 shrink-0 ${trend.className}`} />
+              )}
             </div>
             {props.description !== undefined && (
               <p className="text-xs text-muted-foreground">{props.description}</p>
@@ -237,93 +327,6 @@ const { registry: tetherboxUiRegistry } = defineRegistry(tetherboxUiCatalog, {
 
       const height = props.height ?? 240;
       const showLegend = props.showLegend ?? props.series.length > 1;
-      const primarySeries = props.series[0];
-
-      const chartBody = (() => {
-        switch (props.kind) {
-          case "bar":
-            return (
-              <BarChart data={props.data}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
-                <YAxis tickLine={false} axisLine={false} width={40} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                {showLegend && <ChartLegend content={<ChartLegendContent />} />}
-                {props.series.map((entry, index) => (
-                  <Bar
-                    key={entry.key}
-                    dataKey={entry.key}
-                    fill={chartColorAt(index, entry.color)}
-                    radius={[4, 4, 0, 0]}
-                  />
-                ))}
-              </BarChart>
-            );
-          case "line":
-            return (
-              <LineChart data={props.data}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
-                <YAxis tickLine={false} axisLine={false} width={40} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                {showLegend && <ChartLegend content={<ChartLegendContent />} />}
-                {props.series.map((entry, index) => (
-                  <Line
-                    key={entry.key}
-                    type="monotone"
-                    dataKey={entry.key}
-                    stroke={chartColorAt(index, entry.color)}
-                    strokeWidth={2}
-                    dot={false}
-                  />
-                ))}
-              </LineChart>
-            );
-          case "area":
-            return (
-              <AreaChart data={props.data}>
-                <CartesianGrid vertical={false} />
-                <XAxis dataKey={props.xKey} tickLine={false} axisLine={false} tickMargin={8} />
-                <YAxis tickLine={false} axisLine={false} width={40} />
-                <ChartTooltip content={<ChartTooltipContent />} />
-                {showLegend && <ChartLegend content={<ChartLegendContent />} />}
-                {props.series.map((entry, index) => {
-                  const color = chartColorAt(index, entry.color);
-
-                  return (
-                    <Area
-                      key={entry.key}
-                      type="monotone"
-                      dataKey={entry.key}
-                      stroke={color}
-                      fill={color}
-                      fillOpacity={0.2}
-                      strokeWidth={2}
-                    />
-                  );
-                })}
-              </AreaChart>
-            );
-          case "pie":
-            return (
-              <PieChart>
-                <ChartTooltip content={<ChartTooltipContent nameKey={props.xKey} />} />
-                <Pie
-                  data={props.data}
-                  dataKey={primarySeries?.key ?? "value"}
-                  nameKey={props.xKey}
-                  innerRadius="45%"
-                  outerRadius="80%"
-                  paddingAngle={2}
-                >
-                  {props.data.map((_datum, index) => (
-                    <Cell key={index} fill={chartColorAt(index)} />
-                  ))}
-                </Pie>
-              </PieChart>
-            );
-        }
-      })();
 
       return (
         <div className="space-y-2">
@@ -342,7 +345,7 @@ const { registry: tetherboxUiRegistry } = defineRegistry(tetherboxUiCatalog, {
             className="aspect-auto w-full"
             style={{ height: `${height}px` }}
           >
-            {chartBody}
+            <ChartBody {...props} showLegend={showLegend} />
           </ChartContainer>
         </div>
       );

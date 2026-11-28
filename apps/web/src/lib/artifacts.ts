@@ -1,11 +1,7 @@
 import type { Spec } from "@json-render/react";
 import {
-  artifactBaseName,
-  inferArtifactKindFromPath,
-  normalizeArtifactRelativePath,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
-  presentArtifactArgsSchema,
   presentedArtifactResultSchema,
   RENDER_UI_TOOL_NAME,
   type ArtifactKind,
@@ -14,100 +10,51 @@ import {
 import { formatToolPayload, type DisplayItem, type DisplayToolBlock } from "./transcript.ts";
 
 export type SessionArtifact =
-  | {
-      kind: "file";
-      id: string;
-      title: string;
-      path: string;
-      fileKind: ArtifactKind;
-      status: DisplayToolBlock["status"];
-    }
-  | {
-      kind: "ui";
-      id: string;
-      title: string;
-      spec: Spec;
-      placement: RenderUiPlacement;
-      status: DisplayToolBlock["status"];
-    };
+  | { kind: "file"; id: string; title: string; path: string; fileKind: ArtifactKind }
+  | { kind: "ui"; id: string; title: string; spec: Spec; placement: RenderUiPlacement };
 
 export type FileArtifact = Extract<SessionArtifact, { kind: "file" }>;
-export type UiArtifact = Extract<SessionArtifact, { kind: "ui" }>;
 
-function parsePresentedResult(result: unknown): FileArtifact | undefined {
-  if (result === undefined) {
-    return undefined;
-  }
+export function artifactKindLabel(artifact: SessionArtifact): string {
+  return artifact.kind === "ui" ? "UI" : artifact.fileKind.toUpperCase();
+}
 
-  const formatted = formatToolPayload(result);
+export function sessionArtifactUrl(sessionId: string, path: string): string {
+  const params = new URLSearchParams({ path });
 
+  return `/api/sessions/${encodeURIComponent(sessionId)}/artifact?${params.toString()}`;
+}
+
+function parseJson(text: string): unknown {
   try {
-    const parsed = presentedArtifactResultSchema.safeParse(JSON.parse(formatted));
-
-    if (!parsed.success) {
-      return undefined;
-    }
-
-    const normalized = normalizeArtifactRelativePath(parsed.data.path);
-
-    if (normalized === undefined) {
-      return undefined;
-    }
-
-    return {
-      kind: "file",
-      id: "",
-      title: parsed.data.title,
-      path: normalized,
-      fileKind: parsed.data.kind,
-      status: "done",
-    };
+    return JSON.parse(text);
   } catch {
     return undefined;
   }
 }
 
-export function parsePresentArtifactTool(tool: DisplayToolBlock): FileArtifact | undefined {
-  if (tool.toolName !== PRESENT_ARTIFACT_TOOL_NAME || tool.status === "error") {
+function parsePresentArtifactTool(tool: DisplayToolBlock): SessionArtifact | undefined {
+  if (tool.status !== "done" || tool.result === undefined) {
     return undefined;
   }
 
-  const fromResult = parsePresentedResult(tool.result);
+  const parsed = presentedArtifactResultSchema.safeParse(parseJson(formatToolPayload(tool.result)));
 
-  if (fromResult !== undefined) {
-    return { ...fromResult, id: tool.toolCallId, status: tool.status };
-  }
-
-  const parsedArgs = presentArtifactArgsSchema.safeParse(tool.args);
-
-  if (!parsedArgs.success) {
-    return undefined;
-  }
-
-  const normalized = normalizeArtifactRelativePath(parsedArgs.data.path);
-
-  if (normalized === undefined) {
-    return undefined;
-  }
-
-  const fileKind = parsedArgs.data.kind ?? inferArtifactKindFromPath(normalized);
-
-  if (fileKind === undefined) {
+  if (!parsed.success) {
     return undefined;
   }
 
   return {
     kind: "file",
     id: tool.toolCallId,
-    title: parsedArgs.data.title ?? artifactBaseName(normalized),
-    path: normalized,
-    fileKind,
-    status: tool.status,
+    title: parsed.data.title,
+    path: parsed.data.path,
+    fileKind: parsed.data.kind,
   };
 }
 
-export function parseRenderUiTool(tool: DisplayToolBlock): UiArtifact | undefined {
-  if (tool.toolName !== RENDER_UI_TOOL_NAME || tool.status === "error") {
+function parseRenderUiTool(tool: DisplayToolBlock): SessionArtifact | undefined {
+  if (tool.status === "error") {
     return undefined;
   }
 
@@ -123,37 +70,28 @@ export function parseRenderUiTool(tool: DisplayToolBlock): UiArtifact | undefine
     title: parsed.data.title ?? "Interactive UI",
     spec: parsed.data.spec,
     placement: parsed.data.placement,
-    status: tool.status,
   };
 }
 
-export function extractSessionArtifacts(items: readonly DisplayItem[]): SessionArtifact[] {
-  const artifacts: SessionArtifact[] = [];
-
-  for (const item of items) {
-    if (item.kind !== "assistant") {
-      continue;
-    }
-
-    for (const block of item.blocks) {
-      if (block.kind !== "tool") {
-        continue;
-      }
-
-      const fileArtifact = parsePresentArtifactTool(block);
-
-      if (fileArtifact !== undefined) {
-        artifacts.push(fileArtifact);
-        continue;
-      }
-
-      const uiArtifact = parseRenderUiTool(block);
-
-      if (uiArtifact !== undefined) {
-        artifacts.push(uiArtifact);
-      }
-    }
+export function parseArtifactTool(tool: DisplayToolBlock): SessionArtifact | undefined {
+  switch (tool.toolName) {
+    case PRESENT_ARTIFACT_TOOL_NAME:
+      return parsePresentArtifactTool(tool);
+    case RENDER_UI_TOOL_NAME:
+      return parseRenderUiTool(tool);
+    default:
+      return undefined;
   }
+}
 
-  return artifacts;
+export function extractSessionArtifacts(items: readonly DisplayItem[]): SessionArtifact[] {
+  return items.flatMap((item) =>
+    item.kind === "assistant"
+      ? item.blocks.flatMap((block) => {
+          const artifact = block.kind === "tool" ? parseArtifactTool(block) : undefined;
+
+          return artifact === undefined ? [] : [artifact];
+        })
+      : [],
+  );
 }

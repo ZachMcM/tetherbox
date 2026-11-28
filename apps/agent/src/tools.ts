@@ -1,10 +1,9 @@
 import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
-  artifactBaseName,
+  ARTIFACT_FILE_EXTENSIONS,
   inferArtifactKindFromPath,
-  isDeferredOfficePath,
   normalizeArtifactRelativePath,
   oauthPresetIds,
   parseRenderUiArgs,
@@ -510,8 +509,7 @@ Available components (${TETHERBOX_UI_COMPONENT_NAMES.join(", ")}):
 
 async function resolveProfileArtifactPath(profileDir: string, rawPath: string): Promise<string> {
   const profileRoot = await realpath(profileDir);
-  const candidate = isAbsolute(rawPath) ? relative(profileRoot, rawPath) : rawPath;
-  const normalized = normalizeArtifactRelativePath(candidate);
+  const normalized = normalizeArtifactRelativePath(rawPath);
 
   if (normalized === undefined) {
     throw new Error("path must be a relative path inside the profile directory");
@@ -532,15 +530,14 @@ async function resolveProfileArtifactPath(profileDir: string, rawPath: string): 
     throw new Error(`artifact path is not a regular file: ${normalized}`);
   }
 
-  return relative(profileRoot, resolvedTarget).replaceAll("\\", "/");
+  return relative(profileRoot, resolvedTarget);
 }
 
 function createPresentationTools(profileDir: string): ToolDefinition[] {
   const presentArtifact = defineTool({
     name: PRESENT_ARTIFACT_TOOL_NAME,
     label: "Present artifact",
-    description:
-      "Present a file from this profile directory in the web app's resizable artifact side panel. Supports markdown (.md, .markdown), images (.png, .jpg, .jpeg, .gif, .webp, .avif, .svg), standalone HTML (.html, .htm, rendered in a sandboxed iframe), and PDF (.pdf). Office formats (.pptx, .docx, .xlsx) are not supported.",
+    description: `Present a file from this profile directory in the web app's artifact side panel. Supports markdown, images, standalone HTML (rendered in a sandboxed iframe), and PDF files with these extensions: ${ARTIFACT_FILE_EXTENSIONS.join(", ")}.`,
     exposure: "model-only",
     parameters: Type.Object({
       path: Type.String({
@@ -555,14 +552,6 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
           description: "Optional display title for the artifact panel header.",
         }),
       ),
-      kind: Type.Optional(
-        Type.Union([
-          Type.Literal("markdown"),
-          Type.Literal("image"),
-          Type.Literal("html"),
-          Type.Literal("pdf"),
-        ]),
-      ),
     }),
     async execute(_toolCallId, params) {
       const parsed = presentArtifactArgsSchema.safeParse(params);
@@ -573,23 +562,15 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
 
       const relPath = await resolveProfileArtifactPath(profileDir, parsed.data.path);
 
-      if (isDeferredOfficePath(relPath)) {
-        throw new Error(
-          `Office formats (.pptx, .docx, .xlsx) are not supported for artifact presentation: ${relPath}`,
-        );
-      }
-
-      const kind = parsed.data.kind ?? inferArtifactKindFromPath(relPath);
+      const kind = inferArtifactKindFromPath(relPath);
 
       if (kind === undefined) {
         throw new Error(
-          `Unsupported artifact file type for ${relPath}. Supported formats: markdown, image, html, pdf.`,
+          `Unsupported artifact file type for ${relPath}. Supported extensions: ${ARTIFACT_FILE_EXTENSIONS.join(", ")}.`,
         );
       }
 
-      const title = parsed.data.title ?? artifactBaseName(relPath);
-
-      return json({ path: relPath, kind, title });
+      return json({ path: relPath, kind, title: parsed.data.title ?? basename(relPath) });
     },
   });
 
@@ -637,9 +618,7 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
         throw new Error(`render_ui: ${parsed.error}`);
       }
 
-      const label = parsed.data.title ?? "UI";
-
-      return text(`Rendered ${label} (${parsed.data.placement}).`);
+      return text(`Rendered ${parsed.data.title ?? "UI"} (${parsed.data.placement}).`);
     },
   });
 

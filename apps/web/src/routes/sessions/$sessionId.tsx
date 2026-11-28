@@ -110,8 +110,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
   );
   const artifacts = useMemo(() => extractSessionArtifacts(items), [items]);
 
+  const sessionLoaded = sessionQuery.data !== undefined;
+
   useEffect(() => {
-    if (sessionQuery.isPending) {
+    if (!sessionLoaded) {
       return;
     }
 
@@ -136,7 +138,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
     if (newestPanelArtifactId !== undefined) {
       setOpenArtifactId(newestPanelArtifactId);
     }
-  }, [artifacts, sessionQuery.isPending]);
+  }, [artifacts, sessionLoaded]);
 
   if (sessionQuery.isPending) {
     return (
@@ -190,7 +192,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         session={session}
         items={items}
         activeArtifactId={activeArtifact?.id ?? null}
-        onOpenArtifact={(artifactId) => setOpenArtifactId(artifactId)}
+        onOpenArtifact={setOpenArtifactId}
         onAuthComplete={(message) => {
           if (activeModel === null || pendingAuthMessages.current.has(message)) {
             return;
@@ -285,25 +287,30 @@ function SessionView({ sessionId }: { sessionId: string }) {
         </div>
       </header>
 
-      {activeArtifact !== undefined ? (
-        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
-          <ResizablePanel defaultSize="55%" minSize="30%" className="flex min-h-0 flex-col">
-            {chatPane}
-          </ResizablePanel>
-          <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="45%" minSize="25%" className="flex min-h-0 flex-col">
-            <ArtifactPanel
-              sessionId={session.id}
-              artifacts={artifacts}
-              activeArtifact={activeArtifact}
-              onSelect={(artifactId) => setOpenArtifactId(artifactId)}
-              onClose={() => setOpenArtifactId(null)}
-            />
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      ) : (
-        chatPane
-      )}
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel id="chat" minSize="30%" className="flex min-h-0 flex-col">
+          {chatPane}
+        </ResizablePanel>
+        {activeArtifact !== undefined && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel
+              id="artifact"
+              defaultSize="45%"
+              minSize="25%"
+              className="flex min-h-0 flex-col"
+            >
+              <ArtifactPanel
+                sessionId={session.id}
+                artifacts={artifacts}
+                activeArtifact={activeArtifact}
+                onSelect={setOpenArtifactId}
+                onClose={() => setOpenArtifactId(null)}
+              />
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
     </div>
   );
 }
