@@ -15,7 +15,6 @@ import { z } from "zod";
 import {
   createKeyedLock,
   isAlreadyExists,
-  isMissing,
   pathExists,
   writeFileAtomically,
 } from "../file-store.ts";
@@ -33,22 +32,6 @@ export async function writeProfileConfigFile(
     join(profileDir, profileLayout.config),
     `${JSON.stringify(profileConfig, null, 2)}\n`,
   );
-}
-
-export async function readProfileMemoryFile(profileDir: string): Promise<string> {
-  try {
-    return await readFile(join(profileDir, profileLayout.memory), "utf8");
-  } catch (error) {
-    if (isMissing(error)) {
-      return "";
-    }
-
-    throw error;
-  }
-}
-
-export async function writeProfileMemoryFile(profileDir: string, content: string): Promise<void> {
-  await writeFileAtomically(join(profileDir, profileLayout.memory), content);
 }
 
 /**
