@@ -28,6 +28,7 @@ import {
   AttachmentButton,
   useComposerAttachments,
 } from "../components/composer-attachments.tsx";
+import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
 import { CreateProfileDialog } from "../components/create-profile-dialog.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
 import { ProfileSelect } from "../components/profile-select.tsx";
@@ -97,6 +98,12 @@ function HomePage() {
     },
   });
 
+  const dictation = useComposerDictation({
+    value: draft,
+    onChange: setDraft,
+    disabled: startConversationMutation.isPending,
+  });
+
   const submit = () => {
     const trimmed = draft.trim();
 
@@ -108,6 +115,8 @@ function HomePage() {
     ) {
       return;
     }
+
+    dictation.abort();
 
     // TODO: Upload attachments once turns accept files.
     startConversationMutation.mutate({
@@ -168,7 +177,13 @@ function HomePage() {
               <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
               <PromptInputTextarea
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  if (dictation.listening) {
+                    dictation.abort();
+                  }
+
+                  setDraft(event.target.value);
+                }}
                 onKeyDown={onKeyDown}
                 onPaste={attachments.onPaste}
                 placeholder={`Ask ${activeProfile.name} anything...`}
@@ -179,6 +194,12 @@ function HomePage() {
               <PromptInputFooter>
                 <PromptInputTools>
                   <AttachmentButton onFiles={attachments.add} />
+                  <DictationButton
+                    supported={dictation.supported}
+                    listening={dictation.listening}
+                    disabled={startConversationMutation.isPending}
+                    onToggle={dictation.toggle}
+                  />
                   <ProfileSelect
                     profiles={profiles}
                     value={activeProfile.id}
@@ -218,9 +239,9 @@ function HomePage() {
               </PromptInputFooter>
             </PromptInput>
 
-            {startConversationMutation.error !== null && (
+            {(startConversationMutation.error?.message ?? dictation.error) !== null && (
               <p className="px-2 text-xs text-destructive">
-                {startConversationMutation.error.message}
+                {startConversationMutation.error?.message ?? dictation.error}
               </p>
             )}
           </div>

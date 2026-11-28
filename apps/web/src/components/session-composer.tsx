@@ -15,6 +15,7 @@ import {
   AttachmentButton,
   useComposerAttachments,
 } from "./composer-attachments.tsx";
+import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
@@ -43,6 +44,11 @@ export function SessionComposer({
   const [value, setValue] = useState("");
   const { preferences } = usePreferences();
   const attachments = useComposerAttachments();
+  const dictation = useComposerDictation({
+    value,
+    onChange: setValue,
+    disabled,
+  });
 
   const submit = async () => {
     const trimmed = value.trim();
@@ -50,6 +56,8 @@ export function SessionComposer({
     if (trimmed === "" || disabled || model === null) {
       return;
     }
+
+    dictation.abort();
 
     try {
       // TODO: Upload attachments once turns accept files.
@@ -75,7 +83,13 @@ export function SessionComposer({
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
           <PromptInputTextarea
             value={value}
-            onChange={(event) => setValue(event.target.value)}
+            onChange={(event) => {
+              if (dictation.listening) {
+                dictation.abort();
+              }
+
+              setValue(event.target.value);
+            }}
             onKeyDown={onKeyDown}
             onPaste={attachments.onPaste}
             placeholder="Reply…"
@@ -85,6 +99,12 @@ export function SessionComposer({
           <PromptInputFooter>
             <PromptInputTools>
               <AttachmentButton onFiles={attachments.add} />
+              <DictationButton
+                supported={dictation.supported}
+                listening={dictation.listening}
+                disabled={disabled}
+                onToggle={dictation.toggle}
+              />
             </PromptInputTools>
             <PromptInputActions>
               <ModelPicker
@@ -105,7 +125,9 @@ export function SessionComposer({
             </PromptInputActions>
           </PromptInputFooter>
         </PromptInput>
-        {error !== null && <p className="mt-2 px-2 text-xs text-destructive">{error}</p>}
+        {(error ?? dictation.error) !== null && (
+          <p className="mt-2 px-2 text-xs text-destructive">{error ?? dictation.error}</p>
+        )}
       </div>
     </div>
   );
