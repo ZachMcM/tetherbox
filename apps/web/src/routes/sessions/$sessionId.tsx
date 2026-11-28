@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import type { ModelSelection } from "@tetherbox/core/app";
+import type { ModelSelection, SessionLeaf } from "@tetherbox/core/app";
 import { Trash2Icon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -18,13 +18,15 @@ import {
   llmModelsQueryOptions,
   profilesQueryOptions,
 } from "../../lib/queries.ts";
-import { buildDisplayItems } from "../../lib/transcript.ts";
+import { buildDisplayItems, leafBefore } from "../../lib/transcript.ts";
 
 function SessionView({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
+  const [draft, setDraft] = useState("");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const pendingAuthMessages = useRef(new Set<string>());
 
   const sessionQuery = useQuery({
@@ -63,13 +65,26 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async ({ text, model }: { text: string; model: ModelSelection }) =>
+    mutationFn: async (json: { text: string; model: ModelSelection; leaf?: SessionLeaf }) =>
       unwrapJson(
-        await appClient.sessions[":sessionId"].messages.$post({
+        await appClient.sessions[":sessionId"].messages.$post({ param: { sessionId }, json }),
+      ),
+  });
+
+  const rewindMutation = useMutation({
+    mutationFn: async (leaf: SessionLeaf) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].rewind.$post({
           param: { sessionId },
-          json: { text, model },
+          json: { leaf },
         }),
       ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.session(sessionId), (previous: typeof sessionQuery.data) =>
+        previous === undefined ? previous : { ...previous, session: data.session },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
   });
 
   const abortMutation = useMutation({
@@ -96,8 +111,13 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }, [session?.id, session?.unreadAlert]);
 
   const items = useMemo(
-    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn),
-    [sessionQuery.data?.entries, liveTurn],
+    () =>
+      buildDisplayItems(
+        sessionQuery.data?.entries ?? [],
+        liveTurn,
+        liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
+      ),
+    [sessionQuery.data?.entries, liveTurn, session?.leaf],
   );
 
   if (sessionQuery.isPending) {
@@ -136,8 +156,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const running = session.status === "running" || liveTurn !== undefined;
+  const canEditMessages = !running;
   const composerError =
     sendMutation.error?.message ??
+    rewindMutation.error?.message ??
     abortMutation.error?.message ??
     updateModelMutation.error?.message ??
     null;
@@ -179,6 +201,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
       <SessionTranscript
         session={session}
         items={items}
+        canEditMessages={canEditMessages}
+        busy={sendMutation.isPending || rewindMutation.isPending}
         onAuthComplete={(message) => {
           if (activeModel === null || pendingAuthMessages.current.has(message)) {
             return;
@@ -190,11 +214,40 @@ function SessionView({ sessionId }: { sessionId: string }) {
             .catch(() => undefined)
             .finally(() => pendingAuthMessages.current.delete(message));
         }}
+        onQuestionnaireSubmit={async (message) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({ text: message, model: activeModel });
+        }}
+        onUndoMessage={(item) => {
+          rewindMutation.mutate(leafBefore(item.parentId), {
+            onSuccess: () => {
+              setDraft(item.text);
+              requestAnimationFrame(() => composerRef.current?.focus());
+            },
+          });
+        }}
+        onEditMessage={async (item, nextText) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({
+            text: nextText,
+            model: activeModel,
+            leaf: leafBefore(item.parentId),
+          });
+        }}
       />
 
       <SessionComposer
+        value={draft}
+        onValueChange={setDraft}
+        textareaRef={composerRef}
         running={running}
-        disabled={sendMutation.isPending}
+        disabled={sendMutation.isPending || rewindMutation.isPending}
         aborting={abortMutation.isPending}
         error={composerError}
         models={models}

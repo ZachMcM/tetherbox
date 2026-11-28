@@ -6,9 +6,11 @@ import type { SessionRecord, TranscriptEntry } from "../../../session.ts";
 import { profileIdParam, sessionIdParam } from "../../params.ts";
 import {
   createSessionInputSchema,
+  rewindSessionInputSchema,
   sendSessionMessageInputSchema,
   updateSessionInputSchema,
   type CreateSessionInput,
+  type RewindSessionInput,
   type SendSessionMessageInput,
   type UpdateSessionInput,
 } from "../schemas.ts";
@@ -20,7 +22,8 @@ export interface SessionHandlers {
   sendMessage(
     sessionId: SessionId,
     input: SendSessionMessageInput,
-  ): { accepted: true; sessionId: SessionId };
+  ): Promise<{ accepted: true; sessionId: SessionId }>;
+  rewind(sessionId: SessionId, input: RewindSessionInput): Promise<SessionRecord>;
   abort(sessionId: SessionId): { aborted: boolean };
   update(sessionId: SessionId, input: UpdateSessionInput): SessionRecord;
   delete(sessionId: SessionId): Promise<void>;
@@ -50,7 +53,21 @@ export function createSessionRoutes(handlers: SessionHandlers) {
       "/sessions/:sessionId/messages",
       zValidator("param", sessionIdParam),
       zValidator("json", sendSessionMessageInputSchema),
-      (c) => c.json(handlers.sendMessage(c.req.valid("param").sessionId, c.req.valid("json")), 202),
+      async (c) =>
+        c.json(
+          await handlers.sendMessage(c.req.valid("param").sessionId, c.req.valid("json")),
+          202,
+        ),
+    )
+    .post(
+      "/sessions/:sessionId/rewind",
+      zValidator("param", sessionIdParam),
+      zValidator("json", rewindSessionInputSchema),
+      async (c) =>
+        c.json(
+          { session: await handlers.rewind(c.req.valid("param").sessionId, c.req.valid("json")) },
+          200,
+        ),
     )
     .post("/sessions/:sessionId/abort", zValidator("param", sessionIdParam), (c) =>
       c.json(handlers.abort(c.req.valid("param").sessionId), 200),

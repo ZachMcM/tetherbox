@@ -4,6 +4,7 @@ import {
   sessionIdSchema,
   type SessionHandlers,
   type SessionId,
+  type SessionLeaf,
   type SessionRecord,
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../../../config.ts";
@@ -45,6 +46,30 @@ export function createSessionHandlers({
     }
 
     return session;
+  };
+
+  const moveLeaf = async (session: SessionRecord, leaf: SessionLeaf): Promise<SessionRecord> => {
+    if (leaf.kind === "entry") {
+      const entries = await readSessionTranscript(
+        config.sessionsDir,
+        session.profileId,
+        session.id,
+      );
+
+      if (!entries.some((entry) => entry.type !== "session" && entry.id === leaf.entryId)) {
+        throw new RpcError(400, `transcript entry "${leaf.entryId}" not found`);
+      }
+    }
+
+    if (turns.isRunning(session.id)) {
+      throw new RpcError(409, "Cannot move a session's branch while a turn is running.");
+    }
+
+    const updated = sessions.updateLeaf(session.id, leaf) ?? session;
+
+    events.emit({ kind: "session_updated", session: updated });
+
+    return updated;
   };
 
   return {
@@ -95,10 +120,14 @@ export function createSessionHandlers({
 
       return { session, entries };
     },
-    sendMessage(sessionId, { text, model }) {
+    async sendMessage(sessionId, { text, model, leaf }) {
       const session = requireSession(sessionId);
 
       requireProfile(registry, session.profileId);
+
+      if (leaf !== undefined) {
+        await moveLeaf(session, leaf);
+      }
 
       if (session.title === DEFAULT_SESSION_TITLE) {
         const renamed = sessions.rename(sessionId, sessionTitleFromText(text));
@@ -111,6 +140,9 @@ export function createSessionHandlers({
       turns.enqueue(session.profileId, { kind: "user", text }, { sessionId, model });
 
       return { accepted: true, sessionId };
+    },
+    async rewind(sessionId, { leaf }) {
+      return moveLeaf(requireSession(sessionId), leaf);
     },
     abort(sessionId) {
       requireSession(sessionId);

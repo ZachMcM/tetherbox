@@ -55,6 +55,7 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       startTurn(event.sessionId, event.runId, {
         ...(event.trigger.kind === "user" ? { triggerText: event.trigger.text } : {}),
         baselineEntryCount: event.baselineEntryCount,
+        leaf: event.leaf,
       });
       break;
     case "turn_event":

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import type { KeyboardEvent, Ref } from "react";
 import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
 import {
   PromptInput,
@@ -19,6 +19,9 @@ import { DictationButton, useComposerDictation } from "./composer-dictation.tsx"
 import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
+  value,
+  onValueChange,
+  textareaRef,
   running,
   disabled,
   aborting = false,
@@ -30,6 +33,9 @@ export function SessionComposer({
   onSend,
   onAbort,
 }: {
+  value: string;
+  onValueChange: (value: string) => void;
+  textareaRef?: Ref<HTMLTextAreaElement>;
   running: boolean;
   disabled: boolean;
   aborting?: boolean;
@@ -41,12 +47,11 @@ export function SessionComposer({
   onSend: (text: string) => Promise<void>;
   onAbort: () => void;
 }) {
-  const [value, setValue] = useState("");
   const { preferences } = usePreferences();
   const attachments = useComposerAttachments();
   const dictation = useComposerDictation({
     value,
-    onChange: setValue,
+    onChange: onValueChange,
     disabled,
   });
 
@@ -62,7 +67,7 @@ export function SessionComposer({
     try {
       // TODO: Upload attachments once turns accept files.
       await onSend(trimmed);
-      setValue("");
+      onValueChange("");
       attachments.clear();
     } catch {
       return;
@@ -82,10 +87,11 @@ export function SessionComposer({
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
           <PromptInputTextarea
+            ref={textareaRef}
             value={value}
             onChange={(event) => {
               dictation.abort();
-              setValue(event.target.value);
+              onValueChange(event.target.value);
             }}
             onKeyDown={onKeyDown}
             onPaste={attachments.onPaste}

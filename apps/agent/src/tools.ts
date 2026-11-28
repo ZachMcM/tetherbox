@@ -1,5 +1,7 @@
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
+  ASK_QUESTIONNAIRE_TOOL_NAME,
+  askQuestionnaireArgsSchema,
   oauthPresetIds,
   REQUEST_AUTH_TOOL_NAME,
   requestAuthArgsSchema,
@@ -212,6 +214,72 @@ function createAuthTools(): ToolDefinition[] {
   });
 
   return [requestAuth];
+}
+
+function createQuestionnaireTools(): ToolDefinition[] {
+  const questionFields = {
+    id: Type.String({ minLength: 1, maxLength: 64 }),
+    title: Type.String({ minLength: 1, maxLength: 300 }),
+    description: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+    required: Type.Optional(Type.Boolean()),
+  };
+  const choiceFields = {
+    ...questionFields,
+    options: Type.Array(
+      Type.Object({
+        value: Type.String({ minLength: 1, maxLength: 120 }),
+        label: Type.String({ minLength: 1, maxLength: 200 }),
+        description: Type.Optional(Type.String({ minLength: 1, maxLength: 400 })),
+      }),
+      { minItems: 1, maxItems: 20 },
+    ),
+    allowOther: Type.Optional(Type.Boolean()),
+    otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  };
+
+  const askQuestionnaire = defineTool({
+    name: ASK_QUESTIONNAIRE_TOOL_NAME,
+    label: "Ask questionnaire",
+    description:
+      "Show the user an interactive questionnaire inline in chat to gather structured answers (single choice, multiple choice, or freeform text). Use this when you need clarifying choices or structured input before proceeding. After calling it, end your turn; the user's next message will contain their answers.",
+    exposure: "model-only",
+    parameters: Type.Object({
+      title: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 200,
+          description: "Optional heading shown above the questionnaire.",
+        }),
+      ),
+      questions: Type.Array(
+        Type.Union([
+          Type.Object({ kind: Type.Literal("single"), ...choiceFields }),
+          Type.Object({ kind: Type.Literal("multiple"), ...choiceFields }),
+          Type.Object({
+            kind: Type.Literal("text"),
+            ...questionFields,
+            placeholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+          }),
+        ]),
+        { minItems: 1, maxItems: 12 },
+      ),
+    }),
+    async execute(_toolCallId, params) {
+      const parsed = askQuestionnaireArgsSchema.safeParse(params);
+
+      if (!parsed.success) {
+        throw new Error(`ask_questionnaire: ${parsed.error.message}`);
+      }
+
+      const count = parsed.data.questions.length;
+
+      return text(
+        `Showing the user a questionnaire with ${count} ${count === 1 ? "question" : "questions"}. End your turn now; their next message will contain their answers.`,
+      );
+    },
+  });
+
+  return [askQuestionnaire];
 }
 
 function createPollTools(client: InternalClient): ToolDefinition[] {
@@ -484,6 +552,7 @@ export function createBuiltinTools(
     ...createWebTools(),
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
+    ...createQuestionnaireTools(),
     ...createPollTools(client),
     ...createIntegrationTools(client),
     ...createReminderTools(client),
