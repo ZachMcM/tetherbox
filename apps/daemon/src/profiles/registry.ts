@@ -6,21 +6,21 @@ import {
   profileConfigSchema,
   profileIdSchema,
   profileLayout,
-  starterFromManifestSchema,
-  starterKindDirs,
-  starterKindSchema,
-  starterPath,
+  integrationFromManifestSchema,
+  integrationKindDirs,
+  integrationKindSchema,
+  integrationPath,
   webhookSchema,
   type CronJob,
   type EntryName,
   type ProfileConfig,
   type ProfileId,
   type ProfileIssue,
-  type Starter,
-  type StarterKind,
+  type Integration,
+  type IntegrationKind,
   type Webhook,
 } from "@tetherbox/core";
-import { getStarter } from "@tetherbox/starters";
+import { getBuiltinIntegration } from "@tetherbox/starters";
 import { z } from "zod";
 import { isMissing } from "../file-store.ts";
 
@@ -30,7 +30,7 @@ export interface LoadedProfile {
   config: ProfileConfig;
   cron: ReadonlyMap<EntryName, CronJob>;
   webhooks: ReadonlyMap<EntryName, Webhook>;
-  authoredStarters: readonly Starter[];
+  authoredIntegrations: readonly Integration[];
 }
 
 export type ProfileLoad =
@@ -88,22 +88,22 @@ async function loadEntries<T>(
   return entries;
 }
 
-export async function loadStarterDirs({
+export async function loadIntegrationDirs({
   root,
   issues,
   skip,
 }: {
   root: string;
   issues: ProfileIssue[];
-  skip: (id: string, kind: StarterKind) => boolean;
-}): Promise<Starter[]> {
-  const loaded: Starter[] = [];
+  skip: (id: string, kind: IntegrationKind) => boolean;
+}): Promise<Integration[]> {
+  const loaded: Integration[] = [];
 
-  for (const kind of starterKindSchema.options) {
+  for (const kind of integrationKindSchema.options) {
     let entries;
 
     try {
-      entries = await readdir(join(root, starterKindDirs[kind]), { withFileTypes: true });
+      entries = await readdir(join(root, integrationKindDirs[kind]), { withFileTypes: true });
     } catch (error) {
       if (isMissing(error)) {
         continue;
@@ -119,13 +119,13 @@ export async function loadStarterDirs({
 
       const manifestPath = join(
         root,
-        starterPath({ id: entry.name, kind }),
-        profileLayout.starterManifest,
+        integrationPath({ id: entry.name, kind }),
+        profileLayout.integrationManifest,
       );
-      const missingMessage = `missing ${profileLayout.starterManifest}; describe this ${kind} so other profiles can enable it`;
+      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind} so other profiles can enable it`;
 
       try {
-        const parsed = starterFromManifestSchema(entry.name, kind).safeParse(
+        const parsed = integrationFromManifestSchema(entry.name, kind).safeParse(
           await readJson(manifestPath),
         );
 
@@ -170,11 +170,12 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   const webhooksDir = join(dir, profileLayout.webhooksDir);
   const cron = await loadEntries(cronDir, cronJobSchema, issues);
   const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
-  const authoredStarters = await loadStarterDirs({
+  const authoredIntegrations = await loadIntegrationDirs({
     root: dir,
     issues,
-    skip: (starterId, kind) =>
-      config.starters.includes(starterId) && getStarter(starterId)?.kind === kind,
+    skip: (integrationId, kind) =>
+      config.integrations.includes(integrationId) &&
+      getBuiltinIntegration(integrationId)?.kind === kind,
   });
   const profile: LoadedProfile = {
     id,
@@ -182,7 +183,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
     config,
     cron,
     webhooks,
-    authoredStarters,
+    authoredIntegrations,
   };
 
   return { kind: "loaded", profile, issues };

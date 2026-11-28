@@ -13,23 +13,26 @@ import {
 import { basename, dirname, join } from "node:path";
 import {
   RpcError,
-  starterPath,
+  integrationPath,
   type ProfileIssue,
-  type Starter,
-  type StarterCli,
-  type StarterCliAuth,
-  type StarterSource,
-  type StarterSummary,
+  type Integration,
+  type IntegrationCli,
+  type IntegrationCliAuth,
+  type IntegrationSource,
+  type IntegrationSummary,
 } from "@tetherbox/core";
-import { getStarter, starters as builtinStarters, templatesDir } from "@tetherbox/starters";
+import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tetherbox/starters";
 import { z } from "zod";
 import { isMissing } from "../file-store.ts";
 import { commitAll, initRepo } from "./git-repo.ts";
-import { describe, loadStarterDirs, type LoadedProfile } from "./registry.ts";
+import { describe, loadIntegrationDirs, type LoadedProfile } from "./registry.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
-const syncStateSchema = z.object({
+export const LIBRARY_DIR_NAME = "library";
+export const SYNC_STATE_FILE_NAME = "integration-sync.json";
+
+export const syncStateSchema = z.object({
   seen: z.record(z.string(), z.record(z.string(), z.string())),
   removed: z.array(z.string()),
 });
@@ -46,11 +49,11 @@ function withSeen(
   return { ...state, seen: { ...state.seen, [profileId]: { ...state.seen[profileId], ...seen } } };
 }
 
-type CatalogStarter = Starter & { readonly source: StarterSource };
+type CatalogIntegration = Integration & { readonly source: IntegrationSource };
 
-interface CliAuthStarter {
-  readonly starterId: string;
-  readonly cli: StarterCli & { readonly auth: StarterCliAuth };
+interface CliAuthIntegration {
+  readonly integrationId: string;
+  readonly cli: IntegrationCli & { readonly auth: IntegrationCliAuth };
 }
 
 async function isCopied(path: string): Promise<boolean> {
@@ -85,7 +88,7 @@ async function addDirToHash(hash: Hash, dir: string, prefix: string): Promise<vo
   }
 }
 
-async function hashDir(dir: string): Promise<string> {
+export async function hashDir(dir: string): Promise<string> {
   const hash = createHash("sha256");
 
   await addDirToHash(hash, dir, "");
@@ -93,19 +96,19 @@ async function hashDir(dir: string): Promise<string> {
   return hash.digest("hex");
 }
 
-export class StarterCatalog {
+export class IntegrationCatalog {
   readonly #libraryDir: string;
   readonly #stagingDir: string;
   readonly #syncStatePath: string;
-  #library = new Map<string, Starter>();
+  #library = new Map<string, Integration>();
   #libraryHashes = new Map<string, string>();
   #syncState: SyncState = EMPTY_SYNC_STATE;
   #queue: Promise<void> = Promise.resolve();
 
   constructor(dataDir: string) {
-    this.#libraryDir = join(dataDir, "library");
+    this.#libraryDir = join(dataDir, LIBRARY_DIR_NAME);
     this.#stagingDir = join(dataDir, "library-staging");
-    this.#syncStatePath = join(dataDir, "library-sync.json");
+    this.#syncStatePath = join(dataDir, SYNC_STATE_FILE_NAME);
   }
 
   #serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -146,19 +149,19 @@ export class StarterCatalog {
       await initRepo(this.#libraryDir);
 
       const issues: ProfileIssue[] = [];
-      const loaded = await loadStarterDirs({
+      const loaded = await loadIntegrationDirs({
         root: this.#libraryDir,
         issues,
-        skip: (id) => getStarter(id) !== undefined,
+        skip: (id) => getBuiltinIntegration(id) !== undefined,
       });
 
-      this.#library = new Map(loaded.map((starter) => [starter.id, starter]));
+      this.#library = new Map(loaded.map((integration) => [integration.id, integration]));
       this.#libraryHashes = new Map();
 
-      for (const starter of loaded) {
+      for (const integration of loaded) {
         this.#libraryHashes.set(
-          starter.id,
-          await hashDir(join(this.#libraryDir, starterPath(starter))),
+          integration.id,
+          await hashDir(join(this.#libraryDir, integrationPath(integration))),
         );
       }
 
@@ -176,9 +179,9 @@ export class StarterCatalog {
     });
   }
 
-  async #copyToLibrary(source: string, starter: Starter): Promise<void> {
-    const staging = join(this.#stagingDir, starterPath(starter));
-    const destination = join(this.#libraryDir, starterPath(starter));
+  async #copyToLibrary(source: string, integration: Integration): Promise<void> {
+    const staging = join(this.#stagingDir, integrationPath(integration));
+    const destination = join(this.#libraryDir, integrationPath(integration));
 
     try {
       await rm(staging, { recursive: true, force: true });
@@ -197,34 +200,34 @@ export class StarterCatalog {
       const seen: Record<string, string> = {};
       const restored: string[] = [];
 
-      for (const starter of profile.authoredStarters) {
-        const source = join(profile.dir, starterPath(starter));
+      for (const integration of profile.authoredIntegrations) {
+        const source = join(profile.dir, integrationPath(integration));
 
-        if (getStarter(starter.id) !== undefined) {
+        if (getBuiltinIntegration(integration.id) !== undefined) {
           issues.push({
             file: source,
-            message: `"${starter.id}" is a built-in starter id; rename this ${starter.kind} to share it with other profiles`,
+            message: `"${integration.id}" is a built-in integration id; rename this ${integration.kind} to share it with other profiles`,
           });
           continue;
         }
 
-        const existing = this.#library.get(starter.id);
+        const existing = this.#library.get(integration.id);
 
-        if (existing !== undefined && existing.kind !== starter.kind) {
+        if (existing !== undefined && existing.kind !== integration.kind) {
           issues.push({
             file: source,
-            message: `the library already has a ${existing.kind} named "${starter.id}"; rename this ${starter.kind} to share it with other profiles`,
+            message: `the library already has a ${existing.kind} named "${integration.id}"; rename this ${integration.kind} to share it with other profiles`,
           });
           continue;
         }
 
         try {
           const contentHash = await hashDir(source);
-          const removed = this.#syncState.removed.includes(starter.id);
-          const seenHash = this.#syncState.seen[profile.id]?.[starter.id];
+          const removed = this.#syncState.removed.includes(integration.id);
+          const seenHash = this.#syncState.seen[profile.id]?.[integration.id];
 
           if (seenHash === undefined && existing !== undefined) {
-            seen[starter.id] = contentHash;
+            seen[integration.id] = contentHash;
             continue;
           }
 
@@ -232,18 +235,18 @@ export class StarterCatalog {
             continue;
           }
 
-          await this.#copyToLibrary(source, starter);
-          this.#library.set(starter.id, starter);
-          this.#libraryHashes.set(starter.id, contentHash);
-          seen[starter.id] = contentHash;
+          await this.#copyToLibrary(source, integration);
+          this.#library.set(integration.id, integration);
+          this.#libraryHashes.set(integration.id, contentHash);
+          seen[integration.id] = contentHash;
 
           if (removed) {
-            restored.push(starter.id);
+            restored.push(integration.id);
           }
         } catch (error) {
           issues.push({
             file: source,
-            message: `could not copy into the starter library: ${describe(error)}`,
+            message: `could not copy into the integration library: ${describe(error)}`,
           });
         }
       }
@@ -261,7 +264,7 @@ export class StarterCatalog {
       } catch (error) {
         issues.push({
           file: this.#libraryDir,
-          message: `could not record the starter library sync: ${describe(error)}`,
+          message: `could not record the integration library sync: ${describe(error)}`,
         });
       }
 
@@ -269,17 +272,17 @@ export class StarterCatalog {
     });
   }
 
-  all(): CatalogStarter[] {
+  all(): CatalogIntegration[] {
     return [
-      ...builtinStarters.map((starter) => ({ ...starter, source: "builtin" as const })),
+      ...builtinIntegrations.map((integration) => ({ ...integration, source: "builtin" as const })),
       ...[...this.#library.values()]
         .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map((starter) => ({ ...starter, source: "library" as const })),
+        .map((integration) => ({ ...integration, source: "agent" as const })),
     ];
   }
 
-  get(id: string): CatalogStarter | undefined {
-    const builtin = getStarter(id);
+  get(id: string): CatalogIntegration | undefined {
+    const builtin = getBuiltinIntegration(id);
 
     if (builtin !== undefined) {
       return { ...builtin, source: "builtin" };
@@ -287,50 +290,52 @@ export class StarterCatalog {
 
     const library = this.#library.get(id);
 
-    return library === undefined ? undefined : { ...library, source: "library" };
+    return library === undefined ? undefined : { ...library, source: "agent" };
   }
 
-  resolve(ids: readonly string[]): CatalogStarter[] {
+  resolve(ids: readonly string[]): CatalogIntegration[] {
     return [...new Set(ids)].map((id) => {
-      const starter = this.get(id);
+      const integration = this.get(id);
 
-      if (starter === undefined) {
-        throw new RpcError(400, `unknown starter "${id}"`);
+      if (integration === undefined) {
+        throw new RpcError(400, `unknown integration "${id}"`);
       }
 
-      return starter;
+      return integration;
     });
   }
 
   enabledIds(profile: LoadedProfile): string[] {
-    const sharedAuthoredIds = profile.authoredStarters
-      .filter((starter) => this.#library.get(starter.id)?.kind === starter.kind)
-      .map((starter) => starter.id);
+    const sharedAuthoredIds = profile.authoredIntegrations
+      .filter((integration) => this.#library.get(integration.id)?.kind === integration.kind)
+      .map((integration) => integration.id);
 
-    return [...new Set([...profile.config.starters, ...sharedAuthoredIds])].filter(
+    return [...new Set([...profile.config.integrations, ...sharedAuthoredIds])].filter(
       (id) => this.get(id) !== undefined,
     );
   }
 
-  getCliAuth(id: string): CliAuthStarter | undefined {
+  getCliAuth(id: string): CliAuthIntegration | undefined {
     const cli = this.get(id)?.cli;
 
-    return cli?.auth === undefined ? undefined : { starterId: id, cli: { ...cli, auth: cli.auth } };
+    return cli?.auth === undefined
+      ? undefined
+      : { integrationId: id, cli: { ...cli, auth: cli.auth } };
   }
 
   copyInto({
     profileId,
     profileDir,
-    starter,
+    integration,
   }: {
     profileId: string;
     profileDir: string;
-    starter: CatalogStarter;
+    integration: CatalogIntegration;
   }): Promise<void> {
-    const path = starterPath(starter);
+    const path = integrationPath(integration);
     const destination = join(profileDir, path);
 
-    if (starter.source === "builtin") {
+    if (integration.source === "builtin") {
       return cp(join(templatesDir, path), destination, { recursive: true });
     }
 
@@ -344,7 +349,7 @@ export class StarterCatalog {
       const contentHash = await hashDir(destination);
 
       await this.#saveSyncState((state) =>
-        withSeen(state, profileId, { [starter.id]: contentHash }),
+        withSeen(state, profileId, { [integration.id]: contentHash }),
       );
     });
   }
@@ -353,11 +358,11 @@ export class StarterCatalog {
     const updates: string[] = [];
 
     for (const id of this.enabledIds(profile)) {
-      const starter = this.#library.get(id);
+      const integration = this.#library.get(id);
       const seenHash = this.#syncState.seen[profile.id]?.[id];
 
       if (
-        starter === undefined ||
+        integration === undefined ||
         seenHash === undefined ||
         seenHash === this.#libraryHashes.get(id)
       ) {
@@ -365,7 +370,7 @@ export class StarterCatalog {
       }
 
       try {
-        if ((await hashDir(join(profile.dir, starterPath(starter)))) === seenHash) {
+        if ((await hashDir(join(profile.dir, integrationPath(integration)))) === seenHash) {
           updates.push(id);
         }
       } catch (error) {
@@ -380,42 +385,50 @@ export class StarterCatalog {
 
   updateProfileCopy({
     profile,
-    starterId,
+    integrationId,
   }: {
     profile: LoadedProfile;
-    starterId: string;
+    integrationId: string;
   }): Promise<void> {
-    const starter = this.get(starterId);
+    const integration = this.get(integrationId);
 
-    if (starter?.source !== "library" || !this.enabledIds(profile).includes(starterId)) {
-      throw new RpcError(400, `"${starterId}" is not a library starter enabled in this profile`);
+    if (integration?.source !== "agent" || !this.enabledIds(profile).includes(integrationId)) {
+      throw new RpcError(
+        400,
+        `"${integrationId}" is not a library integration enabled in this profile`,
+      );
     }
 
-    return this.copyInto({ profileId: profile.id, profileDir: profile.dir, starter });
+    return this.copyInto({ profileId: profile.id, profileDir: profile.dir, integration });
   }
 
-  remove(starterId: string): Promise<void> {
+  remove(integrationId: string): Promise<void> {
     return this.#serialize(async () => {
-      const starter = this.#library.get(starterId);
+      const integration = this.#library.get(integrationId);
 
-      if (starter === undefined) {
-        throw new RpcError(404, `"${starterId}" is not in the starter library`);
+      if (integration === undefined) {
+        throw new RpcError(404, `"${integrationId}" is not in the integration library`);
       }
 
-      await rm(join(this.#libraryDir, starterPath(starter)), { recursive: true, force: true });
-      await commitAll(this.#libraryDir, `Remove ${starterId}`);
-      this.#library.delete(starterId);
-      this.#libraryHashes.delete(starterId);
+      await rm(join(this.#libraryDir, integrationPath(integration)), {
+        recursive: true,
+        force: true,
+      });
+      await commitAll(this.#libraryDir, `Remove ${integrationId}`);
+      this.#library.delete(integrationId);
+      this.#libraryHashes.delete(integrationId);
       await this.#saveSyncState((state) => ({
         ...state,
-        removed: state.removed.includes(starterId) ? state.removed : [...state.removed, starterId],
+        removed: state.removed.includes(integrationId)
+          ? state.removed
+          : [...state.removed, integrationId],
       }));
     });
   }
 
-  summaries(): StarterSummary[] {
-    return this.all().map(({ cli, connectionCheck, ...starter }) => ({
-      ...starter,
+  summaries(): IntegrationSummary[] {
+    return this.all().map(({ cli, connectionCheck, ...integration }) => ({
+      ...integration,
       ...(cli !== undefined
         ? { cli: { binary: cli.binary, hasAuth: cli.auth !== undefined } }
         : {}),

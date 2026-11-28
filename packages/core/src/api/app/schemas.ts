@@ -10,13 +10,13 @@ import {
   type Buddy,
   type ModelEffort,
   type ModelSelection,
-  starterConfigSchema,
+  integrationConfigSchema,
   type CronJob,
   type ProfileConfig,
   type ProfileIssue,
   type Webhook,
 } from "../../profile.ts";
-import type { Starter, StarterSource } from "../../starter.ts";
+import type { Integration, IntegrationSource } from "../../integration.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { secretBindingSchema } from "../../secrets.ts";
 
@@ -32,8 +32,8 @@ export const updateProfileInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
   model: modelSelectionSchema.nullable().optional(),
   buddy: buddySchema.optional(),
-  starters: z.array(z.string().min(1)).optional(),
-  starterConfig: starterConfigSchema.optional(),
+  integrations: z.array(z.string().min(1)).optional(),
+  integrationConfig: integrationConfigSchema.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
@@ -100,12 +100,12 @@ export const cliAuthRespondInputSchema = z.object({
 });
 export type CliAuthRespondInput = z.infer<typeof cliAuthRespondInputSchema>;
 
-export const checkStarterConnectionInputSchema = z.object({
+export const checkIntegrationConnectionInputSchema = z.object({
   config: z.record(z.string(), z.string()),
 });
-export type CheckStarterConnectionInput = z.infer<typeof checkStarterConnectionInputSchema>;
+export type CheckIntegrationConnectionInput = z.infer<typeof checkIntegrationConnectionInputSchema>;
 
-export type StarterConnectionCheckResult = { ok: true } | { ok: false; error: string };
+export type IntegrationConnectionCheckResult = { ok: true } | { ok: false; error: string };
 
 export interface ProfileCronSummary {
   name: EntryName;
@@ -141,16 +141,16 @@ export interface ProfileDetail extends ProfileRecord {
   pollJobs: RegisteredPollJob[];
   reminders: ScheduledReminder[];
   issues: ProfileIssue[];
-  starterUpdates: string[];
+  integrationUpdates: string[];
 }
 
-export type StarterSummary = Omit<Starter, "cli" | "connectionCheck"> & {
-  source: StarterSource;
+export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {
+  source: IntegrationSource;
   cli?: { binary: string; hasAuth: boolean };
   hasConnectionCheck: boolean;
 };
 
-export type StarterCliStatus =
+export type IntegrationCliStatus =
   | { kind: "missing" }
   | {
       kind: "installed";
@@ -158,14 +158,14 @@ export type StarterCliStatus =
     }
   | { kind: "error"; message: string };
 
-export interface StarterCliStatusEntry {
-  starterId: string;
+export interface IntegrationCliStatusEntry {
+  integrationId: string;
   name: string;
   binary: string;
   hasInstall: boolean;
   installDescription?: string;
   hasAuth: boolean;
-  status: StarterCliStatus;
+  status: IntegrationCliStatus;
 }
 
 export interface LlmProviderStatus {

@@ -3,27 +3,27 @@ import type {
   OAuthPresetSummary,
   OAuthStatusEntry,
   ProfileDetail,
-  StarterConfig,
-  StarterSummary,
+  IntegrationConfig,
+  IntegrationSummary,
 } from "@tetherbox/core/app";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Switch } from "@tetherbox/ui/components/switch";
 import type { CliInstallRunner } from "../../cli-setup/use-cli-install-runner.ts";
-import { StarterBadges } from "../../starter-setup/starter-badges.tsx";
-import { StarterConfigFields } from "../../starter-setup/starter-config-fields.tsx";
-import { StarterVmSetupPanels } from "../../starter-setup/starter-vm-setup-panels.tsx";
+import { IntegrationBadges } from "../../integration-setup/integration-badges.tsx";
+import { IntegrationConfigFields } from "../../integration-setup/integration-config-fields.tsx";
+import { IntegrationVmSetupPanels } from "../../integration-setup/integration-vm-setup-panels.tsx";
 import {
-  starterFieldKey,
-  validateStarterFields,
-  type StarterReadiness,
-} from "../../../lib/starter-readiness.ts";
-import { StarterIcon } from "../../starter-icons.tsx";
-import { starterStatusBadge } from "./starter-status-badge.tsx";
+  integrationFieldKey,
+  validateIntegrationFields,
+  type IntegrationReadiness,
+} from "../../../lib/integration-readiness.ts";
+import { IntegrationIcon } from "../../integration-icons.tsx";
+import { integrationStatusBadge } from "./integration-status-badge.tsx";
 
-export function StarterCatalogRow({
+export function IntegrationCatalogRow({
   profile,
-  starter,
+  integration,
   enabled,
   readiness,
   oauthPresets,
@@ -41,9 +41,9 @@ export function StarterCatalogRow({
   onCancelPending,
 }: {
   profile: ProfileDetail;
-  starter: StarterSummary;
+  integration: IntegrationSummary;
   enabled: boolean;
-  readiness: StarterReadiness | undefined;
+  readiness: IntegrationReadiness | undefined;
   oauthPresets: readonly OAuthPresetSummary[];
   oauthLogins: readonly OAuthStatusEntry[];
   installRunner: CliInstallRunner;
@@ -58,7 +58,7 @@ export function StarterCatalogRow({
   onSaveConfig: (values: Record<string, string>) => Promise<void>;
   onCancelPending: () => void;
 }) {
-  const savedFields = profile.config.starterConfig[starter.id] ?? {};
+  const savedFields = profile.config.integrationConfig[integration.id] ?? {};
   const savedSignature = JSON.stringify(savedFields);
   const [draftState, setDraftState] = useState<{
     signature: string;
@@ -75,28 +75,28 @@ export function StarterCatalogRow({
     setDraftState({ signature: savedSignature, values: savedFields, errors: {} });
   };
 
-  const effectiveStarterConfig: StarterConfig = {
-    ...profile.config.starterConfig,
-    [starter.id]: draftFields,
+  const effectiveIntegrationConfig: IntegrationConfig = {
+    ...profile.config.integrationConfig,
+    [integration.id]: draftFields,
   };
 
-  const hasConfigFields = starter.configFields.length > 0;
+  const hasConfigFields = integration.configFields.length > 0;
   const configDirty =
     pendingEnable ||
-    starter.configFields.some(
+    integration.configFields.some(
       (field) => (draftFields[field.key] ?? "").trim() !== (savedFields[field.key] ?? ""),
     );
   const hasDetailContent =
     hasConfigFields ||
-    starter.secrets.length > 0 ||
-    starter.oauthPreset !== undefined ||
-    starter.cli !== undefined ||
-    starter.setupNote !== undefined;
+    integration.secrets.length > 0 ||
+    integration.oauthPreset !== undefined ||
+    integration.cli !== undefined ||
+    integration.setupNote !== undefined;
 
   const handleConfigSubmit = async (event: FormEvent) => {
     event.preventDefault();
 
-    const validation = validateStarterFields(starter, effectiveStarterConfig);
+    const validation = validateIntegrationFields(integration, effectiveIntegrationConfig);
 
     if (!validation.ok) {
       setDraftState({
@@ -141,9 +141,9 @@ export function StarterCatalogRow({
           ) : (
             <span className="size-3.5 shrink-0" />
           )}
-          <StarterIcon starter={starter} />
-          <span className="truncate text-sm font-medium">{starter.name}</span>
-          <StarterBadges starter={starter} />
+          <IntegrationIcon integration={integration} />
+          <span className="truncate text-sm font-medium">{integration.name}</span>
+          <IntegrationBadges integration={integration} />
         </button>
 
         <div className="flex shrink-0 items-center gap-2.5">
@@ -158,7 +158,12 @@ export function StarterCatalogRow({
               {updating ? "Updating…" : "Update"}
             </Button>
           )}
-          {starterStatusBadge(starter, enabled, readiness, profile.config.starterConfig)}
+          {integrationStatusBadge(
+            integration,
+            enabled,
+            readiness,
+            profile.config.integrationConfig,
+          )}
           {enabled && hasDetailContent && (
             <Button type="button" variant="ghost" size="xs" onClick={onToggleExpand}>
               {expanded ? "Done" : "Configure"}
@@ -168,7 +173,7 @@ export function StarterCatalogRow({
             size="sm"
             checked={enabled || pendingEnable}
             disabled={busy}
-            aria-label={`Enable ${starter.name}`}
+            aria-label={`Enable ${integration.name}`}
             onCheckedChange={(checked) => {
               if (!checked) {
                 resetDraft();
@@ -184,14 +189,14 @@ export function StarterCatalogRow({
         <div className="space-y-4 border-t border-border/60 bg-muted/20 px-4 py-3.5">
           {hasConfigFields && (
             <form onSubmit={(event) => void handleConfigSubmit(event)} className="space-y-2.5">
-              <StarterConfigFields
+              <IntegrationConfigFields
                 idPrefix={`profile-${profile.id}`}
-                starter={starter}
+                integration={integration}
                 values={draftFields}
                 fieldErrors={fieldErrors}
                 canTestConnection={!readiness?.needsBinaryInstall}
                 onChange={(fieldKey, value) => {
-                  const key = starterFieldKey(starter.id, fieldKey);
+                  const key = integrationFieldKey(integration.id, fieldKey);
                   const nextErrors = { ...fieldErrors };
 
                   delete nextErrors[key];
@@ -223,7 +228,7 @@ export function StarterCatalogRow({
                     {savingConfig
                       ? "Saving…"
                       : pendingEnable
-                        ? `Enable ${starter.name}`
+                        ? `Enable ${integration.name}`
                         : "Save settings"}
                   </Button>
                 </div>
@@ -231,10 +236,10 @@ export function StarterCatalogRow({
             </form>
           )}
 
-          <StarterVmSetupPanels
-            starter={starter}
+          <IntegrationVmSetupPanels
+            integration={integration}
             readiness={readiness}
-            starterConfig={effectiveStarterConfig}
+            integrationConfig={effectiveIntegrationConfig}
             oauthPresets={oauthPresets}
             oauthLogins={oauthLogins}
             installRunner={installRunner}

@@ -36,15 +36,15 @@ export const modelSelectionSchema = requireSupportedAuth(
 );
 export type ModelSelection = z.infer<typeof modelSelectionSchema>;
 
-export const starterConfigSchema = z.record(
+export const integrationConfigSchema = z.record(
   z.string().min(1),
   z.record(z.string().min(1), z.string().min(1)),
 );
-export type StarterConfig = z.infer<typeof starterConfigSchema>;
+export type IntegrationConfig = z.infer<typeof integrationConfigSchema>;
 
 export const profileConfigSchema = z.object({
-  starters: z.array(z.string().min(1)).default([]),
-  starterConfig: starterConfigSchema.default({}),
+  integrations: z.array(z.string().min(1)).default([]),
+  integrationConfig: integrationConfigSchema.default({}),
 });
 export type ProfileConfig = z.infer<typeof profileConfigSchema>;
 

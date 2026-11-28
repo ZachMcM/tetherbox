@@ -116,7 +116,7 @@ async function devinRequest(
   if (orgId === undefined || orgId === "") {
     return {
       kind: "text",
-      text: "Missing Devin organization ID. Set starterConfig.devin.orgId in profile.json or pass orgId.",
+      text: "Missing Devin organization ID. Set integrationConfig.devin.orgId in profile.json or pass orgId.",
     };
   }
 
@@ -169,7 +169,7 @@ export default {
         type: "object",
         properties: {
           prompt: { type: "string", description: "Task instructions for Devin." },
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
           repos: {
             type: "array",
             items: { type: "string" },
@@ -237,7 +237,7 @@ export default {
       parameters: {
         type: "object",
         properties: {
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
           limit: { type: "number", description: "Maximum number of sessions to return." },
           after: { type: "string", description: "Pagination cursor from a previous response." },
           tags: {
@@ -285,7 +285,7 @@ export default {
         type: "object",
         properties: {
           sessionId: { type: "string", description: "Devin session ID (e.g. devin-...)." },
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
         },
         required: ["sessionId"],
         additionalProperties: false,
@@ -308,7 +308,7 @@ export default {
         type: "object",
         properties: {
           sessionId: { type: "string", description: "Devin session ID." },
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
           limit: { type: "number", description: "Maximum number of messages to return." },
           after: { type: "string", description: "Pagination cursor from a previous response." },
         },
@@ -352,7 +352,7 @@ export default {
             items: { type: "string" },
             description: "Optional attachment URLs.",
           },
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
         },
         required: ["sessionId", "message"],
         additionalProperties: false,
@@ -382,7 +382,7 @@ export default {
         type: "object",
         properties: {
           sessionId: { type: "string", description: "Devin session ID." },
-          orgId: { type: "string", description: "Override starterConfig.devin.orgId." },
+          orgId: { type: "string", description: "Override integrationConfig.devin.orgId." },
         },
         required: ["sessionId"],
         additionalProperties: false,

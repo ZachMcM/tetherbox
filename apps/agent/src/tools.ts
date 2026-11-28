@@ -149,7 +149,7 @@ function describeAuthRequest(request: AuthRequest): string {
     case "oauth":
       return `the ${request.preset} OAuth connection`;
     case "cli-login":
-      return `the ${request.starter} CLI login`;
+      return `the ${request.integration} CLI login`;
     default: {
       const exhaustive: never = request;
 
@@ -163,7 +163,7 @@ function createAuthTools(): ToolDefinition[] {
     name: REQUEST_AUTH_TOOL_NAME,
     label: "Request auth",
     description:
-      "Show the user a setup card in chat for auth this profile needs. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to sign in to a starter's CLI. Call `check_secret` first and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show the user a setup card in chat for auth this profile needs. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to sign in to an integration's CLI. Call `check_secret` first and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({
@@ -194,7 +194,7 @@ function createAuthTools(): ToolDefinition[] {
         }),
         Type.Object({
           kind: Type.Literal("cli-login"),
-          starter: Type.String({ pattern: SLUG_PATTERN }),
+          integration: Type.String({ pattern: SLUG_PATTERN }),
         }),
       ]),
     }),

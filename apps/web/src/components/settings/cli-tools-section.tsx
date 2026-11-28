@@ -19,10 +19,11 @@ export function CliToolsSection() {
 
   const clis = cliStatusQuery.data?.clis ?? [];
   const missingOrInstalling = clis.filter(
-    (entry) => entry.status.kind === "missing" || installRunner.jobs[entry.starterId] !== undefined,
+    (entry) =>
+      entry.status.kind === "missing" || installRunner.jobs[entry.integrationId] !== undefined,
   );
   const installedCount = clis.filter((entry) =>
-    isCliInstalled(entry, installRunner.jobs[entry.starterId]),
+    isCliInstalled(entry, installRunner.jobs[entry.integrationId]),
   ).length;
 
   return (
@@ -62,7 +63,10 @@ export function CliToolsSection() {
 
           <div className="space-y-3">
             {clis.map((entry) => (
-              <div key={entry.starterId} className="rounded-xl border border-border bg-card p-3.5">
+              <div
+                key={entry.integrationId}
+                className="rounded-xl border border-border bg-card p-3.5"
+              >
                 <CliAuthFlowPanel entry={entry} installRunner={installRunner} />
               </div>
             ))}

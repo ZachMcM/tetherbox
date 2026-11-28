@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const cliInstallJobBaseSchema = {
   id: z.string(),
-  starterId: z.string(),
+  integrationId: z.string(),
   binary: z.string(),
   output: z.string(),
 };
@@ -38,7 +38,7 @@ export type CliAuthFlowEvent = z.infer<typeof cliAuthFlowEventSchema>;
 
 const cliAuthFlowBaseSchema = {
   id: z.string(),
-  starterId: z.string(),
+  integrationId: z.string(),
   binary: z.string(),
   events: z.array(cliAuthFlowEventSchema),
   output: z.string(),

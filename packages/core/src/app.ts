@@ -13,5 +13,5 @@ export * from "./profile.ts";
 export * from "./reminder.ts";
 export * from "./secrets.ts";
 export * from "./session.ts";
-export * from "./starter.ts";
+export * from "./integration.ts";
 export * from "./turn.ts";

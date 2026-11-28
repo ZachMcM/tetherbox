@@ -2,7 +2,7 @@ import { z } from "zod";
 import { secretKeySchema } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { proxySecretBindingSchema } from "./secrets.ts";
-import { starterIdSchema } from "./starter.ts";
+import { integrationIdSchema } from "./integration.ts";
 
 export const REQUEST_AUTH_TOOL_NAME = "request_auth";
 
@@ -18,7 +18,7 @@ export const authRequestSchema = z.discriminatedUnion("kind", [
     binding: requestableSecretBindingSchema,
   }),
   z.object({ kind: z.literal("oauth"), preset: oauthPresetSchema }),
-  z.object({ kind: z.literal("cli-login"), starter: starterIdSchema }),
+  z.object({ kind: z.literal("cli-login"), integration: integrationIdSchema }),
 ]);
 export type AuthRequest = z.infer<typeof authRequestSchema>;
 

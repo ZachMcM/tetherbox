@@ -1,44 +1,47 @@
 import {
-  starterConfigFieldSchemas,
+  integrationConfigFieldSchemas,
   type OAuthPresetId,
   type OAuthStatusEntry,
   type SecretListEntry,
-  type StarterCategory,
-  type StarterCliStatusEntry,
-  type StarterConfig,
-  type StarterSecret,
-  type StarterSummary,
+  type IntegrationCategory,
+  type IntegrationCliStatusEntry,
+  type IntegrationConfig,
+  type IntegrationSecret,
+  type IntegrationSummary,
   type CliInstallJobState,
 } from "@tetherbox/core/app";
 
-export const STARTER_CATEGORY_ORDER: readonly { category: StarterCategory; label: string }[] = [
+export const INTEGRATION_CATEGORY_ORDER: readonly {
+  category: IntegrationCategory;
+  label: string;
+}[] = [
   { category: "integration", label: "Integrations" },
   { category: "harness", label: "Coding harnesses" },
   { category: "cli", label: "CLIs" },
 ];
 
-export function starterKindLabel(starter: StarterSummary): string {
-  if (starter.kind === "module") {
+export function integrationKindLabel(integration: IntegrationSummary): string {
+  if (integration.kind === "module") {
     return "Module";
   }
 
-  return starter.cli !== undefined ? "Skill + CLI" : "Skill";
+  return integration.cli !== undefined ? "Skill + CLI" : "Skill";
 }
 
-export function starterFieldKey(starterId: string, fieldKey: string): string {
-  return `${starterId}.${fieldKey}`;
+export function integrationFieldKey(integrationId: string, fieldKey: string): string {
+  return `${integrationId}.${fieldKey}`;
 }
 
-export interface StarterReadinessInput {
+export interface IntegrationReadinessInput {
   readonly secrets: readonly SecretListEntry[] | undefined;
   readonly oauthLogins: readonly OAuthStatusEntry[] | undefined;
-  readonly cliStatuses: readonly StarterCliStatusEntry[] | undefined;
+  readonly cliStatuses: readonly IntegrationCliStatusEntry[] | undefined;
 }
 
-export interface StarterReadiness {
-  readonly missingSecrets: readonly StarterSecret[];
+export interface IntegrationReadiness {
+  readonly missingSecrets: readonly IntegrationSecret[];
   readonly missingOAuthPreset: OAuthPresetId | undefined;
-  readonly cliEntry: StarterCliStatusEntry | undefined;
+  readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
   readonly hasUnverifiedCliAuth: boolean;
@@ -47,13 +50,13 @@ export interface StarterReadiness {
   readonly isVmReady: boolean;
 }
 
-export function getStarterReadiness(
-  starter: StarterSummary,
-  input: StarterReadinessInput,
-): StarterReadiness {
-  const secretsLoaded = starter.secrets.length === 0 || input.secrets !== undefined;
-  const oauthLoaded = starter.oauthPreset === undefined || input.oauthLogins !== undefined;
-  const cliLoaded = starter.cli === undefined || input.cliStatuses !== undefined;
+export function getIntegrationReadiness(
+  integration: IntegrationSummary,
+  input: IntegrationReadinessInput,
+): IntegrationReadiness {
+  const secretsLoaded = integration.secrets.length === 0 || input.secrets !== undefined;
+  const oauthLoaded = integration.oauthPreset === undefined || input.oauthLogins !== undefined;
+  const cliLoaded = integration.cli === undefined || input.cliStatuses !== undefined;
   const isStatusLoaded = secretsLoaded && oauthLoaded && cliLoaded;
 
   const storedSecretKeys = new Set(input.secrets?.map((entry) => entry.key));
@@ -63,26 +66,28 @@ export function getStarterReadiness(
   const missingSecrets =
     input.secrets === undefined
       ? []
-      : starter.secrets.filter((secret) => !storedSecretKeys.has(secret.key));
+      : integration.secrets.filter((secret) => !storedSecretKeys.has(secret.key));
   const missingOAuthPreset =
     input.oauthLogins !== undefined &&
-    starter.oauthPreset !== undefined &&
-    !connectedPresets.has(starter.oauthPreset)
-      ? starter.oauthPreset
+    integration.oauthPreset !== undefined &&
+    !connectedPresets.has(integration.oauthPreset)
+      ? integration.oauthPreset
       : undefined;
-  const cliEntry = input.cliStatuses?.find((entry) => entry.starterId === starter.id);
+  const cliEntry = input.cliStatuses?.find((entry) => entry.integrationId === integration.id);
   const needsBinaryInstall = cliEntry?.status.kind === "missing";
   const needsCliAuth =
-    starter.cli?.hasAuth === true &&
+    integration.cli?.hasAuth === true &&
     cliEntry !== undefined &&
     (cliEntry.status.kind === "missing" ||
       (cliEntry.status.kind === "installed" && cliEntry.status.auth === "unauthenticated"));
   const hasUnverifiedCliAuth =
-    starter.cli?.hasAuth === true &&
+    integration.cli?.hasAuth === true &&
     cliEntry?.status.kind === "installed" &&
     cliEntry.status.auth === "unknown";
   const hasVmRequirements =
-    starter.secrets.length > 0 || starter.oauthPreset !== undefined || starter.cli !== undefined;
+    integration.secrets.length > 0 ||
+    integration.oauthPreset !== undefined ||
+    integration.cli !== undefined;
   const isVmReady =
     isStatusLoaded &&
     missingSecrets.length === 0 &&
@@ -105,28 +110,31 @@ export function getStarterReadiness(
 }
 
 export function selectInstallEntries(
-  starters: readonly StarterSummary[],
-  readinessById: ReadonlyMap<string, StarterReadiness>,
+  integrations: readonly IntegrationSummary[],
+  readinessById: ReadonlyMap<string, IntegrationReadiness>,
   installRunner: { readonly jobs: Readonly<Record<string, CliInstallJobState>> },
-): StarterCliStatusEntry[] {
-  return starters.flatMap((starter) => {
-    const entry = readinessById.get(starter.id)?.cliEntry;
+): IntegrationCliStatusEntry[] {
+  return integrations.flatMap((integration) => {
+    const entry = readinessById.get(integration.id)?.cliEntry;
 
     if (entry === undefined) {
       return [];
     }
 
-    const job = installRunner.jobs[starter.id];
+    const job = installRunner.jobs[integration.id];
 
     return entry.status.kind === "missing" || job !== undefined ? [entry] : [];
   });
 }
 
-export function isStarterConfigValid(starter: StarterSummary, draftConfig: StarterConfig): boolean {
-  for (const field of starter.configFields) {
-    const rawValue = draftConfig[starter.id]?.[field.key] ?? "";
+export function isIntegrationConfigValid(
+  integration: IntegrationSummary,
+  draftConfig: IntegrationConfig,
+): boolean {
+  for (const field of integration.configFields) {
+    const rawValue = draftConfig[integration.id]?.[field.key] ?? "";
 
-    if (!starterConfigFieldSchemas[field.kind].safeParse(rawValue).success) {
+    if (!integrationConfigFieldSchemas[field.kind].safeParse(rawValue).success) {
       return false;
     }
   }
@@ -134,25 +142,25 @@ export function isStarterConfigValid(starter: StarterSummary, draftConfig: Start
   return true;
 }
 
-export function validateStarterFields(
-  starter: StarterSummary,
-  draftConfig: StarterConfig,
+export function validateIntegrationFields(
+  integration: IntegrationSummary,
+  draftConfig: IntegrationConfig,
 ):
   | { ok: true; values: Record<string, string> | undefined }
   | { ok: false; errors: Record<string, string> } {
-  if (starter.configFields.length === 0) {
+  if (integration.configFields.length === 0) {
     return { ok: true, values: undefined };
   }
 
   const errors: Record<string, string> = {};
   const values: Record<string, string> = {};
 
-  for (const field of starter.configFields) {
-    const rawValue = draftConfig[starter.id]?.[field.key] ?? "";
-    const parsed = starterConfigFieldSchemas[field.kind].safeParse(rawValue);
+  for (const field of integration.configFields) {
+    const rawValue = draftConfig[integration.id]?.[field.key] ?? "";
+    const parsed = integrationConfigFieldSchemas[field.kind].safeParse(rawValue);
 
     if (!parsed.success) {
-      errors[starterFieldKey(starter.id, field.key)] =
+      errors[integrationFieldKey(integration.id, field.key)] =
         parsed.error.issues[0]?.message ?? "Invalid value";
       continue;
     }
@@ -167,21 +175,21 @@ export function validateStarterFields(
   return { ok: true, values };
 }
 
-export function validateSelectedStarterConfig(
-  starters: readonly StarterSummary[],
+export function validateSelectedIntegrationConfig(
+  integrations: readonly IntegrationSummary[],
   selectedIds: readonly string[],
-  draftConfig: StarterConfig,
-): { ok: true; config: StarterConfig } | { ok: false; errors: Record<string, string> } {
+  draftConfig: IntegrationConfig,
+): { ok: true; config: IntegrationConfig } | { ok: false; errors: Record<string, string> } {
   const selectedSet = new Set(selectedIds);
   const errors: Record<string, string> = {};
   const cleaned: Record<string, Record<string, string>> = {};
 
-  for (const starter of starters) {
-    if (!selectedSet.has(starter.id)) {
+  for (const integration of integrations) {
+    if (!selectedSet.has(integration.id)) {
       continue;
     }
 
-    const validation = validateStarterFields(starter, draftConfig);
+    const validation = validateIntegrationFields(integration, draftConfig);
 
     if (!validation.ok) {
       Object.assign(errors, validation.errors);
@@ -189,7 +197,7 @@ export function validateSelectedStarterConfig(
     }
 
     if (validation.values !== undefined) {
-      cleaned[starter.id] = validation.values;
+      cleaned[integration.id] = validation.values;
     }
   }
 
@@ -200,26 +208,26 @@ export function validateSelectedStarterConfig(
   return { ok: true, config: cleaned };
 }
 
-export function starterNeedsSetupStep(
-  starter: StarterSummary,
-  readiness: StarterReadiness,
+export function integrationNeedsSetupStep(
+  integration: IntegrationSummary,
+  readiness: IntegrationReadiness,
 ): boolean {
   return (
     !readiness.isVmReady ||
-    starter.configFields.length > 0 ||
+    integration.configFields.length > 0 ||
     readiness.hasUnverifiedCliAuth ||
-    starter.setupNote !== undefined
+    integration.setupNote !== undefined
   );
 }
 
 export function countIncompleteVmItems(
-  starters: readonly StarterSummary[],
-  readinessById: ReadonlyMap<string, StarterReadiness>,
+  integrations: readonly IntegrationSummary[],
+  readinessById: ReadonlyMap<string, IntegrationReadiness>,
 ): number {
   let count = 0;
 
-  for (const starter of starters) {
-    const readiness = readinessById.get(starter.id);
+  for (const integration of integrations) {
+    const readiness = readinessById.get(integration.id);
 
     if (readiness === undefined) {
       continue;
@@ -243,16 +251,18 @@ export function countIncompleteVmItems(
   return count;
 }
 
-export function describeStarterAdditions(starters: readonly StarterSummary[]): string | null {
-  if (starters.length === 0) {
+export function describeIntegrationAdditions(
+  integrations: readonly IntegrationSummary[],
+): string | null {
+  if (integrations.length === 0) {
     return null;
   }
 
   let modules = 0;
   let skills = 0;
 
-  for (const starter of starters) {
-    if (starter.kind === "module") {
+  for (const integration of integrations) {
+    if (integration.kind === "module") {
       modules += 1;
     } else {
       skills += 1;

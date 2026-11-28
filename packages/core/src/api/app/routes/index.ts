@@ -8,7 +8,7 @@ import { createPushRoutes, type PushHandlers } from "./push.ts";
 import { createSecretRoutes, type SecretHandlers } from "./secrets.ts";
 import { createSessionRoutes, type SessionHandlers } from "./sessions.ts";
 import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
-import { createStarterRoutes, type StarterHandlers } from "./starters.ts";
+import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 
 export type {
   CliHandlers,
@@ -19,13 +19,13 @@ export type {
   SecretHandlers,
   SessionHandlers,
   SettingsHandlers,
-  StarterHandlers,
+  IntegrationHandlers,
 };
 
 export interface AppApiHandlers {
   settings: SettingsHandlers;
   profiles: ProfileHandlers;
-  starters: StarterHandlers;
+  integrations: IntegrationHandlers;
   clis: CliHandlers;
   sessions: SessionHandlers;
   secrets: SecretHandlers;
@@ -54,7 +54,7 @@ export function createAppApi(handlers: AppApiHandlers) {
     })
     .route("/", createSettingsRoutes(handlers.settings))
     .route("/", createProfileRoutes(handlers.profiles))
-    .route("/", createStarterRoutes(handlers.starters))
+    .route("/", createIntegrationRoutes(handlers.integrations))
     .route("/", createCliRoutes(handlers.clis))
     .route("/", createSessionRoutes(handlers.sessions))
     .route("/", createSecretRoutes(handlers.secrets))

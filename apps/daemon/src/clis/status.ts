@@ -1,5 +1,10 @@
-import type { Starter, StarterCli, StarterCliStatus, StarterCliStatusEntry } from "@tetherbox/core";
-import type { StarterCatalog } from "../profiles/starter-catalog.ts";
+import type {
+  Integration,
+  IntegrationCli,
+  IntegrationCliStatus,
+  IntegrationCliStatusEntry,
+} from "@tetherbox/core";
+import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
 import type { AgentProcessRunner } from "./agent-process.ts";
 
 type BinaryProbeResult =
@@ -39,7 +44,10 @@ export async function probeBinary(
   return { kind: "error", message: result.stderr.trim() || `failed to check "${binary}"` };
 }
 
-async function inspectCli(runner: AgentProcessRunner, cli: StarterCli): Promise<StarterCliStatus> {
+async function inspectCli(
+  runner: AgentProcessRunner,
+  cli: IntegrationCli,
+): Promise<IntegrationCliStatus> {
   const probe = await probeBinary(runner, cli.binary);
 
   switch (probe.kind) {
@@ -74,29 +82,32 @@ async function inspectCli(runner: AgentProcessRunner, cli: StarterCli): Promise<
 
 export class CliStatusProbe {
   readonly #runner: AgentProcessRunner;
-  readonly #catalog: StarterCatalog;
+  readonly #catalog: IntegrationCatalog;
 
-  constructor({ runner, catalog }: { runner: AgentProcessRunner; catalog: StarterCatalog }) {
+  constructor({ runner, catalog }: { runner: AgentProcessRunner; catalog: IntegrationCatalog }) {
     this.#runner = runner;
     this.#catalog = catalog;
   }
 
-  async list(): Promise<StarterCliStatusEntry[]> {
-    const cliStarters: readonly (Starter & { readonly cli: StarterCli })[] = this.#catalog
-      .all()
-      .flatMap((starter) => (starter.cli === undefined ? [] : [{ ...starter, cli: starter.cli }]));
+  async list(): Promise<IntegrationCliStatusEntry[]> {
+    const cliIntegrations: readonly (Integration & { readonly cli: IntegrationCli })[] =
+      this.#catalog
+        .all()
+        .flatMap((integration) =>
+          integration.cli === undefined ? [] : [{ ...integration, cli: integration.cli }],
+        );
 
     return Promise.all(
-      cliStarters.map(async (starter) => ({
-        starterId: starter.id,
-        name: starter.name,
-        binary: starter.cli.binary,
-        hasInstall: starter.cli.install !== undefined,
-        ...(starter.cli.install !== undefined
-          ? { installDescription: starter.cli.install.description }
+      cliIntegrations.map(async (integration) => ({
+        integrationId: integration.id,
+        name: integration.name,
+        binary: integration.cli.binary,
+        hasInstall: integration.cli.install !== undefined,
+        ...(integration.cli.install !== undefined
+          ? { installDescription: integration.cli.install.description }
           : {}),
-        hasAuth: starter.cli.auth !== undefined,
-        status: await inspectCli(this.#runner, starter.cli),
+        hasAuth: integration.cli.auth !== undefined,
+        status: await inspectCli(this.#runner, integration.cli),
       })),
     );
   }

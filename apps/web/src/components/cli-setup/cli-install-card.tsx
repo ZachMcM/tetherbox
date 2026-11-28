@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { StarterCliStatusEntry } from "@tetherbox/core/app";
+import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
 import { DownloadIcon, RotateCcwIcon, TerminalIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -12,7 +12,7 @@ export function CliInstallCard({
   entries,
   runner,
 }: {
-  entries: readonly StarterCliStatusEntry[];
+  entries: readonly IntegrationCliStatusEntry[];
   runner: CliInstallRunner;
 }) {
   const [expandedLogs, setExpandedLogs] = useState<Record<string, boolean>>({});
@@ -26,7 +26,7 @@ export function CliInstallCard({
       return false;
     }
 
-    const job = runner.jobs[entry.starterId];
+    const job = runner.jobs[entry.integrationId];
 
     return (
       entry.status.kind !== "error" && job?.status !== "running" && !isCliInstalled(entry, job)
@@ -52,7 +52,7 @@ export function CliInstallCard({
             size="sm"
             disabled={runner.isAnyRunning}
             onClick={() =>
-              void runner.installAll(installableMissing.map((entry) => entry.starterId))
+              void runner.installAll(installableMissing.map((entry) => entry.integrationId))
             }
           >
             <DownloadIcon data-icon="inline-start" />
@@ -67,15 +67,15 @@ export function CliInstallCard({
 
       <div className="divide-y divide-border border-t border-border">
         {entries.map((entry) => {
-          const job = runner.jobs[entry.starterId];
-          const isStarting = runner.starting[entry.starterId] === true;
+          const job = runner.jobs[entry.integrationId];
+          const isStarting = runner.starting[entry.integrationId] === true;
           const isRunning = isStarting || job?.status === "running";
           const isInstalled = !isRunning && isCliInstalled(entry, job);
           const hasFailed = job?.status === "failed";
-          const showLog = expandedLogs[entry.starterId] === true || hasFailed;
+          const showLog = expandedLogs[entry.integrationId] === true || hasFailed;
 
           return (
-            <div key={entry.starterId} className="space-y-2 px-3.5 py-2.5">
+            <div key={entry.integrationId} className="space-y-2 px-3.5 py-2.5">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 text-xs">
@@ -98,7 +98,7 @@ export function CliInstallCard({
                       onClick={() =>
                         setExpandedLogs((prev) => ({
                           ...prev,
-                          [entry.starterId]: !prev[entry.starterId],
+                          [entry.integrationId]: !prev[entry.integrationId],
                         }))
                       }
                     >
@@ -116,7 +116,7 @@ export function CliInstallCard({
                       type="button"
                       variant="outline"
                       size="xs"
-                      onClick={() => void runner.installOne(entry.starterId)}
+                      onClick={() => void runner.installOne(entry.integrationId)}
                     >
                       {hasFailed ? (
                         <RotateCcwIcon data-icon="inline-start" />

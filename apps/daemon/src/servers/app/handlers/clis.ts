@@ -14,9 +14,9 @@ export function createCliHandlers({
 }): CliHandlers {
   return {
     listStatuses: () => cliStatus.list(),
-    startInstall: (starterId) => cliInstalls.start(starterId),
+    startInstall: (integrationId) => cliInstalls.start(integrationId),
     getInstallJob: (jobId) => cliInstalls.get(jobId),
-    startAuth: (starterId) => cliAuthFlows.start(starterId),
+    startAuth: (integrationId) => cliAuthFlows.start(integrationId),
     getAuthFlow: (flowId) => cliAuthFlows.get(flowId),
     respondAuthFlow: (flowId, value) => cliAuthFlows.respond(flowId, value),
     cancelAuthFlow: (flowId) => cliAuthFlows.cancel(flowId),

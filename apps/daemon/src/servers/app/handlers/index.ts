@@ -14,7 +14,7 @@ import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
-import type { StarterCatalog } from "../../../profiles/starter-catalog.ts";
+import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import type { VapidKeys } from "../../../credentials/vapid.ts";
 import { createCliHandlers } from "./clis.ts";
@@ -25,7 +25,7 @@ import { createPushHandlers } from "./push.ts";
 import { createSecretHandlers } from "./secrets.ts";
 import { createSessionHandlers } from "./sessions.ts";
 import { createSettingsHandlers } from "./settings.ts";
-import { createStarterHandlers } from "./starters.ts";
+import { createIntegrationHandlers } from "./integrations.ts";
 
 export interface AppHandlerDeps {
   config: DaemonConfig;
@@ -45,7 +45,7 @@ export interface AppHandlerDeps {
   cliInstalls: CliInstallJobs;
   cliAuthFlows: CliAuthFlows;
   agentRunner: AgentProcessRunner;
-  catalog: StarterCatalog;
+  catalog: IntegrationCatalog;
 }
 
 export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
@@ -54,7 +54,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
   return {
     settings: createSettingsHandlers({ settings: db.settings }),
     profiles: createProfileHandlers({ ...deps, sessions: db.sessions, records: db.profiles }),
-    starters: createStarterHandlers(deps),
+    integrations: createIntegrationHandlers(deps),
     clis: createCliHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),
     secrets: createSecretHandlers(deps),

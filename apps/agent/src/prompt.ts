@@ -5,7 +5,7 @@ import {
   profileLayout,
   type ProfileConfig,
   type SessionId,
-  type StarterConfig,
+  type IntegrationConfig,
   type TurnTrigger,
 } from "@tetherbox/core";
 
@@ -49,8 +49,8 @@ export async function readProfileConfig(profileDir: string): Promise<ProfileConf
   }
 }
 
-function formatStarterConfig(starterConfig: StarterConfig): string | undefined {
-  const entries = Object.entries(starterConfig).filter(
+function formatIntegrationConfig(integrationConfig: IntegrationConfig): string | undefined {
+  const entries = Object.entries(integrationConfig).filter(
     ([, fields]) => Object.keys(fields).length > 0,
   );
 
@@ -58,11 +58,11 @@ function formatStarterConfig(starterConfig: StarterConfig): string | undefined {
     return undefined;
   }
 
-  const lines = entries.flatMap(([starterId, fields]) =>
-    Object.entries(fields).map(([key, value]) => `- ${starterId}.${key}: ${value}`),
+  const lines = entries.flatMap(([integrationId, fields]) =>
+    Object.entries(fields).map(([key, value]) => `- ${integrationId}.${key}: ${value}`),
   );
 
-  return `# Starter config (${profileLayout.config})\n\n${lines.join("\n")}`;
+  return `# Integration config (${profileLayout.config})\n\n${lines.join("\n")}`;
 }
 
 export async function loadSystemPromptAppendix(
@@ -71,10 +71,10 @@ export async function loadSystemPromptAppendix(
   sessionId: SessionId,
 ): Promise<string[]> {
   const sections = [RUNTIME_PROMPT, `# Active session\n\n- sessionId: ${sessionId}`];
-  const starterConfigSection = formatStarterConfig(profileConfig?.starterConfig ?? {});
+  const integrationConfigSection = formatIntegrationConfig(profileConfig?.integrationConfig ?? {});
 
-  if (starterConfigSection !== undefined) {
-    sections.push(starterConfigSection);
+  if (integrationConfigSection !== undefined) {
+    sections.push(integrationConfigSection);
   }
 
   const memory = await readMemory(profileDir);

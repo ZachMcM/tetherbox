@@ -223,7 +223,7 @@ async function mcpRequest(
   if (endpointUrl === undefined || endpointUrl === "") {
     return {
       kind: "text",
-      text: "Missing starterConfig.t3code.endpointUrl in profile.json. Set it to your https://<environment-host>/mcp URL.",
+      text: "Missing integrationConfig.t3code.endpointUrl in profile.json. Set it to your https://<environment-host>/mcp URL.",
     };
   }
 

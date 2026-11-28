@@ -4,18 +4,18 @@ import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
 import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
 
-export const starterIdSchema = z
+export const integrationIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "use a lowercase slug of letters, digits, and hyphens");
 
-export const starterCategorySchema = z.enum(["cli", "harness", "integration"]);
-export type StarterCategory = z.infer<typeof starterCategorySchema>;
+export const integrationCategorySchema = z.enum(["cli", "harness", "integration"]);
+export type IntegrationCategory = z.infer<typeof integrationCategorySchema>;
 
-export const starterConfigFieldKindSchema = z.enum(["string", "host-port", "url"]);
-export type StarterConfigFieldKind = z.infer<typeof starterConfigFieldKindSchema>;
+export const integrationConfigFieldKindSchema = z.enum(["string", "host-port", "url"]);
+export type IntegrationConfigFieldKind = z.infer<typeof integrationConfigFieldKindSchema>;
 
-export const starterConfigFieldSchemas: Readonly<
-  Record<StarterConfigFieldKind, z.ZodType<string>>
+export const integrationConfigFieldSchemas: Readonly<
+  Record<IntegrationConfigFieldKind, z.ZodType<string>>
 > = {
   string: z.string().trim().min(1, "A value is required"),
   "host-port": z
@@ -37,15 +37,15 @@ export const starterConfigFieldSchemas: Readonly<
     .pipe(z.url({ protocol: /^https?$/, error: "Enter a valid http:// or https:// URL" })),
 };
 
-export const starterConfigFieldSchema = z.object({
+export const integrationConfigFieldSchema = z.object({
   key: z.string().regex(/^[A-Za-z0-9_-]+$/),
-  kind: starterConfigFieldKindSchema,
+  kind: integrationConfigFieldKindSchema,
   prompt: z.string().min(1),
   placeholder: z.string().min(1),
 });
-export type StarterConfigField = z.infer<typeof starterConfigFieldSchema>;
+export type IntegrationConfigField = z.infer<typeof integrationConfigFieldSchema>;
 
-export const starterSecretSchema = z.discriminatedUnion("kind", [
+export const integrationSecretSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("fixed"),
     key: secretKeySchema,
@@ -57,14 +57,16 @@ export const starterSecretSchema = z.discriminatedUnion("kind", [
     inject: secretInjectionSchema,
     domainPrompt: z.string().min(1),
     domainPlaceholder: z.string().min(1),
-    fromConfigUrl: z.object({ starterId: starterIdSchema, key: z.string().min(1) }).optional(),
+    fromConfigUrl: z
+      .object({ integrationId: integrationIdSchema, key: z.string().min(1) })
+      .optional(),
   }),
 ]);
-export type StarterSecret = z.infer<typeof starterSecretSchema>;
+export type IntegrationSecret = z.infer<typeof integrationSecretSchema>;
 
 const commandSchema = z.tuple([z.string().min(1)], z.string());
 
-export const starterConnectionCheckSchema = z.discriminatedUnion("kind", [
+export const integrationConnectionCheckSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("command"),
     command: commandSchema,
@@ -75,11 +77,11 @@ export const starterConnectionCheckSchema = z.discriminatedUnion("kind", [
     path: z.string().startsWith("/").optional(),
   }),
 ]);
-export type StarterConnectionCheck = z.infer<typeof starterConnectionCheckSchema>;
+export type IntegrationConnectionCheck = z.infer<typeof integrationConnectionCheckSchema>;
 
 export const CONFIG_PLACEHOLDER_PATTERN = /\{\{([A-Za-z0-9_-]+)\}\}/g;
 
-export const starterCliSchema = z.object({
+export const integrationCliSchema = z.object({
   binary: z.string().regex(/^[A-Za-z0-9._-]+$/),
   install: z
     .object({
@@ -94,57 +96,57 @@ export const starterCliSchema = z.object({
     })
     .optional(),
 });
-export type StarterCli = z.infer<typeof starterCliSchema>;
-export type StarterCliInstall = NonNullable<StarterCli["install"]>;
-export type StarterCliAuth = NonNullable<StarterCli["auth"]>;
+export type IntegrationCli = z.infer<typeof integrationCliSchema>;
+export type IntegrationCliInstall = NonNullable<IntegrationCli["install"]>;
+export type IntegrationCliAuth = NonNullable<IntegrationCli["auth"]>;
 
-export const starterKindSchema = z.enum(["skill", "module"]);
-export type StarterKind = z.infer<typeof starterKindSchema>;
+export const integrationKindSchema = z.enum(["skill", "module"]);
+export type IntegrationKind = z.infer<typeof integrationKindSchema>;
 
-export const starterSchema = z
+export const integrationSchema = z
   .strictObject({
-    id: starterIdSchema,
-    kind: starterKindSchema,
+    id: integrationIdSchema,
+    kind: integrationKindSchema,
     name: z.string().min(1),
-    category: starterCategorySchema,
-    secrets: z.array(starterSecretSchema).default([]),
+    category: integrationCategorySchema,
+    secrets: z.array(integrationSecretSchema).default([]),
     oauthPreset: oauthPresetSchema.optional(),
-    cli: starterCliSchema.optional(),
-    configFields: z.array(starterConfigFieldSchema).default([]),
-    connectionCheck: starterConnectionCheckSchema.optional(),
+    cli: integrationCliSchema.optional(),
+    configFields: z.array(integrationConfigFieldSchema).default([]),
+    connectionCheck: integrationConnectionCheckSchema.optional(),
     setupNote: z.string().min(1).optional(),
   })
-  .superRefine((starter, ctx) => {
-    const configKeys = new Set(starter.configFields.map((field) => field.key));
+  .superRefine((integration, ctx) => {
+    const configKeys = new Set(integration.configFields.map((field) => field.key));
 
-    for (const [index, secret] of starter.secrets.entries()) {
+    for (const [index, secret] of integration.secrets.entries()) {
       if (secret.kind !== "prompt-domain" || secret.fromConfigUrl === undefined) {
         continue;
       }
 
       if (
-        secret.fromConfigUrl.starterId !== starter.id ||
+        secret.fromConfigUrl.integrationId !== integration.id ||
         !configKeys.has(secret.fromConfigUrl.key)
       ) {
         ctx.addIssue({
           code: "custom",
           path: ["secrets", index, "fromConfigUrl"],
-          message: "must name one of this starter's config fields",
+          message: "must name one of this integration's config fields",
         });
       }
     }
 
-    const check = starter.connectionCheck;
+    const check = integration.connectionCheck;
 
     if (check !== undefined) {
       if (check.kind === "http") {
-        const urlField = starter.configFields.find((field) => field.key === check.urlField);
+        const urlField = integration.configFields.find((field) => field.key === check.urlField);
 
         if (urlField === undefined || urlField.kind !== "url") {
           ctx.addIssue({
             code: "custom",
             path: ["connectionCheck", "urlField"],
-            message: 'must name one of this starter\'s "url" config fields',
+            message: 'must name one of this integration\'s "url" config fields',
           });
         }
       } else {
@@ -156,7 +158,7 @@ export const starterSchema = z
               ctx.addIssue({
                 code: "custom",
                 path: ["connectionCheck", "command", index],
-                message: `placeholder "{{${key}}}" must name one of this starter's config fields`,
+                message: `placeholder "{{${key}}}" must name one of this integration's config fields`,
               });
             }
           }
@@ -164,12 +166,12 @@ export const starterSchema = z
       }
     }
   });
-export type StarterInput = z.input<typeof starterSchema>;
-export type Starter = z.infer<typeof starterSchema>;
+export type IntegrationInput = z.input<typeof integrationSchema>;
+export type Integration = z.infer<typeof integrationSchema>;
 
-export type StarterSource = "builtin" | "library";
+export type IntegrationSource = "builtin" | "agent";
 
-export function starterFromManifestSchema(id: string, kind: StarterKind) {
+export function integrationFromManifestSchema(id: string, kind: IntegrationKind) {
   return z.preprocess((manifest, ctx) => {
     if (typeof manifest !== "object" || manifest === null) {
       return manifest;
@@ -184,14 +186,14 @@ export function starterFromManifestSchema(id: string, kind: StarterKind) {
     }
 
     return { ...manifest, id, kind };
-  }, starterSchema);
+  }, integrationSchema);
 }
 
-export const starterKindDirs = {
+export const integrationKindDirs = {
   skill: profileLayout.skillsDir,
   module: profileLayout.modulesDir,
-} as const satisfies Record<StarterKind, string>;
+} as const satisfies Record<IntegrationKind, string>;
 
-export function starterPath(starter: Pick<Starter, "id" | "kind">) {
-  return `${starterKindDirs[starter.kind]}/${starter.id}` as const;
+export function integrationPath(integration: Pick<Integration, "id" | "kind">) {
+  return `${integrationKindDirs[integration.kind]}/${integration.id}` as const;
 }

@@ -106,7 +106,7 @@ async function jiraRequest(
   if (rawSiteUrl === undefined || rawSiteUrl === "") {
     return {
       kind: "text",
-      text: "Missing starterConfig.jira.siteUrl in profile.json. Set it to your https://<site>.atlassian.net URL.",
+      text: "Missing integrationConfig.jira.siteUrl in profile.json. Set it to your https://<site>.atlassian.net URL.",
     };
   }
 

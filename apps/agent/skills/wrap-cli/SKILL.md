@@ -23,9 +23,9 @@ External CLIs manage their own auth state under the `tetherbox-agent` user's hom
 - Never store credentials in `SKILL.md`, `profile.json`, or memory.
 - Document the CLI's non-interactive status check (such as `gh auth status` or `claude auth status`) in the skill and run it when commands fail with auth errors.
 - When authentication is missing or expired, direct the user to sign in:
-  - For a CLI that has a starter with a login command (built-in or in the starter library): call `request_auth` with kind `cli-login` and the starter id, then end your turn.
+  - For a CLI that has an integration with a login command (built-in or in the integration library): call `request_auth` with kind `cli-login` and the integration id, then end your turn.
   - For any other wrapped CLI: run the login command on the VM as `tetherbox-agent` over `tetherbox ssh` so credentials land in `tetherbox-agent`'s home directory.
-- Some CLIs (such as Tailscale- or SSH-connected tools like `rex`, `paseo`, or `opencode`) have no login step and only need a remote host or URL. Ask the user for that non-secret host or URL once, store it in `profile.json` under `starterConfig.<name>` (not in `MEMORY.md`, which gets summarized), and reference that config key in `skills/<name>/SKILL.md`.
+- Some CLIs (such as Tailscale- or SSH-connected tools like `rex`, `paseo`, or `opencode`) have no login step and only need a remote host or URL. Ask the user for that non-secret host or URL once, store it in `profile.json` under `integrationConfig.<name>` (not in `MEMORY.md`, which gets summarized), and reference that config key in `skills/<name>/SKILL.md`.
 
 ## Skill layout
 
@@ -42,7 +42,7 @@ description: <one-line summary of when to use this CLI>
 ## Auth
 
 - Check: `<bin> auth status`
-- Login if missing or expired: call `request_auth` with kind `cli-login` and starter `<name>`
+- Login if missing or expired: call `request_auth` with kind `cli-login` and integration `<name>`
 
 ## Common commands
 
@@ -53,7 +53,7 @@ Keep recipes short and verified against the installed version on the VM.
 
 ## Manifest
 
-Write `skills/<name>/starter.json` next to `SKILL.md`. It tells the web app how to install and sign in to the CLI when another profile enables this skill. Do not include `id` or `kind`; the directory path sets both.
+Write `skills/<name>/integration.json` next to `SKILL.md`. It tells the web app how to install and sign in to the CLI when another profile enables this skill. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
@@ -76,9 +76,9 @@ Write `skills/<name>/starter.json` next to `SKILL.md`. It tells the web app how 
 - `category` is `cli` for a tool and `harness` for a coding agent or remote workstation tool.
 - `install.command` must be the exact user-space install you ran. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
 - Omit `auth` when the CLI has no login. `checkCommand` must exit 0 only when signed in.
-- Declare each `starterConfig.<name>` value the skill reads as a config field: `"configFields": [{ "key": "host", "kind": "host-port", "prompt": "...", "placeholder": "..." }]`. `kind` is `string`, `host-port`, or `url`.
+- Declare each `integrationConfig.<name>` value the skill reads as a config field: `"configFields": [{ "key": "host", "kind": "host-port", "prompt": "...", "placeholder": "..." }]`. `kind` is `string`, `host-port`, or `url`.
 
 ## Validate before finishing
 
-1. Run `validate_profile` and fix any reported issues, including ones in `starter.json`.
+1. Run `validate_profile` and fix any reported issues, including ones in `integration.json`.
 2. Commit the skill and its manifest in the profile repository.

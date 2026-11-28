@@ -8,7 +8,7 @@ import {
   tetherboxModuleSchema,
   type ModuleContext,
   type ModuleToolResult,
-  type StarterConfig,
+  type IntegrationConfig,
   type TetherboxModule,
 } from "@tetherbox/core";
 import type { TSchema } from "typebox";
@@ -39,7 +39,7 @@ export type BaseModuleContext = Omit<ModuleContext, "config">;
 export async function loadProfileModules(
   profileDir: string,
   baseCtx: BaseModuleContext,
-  starterConfig: StarterConfig,
+  integrationConfig: IntegrationConfig,
 ): Promise<ToolDefinition[]> {
   const modulesDir = join(profileDir, profileLayout.modulesDir);
   let names: string[];
@@ -66,7 +66,7 @@ export async function loadProfileModules(
       const loaded = tetherboxModuleSchema.parse(defaultExport);
       const ctx: ModuleContext = {
         ...baseCtx,
-        config: starterConfig[loaded.name] ?? {},
+        config: integrationConfig[loaded.name] ?? {},
       };
 
       // TODO: Report requiredSecrets that are missing.

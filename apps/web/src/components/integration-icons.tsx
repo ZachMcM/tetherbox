@@ -1,16 +1,16 @@
 import { useId } from "react";
-import type { LlmProvider, StarterCategory, StarterSummary } from "@tetherbox/core/app";
+import type { LlmProvider, IntegrationCategory, IntegrationSummary } from "@tetherbox/core/app";
 import { BotIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { ProviderIcon } from "./provider-icons.tsx";
-import { STARTER_ICON_SVGS } from "./starter-icon-svgs.ts";
+import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
 
-const PROVIDER_ICON_STARTERS: Readonly<Record<string, LlmProvider>> = {
+const PROVIDER_ICON_INTEGRATIONS: Readonly<Record<string, LlmProvider>> = {
   claude: "anthropic",
   opencode: "opencode",
 };
 
-const CATEGORY_FALLBACK_ICONS: Readonly<Record<StarterCategory, LucideIcon>> = {
+const CATEGORY_FALLBACK_ICONS: Readonly<Record<IntegrationCategory, LucideIcon>> = {
   cli: TerminalIcon,
   harness: BotIcon,
   integration: PlugIcon,
@@ -31,16 +31,16 @@ function scopeSvgIds(body: string, prefix: string): string {
   return scoped;
 }
 
-export function StarterIcon({
-  starter,
+export function IntegrationIcon({
+  integration,
   className,
 }: {
-  starter: Pick<StarterSummary, "id" | "category">;
+  integration: Pick<IntegrationSummary, "id" | "category">;
   className?: string | undefined;
 }) {
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const classes = cn("size-4 shrink-0", className);
-  const svg = STARTER_ICON_SVGS[starter.id];
+  const svg = INTEGRATION_ICON_SVGS[integration.id];
 
   if (svg !== undefined) {
     return (
@@ -53,13 +53,13 @@ export function StarterIcon({
     );
   }
 
-  const provider = PROVIDER_ICON_STARTERS[starter.id];
+  const provider = PROVIDER_ICON_INTEGRATIONS[integration.id];
 
   if (provider !== undefined) {
     return <ProviderIcon provider={provider} className={classes} />;
   }
 
-  const FallbackIcon = CATEGORY_FALLBACK_ICONS[starter.category];
+  const FallbackIcon = CATEGORY_FALLBACK_ICONS[integration.category];
 
   return <FallbackIcon aria-hidden="true" className={cn(classes, "text-muted-foreground")} />;
 }

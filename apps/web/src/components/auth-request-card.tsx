@@ -216,13 +216,13 @@ function CliLoginCard({
 }) {
   const cliQuery = useQuery({ ...cliStatusQueryOptions, refetchOnWindowFocus: "always" });
   const installRunner = useCliInstallRunner();
-  const entry = cliQuery.data?.clis.find((cli) => cli.starterId === request.starter);
+  const entry = cliQuery.data?.clis.find((cli) => cli.integrationId === request.integration);
   const done =
     cliQuery.data === undefined
       ? undefined
       : entry?.status.kind === "installed" &&
         (entry.status.auth === "authenticated" || entry.status.auth === "none");
-  const label = entry?.name ?? request.starter;
+  const label = entry?.name ?? request.integration;
 
   useNotifyWhenCompleted(done, `Signed in to ${label}.`, onComplete);
 
@@ -232,7 +232,7 @@ function CliLoginCard({
         <CliAuthFlowPanel entry={entry} installRunner={installRunner} showStatusBadge={false} />
       ) : (
         <p className="text-xs text-muted-foreground">
-          No starter named {request.starter} has a CLI.
+          No integration named {request.integration} has a CLI.
         </p>
       )}
     </CardShell>

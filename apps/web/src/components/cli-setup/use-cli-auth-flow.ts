@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { StarterCliStatusEntry } from "@tetherbox/core/app";
+import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
@@ -14,7 +14,7 @@ function cancelFlowRequest(flowId: string) {
   return appClient.clis.auth.flows[":flowId"].cancel.$post({ param: { flowId } });
 }
 
-export function useCliAuthFlow(entry: StarterCliStatusEntry) {
+export function useCliAuthFlow(entry: IntegrationCliStatusEntry) {
   const queryClient = useQueryClient();
   const [flowId, setFlowId] = useState<string | null>(null);
   const flow = useLiveCliAuthFlow(flowId);
@@ -28,8 +28,8 @@ export function useCliAuthFlow(entry: StarterCliStatusEntry) {
   const startMutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.clis[":starterId"].auth.start.$post({
-          param: { starterId: entry.starterId },
+        await appClient.clis[":integrationId"].auth.start.$post({
+          param: { integrationId: entry.integrationId },
         }),
       ),
     onSuccess: (data) => {

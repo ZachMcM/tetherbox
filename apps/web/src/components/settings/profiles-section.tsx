@@ -26,7 +26,7 @@ export function ProfilesSection({
           key={profile.id}
           leading={<Buddy {...profile.buddy} size={30} />}
           title={profile.name}
-          description={`${profile.id} · ${profile.config.starters.length} starters`}
+          description={`${profile.id} · ${profile.config.integrations.length} integrations`}
           control={
             <Button variant="ghost" size="xs" onClick={() => onOpenProfile(profile.id)}>
               Manage
@@ -55,7 +55,7 @@ export function ProfilesSection({
     <div className="space-y-6">
       <SectionHeader
         title="Profiles"
-        description="Each profile has its own memory, starters, modules, cron jobs, and sessions."
+        description="Each profile has its own memory, integrations, modules, cron jobs, and sessions."
       />
       <SettingGroup
         title="All profiles"

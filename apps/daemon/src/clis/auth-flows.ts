@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { RpcError, type CliAuthFlowState } from "@tetherbox/core";
 import type { DaemonEventBus } from "../events.ts";
-import type { StarterCatalog } from "../profiles/starter-catalog.ts";
+import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
 import { writeChildStdin, type AgentProcessRunner } from "./agent-process.ts";
 import { appendOutput, detectPromptLine, extractAuthEvents } from "./output.ts";
 import { probeBinary } from "./status.ts";
@@ -18,7 +18,7 @@ interface AuthFlow extends TrackedRun<CliAuthFlowState> {
   onActivity?: (() => void) | undefined;
 }
 
-type LoginStarter = NonNullable<ReturnType<StarterCatalog["getCliAuth"]>>;
+type LoginIntegration = NonNullable<ReturnType<IntegrationCatalog["getCliAuth"]>>;
 
 type AuthOutcome =
   | { status: "completed"; error: null }
@@ -36,7 +36,7 @@ function hasActivity(flow: AuthFlow): boolean {
 
 export class CliAuthFlows {
   readonly #runner: AgentProcessRunner;
-  readonly #catalog: StarterCatalog;
+  readonly #catalog: IntegrationCatalog;
   readonly #flows: TrackedRuns<AuthFlow>;
 
   constructor({
@@ -45,7 +45,7 @@ export class CliAuthFlows {
     events,
   }: {
     runner: AgentProcessRunner;
-    catalog: StarterCatalog;
+    catalog: IntegrationCatalog;
     events: DaemonEventBus;
   }) {
     this.#runner = runner;
@@ -56,17 +56,17 @@ export class CliAuthFlows {
     }));
   }
 
-  async start(starterId: string): Promise<CliAuthFlowState> {
+  async start(integrationId: string): Promise<CliAuthFlowState> {
     this.#flows.prune();
 
-    const entry = this.#catalog.getCliAuth(starterId);
+    const entry = this.#catalog.getCliAuth(integrationId);
 
     if (entry === undefined) {
-      throw new RpcError(400, `starter "${starterId}" does not support CLI login`);
+      throw new RpcError(400, `integration "${integrationId}" does not support CLI login`);
     }
 
     await this.#requireInstalled(entry.cli.binary);
-    this.#cancelRunningFor(starterId);
+    this.#cancelRunningFor(integrationId);
 
     const flow = this.#spawnLogin(entry);
 
@@ -151,15 +151,15 @@ export class CliAuthFlows {
     }
   }
 
-  #cancelRunningFor(starterId: string): void {
+  #cancelRunningFor(integrationId: string): void {
     for (const [existingId, existing] of this.#flows.entries()) {
-      if (existing.state.starterId === starterId && existing.state.status === "running") {
+      if (existing.state.integrationId === integrationId && existing.state.status === "running") {
         this.cancel(existingId);
       }
     }
   }
 
-  #spawnLogin(entry: LoginStarter): AuthFlow {
+  #spawnLogin(entry: LoginIntegration): AuthFlow {
     const id = randomUUID();
     const child = this.#runner.spawn(entry.cli.auth.loginCommand, {
       stdio: ["pipe", "pipe", "pipe"],
@@ -181,7 +181,7 @@ export class CliAuthFlows {
     const flow: AuthFlow = {
       state: {
         id,
-        starterId: entry.starterId,
+        integrationId: entry.integrationId,
         binary: entry.cli.binary,
         status: "running",
         events: [],

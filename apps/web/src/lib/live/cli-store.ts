@@ -39,13 +39,13 @@ function isNewlySettled<T extends CliInstallJobState | CliAuthFlowState>(
 }
 
 export function upsertCliInstallJob(job: CliInstallJobState, queryClient: QueryClient): void {
-  const existing = cliInstallJobs.get(job.starterId);
+  const existing = cliInstallJobs.get(job.integrationId);
 
   if (isStale(existing, job)) {
     return;
   }
 
-  cliInstallJobs.set(job.starterId, job);
+  cliInstallJobs.set(job.integrationId, job);
   rebuildInstallSnapshot();
   emit();
 
@@ -119,9 +119,9 @@ export function useCliAuthFlow(flowId: string | null): CliAuthFlowState | null {
 export function clearSettledCliInstallJobs(): void {
   let changed = false;
 
-  for (const [starterId, job] of cliInstallJobs) {
+  for (const [integrationId, job] of cliInstallJobs) {
     if (job.status !== "running") {
-      cliInstallJobs.delete(starterId);
+      cliInstallJobs.delete(integrationId);
       changed = true;
     }
   }

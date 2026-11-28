@@ -5,7 +5,7 @@ description: Reverse-engineer an HTTP API and call it through the secret proxy.
 
 # Reverse-engineering an HTTP API
 
-Use this workflow when a service has no starter or CLI and you need to inspect its HTTP API before encoding it as a profile module.
+Use this workflow when a service has no integration or CLI and you need to inspect its HTTP API before encoding it as a profile module.
 
 ## Set up the secret safely
 

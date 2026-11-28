@@ -122,7 +122,7 @@ function resolveOrgSlug(ctx: ModuleContext, obj: Record<string, unknown>): strin
 
   if (orgSlug === undefined) {
     throw new Error(
-      'Missing Sentry organization slug. Pass "orgSlug" or set starterConfig.sentry.orgSlug in profile.json.',
+      'Missing Sentry organization slug. Pass "orgSlug" or set integrationConfig.sentry.orgSlug in profile.json.',
     );
   }
 

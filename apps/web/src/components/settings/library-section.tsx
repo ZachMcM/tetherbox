@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { StarterSummary } from "@tetherbox/core/app";
+import type { IntegrationSummary } from "@tetherbox/core/app";
 import { Trash2Icon } from "lucide-react";
 import {
   AlertDialog,
@@ -17,17 +17,17 @@ import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, expectOk, queryKeys } from "../../lib/api.ts";
-import { startersQueryOptions } from "../../lib/queries.ts";
-import { starterKindLabel } from "../../lib/starter-readiness.ts";
-import { StarterIcon } from "../starter-icons.tsx";
+import { integrationsQueryOptions } from "../../lib/queries.ts";
+import { integrationKindLabel } from "../../lib/integration-readiness.ts";
+import { IntegrationIcon } from "../integration-icons.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
-function RemoveLibraryStarterButton({
-  starter,
+function RemoveLibraryIntegrationButton({
+  integration,
   disabled,
   onRemove,
 }: {
-  starter: StarterSummary;
+  integration: IntegrationSummary;
   disabled: boolean;
   onRemove: () => void;
 }) {
@@ -41,10 +41,10 @@ function RemoveLibraryStarterButton({
       </AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Remove {starter.name} from the library?</AlertDialogTitle>
+          <AlertDialogTitle>Remove {integration.name} from the library?</AlertDialogTitle>
           <AlertDialogDescription>
-            Profiles that already have <code>{starter.id}</code> keep their copy. It comes back to
-            the library if one of those profiles changes it.
+            Profiles that already have <code>{integration.id}</code> keep their copy. It comes back
+            to the library if one of those profiles changes it.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -60,41 +60,43 @@ function RemoveLibraryStarterButton({
 
 export function LibrarySection() {
   const queryClient = useQueryClient();
-  const startersQuery = useQuery(startersQueryOptions);
-  const libraryStarters = (startersQuery.data?.starters ?? []).filter(
-    (starter) => starter.source === "library",
+  const integrationsQuery = useQuery(integrationsQueryOptions);
+  const libraryIntegrations = (integrationsQuery.data?.integrations ?? []).filter(
+    (integration) => integration.source === "agent",
   );
 
   const removeMutation = useMutation({
-    mutationFn: async (starter: StarterSummary) => {
+    mutationFn: async (integration: IntegrationSummary) => {
       await expectOk(
-        await appClient.starters[":starterId"].$delete({ param: { starterId: starter.id } }),
+        await appClient.integrations[":integrationId"].$delete({
+          param: { integrationId: integration.id },
+        }),
       );
     },
-    onSuccess: (_data, starter) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.starters });
+    onSuccess: (_data, integration) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
-      toast.add({ type: "success", title: `Removed ${starter.name} from the library` });
+      toast.add({ type: "success", title: `Removed ${integration.name} from the library` });
     },
   });
 
   let content = (
     <>
-      {libraryStarters.map((starter) => (
+      {libraryIntegrations.map((integration) => (
         <SettingRow
-          key={starter.id}
+          key={integration.id}
           title={
             <span className="flex items-center gap-2">
-              <StarterIcon starter={starter} />
-              <span>{starter.name}</span>
+              <IntegrationIcon integration={integration} />
+              <span>{integration.name}</span>
             </span>
           }
-          description={`${starter.id} · ${starterKindLabel(starter)}`}
+          description={`${integration.id} · ${integrationKindLabel(integration)}`}
           control={
-            <RemoveLibraryStarterButton
-              starter={starter}
+            <RemoveLibraryIntegrationButton
+              integration={integration}
               disabled={removeMutation.isPending}
-              onRemove={() => removeMutation.mutate(starter)}
+              onRemove={() => removeMutation.mutate(integration)}
             />
           }
         />
@@ -102,17 +104,17 @@ export function LibrarySection() {
     </>
   );
 
-  if (startersQuery.isPending) {
+  if (integrationsQuery.isPending) {
     content = (
       <div className="flex justify-center p-6">
         <Spinner className="size-4 text-muted-foreground" />
       </div>
     );
-  } else if (startersQuery.error !== null) {
+  } else if (integrationsQuery.error !== null) {
     content = (
-      <div className="px-4 py-4 text-xs text-destructive">{startersQuery.error.message}</div>
+      <div className="px-4 py-4 text-xs text-destructive">{integrationsQuery.error.message}</div>
     );
-  } else if (libraryStarters.length === 0) {
+  } else if (libraryIntegrations.length === 0) {
     content = (
       <div className="px-4 py-4 text-xs text-muted-foreground">
         Skills and modules the agent writes in any profile appear here.
@@ -123,10 +125,10 @@ export function LibrarySection() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Starter library"
-        description="Skills and modules the agent wrote in your profiles. Any profile can enable them from its starter list."
+        title="Integration library"
+        description="Skills and modules the agent wrote in your profiles. Any profile can enable them from its integration list."
       />
-      <SettingGroup title="Library starters">{content}</SettingGroup>
+      <SettingGroup title="Library integrations">{content}</SettingGroup>
       {removeMutation.error !== null && <FieldError>{removeMutation.error.message}</FieldError>}
     </div>
   );

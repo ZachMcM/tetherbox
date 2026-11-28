@@ -29,28 +29,28 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 A profile is a git-backed directory under the profiles root. Sessions are grouped under their profile, backed by Pi `.jsonl` files and indexed in SQLite. Files are the source of truth for profile config, and `profileLayout` in `packages/core` names them:
 
 ```
-profile.json                 enabled starters and their config
-MEMORY.md                    memory index, loaded into every turn (capped at 8 KB)
-memory/                      topic files; folders get an INDEX.md
+profile.json                     enabled integrations and their config
+MEMORY.md                        memory index, loaded into every turn (capped at 8 KB)
+memory/                          topic files; folders get an INDEX.md
 skills/<name>/SKILL.md
-skills/<name>/starter.json   CLI install, login, and config the skill needs
+skills/<name>/integration.json   CLI install, login, and config the skill needs
 modules/<name>/index.ts
-modules/<name>/starter.json  secrets, OAuth preset, and config the module needs
-cron/<name>.json             schedule and prompt
-webhooks/<name>.json         prompt and verification, served at /hooks/<profileId>/<name>
+modules/<name>/integration.json  secrets, OAuth preset, and config the module needs
+cron/<name>.json                 schedule and prompt
+webhooks/<name>.json             prompt and verification, served at /hooks/<profileId>/<name>
 ```
 
-Agent-written skills and modules need a `starter.json`. Copies of enabled starters do not.
+Agent-written skills and modules need an `integration.json`. Copies of enabled built-in integrations do not.
 
 The daemon validates these files with the schemas in `packages/core` at startup and reloads a profile after each of its runs exits. Files hold what the agent reads or edits and what a user would want versioned. A profile's name, model override, and buddy live in the `profiles` table in the daemon's SQLite, keyed by the profile directory name, because only the daemon and the web app use them. The daemon creates missing rows and deletes orphaned ones each time it loads profiles. Short-lived runtime state (sessions, poll jobs, reminders, push subscriptions) also lives in SQLite in the daemon's data dir. Profile modules run under Node's type stripping outside any package, so they may only `import type` from `@tetherbox/core` and get everything else from `ModuleContext`.
 
-## Built-in vs starters
+## Built-in tools vs integrations
 
 Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
-`packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, integrations). Enabling one copies it into the profile so the agent can patch it.
+`packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 
-The starter library is a git repo at `<dataDir>/library` with the same `skills/` and `modules/` layout. After each run, the daemon copies every agent-written skill or module with a valid `starter.json` from that profile into the library, skipping copies the profile has not changed since it last synced or received them. The starter picker lists built-in and library starters together, and enabling a library starter copies it into the profile. A profile whose copy is unchanged while the library has moved on shows an update in its settings. Removing a starter from the library leaves existing copies alone, and it returns only if a profile changes its copy. Library sync state lives in `<dataDir>/library-sync.json`.
+The integration library is a git repo at `<dataDir>/library` with the same `skills/` and `modules/` layout. After each run, the daemon copies every agent-written skill or module with a valid `integration.json` from that profile into the library, skipping copies the profile has not changed since it last synced or received them. The integration picker lists built-in and library integrations together, and enabling a library integration copies it into the profile. A profile whose copy is unchanged while the library has moved on shows an update in its settings. Removing an integration from the library leaves existing copies alone, and it returns only if a profile changes its copy. Library sync state lives in `<dataDir>/integration-sync.json`.
 
 ## Commands
 
@@ -71,7 +71,7 @@ Internal imports use `.ts` extensions so `node src/main.ts` runs without a build
 
 ## Engineering principles
 
-- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Integrations and harnesses belong in starters.
+- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Service integrations and coding harnesses belong in integrations.
 - Validate input once at the boundary with zod, then pass typed values inward.
 - Model variants as discriminated unions instead of objects full of optional fields.
 - Prefer a CLI skill over an SDK dependency when a tool has a clean headless CLI.

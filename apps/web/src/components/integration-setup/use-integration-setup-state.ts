@@ -5,30 +5,33 @@ import {
   cliStatusQueryOptions,
   oauthStatusQueryOptions,
   secretsQueryOptions,
-  startersQueryOptions,
+  integrationsQueryOptions,
 } from "../../lib/queries.ts";
 import { useCliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
-import { getStarterReadiness, type StarterReadiness } from "../../lib/starter-readiness.ts";
+import {
+  getIntegrationReadiness,
+  type IntegrationReadiness,
+} from "../../lib/integration-readiness.ts";
 
-export function useStarterSetupState() {
-  const startersQuery = useQuery(startersQueryOptions);
+export function useIntegrationSetupState() {
+  const integrationsQuery = useQuery(integrationsQueryOptions);
   const secretsQuery = useQuery(secretsQueryOptions);
   const oauthStatusQuery = useQuery({ ...oauthStatusQueryOptions, refetchOnWindowFocus: "always" });
   const cliStatusQuery = useQuery({ ...cliStatusQueryOptions, refetchOnWindowFocus: "always" });
   const installRunner = useCliInstallRunner();
 
-  const starters = startersQuery.data?.starters ?? [];
+  const integrations = integrationsQuery.data?.integrations ?? [];
   const oauthPresets = oauthStatusQuery.data?.presets ?? [];
   const oauthLogins = oauthStatusQuery.data?.logins ?? [];
   const cliStatuses = cliStatusQuery.data?.clis;
 
   const readinessById = useMemo(() => {
-    const map = new Map<string, StarterReadiness>();
+    const map = new Map<string, IntegrationReadiness>();
 
-    for (const starter of starters) {
+    for (const integration of integrations) {
       map.set(
-        starter.id,
-        getStarterReadiness(starter, {
+        integration.id,
+        getIntegrationReadiness(integration, {
           secrets: secretsQuery.data?.secrets,
           oauthLogins: oauthStatusQuery.data?.logins,
           cliStatuses,
@@ -37,7 +40,7 @@ export function useStarterSetupState() {
     }
 
     return map;
-  }, [starters, secretsQuery.data?.secrets, oauthStatusQuery.data?.logins, cliStatuses]);
+  }, [integrations, secretsQuery.data?.secrets, oauthStatusQuery.data?.logins, cliStatuses]);
 
   const refreshStatus = () => {
     clearSettledCliInstallJobs();
@@ -53,8 +56,8 @@ export function useStarterSetupState() {
   const statusError = cliStatusQuery.error ?? oauthStatusQuery.error ?? secretsQuery.error ?? null;
 
   return {
-    starters,
-    startersQuery,
+    integrations,
+    integrationsQuery,
     oauthPresets,
     oauthLogins,
     readinessById,

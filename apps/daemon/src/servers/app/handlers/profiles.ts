@@ -27,7 +27,7 @@ import {
 } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
-import type { StarterCatalog } from "../../../profiles/starter-catalog.ts";
+import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "./require-profile.ts";
 
@@ -52,12 +52,12 @@ export function createProfileHandlers({
   poller: Poller;
   reminders: ReminderStore;
   turns: TurnRunner;
-  catalog: StarterCatalog;
+  catalog: IntegrationCatalog;
 }): ProfileHandlers {
   const toSummary = (profile: LoadedProfile): ProfileSummary => ({
     ...records.get(profile.id),
     id: profile.id,
-    config: { ...profile.config, starters: catalog.enabledIds(profile) },
+    config: { ...profile.config, integrations: catalog.enabledIds(profile) },
     cronCount: profile.cron.size,
     webhookCount: profile.webhooks.size,
     pollJobCount: poller.list(profile.id).length,
@@ -73,14 +73,14 @@ export function createProfileHandlers({
     return {
       ...records.get(profile.id),
       id: profile.id,
-      config: { ...profile.config, starters: catalog.enabledIds(profile) },
+      config: { ...profile.config, integrations: catalog.enabledIds(profile) },
       memory,
       cron: [...profile.cron.entries()].map(([name, job]) => ({ name, job })),
       webhooks: [...profile.webhooks.entries()].map(([name, webhook]) => ({ name, webhook })),
       pollJobs: poller.list(profile.id),
       reminders: reminders.list(profile.id),
       issues: load.issues,
-      starterUpdates: await catalog.updatesFor(profile),
+      integrationUpdates: await catalog.updatesFor(profile),
     };
   };
 
@@ -113,16 +113,16 @@ export function createProfileHandlers({
 
       return toDetail(await reloadOrThrow(input.id));
     },
-    async update(id, { name, model, buddy, starters, starterConfig }) {
+    async update(id, { name, model, buddy, integrations, integrationConfig }) {
       const profile = requireProfile(registry, id);
-      const fileChanged = starters !== undefined || starterConfig !== undefined;
+      const fileChanged = integrations !== undefined || integrationConfig !== undefined;
 
       if (fileChanged) {
         await updateProfileOnDisk({
           profilesDir: config.profilesDir,
           catalog,
           id,
-          input: { starters, starterConfig },
+          input: { integrations, integrationConfig },
         });
       }
 
@@ -168,8 +168,8 @@ export function createProfileHandlers({
         turns.finishProfileDeletion(id);
       }
     },
-    async updateStarter(id, starterId) {
-      await catalog.updateProfileCopy({ profile: requireProfile(registry, id), starterId });
+    async updateIntegration(id, integrationId) {
+      await catalog.updateProfileCopy({ profile: requireProfile(registry, id), integrationId });
 
       return toDetail(await reloadOrThrow(id));
     },

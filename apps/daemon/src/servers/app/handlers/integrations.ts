@@ -1,43 +1,46 @@
 import {
   CONFIG_PLACEHOLDER_PATTERN,
   RpcError,
-  starterConfigFieldSchemas,
-  type StarterConnectionCheckResult,
-  type StarterHandlers,
+  integrationConfigFieldSchemas,
+  type IntegrationConnectionCheckResult,
+  type IntegrationHandlers,
 } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import { probeBinary } from "../../../clis/status.ts";
-import type { StarterCatalog } from "../../../profiles/starter-catalog.ts";
+import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 
 const COMMAND_CHECK_TIMEOUT_MS = 8_000;
 const HTTP_CHECK_TIMEOUT_MS = 5_000;
 
-export function createStarterHandlers({
+export function createIntegrationHandlers({
   catalog,
   agentRunner,
 }: {
-  catalog: StarterCatalog;
+  catalog: IntegrationCatalog;
   agentRunner: AgentProcessRunner;
-}): StarterHandlers {
+}): IntegrationHandlers {
   return {
     list: () => catalog.summaries(),
-    async checkConnection(starterId, input): Promise<StarterConnectionCheckResult> {
-      const starter = catalog.get(starterId);
+    async checkConnection(integrationId, input): Promise<IntegrationConnectionCheckResult> {
+      const integration = catalog.get(integrationId);
 
-      if (starter === undefined) {
-        throw new RpcError(404, `unknown starter "${starterId}"`);
+      if (integration === undefined) {
+        throw new RpcError(404, `unknown integration "${integrationId}"`);
       }
 
-      const check = starter.connectionCheck;
+      const check = integration.connectionCheck;
 
       if (check === undefined) {
-        throw new RpcError(400, `starter "${starterId}" does not define a connection check`);
+        throw new RpcError(
+          400,
+          `integration "${integrationId}" does not define a connection check`,
+        );
       }
 
       const validated: Record<string, string> = {};
 
-      for (const field of starter.configFields) {
-        const parsed = starterConfigFieldSchemas[field.kind].safeParse(
+      for (const field of integration.configFields) {
+        const parsed = integrationConfigFieldSchemas[field.kind].safeParse(
           input.config[field.key] ?? "",
         );
 
@@ -87,13 +90,13 @@ export function createStarterHandlers({
         }
       }
 
-      if (starter.cli !== undefined) {
-        const probe = await probeBinary(agentRunner, starter.cli.binary);
+      if (integration.cli !== undefined) {
+        const probe = await probeBinary(agentRunner, integration.cli.binary);
 
         if (probe.kind === "missing") {
           return {
             ok: false,
-            error: `${starter.cli.binary} is not installed yet. Install it first.`,
+            error: `${integration.cli.binary} is not installed yet. Install it first.`,
           };
         }
 
@@ -120,6 +123,6 @@ export function createStarterHandlers({
         error: detail !== "" ? detail : `Check exited with code ${result.code}`,
       };
     },
-    removeFromLibrary: (starterId) => catalog.remove(starterId),
+    removeFromLibrary: (integrationId) => catalog.remove(integrationId),
   };
 }

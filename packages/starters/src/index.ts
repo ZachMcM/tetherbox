@@ -1,32 +1,32 @@
 import { fileURLToPath } from "node:url";
 import {
-  starterSchema,
+  integrationSchema,
   type SecretInjection,
-  type Starter,
-  type StarterCliInstall,
-  type StarterInput,
+  type Integration,
+  type IntegrationCliInstall,
+  type IntegrationInput,
 } from "@tetherbox/core";
 import { REX_INSTALL_SCRIPT } from "./install-rex.ts";
 
-type StarterSecretInput = NonNullable<StarterInput["secrets"]>[number];
+type IntegrationSecretInput = NonNullable<IntegrationInput["secrets"]>[number];
 
 function proxySecret(
   key: string,
   domains: [string, ...string[]],
   inject: SecretInjection = { kind: "bearer" },
-): StarterSecretInput {
+): IntegrationSecretInput {
   return { kind: "fixed", key, binding: { kind: "proxy", domains, inject } };
 }
 
-type PromptDomainSecretInput = Extract<StarterSecretInput, { kind: "prompt-domain" }>;
+type PromptDomainSecretInput = Extract<IntegrationSecretInput, { kind: "prompt-domain" }>;
 
 function promptDomainProxySecret(
   input: Omit<PromptDomainSecretInput, "kind" | "inject"> & { inject?: SecretInjection },
-): StarterSecretInput {
+): IntegrationSecretInput {
   return { kind: "prompt-domain", inject: { kind: "bearer" }, ...input };
 }
 
-function npmUserInstall(packageName: string, postInstall?: string): StarterCliInstall {
+function npmUserInstall(packageName: string, postInstall?: string): IntegrationCliInstall {
   const base = `npm install -g --prefix "$HOME/.local" ${packageName}`;
 
   return {
@@ -65,7 +65,7 @@ const USE_SYSTEM_CHROMIUM_SCRIPT = [
 
 export const templatesDir = fileURLToPath(new URL("../templates", import.meta.url));
 
-const builtinStarters = [
+const builtinIntegrationInputs = [
   {
     kind: "skill",
     id: "gh",
@@ -250,7 +250,7 @@ const builtinStarters = [
         key: "T3CODE_TOKEN",
         domainPrompt: "Hostname for your T3 Code /mcp endpoint",
         domainPlaceholder: "<environment-host>",
-        fromConfigUrl: { starterId: "t3code", key: "endpointUrl" },
+        fromConfigUrl: { integrationId: "t3code", key: "endpointUrl" },
       }),
     ],
   },
@@ -333,7 +333,7 @@ const builtinStarters = [
         key: "SENTRY_AUTH_TOKEN",
         domainPrompt: "Hostname for your Sentry instance",
         domainPlaceholder: "sentry.io",
-        fromConfigUrl: { starterId: "sentry", key: "apiBaseUrl" },
+        fromConfigUrl: { integrationId: "sentry", key: "apiBaseUrl" },
       }),
     ],
   },
@@ -360,7 +360,7 @@ const builtinStarters = [
         inject: { kind: "header", name: "Authorization" },
         domainPrompt: "Hostname for your Jira site",
         domainPlaceholder: "your-site.atlassian.net",
-        fromConfigUrl: { starterId: "jira", key: "siteUrl" },
+        fromConfigUrl: { integrationId: "jira", key: "siteUrl" },
       }),
     ],
     setupNote:
@@ -385,14 +385,16 @@ const builtinStarters = [
     category: "integration",
     secrets: [proxySecret("NOTION_API_KEY", ["api.notion.com"])],
   },
-] satisfies StarterInput[];
+] satisfies IntegrationInput[];
 
-export const starters: readonly Starter[] = builtinStarters.map((starter) =>
-  starterSchema.parse(starter),
+export const builtinIntegrations: readonly Integration[] = builtinIntegrationInputs.map(
+  (integration) => integrationSchema.parse(integration),
 );
 
-const startersById = new Map<string, Starter>(starters.map((starter) => [starter.id, starter]));
+const integrationsById = new Map<string, Integration>(
+  builtinIntegrations.map((integration) => [integration.id, integration]),
+);
 
-export function getStarter(id: string): Starter | undefined {
-  return startersById.get(id);
+export function getBuiltinIntegration(id: string): Integration | undefined {
+  return integrationsById.get(id);
 }

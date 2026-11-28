@@ -1,4 +1,4 @@
-import type { StarterCliStatusEntry } from "@tetherbox/core/app";
+import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
 import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, LogInIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -20,7 +20,7 @@ function CliStatusBadge({
   isInstalling,
   authState,
 }: {
-  entry: StarterCliStatusEntry;
+  entry: IntegrationCliStatusEntry;
   isInstalled: boolean;
   isInstalling: boolean;
   authState: AuthState;
@@ -53,16 +53,16 @@ export function CliAuthFlowPanel({
   installRunner,
   showStatusBadge = true,
 }: {
-  entry: StarterCliStatusEntry;
+  entry: IntegrationCliStatusEntry;
   installRunner: CliInstallRunner;
   showStatusBadge?: boolean;
 }) {
   const auth = useCliAuthFlow(entry);
   const { activeFlow, flow } = auth;
 
-  const installJob = installRunner.jobs[entry.starterId];
+  const installJob = installRunner.jobs[entry.integrationId];
   const isInstalling =
-    installRunner.starting[entry.starterId] === true || installJob?.status === "running";
+    installRunner.starting[entry.integrationId] === true || installJob?.status === "running";
   const isInstalled = !isInstalling && isCliInstalled(entry, installJob);
   const authState: AuthState =
     entry.status.kind === "installed"
@@ -110,7 +110,7 @@ export function CliAuthFlowPanel({
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => void installRunner.installOne(entry.starterId)}
+                onClick={() => void installRunner.installOne(entry.integrationId)}
               >
                 <DownloadIcon data-icon="inline-start" />
                 <span>Install</span>
@@ -174,7 +174,7 @@ export function CliAuthFlowPanel({
             />
           ) : activeFlow.prompt !== null ? (
             <CodePastePrompt
-              inputId={`cli-auth-input-${entry.starterId}`}
+              inputId={`cli-auth-input-${entry.integrationId}`}
               title={
                 auth.authUrl !== undefined
                   ? "Paste your sign-in code"
@@ -213,7 +213,7 @@ export function CliAuthFlowPanel({
               <CliOutputLog output={activeFlow.output} variant="live" />
               {auth.deviceCode === undefined && activeFlow.prompt === null && (
                 <CliResponseForm
-                  inputId={`cli-auth-input-${entry.starterId}`}
+                  inputId={`cli-auth-input-${entry.integrationId}`}
                   prompt={activeFlow.prompt}
                   value={auth.responseInput}
                   pending={auth.isResponding}

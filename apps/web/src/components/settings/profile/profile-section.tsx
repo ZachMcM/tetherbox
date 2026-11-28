@@ -5,13 +5,13 @@ import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/al
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../../lib/api.ts";
-import { useStarterSetupState } from "../../starter-setup/use-starter-setup-state.ts";
+import { useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { ProfileMemorySection } from "./memory-editor.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
-import { StartersGroup } from "./starters-group.tsx";
+import { IntegrationsGroup } from "./integrations-group.tsx";
 
 export function ProfileSettingsSection({
   profileId,
@@ -23,7 +23,7 @@ export function ProfileSettingsSection({
   onBack?: (() => void) | undefined;
 }) {
   const queryClient = useQueryClient();
-  const starterSetup = useStarterSetupState();
+  const integrationSetup = useIntegrationSetupState();
 
   const profileQuery = useQuery({
     queryKey: queryKeys.profile(profileId),
@@ -84,7 +84,11 @@ export function ProfileSettingsSection({
       )}
 
       <ProfileModelGroup profile={profile} onUpdated={applyProfileUpdate} />
-      <StartersGroup profile={profile} setup={starterSetup} onUpdated={applyProfileUpdate} />
+      <IntegrationsGroup
+        profile={profile}
+        setup={integrationSetup}
+        onUpdated={applyProfileUpdate}
+      />
       <ProfileMemorySection profile={profile} />
       <AutomationGroup profile={profile} />
       <DangerZone profile={profile} onDeleted={onDeleted} />

@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
-import { profileEntryParam, profileIdParam, profileStarterParam } from "../../params.ts";
+import { profileEntryParam, profileIdParam, profileIntegrationParam } from "../../params.ts";
 import {
   createProfileInputSchema,
   updateMemoryInputSchema,
@@ -19,7 +19,7 @@ export interface ProfileHandlers {
   update(id: ProfileId, input: UpdateProfileInput): Promise<ProfileDetail>;
   updateMemory(id: ProfileId, content: string): Promise<{ content: string }>;
   delete(id: ProfileId): Promise<void>;
-  updateStarter(id: ProfileId, starterId: string): Promise<ProfileDetail>;
+  updateIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
   cancelPollJob(id: ProfileId, name: EntryName): { cancelled: boolean };
   cancelReminder(id: ProfileId, name: EntryName): { cancelled: boolean };
 }
@@ -69,12 +69,12 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
       return c.json(handlers.cancelReminder(profileId, name), 200);
     })
     .post(
-      "/profiles/:profileId/starters/:starterId/update",
-      zValidator("param", profileStarterParam),
+      "/profiles/:profileId/integrations/:integrationId/update",
+      zValidator("param", profileIntegrationParam),
       async (c) => {
-        const { profileId, starterId } = c.req.valid("param");
+        const { profileId, integrationId } = c.req.valid("param");
 
-        return c.json({ profile: await handlers.updateStarter(profileId, starterId) }, 200);
+        return c.json({ profile: await handlers.updateIntegration(profileId, integrationId) }, 200);
       },
     );
 }

@@ -1,12 +1,15 @@
-import type { StarterConfig, StarterSummary } from "@tetherbox/core/app";
+import type { IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
-import { isStarterConfigValid, type StarterReadiness } from "../../../lib/starter-readiness.ts";
+import {
+  isIntegrationConfigValid,
+  type IntegrationReadiness,
+} from "../../../lib/integration-readiness.ts";
 
-export function starterStatusBadge(
-  starter: StarterSummary,
+export function integrationStatusBadge(
+  integration: IntegrationSummary,
   enabled: boolean,
-  readiness: StarterReadiness | undefined,
-  starterConfig: StarterConfig,
+  readiness: IntegrationReadiness | undefined,
+  integrationConfig: IntegrationConfig,
 ) {
   if (readiness === undefined) {
     return null;
@@ -42,7 +45,7 @@ export function starterStatusBadge(
     return <StatusBadge status="attention">Needs OAuth</StatusBadge>;
   }
 
-  if (!isStarterConfigValid(starter, starterConfig)) {
+  if (!isIntegrationConfigValid(integration, integrationConfig)) {
     return <StatusBadge status="attention">Needs config</StatusBadge>;
   }
 

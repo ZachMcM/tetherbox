@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { starterConfigFieldSchemas, type StarterSummary } from "@tetherbox/core/app";
+import { integrationConfigFieldSchemas, type IntegrationSummary } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
@@ -8,14 +8,14 @@ import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { appClient, unwrapJson } from "../../lib/api.ts";
-import { starterFieldKey } from "../../lib/starter-readiness.ts";
+import { integrationFieldKey } from "../../lib/integration-readiness.ts";
 import { CliOutputLog } from "../cli-setup/cli-output-log.tsx";
 
-export type StarterConnectionState = "idle" | "checking" | "connected" | "failed";
+export type IntegrationConnectionState = "idle" | "checking" | "connected" | "failed";
 
-export function StarterConfigFields({
+export function IntegrationConfigFields({
   idPrefix,
-  starter,
+  integration,
   values,
   fieldErrors,
   canTestConnection = true,
@@ -24,12 +24,12 @@ export function StarterConfigFields({
   onChange,
 }: {
   idPrefix: string;
-  starter: StarterSummary;
+  integration: IntegrationSummary;
   values: Readonly<Record<string, string>>;
   fieldErrors: Readonly<Record<string, string>>;
   canTestConnection?: boolean;
   refreshNonce?: number;
-  onConnectionStateChange?: (state: StarterConnectionState) => void;
+  onConnectionStateChange?: (state: IntegrationConnectionState) => void;
   onChange: (fieldKey: string, value: string) => void;
 }) {
   const valuesSignature = JSON.stringify(values);
@@ -40,16 +40,16 @@ export function StarterConfigFields({
     mutationFn: async (input: { signature: string; config: Record<string, string> }) => ({
       signature: input.signature,
       result: await unwrapJson(
-        await appClient.starters[":starterId"].check.$post({
-          param: { starterId: starter.id },
+        await appClient.integrations[":integrationId"].check.$post({
+          param: { integrationId: integration.id },
           json: { config: input.config },
         }),
       ),
     }),
   });
 
-  const allFieldsValid = starter.configFields.every(
-    (field) => starterConfigFieldSchemas[field.kind].safeParse(values[field.key] ?? "").success,
+  const allFieldsValid = integration.configFields.every(
+    (field) => integrationConfigFieldSchemas[field.kind].safeParse(values[field.key] ?? "").success,
   );
   const isCurrentMutation = checkMutation.variables?.signature === valuesSignature;
   const activeCheck =
@@ -61,7 +61,7 @@ export function StarterConfigFields({
         ? activeCheck.error
         : null;
 
-  const connectionState: StarterConnectionState =
+  const connectionState: IntegrationConnectionState =
     isCurrentMutation && checkMutation.isPending
       ? "checking"
       : checkError !== null
@@ -81,7 +81,7 @@ export function StarterConfigFields({
 
     lastRefreshNonceRef.current = refreshNonce;
 
-    if (starter.hasConnectionCheck && allFieldsValid && canTestConnection) {
+    if (integration.hasConnectionCheck && allFieldsValid && canTestConnection) {
       checkMutation.reset();
       checkMutation.mutate({
         signature: valuesSignature,
@@ -90,7 +90,7 @@ export function StarterConfigFields({
     }
   }, [
     refreshNonce,
-    starter.hasConnectionCheck,
+    integration.hasConnectionCheck,
     allFieldsValid,
     canTestConnection,
     valuesSignature,
@@ -105,7 +105,7 @@ export function StarterConfigFields({
           <span className="text-xs font-semibold">Profile settings</span>
           <Badge variant="attribute">This profile only</Badge>
         </div>
-        {starter.hasConnectionCheck && (
+        {integration.hasConnectionCheck && (
           <div className="flex items-center gap-2">
             {onConnectionStateChange === undefined && connectionState === "connected" && (
               <StatusBadge status="success">Connected</StatusBadge>
@@ -132,12 +132,12 @@ export function StarterConfigFields({
           </div>
         )}
       </div>
-      {starter.configFields.map((field) => {
-        const key = starterFieldKey(starter.id, field.key);
-        const inputId = `${idPrefix}-cfg-${starter.id}-${field.key}`;
+      {integration.configFields.map((field) => {
+        const key = integrationFieldKey(integration.id, field.key);
+        const inputId = `${idPrefix}-cfg-${integration.id}-${field.key}`;
         const rawValue = values[field.key] ?? "";
         const liveValidation = touchedFields.has(field.key)
-          ? starterConfigFieldSchemas[field.kind].safeParse(rawValue)
+          ? integrationConfigFieldSchemas[field.kind].safeParse(rawValue)
           : null;
         const error =
           fieldErrors[key] ??

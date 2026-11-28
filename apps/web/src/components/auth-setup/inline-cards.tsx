@@ -3,8 +3,8 @@ import {
   formatSecretInjection,
   hostnameSchema,
   type OAuthPresetSummary,
-  type StarterConfig,
-  type StarterSecret,
+  type IntegrationConfig,
+  type IntegrationSecret,
 } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
@@ -18,15 +18,15 @@ import {
 import { OAuthPresetConnectForm, OAuthPresetCredentialsForm } from "./oauth-preset-forms.tsx";
 import { SecretValueForm, type SecretValueBinding } from "./secret-value-form.tsx";
 
-function domainFromStarterConfig(
-  starterConfig: StarterConfig,
-  ref: { readonly starterId: string; readonly key: string } | undefined,
+function domainFromIntegrationConfig(
+  integrationConfig: IntegrationConfig,
+  ref: { readonly integrationId: string; readonly key: string } | undefined,
 ): string {
   if (ref === undefined) {
     return "";
   }
 
-  const rawUrl = starterConfig[ref.starterId]?.[ref.key];
+  const rawUrl = integrationConfig[ref.integrationId]?.[ref.key];
 
   if (rawUrl === undefined) {
     return "";
@@ -43,7 +43,10 @@ function domainFromStarterConfig(
   return hostnameSchema.safeParse(host).success ? host : "";
 }
 
-function describeStarterSecretBinding(secret: StarterSecret, derivedDomain: string): string {
+function describeIntegrationSecretBinding(
+  secret: IntegrationSecret,
+  derivedDomain: string,
+): string {
   if (secret.kind === "fixed") {
     return describeSecretBinding(secret.binding);
   }
@@ -53,7 +56,7 @@ function describeStarterSecretBinding(secret: StarterSecret, derivedDomain: stri
   return `${hostLabel} (${formatSecretInjection(secret.inject)})`;
 }
 
-function starterSecretBinding(secret: StarterSecret, domain: string): SecretValueBinding {
+function integrationSecretBinding(secret: IntegrationSecret, domain: string): SecretValueBinding {
   if (secret.kind === "fixed") {
     return secret.binding;
   }
@@ -65,20 +68,20 @@ function starterSecretBinding(secret: StarterSecret, domain: string): SecretValu
     : { kind: "invalid", message: "Enter a valid hostname without scheme or path." };
 }
 
-export function StarterSecretInlineCard({
+export function IntegrationSecretInlineCard({
   secret,
-  starterConfig,
+  integrationConfig,
   isConfigured,
   showStatusBadge = true,
 }: {
-  secret: StarterSecret;
-  starterConfig: StarterConfig;
+  secret: IntegrationSecret;
+  integrationConfig: IntegrationConfig;
   isConfigured: boolean;
   showStatusBadge?: boolean;
 }) {
   const derivedDomain =
     secret.kind === "prompt-domain"
-      ? domainFromStarterConfig(starterConfig, secret.fromConfigUrl)
+      ? domainFromIntegrationConfig(integrationConfig, secret.fromConfigUrl)
       : "";
   const [customDomain, setCustomDomain] = useState<string | null>(null);
   const domain = customDomain ?? derivedDomain;
@@ -92,7 +95,7 @@ export function StarterSecretInlineCard({
             <Badge variant="attribute">VM-wide</Badge>
           </div>
           <div className="mt-0.5 text-xs text-muted-foreground">
-            {describeStarterSecretBinding(secret, domain)}
+            {describeIntegrationSecretBinding(secret, domain)}
           </div>
         </div>
         {showStatusBadge &&
@@ -104,7 +107,7 @@ export function StarterSecretInlineCard({
       </div>
 
       {!isConfigured && (
-        <SecretValueForm secretKey={secret.key} binding={starterSecretBinding(secret, domain)}>
+        <SecretValueForm secretKey={secret.key} binding={integrationSecretBinding(secret, domain)}>
           {secret.kind === "prompt-domain" && (
             <Field>
               <FieldLabel

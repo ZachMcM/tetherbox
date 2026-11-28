@@ -10,8 +10,8 @@ export const profileEntryParam = z.object({ profileId: profileIdSchema, name: en
 export const secretKeyParam = z.object({ key: secretKeySchema });
 export const llmProviderParam = z.object({ provider: llmProviderSchema });
 export const oauthPresetParam = z.object({ preset: oauthPresetSchema });
-export const starterIdParam = z.object({ starterId: z.string().min(1) });
-export const profileStarterParam = z.object({
+export const integrationIdParam = z.object({ integrationId: z.string().min(1) });
+export const profileIntegrationParam = z.object({
   profileId: profileIdSchema,
-  starterId: z.string().min(1),
+  integrationId: z.string().min(1),
 });

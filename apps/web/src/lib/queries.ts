@@ -16,9 +16,9 @@ export const profilesQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.profiles.$get()),
 });
 
-export const startersQueryOptions = queryOptions({
-  queryKey: queryKeys.starters,
-  queryFn: async () => unwrapJson(await appClient.starters.$get()),
+export const integrationsQueryOptions = queryOptions({
+  queryKey: queryKeys.integrations,
+  queryFn: async () => unwrapJson(await appClient.integrations.$get()),
 });
 
 export const cliStatusQueryOptions = queryOptions({

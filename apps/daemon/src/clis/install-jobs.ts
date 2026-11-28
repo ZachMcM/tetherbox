@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { RpcError, type CliInstallJobState } from "@tetherbox/core";
 import type { DaemonEventBus } from "../events.ts";
-import type { StarterCatalog } from "../profiles/starter-catalog.ts";
+import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
 import type { AgentProcessRunner } from "./agent-process.ts";
 import { appendOutput } from "./output.ts";
 import { TrackedRuns, type TrackedRun } from "./tracked-runs.ts";
@@ -13,7 +13,7 @@ type InstallJob = TrackedRun<CliInstallJobState>;
 /** Installs into the agent user's home (`~/.local`). */
 export class CliInstallJobs {
   readonly #runner: AgentProcessRunner;
-  readonly #catalog: StarterCatalog;
+  readonly #catalog: IntegrationCatalog;
   readonly #jobs: TrackedRuns<InstallJob>;
 
   constructor({
@@ -22,7 +22,7 @@ export class CliInstallJobs {
     events,
   }: {
     runner: AgentProcessRunner;
-    catalog: StarterCatalog;
+    catalog: IntegrationCatalog;
     events: DaemonEventBus;
   }) {
     this.#runner = runner;
@@ -33,23 +33,23 @@ export class CliInstallJobs {
     }));
   }
 
-  start(starterId: string): CliInstallJobState {
+  start(integrationId: string): CliInstallJobState {
     this.#jobs.prune();
 
-    const starter = this.#catalog.get(starterId);
+    const integration = this.#catalog.get(integrationId);
 
-    if (starter?.cli === undefined) {
-      throw new RpcError(400, `starter "${starterId}" does not define a CLI`);
+    if (integration?.cli === undefined) {
+      throw new RpcError(400, `integration "${integrationId}" does not define a CLI`);
     }
 
-    const { cli } = starter;
+    const { cli } = integration;
 
     if (cli.install === undefined) {
       throw new RpcError(400, `CLI "${cli.binary}" does not support automatic installation`);
     }
 
     for (const [, existing] of this.#jobs.entries()) {
-      if (existing.state.starterId === starterId && existing.state.status === "running") {
+      if (existing.state.integrationId === integrationId && existing.state.status === "running") {
         return { ...existing.state };
       }
     }
@@ -66,7 +66,7 @@ export class CliInstallJobs {
     }, INSTALL_TIMEOUT_MS);
 
     const job: InstallJob = {
-      state: { id, starterId, binary: cli.binary, status: "running", output: "", error: null },
+      state: { id, integrationId, binary: cli.binary, status: "running", output: "", error: null },
       child,
       timeout,
     };

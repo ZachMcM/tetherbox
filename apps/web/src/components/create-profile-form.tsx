@@ -5,8 +5,8 @@ import {
   type Buddy as BuddyValue,
   type OAuthPresetSummary,
   type OAuthProviderId,
-  type StarterConfig,
-  type StarterSummary,
+  type IntegrationConfig,
+  type IntegrationSummary,
 } from "@tetherbox/core/app";
 import { RefreshCwIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
@@ -21,17 +21,17 @@ import {
 } from "./auth-setup/oauth-preset-forms.tsx";
 import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
 import { CliInstallCard } from "./cli-setup/cli-install-card.tsx";
-import { StarterSelectionFields } from "./starter-setup/starter-selection-fields.tsx";
-import { StarterSetupCard } from "./starter-setup/starter-setup-card.tsx";
-import { useStarterSetupState } from "./starter-setup/use-starter-setup-state.ts";
+import { IntegrationSelectionFields } from "./integration-setup/integration-selection-fields.tsx";
+import { IntegrationSetupCard } from "./integration-setup/integration-setup-card.tsx";
+import { useIntegrationSetupState } from "./integration-setup/use-integration-setup-state.ts";
 import {
   countIncompleteVmItems,
-  describeStarterAdditions,
+  describeIntegrationAdditions,
   selectInstallEntries,
-  starterFieldKey,
-  starterNeedsSetupStep,
-  validateSelectedStarterConfig,
-} from "../lib/starter-readiness.ts";
+  integrationFieldKey,
+  integrationNeedsSetupStep,
+  validateSelectedIntegrationConfig,
+} from "../lib/integration-readiness.ts";
 
 export function CreateProfileForm({
   idPrefix,
@@ -52,17 +52,17 @@ export function CreateProfileForm({
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(null);
-  const [selectedStarters, setSelectedStarters] = useState<string[]>([]);
-  const [starterConfig, setStarterConfig] = useState<StarterConfig>({});
+  const [selectedIntegrations, setSelectedIntegrations] = useState<string[]>([]);
+  const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [step, setStep] = useState<"select" | "prepare">("select");
-  const [prepareStarterIds, setPrepareStarterIds] = useState<string[]>([]);
+  const [prepareIntegrationIds, setPrepareIntegrationIds] = useState<string[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "profile");
 
   const {
-    starters,
-    startersQuery,
+    integrations,
+    integrationsQuery,
     oauthPresets,
     oauthLogins,
     readinessById,
@@ -71,26 +71,26 @@ export function CreateProfileForm({
     statusPending,
     statusError,
     refreshStatus,
-  } = useStarterSetupState();
+  } = useIntegrationSetupState();
 
-  const selectedSet = new Set(selectedStarters);
-  const selectedSummaries = starters.filter((starter) => selectedSet.has(starter.id));
-  const startersNeedingSetup = selectedSummaries.filter((starter) => {
-    const readiness = readinessById.get(starter.id);
+  const selectedSet = new Set(selectedIntegrations);
+  const selectedSummaries = integrations.filter((integration) => selectedSet.has(integration.id));
+  const integrationsNeedingSetup = selectedSummaries.filter((integration) => {
+    const readiness = readinessById.get(integration.id);
 
-    return readiness !== undefined && starterNeedsSetupStep(starter, readiness);
+    return readiness !== undefined && integrationNeedsSetupStep(integration, readiness);
   });
 
   const mutation = useMutation({
-    mutationFn: async (validatedConfig: StarterConfig) => {
+    mutationFn: async (validatedConfig: IntegrationConfig) => {
       const trimmedId = id.trim();
       const response = await appClient.profiles.$post({
         json: {
           id: trimmedId.toLowerCase(),
           name: name.trim() || trimmedId,
           buddy,
-          starters: selectedStarters,
-          starterConfig: validatedConfig,
+          integrations: selectedIntegrations,
+          integrationConfig: validatedConfig,
         },
       });
 
@@ -103,7 +103,11 @@ export function CreateProfileForm({
   });
 
   const commitProfile = () => {
-    const validation = validateSelectedStarterConfig(starters, selectedStarters, starterConfig);
+    const validation = validateSelectedIntegrationConfig(
+      integrations,
+      selectedIntegrations,
+      integrationConfig,
+    );
 
     if (!validation.ok) {
       setFieldErrors(validation.errors);
@@ -118,8 +122,8 @@ export function CreateProfileForm({
   const handleSelectSubmit = (event: FormEvent) => {
     event.preventDefault();
 
-    if (startersNeedingSetup.length > 0) {
-      setPrepareStarterIds(startersNeedingSetup.map((starter) => starter.id));
+    if (integrationsNeedingSetup.length > 0) {
+      setPrepareIntegrationIds(integrationsNeedingSetup.map((integration) => integration.id));
       setFieldErrors({});
       setStep("prepare");
 
@@ -129,16 +133,16 @@ export function CreateProfileForm({
     commitProfile();
   };
 
-  const updateStarterField = (starterId: string, fieldKey: string, value: string) => {
-    setStarterConfig((prev) => ({
+  const updateIntegrationField = (integrationId: string, fieldKey: string, value: string) => {
+    setIntegrationConfig((prev) => ({
       ...prev,
-      [starterId]: {
-        ...prev[starterId],
+      [integrationId]: {
+        ...prev[integrationId],
         [fieldKey]: value,
       },
     }));
     setFieldErrors((prev) => {
-      const key = starterFieldKey(starterId, fieldKey);
+      const key = integrationFieldKey(integrationId, fieldKey);
 
       if (!(key in prev)) {
         return prev;
@@ -152,38 +156,38 @@ export function CreateProfileForm({
     });
   };
 
-  const prepareSummaries: StarterSummary[] = prepareStarterIds.flatMap((starterId) => {
-    const found = starters.find((entry) => entry.id === starterId);
+  const prepareSummaries: IntegrationSummary[] = prepareIntegrationIds.flatMap((integrationId) => {
+    const found = integrations.find((entry) => entry.id === integrationId);
 
     return found !== undefined ? [found] : [];
   });
 
   const installEntries = selectInstallEntries(prepareSummaries, readinessById, installRunner);
 
-  const configOrAuthStarters = prepareSummaries.filter((starter) => {
-    const readiness = readinessById.get(starter.id);
+  const configOrAuthIntegrations = prepareSummaries.filter((integration) => {
+    const readiness = readinessById.get(integration.id);
 
     return (
-      starter.configFields.length > 0 ||
-      starter.secrets.length > 0 ||
-      starter.oauthPreset !== undefined ||
-      starter.cli?.hasAuth === true ||
-      starter.setupNote !== undefined ||
+      integration.configFields.length > 0 ||
+      integration.secrets.length > 0 ||
+      integration.oauthPreset !== undefined ||
+      integration.cli?.hasAuth === true ||
+      integration.setupNote !== undefined ||
       readiness?.cliEntry?.status.kind === "error"
     );
   });
 
   const groupsByProvider = new Map<
     OAuthProviderId,
-    { provider: OAuthProviderId; preset: OAuthPresetSummary; starterNames: string[] }
+    { provider: OAuthProviderId; preset: OAuthPresetSummary; integrationNames: string[] }
   >();
 
-  for (const starter of configOrAuthStarters) {
-    if (starter.oauthPreset === undefined) {
+  for (const integration of configOrAuthIntegrations) {
+    if (integration.oauthPreset === undefined) {
       continue;
     }
 
-    const preset = oauthPresets.find((entry) => entry.id === starter.oauthPreset);
+    const preset = oauthPresets.find((entry) => entry.id === integration.oauthPreset);
 
     if (preset === undefined || preset.hasClientCredentials) {
       continue;
@@ -192,28 +196,28 @@ export function CreateProfileForm({
     const existing = groupsByProvider.get(preset.provider);
 
     if (existing !== undefined) {
-      existing.starterNames.push(starter.name);
+      existing.integrationNames.push(integration.name);
     } else {
       groupsByProvider.set(preset.provider, {
         provider: preset.provider,
         preset,
-        starterNames: [starter.name],
+        integrationNames: [integration.name],
       });
     }
   }
 
   const sharedOAuthCredentialsGroups = [...groupsByProvider.values()].filter(
-    (group) => group.starterNames.length >= 2,
+    (group) => group.integrationNames.length >= 2,
   );
 
   const sharedOAuthProviders = new Set(sharedOAuthCredentialsGroups.map((group) => group.provider));
 
   const incompleteVmCount = countIncompleteVmItems(selectedSummaries, readinessById);
-  const additionsSummary = describeStarterAdditions(selectedSummaries);
+  const additionsSummary = describeIntegrationAdditions(selectedSummaries);
   const canContinue = !mutation.isPending && id.trim() !== "";
   const selectSubmitLabel =
-    startersNeedingSetup.length > 0
-      ? `Continue to setup (${startersNeedingSetup.length})`
+    integrationsNeedingSetup.length > 0
+      ? `Continue to setup (${integrationsNeedingSetup.length})`
       : "Create profile";
   const prepareSubmitLabel =
     incompleteVmCount === 0 ? "Create profile" : `Create profile (${incompleteVmCount} skipped)`;
@@ -225,7 +229,7 @@ export function CreateProfileForm({
         {renderHeader({
           title,
           description:
-            "Creates a git-backed profile directory, copies selected starters, and loads it into the daemon.",
+            "Creates a git-backed profile directory, copies selected integrations, and loads it into the daemon.",
         })}
         <form onSubmit={handleSelectSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 pb-4">
@@ -260,27 +264,27 @@ export function CreateProfileForm({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <div className="text-sm font-medium">Starters</div>
+                <div className="text-sm font-medium">Integrations</div>
                 <span className="text-xs text-muted-foreground">
                   Green check means already ready on this VM
                 </span>
               </div>
-              {startersQuery.isPending ? (
+              {integrationsQuery.isPending ? (
                 <div className="flex justify-center py-4">
                   <Spinner className="size-4 text-muted-foreground" />
                 </div>
-              ) : startersQuery.error !== null ? (
-                <FieldError>{startersQuery.error.message}</FieldError>
+              ) : integrationsQuery.error !== null ? (
+                <FieldError>{integrationsQuery.error.message}</FieldError>
               ) : (
-                <StarterSelectionFields
+                <IntegrationSelectionFields
                   idPrefix={idPrefix}
-                  starters={starters}
-                  selectedStarters={selectedStarters}
-                  starterConfig={starterConfig}
+                  integrations={integrations}
+                  selectedIntegrations={selectedIntegrations}
+                  integrationConfig={integrationConfig}
                   readinessById={readinessById}
                   onChange={(next) => {
-                    setSelectedStarters(next.starters);
-                    setStarterConfig(next.starterConfig);
+                    setSelectedIntegrations(next.integrations);
+                    setIntegrationConfig(next.integrationConfig);
                     setFieldErrors({});
                   }}
                 />
@@ -326,12 +330,14 @@ export function CreateProfileForm({
             </div>
           )}
 
-          {statusPending && installEntries.length === 0 && configOrAuthStarters.length === 0 && (
-            <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
-              <Spinner className="size-4" />
-              <span>Checking VM status…</span>
-            </div>
-          )}
+          {statusPending &&
+            installEntries.length === 0 &&
+            configOrAuthIntegrations.length === 0 && (
+              <div className="flex items-center justify-center gap-2 py-8 text-xs text-muted-foreground">
+                <Spinner className="size-4" />
+                <span>Checking VM status…</span>
+              </div>
+            )}
 
           {installEntries.length > 0 && (
             <CliInstallCard entries={installEntries} runner={installRunner} />
@@ -347,7 +353,7 @@ export function CreateProfileForm({
                   <Badge variant="attribute">VM-wide · once</Badge>
                 </div>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Shared by {group.starterNames.join(", ")}.
+                  Shared by {group.integrationNames.join(", ")}.
                 </p>
               </div>
               <div className="border-t border-border px-3.5 py-3">
@@ -356,7 +362,7 @@ export function CreateProfileForm({
             </div>
           ))}
 
-          {configOrAuthStarters.length > 0 && (
+          {configOrAuthIntegrations.length > 0 && (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">
@@ -377,27 +383,27 @@ export function CreateProfileForm({
                 </Button>
               </div>
 
-              {configOrAuthStarters.map((starter) => {
-                const readiness = readinessById.get(starter.id);
+              {configOrAuthIntegrations.map((integration) => {
+                const readiness = readinessById.get(integration.id);
 
                 if (readiness === undefined) {
                   return null;
                 }
 
                 return (
-                  <StarterSetupCard
-                    key={starter.id}
+                  <IntegrationSetupCard
+                    key={integration.id}
                     idPrefix={idPrefix}
-                    starter={starter}
+                    integration={integration}
                     readiness={readiness}
-                    starterConfig={starterConfig}
+                    integrationConfig={integrationConfig}
                     fieldErrors={fieldErrors}
                     oauthPresets={oauthPresets}
                     oauthLogins={oauthLogins}
                     installRunner={installRunner}
                     sharedOAuthProviders={sharedOAuthProviders}
                     refreshNonce={refreshNonce}
-                    onConfigChange={updateStarterField}
+                    onConfigChange={updateIntegrationField}
                   />
                 );
               })}

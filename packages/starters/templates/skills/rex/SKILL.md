@@ -19,7 +19,7 @@ rex -S <target> api call <method>
 
 ## Connecting to a remote machine
 
-Pass `-S <target>` using `starterConfig.rex.target` from `profile.json`:
+Pass `-S <target>` using `integrationConfig.rex.target` from `profile.json`:
 
 ```sh
 rex -S <target> ls --json

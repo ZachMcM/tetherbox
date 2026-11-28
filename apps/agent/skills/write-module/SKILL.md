@@ -79,7 +79,7 @@ Secrets never enter the agent process. The daemon injects them on the Unix socke
 
 ## Manifest
 
-Write `modules/<name>/starter.json` next to `index.ts`. It describes what the module needs so other profiles can enable it from the web app. Do not include `id` or `kind`; the directory path sets both.
+Write `modules/<name>/integration.json` next to `index.ts`. It describes what the module needs so other profiles can enable it from the web app. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
@@ -123,7 +123,7 @@ Write `modules/<name>/starter.json` next to `index.ts`. It describes what the mo
       "inject": { "kind": "bearer" },
       "domainPrompt": "Hostname for your Example instance",
       "domainPlaceholder": "example.com",
-      "fromConfigUrl": { "starterId": "<name>", "key": "baseUrl" }
+      "fromConfigUrl": { "integrationId": "<name>", "key": "baseUrl" }
     }
   ]
 }
@@ -134,5 +134,5 @@ Write `modules/<name>/starter.json` next to `index.ts`. It describes what the mo
 ## Validate before finishing
 
 1. Verify the module parses cleanly under Node (for example `node --input-type=module -e 'import("./modules/<name>/index.ts")'`).
-2. Run `validate_profile` and fix any reported issues, including ones in `starter.json`.
+2. Run `validate_profile` and fix any reported issues, including ones in `integration.json`.
 3. Commit the module and its manifest in the profile repository.

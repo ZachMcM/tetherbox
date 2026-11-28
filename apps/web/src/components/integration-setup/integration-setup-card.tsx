@@ -3,28 +3,34 @@ import {
   type OAuthPresetSummary,
   type OAuthProviderId,
   type OAuthStatusEntry,
-  type StarterConfig,
-  type StarterSummary,
+  type IntegrationConfig,
+  type IntegrationSummary,
 } from "@tetherbox/core/app";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
-import { StarterIcon } from "../starter-icons.tsx";
-import { isStarterConfigValid, type StarterReadiness } from "../../lib/starter-readiness.ts";
-import { StarterBadges } from "./starter-badges.tsx";
-import { StarterConfigFields, type StarterConnectionState } from "./starter-config-fields.tsx";
-import { StarterVmSetupPanels } from "./starter-vm-setup-panels.tsx";
+import { IntegrationIcon } from "../integration-icons.tsx";
+import {
+  isIntegrationConfigValid,
+  type IntegrationReadiness,
+} from "../../lib/integration-readiness.ts";
+import { IntegrationBadges } from "./integration-badges.tsx";
+import {
+  IntegrationConfigFields,
+  type IntegrationConnectionState,
+} from "./integration-config-fields.tsx";
+import { IntegrationVmSetupPanels } from "./integration-vm-setup-panels.tsx";
 
-function StarterSetupStatusBadge({
+function IntegrationSetupStatusBadge({
   readiness,
-  starter,
+  integration,
   allReady,
   connectionState,
 }: {
-  readiness: StarterReadiness;
-  starter: StarterSummary;
+  readiness: IntegrationReadiness;
+  integration: IntegrationSummary;
   allReady: boolean;
-  connectionState: StarterConnectionState;
+  connectionState: IntegrationConnectionState;
 }) {
   if (readiness.cliEntry?.status.kind === "error") {
     return <StatusBadge status="error">Error</StatusBadge>;
@@ -38,22 +44,22 @@ function StarterSetupStatusBadge({
     return <StatusBadge status="pending">Testing…</StatusBadge>;
   }
 
-  if (allReady && (!starter.hasConnectionCheck || connectionState === "connected")) {
+  if (allReady && (!integration.hasConnectionCheck || connectionState === "connected")) {
     return <StatusBadge status="success">Ready</StatusBadge>;
   }
 
-  if (allReady && starter.hasConnectionCheck) {
+  if (allReady && integration.hasConnectionCheck) {
     return <StatusBadge status="attention">Not tested</StatusBadge>;
   }
 
   return <StatusBadge status="attention">Needs setup</StatusBadge>;
 }
 
-export function StarterSetupCard({
+export function IntegrationSetupCard({
   idPrefix,
-  starter,
+  integration,
   readiness,
-  starterConfig,
+  integrationConfig,
   fieldErrors,
   oauthPresets,
   oauthLogins,
@@ -63,22 +69,22 @@ export function StarterSetupCard({
   onConfigChange,
 }: {
   idPrefix: string;
-  starter: StarterSummary;
-  readiness: StarterReadiness;
-  starterConfig: StarterConfig;
+  integration: IntegrationSummary;
+  readiness: IntegrationReadiness;
+  integrationConfig: IntegrationConfig;
   fieldErrors: Readonly<Record<string, string>>;
   oauthPresets: readonly OAuthPresetSummary[];
   oauthLogins: readonly OAuthStatusEntry[];
   installRunner: CliInstallRunner;
   sharedOAuthProviders?: ReadonlySet<OAuthProviderId> | undefined;
   refreshNonce?: number;
-  onConfigChange: (starterId: string, fieldKey: string, value: string) => void;
+  onConfigChange: (integrationId: string, fieldKey: string, value: string) => void;
 }) {
-  const configReady = isStarterConfigValid(starter, starterConfig);
+  const configReady = isIntegrationConfigValid(integration, integrationConfig);
   const allReady = readiness.isVmReady && configReady;
-  const hasConfigFields = starter.configFields.length > 0;
+  const hasConfigFields = integration.configFields.length > 0;
   const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
-  const [connectionState, setConnectionState] = useState<StarterConnectionState>("idle");
+  const [connectionState, setConnectionState] = useState<IntegrationConnectionState>("idle");
   const expanded = userExpanded ?? (!allReady || hasConfigFields);
 
   return (
@@ -94,14 +100,14 @@ export function StarterSetupCard({
           ) : (
             <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
           )}
-          <StarterIcon starter={starter} />
-          <span className="truncate text-sm font-semibold">{starter.name}</span>
-          <StarterBadges starter={starter} />
+          <IntegrationIcon integration={integration} />
+          <span className="truncate text-sm font-semibold">{integration.name}</span>
+          <IntegrationBadges integration={integration} />
         </div>
 
-        <StarterSetupStatusBadge
+        <IntegrationSetupStatusBadge
           readiness={readiness}
-          starter={starter}
+          integration={integration}
           allReady={allReady}
           connectionState={connectionState}
         />
@@ -112,22 +118,22 @@ export function StarterSetupCard({
         hidden={!expanded}
       >
         {hasConfigFields && (
-          <StarterConfigFields
+          <IntegrationConfigFields
             idPrefix={idPrefix}
-            starter={starter}
-            values={starterConfig[starter.id] ?? {}}
+            integration={integration}
+            values={integrationConfig[integration.id] ?? {}}
             fieldErrors={fieldErrors}
             canTestConnection={!readiness.needsBinaryInstall}
             refreshNonce={refreshNonce}
             onConnectionStateChange={setConnectionState}
-            onChange={(fieldKey, value) => onConfigChange(starter.id, fieldKey, value)}
+            onChange={(fieldKey, value) => onConfigChange(integration.id, fieldKey, value)}
           />
         )}
 
-        <StarterVmSetupPanels
-          starter={starter}
+        <IntegrationVmSetupPanels
+          integration={integration}
           readiness={readiness}
-          starterConfig={starterConfig}
+          integrationConfig={integrationConfig}
           oauthPresets={oauthPresets}
           oauthLogins={oauthLogins}
           installRunner={installRunner}

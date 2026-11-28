@@ -144,7 +144,7 @@ export async function runTurn(
     settingsManager.applyOverrides({ defaultTools: ["+codemode"], transport: "sse" });
 
     const profileConfig = await readProfileConfig(profileDir);
-    const starterConfig = profileConfig?.starterConfig ?? {};
+    const integrationConfig = profileConfig?.integrationConfig ?? {};
     const resourceLoader = new DefaultResourceLoader({
       cwd: profileDir,
       agentDir,
@@ -175,7 +175,7 @@ export async function runTurn(
           return response.ok && (await response.json()).exists;
         },
       },
-      starterConfig,
+      integrationConfig,
     );
     const { session } = await createAgentSession({
       cwd: profileDir,

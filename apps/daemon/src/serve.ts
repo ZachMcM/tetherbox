@@ -13,12 +13,13 @@ import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
+import { migrateToIntegrations } from "./profiles/migrate-integrations.ts";
 import { importProfileRecord, reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
-import { StarterCatalog } from "./profiles/starter-catalog.ts";
+import { IntegrationCatalog } from "./profiles/integration-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 import { loadOrCreateVapidKeys } from "./credentials/vapid.ts";
@@ -44,7 +45,7 @@ export async function serveDaemon(
 
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
-  const catalog = new StarterCatalog(config.dataDir);
+  const catalog = new IntegrationCatalog(config.dataDir);
   const agentRunner = new AgentProcessRunner(config.agent.user);
   const cliStatus = new CliStatusProbe({ runner: agentRunner, catalog });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, catalog, events });
@@ -98,7 +99,11 @@ export async function serveDaemon(
   });
 
   const reloadAll = async () => {
-    const issues = [...(await catalog.load()), ...(await registry.loadAll())];
+    const issues = [
+      ...(await migrateToIntegrations(config)),
+      ...(await catalog.load()),
+      ...(await registry.loadAll()),
+    ];
 
     await reconcileProfileRecords({
       profilesDir: config.profilesDir,

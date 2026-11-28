@@ -8,14 +8,14 @@ import {
   type CreateProfileInput,
   type ProfileConfig,
   type ProfileId,
-  starterPath,
+  integrationPath,
   type UpdateProfileInput,
 } from "@tetherbox/core";
 import { z } from "zod";
 import { isMissing } from "../file-store.ts";
 import { commitAll, commitFile, initRepo } from "./git-repo.ts";
 import { loadProfile } from "./registry.ts";
-import type { StarterCatalog } from "./starter-catalog.ts";
+import type { IntegrationCatalog } from "./integration-catalog.ts";
 
 function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
@@ -63,13 +63,13 @@ export async function createProfileOnDisk({
   input,
 }: {
   profilesDir: string;
-  catalog: StarterCatalog;
+  catalog: IntegrationCatalog;
   input: CreateProfileInput;
 }): Promise<ProfileConfig> {
-  const selectedStarters = catalog.resolve(input.starters);
+  const selectedIntegrations = catalog.resolve(input.integrations);
   const profileConfig = profileConfigSchema.parse({
-    starters: selectedStarters.map((starter) => starter.id),
-    starterConfig: input.starterConfig,
+    integrations: selectedIntegrations.map((integration) => integration.id),
+    integrationConfig: input.integrationConfig,
   });
   const profileDir = join(profilesDir, input.id);
 
@@ -89,8 +89,8 @@ export async function createProfileOnDisk({
     await writeProfileConfigFile(profileDir, profileConfig);
     await writeFile(join(profileDir, profileLayout.memory), `# ${input.name}\n`);
 
-    for (const starter of selectedStarters) {
-      await catalog.copyInto({ profileId: input.id, profileDir, starter });
+    for (const integration of selectedIntegrations) {
+      await catalog.copyInto({ profileId: input.id, profileDir, integration });
     }
 
     await initRepo(profileDir);
@@ -110,9 +110,9 @@ export async function updateProfileOnDisk({
   input,
 }: {
   profilesDir: string;
-  catalog: StarterCatalog;
+  catalog: IntegrationCatalog;
   id: ProfileId;
-  input: Pick<UpdateProfileInput, "starters" | "starterConfig">;
+  input: Pick<UpdateProfileInput, "integrations" | "integrationConfig">;
 }): Promise<ProfileConfig> {
   const profileDir = join(profilesDir, id);
 
@@ -127,28 +127,30 @@ export async function updateProfileOnDisk({
   }
 
   const current = load.profile.config;
-  const currentStarterIds = catalog.enabledIds(load.profile);
-  const resolvedStarters = catalog.resolve(input.starters ?? currentStarterIds);
-  const nextStarterSet = new Set(resolvedStarters.map((starter) => starter.id));
+  const currentIntegrationIds = catalog.enabledIds(load.profile);
+  const resolvedIntegrations = catalog.resolve(input.integrations ?? currentIntegrationIds);
+  const nextIntegrationSet = new Set(resolvedIntegrations.map((integration) => integration.id));
   const updated = profileConfigSchema.parse({
-    starters: resolvedStarters.map((starter) => starter.id),
-    starterConfig: input.starterConfig ?? current.starterConfig,
+    integrations: resolvedIntegrations.map((integration) => integration.id),
+    integrationConfig: input.integrationConfig ?? current.integrationConfig,
   });
 
-  for (const starter of resolvedStarters) {
-    const destination = join(profileDir, starterPath(starter));
+  for (const integration of resolvedIntegrations) {
+    const destination = join(profileDir, integrationPath(integration));
 
     if (!(await pathExists(destination))) {
-      await catalog.copyInto({ profileId: id, profileDir, starter });
+      await catalog.copyInto({ profileId: id, profileDir, integration });
     }
   }
 
-  if (input.starters !== undefined) {
-    const removedIds = currentStarterIds.filter((starterId) => !nextStarterSet.has(starterId));
+  if (input.integrations !== undefined) {
+    const removedIds = currentIntegrationIds.filter(
+      (integrationId) => !nextIntegrationSet.has(integrationId),
+    );
 
-    for (const starter of catalog.all()) {
-      if (removedIds.includes(starter.id)) {
-        await rm(join(profileDir, starterPath(starter)), { recursive: true, force: true });
+    for (const integration of catalog.all()) {
+      if (removedIds.includes(integration.id)) {
+        await rm(join(profileDir, integrationPath(integration)), { recursive: true, force: true });
       }
     }
   }
