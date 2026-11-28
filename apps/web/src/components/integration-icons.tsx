@@ -1,6 +1,6 @@
 import { useId } from "react";
 import type { LlmProvider, IntegrationCategory, IntegrationSummary } from "@tetherbox/core/app";
-import { BotIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
+import { BookOpenIcon, BotIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
@@ -14,6 +14,7 @@ const CATEGORY_FALLBACK_ICONS: Readonly<Record<IntegrationCategory, LucideIcon>>
   cli: TerminalIcon,
   harness: BotIcon,
   integration: PlugIcon,
+  skill: BookOpenIcon,
 };
 
 function scopeSvgIds(body: string, prefix: string): string {
