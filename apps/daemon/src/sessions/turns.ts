@@ -12,6 +12,7 @@ import {
   type RunContext,
   type RunId,
   type SessionId,
+  type TurnAttachment,
   type TurnModelAuth,
   type TurnStreamEvent,
   type TurnTrigger,
@@ -38,6 +39,32 @@ export function sessionTitleFromText(text: string): string {
   }
 
   return `${compact.slice(0, MAX_SESSION_TITLE_CHARS - 1).trimEnd()}…`;
+}
+
+export function sessionTitleFromUserMessage(
+  text: string,
+  attachments?: readonly TurnAttachment[],
+): string {
+  const compact = text.trim();
+
+  if (compact !== "") {
+    return sessionTitleFromText(compact);
+  }
+
+  if (attachments === undefined || attachments.length === 0) {
+    return DEFAULT_SESSION_TITLE;
+  }
+
+  const first = attachments[0];
+
+  if (first === undefined) {
+    return DEFAULT_SESSION_TITLE;
+  }
+
+  const label =
+    attachments.length === 1 ? first.name : `${first.name} (+${attachments.length - 1} more)`;
+
+  return sessionTitleFromText(label);
 }
 
 type LiveRunEvent = Extract<DaemonEvent, { kind: "turn_started" | "turn_event" }>;
@@ -79,7 +106,7 @@ export interface TurnRunnerDeps {
 function deriveSessionTitle(trigger: TurnTrigger): string {
   switch (trigger.kind) {
     case "user":
-      return sessionTitleFromText(trigger.text);
+      return sessionTitleFromUserMessage(trigger.text, trigger.attachments);
     case "cron":
       return `Cron: ${trigger.job}`;
     case "webhook":

@@ -2,11 +2,20 @@ import {
   AlertCircleIcon,
   BrainIcon,
   CheckCircle2Icon,
+  FileTextIcon,
   MessageSquareIcon,
   WrenchIcon,
 } from "lucide-react";
 import { REQUEST_AUTH_TOOL_NAME, type SessionRecord } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@tetherbox/ui/components/attachment";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import {
   Empty,
@@ -41,6 +50,7 @@ import {
   type AssistantBlock,
   type DisplayItem,
   type DisplayToolBlock,
+  type DisplayUserAttachment,
 } from "../lib/transcript.ts";
 import {
   AuthRequestCard,
@@ -194,6 +204,59 @@ function RunningIndicator() {
   );
 }
 
+function UserMessageAttachments({
+  attachments,
+}: {
+  attachments: readonly DisplayUserAttachment[];
+}) {
+  if (attachments.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex max-w-full flex-wrap justify-end gap-2">
+      {attachments.map((attachment, index) => {
+        if (attachment.kind === "image") {
+          return (
+            <a
+              key={`image-${index}`}
+              href={attachment.src}
+              target="_blank"
+              rel="noreferrer"
+              className="block overflow-hidden rounded-xl border border-border bg-muted"
+            >
+              <img
+                src={attachment.src}
+                alt={attachment.name ?? "Attached image"}
+                className="max-h-56 max-w-64 object-cover"
+              />
+            </a>
+          );
+        }
+
+        return (
+          <Attachment key={`file-${index}-${attachment.name}`} size="sm">
+            {attachment.href !== undefined && (
+              <AttachmentTrigger
+                render={<a href={attachment.href} target="_blank" rel="noreferrer" />}
+              />
+            )}
+            <AttachmentMedia variant="icon">
+              <FileTextIcon />
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle className="text-foreground">{attachment.name}</AttachmentTitle>
+              {attachment.sizeLabel !== undefined && (
+                <AttachmentDescription>{attachment.sizeLabel}</AttachmentDescription>
+              )}
+            </AttachmentContent>
+          </Attachment>
+        );
+      })}
+    </div>
+  );
+}
+
 export function SessionTranscript({
   session,
   items,
@@ -243,10 +306,15 @@ export function SessionTranscript({
                 return (
                   <MessageScrollerItem key={item.id}>
                     <Message align="end">
-                      <MessageContent>
-                        <Bubble variant="secondary" align="end">
-                          <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
-                        </Bubble>
+                      <MessageContent className="items-end gap-2">
+                        <UserMessageAttachments attachments={item.attachments} />
+                        {item.text !== "" && (
+                          <Bubble variant="secondary" align="end">
+                            <BubbleContent className="whitespace-pre-wrap">
+                              {item.text}
+                            </BubbleContent>
+                          </Bubble>
+                        )}
                       </MessageContent>
                     </Message>
                   </MessageScrollerItem>

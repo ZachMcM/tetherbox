@@ -11,7 +11,13 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { resolveAvailableModel } from "../../components/model-picker.tsx";
 import { SessionComposer } from "../../components/session-composer.tsx";
 import { SessionTranscript } from "../../components/session-transcript.tsx";
-import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
+import {
+  appClient,
+  expectOk,
+  queryKeys,
+  unwrapJson,
+  uploadSessionAttachments,
+} from "../../lib/api.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -63,13 +69,32 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async ({ text, model }: { text: string; model: ModelSelection }) =>
-      unwrapJson(
+    mutationFn: async ({
+      text,
+      files,
+      model,
+    }: {
+      text: string;
+      files?: File[];
+      model: ModelSelection;
+    }) => {
+      const uploaded =
+        files !== undefined && files.length > 0
+          ? await uploadSessionAttachments(sessionId, files)
+          : [];
+      const attachmentIds = uploaded.map((attachment) => attachment.id);
+
+      return unwrapJson(
         await appClient.sessions[":sessionId"].messages.$post({
           param: { sessionId },
-          json: { text, model },
+          json: {
+            text,
+            ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
+            model,
+          },
         }),
-      ),
+      );
+    },
   });
 
   const abortMutation = useMutation({
@@ -96,8 +121,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }, [session?.id, session?.unreadAlert]);
 
   const items = useMemo(
-    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn),
-    [sessionQuery.data?.entries, liveTurn],
+    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn, sessionId),
+    [sessionQuery.data?.entries, liveTurn, sessionId],
   );
 
   if (sessionQuery.isPending) {
@@ -209,9 +234,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
             search: (prev) => ({ ...prev, settings: "providers" }),
           })
         }
-        onSend={async (text) => {
+        onSend={async ({ text, files }) => {
           if (activeModel !== null) {
-            await sendMutation.mutateAsync({ text, model: activeModel });
+            await sendMutation.mutateAsync({ text, files, model: activeModel });
           }
         }}
         onAbort={() => abortMutation.mutate()}

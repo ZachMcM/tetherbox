@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
 import {
   PromptInput,
@@ -6,15 +6,15 @@ import {
   PromptInputFooter,
   PromptInputStop,
   PromptInputSubmit,
-  PromptInputTextarea,
   PromptInputTools,
 } from "@tetherbox/ui/components/prompt-input";
-import { isSendShortcutEvent, usePreferences } from "../lib/preferences.ts";
+import { usePreferences } from "../lib/preferences.ts";
 import {
-  AttachmentList,
   AttachmentButton,
+  AttachmentList,
   useComposerAttachments,
 } from "./composer-attachments.tsx";
+import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
@@ -37,34 +37,31 @@ export function SessionComposer({
   model: ModelSelection | null;
   onModelChange: (model: ModelSelection) => void;
   onConfigureProviders: () => void;
-  onSend: (text: string) => Promise<void>;
+  onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
-  const [value, setValue] = useState("");
+  const editorRef = useRef<ComposerEditorHandle>(null);
+  const [isEmpty, setIsEmpty] = useState(true);
   const { preferences } = usePreferences();
   const attachments = useComposerAttachments();
 
-  const submit = async () => {
-    const trimmed = value.trim();
+  const canSend = !disabled && model !== null && (!isEmpty || attachments.attachments.length > 0);
+  const displayedError = attachments.error ?? error;
 
-    if (trimmed === "" || disabled || model === null) {
+  const submit = async () => {
+    const markdown = editorRef.current?.getMarkdown() ?? "";
+    const files = attachments.attachments.map((attachment) => attachment.file);
+
+    if ((markdown === "" && files.length === 0) || disabled || model === null) {
       return;
     }
 
     try {
-      // TODO: Upload attachments once turns accept files.
-      await onSend(trimmed);
-      setValue("");
+      await onSend({ text: markdown, files });
+      editorRef.current?.clear();
       attachments.clear();
     } catch {
       return;
-    }
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
     }
   };
 
@@ -73,14 +70,14 @@ export function SessionComposer({
       <div className="mx-auto w-full max-w-3xl">
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
-          <PromptInputTextarea
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={onKeyDown}
-            onPaste={attachments.onPaste}
+          <ComposerEditor
+            ref={editorRef}
             placeholder="Reply…"
-            rows={2}
             disabled={disabled}
+            sendShortcut={preferences.sendShortcut}
+            onEmptyChange={setIsEmpty}
+            onSubmit={() => void submit()}
+            onFiles={attachments.add}
           />
           <PromptInputFooter>
             <PromptInputTools>
@@ -100,12 +97,14 @@ export function SessionComposer({
               {running ? (
                 <PromptInputStop stopping={aborting} onClick={onAbort} />
               ) : (
-                <PromptInputSubmit disabled={disabled || value.trim() === "" || model === null} />
+                <PromptInputSubmit disabled={!canSend} />
               )}
             </PromptInputActions>
           </PromptInputFooter>
         </PromptInput>
-        {error !== null && <p className="mt-2 px-2 text-xs text-destructive">{error}</p>}
+        {displayedError !== null && (
+          <p className="mt-2 px-2 text-xs text-destructive">{displayedError}</p>
+        )}
       </div>
     </div>
   );

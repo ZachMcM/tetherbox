@@ -3,6 +3,7 @@ import { serveStatic } from "@hono/node-server/serve-static";
 import { createAppApi } from "@tetherbox/core";
 import { Hono } from "hono";
 import { createAuthRoutes, requireAppToken } from "./auth.ts";
+import { createAttachmentRoutes } from "./attachments.ts";
 import { createEventStreamHandler } from "./event-stream.ts";
 import { createAppHandlers, type AppHandlerDeps } from "./handlers/index.ts";
 import { createOAuthCallbackHandler } from "./oauth-callback.ts";
@@ -18,7 +19,7 @@ export interface AppServerDeps extends AppHandlerDeps {
  * (including `tetherbox-agent`) cannot hit admin routes over loopback.
  */
 export function createAppServer(deps: AppServerDeps) {
-  const { config, appToken, events, oauth, turns, shutdownSignal } = deps;
+  const { config, appToken, db, events, oauth, turns, shutdownSignal } = deps;
   const api = createAppApi(createAppHandlers(deps));
   const app = new Hono();
 
@@ -33,6 +34,7 @@ export function createAppServer(deps: AppServerDeps) {
       shutdownSignal,
     }),
   );
+  app.route("/api", createAttachmentRoutes({ config, sessions: db.sessions }));
   app.route("/api", api);
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));
 

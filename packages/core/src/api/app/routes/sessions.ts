@@ -20,7 +20,7 @@ export interface SessionHandlers {
   sendMessage(
     sessionId: SessionId,
     input: SendSessionMessageInput,
-  ): { accepted: true; sessionId: SessionId };
+  ): Promise<{ accepted: true; sessionId: SessionId }> | { accepted: true; sessionId: SessionId };
   abort(sessionId: SessionId): { aborted: boolean };
   update(sessionId: SessionId, input: UpdateSessionInput): SessionRecord;
   delete(sessionId: SessionId): Promise<void>;
@@ -50,7 +50,11 @@ export function createSessionRoutes(handlers: SessionHandlers) {
       "/sessions/:sessionId/messages",
       zValidator("param", sessionIdParam),
       zValidator("json", sendSessionMessageInputSchema),
-      (c) => c.json(handlers.sendMessage(c.req.valid("param").sessionId, c.req.valid("json")), 202),
+      async (c) =>
+        c.json(
+          await handlers.sendMessage(c.req.valid("param").sessionId, c.req.valid("json")),
+          202,
+        ),
     )
     .post("/sessions/:sessionId/abort", zValidator("param", sessionIdParam), (c) =>
       c.json(handlers.abort(c.req.valid("param").sessionId), 200),

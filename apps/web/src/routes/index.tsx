@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
@@ -18,21 +18,21 @@ import {
   PromptInputActions,
   PromptInputFooter,
   PromptInputSubmit,
-  PromptInputTextarea,
   PromptInputTools,
 } from "@tetherbox/ui/components/prompt-input";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import {
-  AttachmentList,
   AttachmentButton,
+  AttachmentList,
   useComposerAttachments,
 } from "../components/composer-attachments.tsx";
+import { ComposerEditor, type ComposerEditorHandle } from "../components/composer-editor.tsx";
 import { CreateProfileDialog } from "../components/create-profile-dialog.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
 import { ProfileSelect } from "../components/profile-select.tsx";
-import { appClient, queryKeys, unwrapJson } from "../lib/api.ts";
-import { isSendShortcutEvent, usePreferences } from "../lib/preferences.ts";
+import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../lib/api.ts";
+import { usePreferences } from "../lib/preferences.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
@@ -49,8 +49,9 @@ function HomePage() {
   const requestedProfile = Route.useSearch({ select: (search) => search.profile });
   const { preferences } = usePreferences();
 
+  const editorRef = useRef<ComposerEditorHandle>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [isEmpty, setIsEmpty] = useState(true);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const attachments = useComposerAttachments();
 
@@ -74,34 +75,75 @@ function HomePage() {
     mutationFn: async ({
       profileId,
       text,
+      files,
       model,
     }: {
       profileId: string;
       text: string;
+      files: File[];
       model: ModelSelection;
     }) => {
+      if (files.length === 0) {
+        const { session } = await unwrapJson(
+          await appClient.profiles[":profileId"].sessions.$post({
+            param: { profileId },
+            json: { prompt: text, model },
+          }),
+        );
+
+        return session;
+      }
+
       const { session } = await unwrapJson(
         await appClient.profiles[":profileId"].sessions.$post({
           param: { profileId },
-          json: { prompt: text, model },
+          json: { model },
         }),
       );
+
+      try {
+        const uploaded = await uploadSessionAttachments(session.id, files);
+
+        await unwrapJson(
+          await appClient.sessions[":sessionId"].messages.$post({
+            param: { sessionId: session.id },
+            json: {
+              text,
+              attachmentIds: uploaded.map((attachment) => attachment.id),
+              model,
+            },
+          }),
+        );
+      } catch (error) {
+        await appClient.sessions[":sessionId"]
+          .$delete({ param: { sessionId: session.id } })
+          .catch(() => undefined);
+        throw error;
+      }
 
       return session;
     },
     onSuccess: (session) => {
-      setDraft("");
+      editorRef.current?.clear();
       attachments.clear();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void navigate({ to: "/sessions/$sessionId", params: { sessionId: session.id } });
     },
   });
 
+  const canSend =
+    !startConversationMutation.isPending &&
+    activeProfileId !== undefined &&
+    activeModel !== null &&
+    (!isEmpty || attachments.attachments.length > 0);
+  const displayedError = attachments.error ?? startConversationMutation.error?.message ?? null;
+
   const submit = () => {
-    const trimmed = draft.trim();
+    const markdown = editorRef.current?.getMarkdown() ?? "";
+    const files = attachments.attachments.map((attachment) => attachment.file);
 
     if (
-      trimmed === "" ||
+      (markdown === "" && files.length === 0) ||
       activeProfileId === undefined ||
       activeModel === null ||
       startConversationMutation.isPending
@@ -109,19 +151,12 @@ function HomePage() {
       return;
     }
 
-    // TODO: Upload attachments once turns accept files.
     startConversationMutation.mutate({
       profileId: activeProfileId,
-      text: trimmed,
+      text: markdown,
+      files,
       model: activeModel,
     });
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
   };
 
   return (
@@ -166,15 +201,15 @@ function HomePage() {
 
             <PromptInput onSubmit={submit} {...attachments.dropTarget}>
               <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
-              <PromptInputTextarea
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onKeyDown={onKeyDown}
-                onPaste={attachments.onPaste}
+              <ComposerEditor
+                ref={editorRef}
                 placeholder={`Ask ${activeProfile.name} anything...`}
-                rows={3}
-                className="min-h-20"
                 disabled={startConversationMutation.isPending}
+                sendShortcut={preferences.sendShortcut}
+                className="min-h-20"
+                onEmptyChange={setIsEmpty}
+                onSubmit={submit}
+                onFiles={attachments.add}
               />
               <PromptInputFooter>
                 <PromptInputTools>
@@ -207,21 +242,13 @@ function HomePage() {
                       })
                     }
                   />
-                  <PromptInputSubmit
-                    disabled={
-                      startConversationMutation.isPending ||
-                      draft.trim() === "" ||
-                      activeModel === null
-                    }
-                  />
+                  <PromptInputSubmit disabled={!canSend} />
                 </PromptInputActions>
               </PromptInputFooter>
             </PromptInput>
 
-            {startConversationMutation.error !== null && (
-              <p className="px-2 text-xs text-destructive">
-                {startConversationMutation.error.message}
-              </p>
+            {displayedError !== null && (
+              <p className="px-2 text-xs text-destructive">{displayedError}</p>
             )}
           </div>
         )}
