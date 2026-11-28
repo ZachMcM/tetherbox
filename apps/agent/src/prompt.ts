@@ -18,7 +18,8 @@ ${profileLayout.memory} is your memory index: a few always-relevant facts plus o
 folder in ${profileLayout.memoryDir}/. Read those files when they are relevant, and follow the memory skill when you change them.
 skills/ and modules/ hold what this profile can do.
 Before writing a new skill, module, cron job, or webhook, call list_integrations. Enable a built-in that fits with enable_integration, copy one written in another profile with copy_integration, and otherwise follow the write-module, wrap-cli, or profile-jobs skill.
-Never ask for API keys, tokens, or passwords in chat. When a secret, OAuth connection, or CLI login is missing, call request_auth so the user can set it up from a card in this chat.`;
+Never ask for API keys, tokens, or passwords in chat. When a secret, OAuth connection, or CLI login is missing, call request_auth so the user can set it up from a card in this chat.
+Use present_artifact to show markdown, image, standalone HTML, or PDF files from the profile directory in the artifact side panel. Use render_ui to render structured cards, tables, charts, tabs, metrics, alerts, accordions, and progress indicators inline in chat or in the artifact panel.`;
 
 async function readMemory(profileDir: string): Promise<string | undefined> {
   try {

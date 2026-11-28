@@ -1,8 +1,19 @@
+import { realpath, stat } from "node:fs/promises";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
+  artifactBaseName,
+  inferArtifactKindFromPath,
+  isDeferredOfficePath,
+  normalizeArtifactRelativePath,
   oauthPresetIds,
+  parseRenderUiArgs,
+  PRESENT_ARTIFACT_TOOL_NAME,
+  presentArtifactArgsSchema,
+  RENDER_UI_TOOL_NAME,
   REQUEST_AUTH_TOOL_NAME,
   requestAuthArgsSchema,
+  TETHERBOX_UI_COMPONENT_NAMES,
   type AuthRequest,
   type InternalClient,
   type ModuleContext,
@@ -475,15 +486,177 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   return [scheduleReminder, listReminders, cancelReminder];
 }
 
+const RENDER_UI_DESCRIPTION = `Render a validated interactive UI tree in the Tetherbox web app using @tetherbox/ui components. Set placement to "inline" to render directly in the transcript (default) or "panel" to open in the resizable artifact side panel.
+
+Spec shape: { "root": "<rootKey>", "elements": { "<key>": { "type": "<Component>", "props": { ... }, "children": ["<childKey>", ...] } }, "state"?: { ... } }.
+Every element must include a "children" array (use [] for leaf components), and every child key must exist in "elements".
+
+Available components (${TETHERBOX_UI_COMPONENT_NAMES.join(", ")}):
+- Stack: { direction?: "vertical"|"horizontal", gap?: "sm"|"md"|"lg", align?: "start"|"center"|"end"|"stretch", wrap?: boolean } (children)
+- Grid: { columns?: 1|2|3|4, gap?: "sm"|"md"|"lg" } (children)
+- Heading: { text, level?: 1|2|3|4 }
+- Text: { text, tone?: "default"|"muted"|"destructive", size?: "xs"|"sm"|"base" }
+- Separator: { orientation?: "horizontal"|"vertical" }
+- Metric: { label, value, description?, trend?: "up"|"down"|"neutral" }
+- Card: { title?, description?, size?: "default"|"sm" } (children)
+- Table: { caption?, columns: [{ key, label, align?: "left"|"center"|"right" }], rows: [Record<string, string|number|boolean|null>] }
+- Chart: { kind: "bar"|"line"|"area"|"pie", title?, description?, xKey, series: [{ key, label, color? }], data: [Record<string, string|number>], height?: 140..600, showLegend?: boolean }
+- Tabs: { defaultValue?, variant?: "default"|"line", items: [{ value, label }] } (children: TabPanel)
+- TabPanel: { value } (children)
+- Badge: { label, variant?: "default"|"secondary"|"success"|"destructive"|"outline" }
+- Alert: { title, description?, variant?: "default"|"destructive" } (optional children)
+- Accordion: { multiple?: boolean, items: [{ value, title, content }] }
+- Progress: { label?, value, max?, showValue?: boolean }`;
+
+async function resolveProfileArtifactPath(profileDir: string, rawPath: string): Promise<string> {
+  const profileRoot = await realpath(profileDir);
+  const candidate = isAbsolute(rawPath) ? relative(profileRoot, rawPath) : rawPath;
+  const normalized = normalizeArtifactRelativePath(candidate);
+
+  if (normalized === undefined) {
+    throw new Error("path must be a relative path inside the profile directory");
+  }
+
+  const target = resolve(profileRoot, normalized);
+  const resolvedTarget = await realpath(target).catch(() => {
+    throw new Error(`artifact file not found: ${normalized}`);
+  });
+
+  if (resolvedTarget !== profileRoot && !resolvedTarget.startsWith(`${profileRoot}${sep}`)) {
+    throw new Error("artifact path must stay inside the profile directory");
+  }
+
+  const info = await stat(resolvedTarget);
+
+  if (!info.isFile()) {
+    throw new Error(`artifact path is not a regular file: ${normalized}`);
+  }
+
+  return relative(profileRoot, resolvedTarget).replaceAll("\\", "/");
+}
+
+function createPresentationTools(profileDir: string): ToolDefinition[] {
+  const presentArtifact = defineTool({
+    name: PRESENT_ARTIFACT_TOOL_NAME,
+    label: "Present artifact",
+    description:
+      "Present a file from this profile directory in the web app's resizable artifact side panel. Supports markdown (.md, .markdown), images (.png, .jpg, .jpeg, .gif, .webp, .avif, .svg), standalone HTML (.html, .htm, rendered in a sandboxed iframe), and PDF (.pdf). Office formats (.pptx, .docx, .xlsx) are not supported.",
+    exposure: "model-only",
+    parameters: Type.Object({
+      path: Type.String({
+        minLength: 1,
+        maxLength: 1000,
+        description: "Path to the file relative to the profile directory.",
+      }),
+      title: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 200,
+          description: "Optional display title for the artifact panel header.",
+        }),
+      ),
+      kind: Type.Optional(
+        Type.Union([
+          Type.Literal("markdown"),
+          Type.Literal("image"),
+          Type.Literal("html"),
+          Type.Literal("pdf"),
+        ]),
+      ),
+    }),
+    async execute(_toolCallId, params) {
+      const parsed = presentArtifactArgsSchema.safeParse(params);
+
+      if (!parsed.success) {
+        throw new Error(`present_artifact: ${parsed.error.message}`);
+      }
+
+      const relPath = await resolveProfileArtifactPath(profileDir, parsed.data.path);
+
+      if (isDeferredOfficePath(relPath)) {
+        throw new Error(
+          `Office formats (.pptx, .docx, .xlsx) are not supported for artifact presentation: ${relPath}`,
+        );
+      }
+
+      const kind = parsed.data.kind ?? inferArtifactKindFromPath(relPath);
+
+      if (kind === undefined) {
+        throw new Error(
+          `Unsupported artifact file type for ${relPath}. Supported formats: markdown, image, html, pdf.`,
+        );
+      }
+
+      const title = parsed.data.title ?? artifactBaseName(relPath);
+
+      return json({ path: relPath, kind, title });
+    },
+  });
+
+  const renderUi = defineTool({
+    name: RENDER_UI_TOOL_NAME,
+    label: "Render UI",
+    description: RENDER_UI_DESCRIPTION,
+    exposure: "model-only",
+    parameters: Type.Object({
+      title: Type.Optional(
+        Type.String({
+          minLength: 1,
+          maxLength: 200,
+          description: "Optional title shown above the rendered UI.",
+        }),
+      ),
+      placement: Type.Optional(
+        Type.Union([Type.Literal("inline"), Type.Literal("panel")], {
+          description: 'Where to render: "inline" in chat (default) or "panel" in the side pane.',
+        }),
+      ),
+      spec: Type.Object(
+        {
+          root: Type.String({ minLength: 1 }),
+          elements: Type.Record(
+            Type.String(),
+            Type.Object({
+              type: Type.String({ minLength: 1 }),
+              props: Type.Record(Type.String(), Type.Unknown()),
+              children: Type.Array(Type.String()),
+              slots: Type.Optional(Type.Record(Type.String(), Type.Array(Type.String()))),
+              visible: Type.Optional(Type.Unknown()),
+              repeat: Type.Optional(Type.Unknown()),
+            }),
+          ),
+          state: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
+        },
+        { description: "Validated json-render spec tree." },
+      ),
+    }),
+    async execute(_toolCallId, params) {
+      const parsed = parseRenderUiArgs(params);
+
+      if (!parsed.ok) {
+        throw new Error(`render_ui: ${parsed.error}`);
+      }
+
+      const label = parsed.data.title ?? "UI";
+
+      return text(`Rendered ${label} (${parsed.data.placement}).`);
+    },
+  });
+
+  return [presentArtifact, renderUi];
+}
+
 export function createBuiltinTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
+  profileDir: string,
 ): ToolDefinition[] {
   return [
     ...createNotificationTools(client),
     ...createWebTools(),
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
+    ...createPresentationTools(profileDir),
     ...createPollTools(client),
     ...createIntegrationTools(client),
     ...createReminderTools(client),

@@ -2,16 +2,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
-import { Trash2Icon } from "lucide-react";
+import { PanelRightIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@tetherbox/ui/components/resizable";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import { ArtifactPanel } from "../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../components/model-picker.tsx";
 import { SessionComposer } from "../../components/session-composer.tsx";
 import { SessionTranscript } from "../../components/session-transcript.tsx";
 import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
+import { extractSessionArtifacts } from "../../lib/artifacts.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -25,7 +32,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
+  const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const pendingAuthMessages = useRef(new Set<string>());
+  const seenArtifactIds = useRef<Set<string> | null>(null);
 
   const sessionQuery = useQuery({
     queryKey: queryKeys.session(sessionId),
@@ -99,6 +108,35 @@ function SessionView({ sessionId }: { sessionId: string }) {
     () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn),
     [sessionQuery.data?.entries, liveTurn],
   );
+  const artifacts = useMemo(() => extractSessionArtifacts(items), [items]);
+
+  useEffect(() => {
+    if (sessionQuery.isPending) {
+      return;
+    }
+
+    if (seenArtifactIds.current === null) {
+      seenArtifactIds.current = new Set(artifacts.map((entry) => entry.id));
+
+      return;
+    }
+
+    let newestPanelArtifactId: string | undefined;
+
+    for (const artifact of artifacts) {
+      if (!seenArtifactIds.current.has(artifact.id)) {
+        seenArtifactIds.current.add(artifact.id);
+
+        if (artifact.kind === "file" || artifact.placement === "panel") {
+          newestPanelArtifactId = artifact.id;
+        }
+      }
+    }
+
+    if (newestPanelArtifactId !== undefined) {
+      setOpenArtifactId(newestPanelArtifactId);
+    }
+  }, [artifacts, sessionQuery.isPending]);
 
   if (sessionQuery.isPending) {
     return (
@@ -142,43 +180,17 @@ function SessionView({ sessionId }: { sessionId: string }) {
     updateModelMutation.error?.message ??
     null;
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-        <div className="flex min-w-0 items-center gap-2">
-          <SidebarTrigger className="-ml-1" />
-          <Separator
-            orientation="vertical"
-            className="mr-2 data-vertical:h-4 data-vertical:self-center"
-          />
-          <Link
-            to="/profiles/$profileId"
-            params={{ profileId: session.profileId }}
-            className="shrink-0"
-          >
-            <Badge variant="secondary">{session.profileId}</Badge>
-          </Link>
-          <h1 className="truncate text-sm font-medium">{session.title}</h1>
-          {session.triggerKind !== "user" && (
-            <Badge variant="outline" className="shrink-0">
-              {session.triggerKind}
-            </Badge>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => deleteMutation.mutate()}
-          disabled={deleteMutation.isPending}
-          title="Delete conversation"
-        >
-          <Trash2Icon className="size-3.5" />
-        </Button>
-      </header>
+  const activeArtifact =
+    openArtifactId !== null ? artifacts.find((entry) => entry.id === openArtifactId) : undefined;
+  const latestArtifact = artifacts[artifacts.length - 1];
 
+  const chatPane = (
+    <div className="flex min-h-0 flex-1 flex-col">
       <SessionTranscript
         session={session}
         items={items}
+        activeArtifactId={activeArtifact?.id ?? null}
+        onOpenArtifact={(artifactId) => setOpenArtifactId(artifactId)}
         onAuthComplete={(message) => {
           if (activeModel === null || pendingAuthMessages.current.has(message)) {
             return;
@@ -216,6 +228,82 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }}
         onAbort={() => abortMutation.mutate()}
       />
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+        <div className="flex min-w-0 items-center gap-2">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-center"
+          />
+          <Link
+            to="/profiles/$profileId"
+            params={{ profileId: session.profileId }}
+            className="shrink-0"
+          >
+            <Badge variant="secondary">{session.profileId}</Badge>
+          </Link>
+          <h1 className="truncate text-sm font-medium">{session.title}</h1>
+          {session.triggerKind !== "user" && (
+            <Badge variant="outline" className="shrink-0">
+              {session.triggerKind}
+            </Badge>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {artifacts.length > 0 && (
+            <Button
+              variant={activeArtifact !== undefined ? "secondary" : "ghost"}
+              size="xs"
+              onClick={() => {
+                if (activeArtifact !== undefined) {
+                  setOpenArtifactId(null);
+                } else if (latestArtifact !== undefined) {
+                  setOpenArtifactId(latestArtifact.id);
+                }
+              }}
+              title="Toggle artifacts panel"
+              className="gap-1.5"
+            >
+              <PanelRightIcon className="size-3.5" />
+              <span>Artifacts ({artifacts.length})</span>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => deleteMutation.mutate()}
+            disabled={deleteMutation.isPending}
+            title="Delete conversation"
+          >
+            <Trash2Icon className="size-3.5" />
+          </Button>
+        </div>
+      </header>
+
+      {activeArtifact !== undefined ? (
+        <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+          <ResizablePanel defaultSize="55%" minSize="30%" className="flex min-h-0 flex-col">
+            {chatPane}
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel defaultSize="45%" minSize="25%" className="flex min-h-0 flex-col">
+            <ArtifactPanel
+              sessionId={session.id}
+              artifacts={artifacts}
+              activeArtifact={activeArtifact}
+              onSelect={(artifactId) => setOpenArtifactId(artifactId)}
+              onClose={() => setOpenArtifactId(null)}
+            />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        chatPane
+      )}
     </div>
   );
 }

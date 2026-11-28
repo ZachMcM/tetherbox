@@ -190,7 +190,7 @@ export async function runTurn(
         dirname(input.sessionFile),
         profileDir,
       ),
-      customTools: [...createBuiltinTools(client, fetchWithSecret), ...moduleTools],
+      customTools: [...createBuiltinTools(client, fetchWithSecret, profileDir), ...moduleTools],
     });
     const unsubscribe = session.subscribe((event) => {
       const mapped = mapSessionEvent(event);

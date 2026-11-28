@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { createAppApi } from "@tetherbox/core";
 import { Hono } from "hono";
+import { createSessionArtifactHandler } from "./artifacts.ts";
 import { createAuthRoutes, requireAppToken } from "./auth.ts";
 import { createEventStreamHandler } from "./event-stream.ts";
 import { createAppHandlers, type AppHandlerDeps } from "./handlers/index.ts";
@@ -32,6 +33,10 @@ export function createAppServer(deps: AppServerDeps) {
       liveRunEvents: () => turns.liveRunEvents(),
       shutdownSignal,
     }),
+  );
+  app.get(
+    "/api/sessions/:sessionId/artifact",
+    createSessionArtifactHandler({ sessions: deps.db.sessions, registry: deps.registry }),
   );
   app.route("/api", api);
   app.all("/api/*", (c) => c.json({ error: "not found" }, 404));

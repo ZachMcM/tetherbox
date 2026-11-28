@@ -5,7 +5,12 @@ import {
   MessageSquareIcon,
   WrenchIcon,
 } from "lucide-react";
-import { REQUEST_AUTH_TOOL_NAME, type SessionRecord } from "@tetherbox/core/app";
+import {
+  PRESENT_ARTIFACT_TOOL_NAME,
+  RENDER_UI_TOOL_NAME,
+  REQUEST_AUTH_TOOL_NAME,
+  type SessionRecord,
+} from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import {
@@ -35,6 +40,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
+import { parsePresentArtifactTool, parseRenderUiTool } from "../lib/artifacts.ts";
 import { usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   formatToolPayload,
@@ -42,11 +48,13 @@ import {
   type DisplayItem,
   type DisplayToolBlock,
 } from "../lib/transcript.ts";
+import { ArtifactCard } from "./artifact-card.tsx";
 import {
   AuthRequestCard,
   parseRequestAuthArgs,
   type AuthCompletionHandler,
 } from "./auth-request-card.tsx";
+import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
 
 function ToolStatusIcon({ status }: { status: DisplayToolBlock["status"] }) {
@@ -111,10 +119,14 @@ function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultO
 function ToolBlockView({
   tool,
   defaultOpen,
+  activeArtifactId,
+  onOpenArtifact,
   onAuthComplete,
 }: {
   tool: DisplayToolBlock;
   defaultOpen: boolean;
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
 }) {
   const authArgs =
@@ -124,6 +136,45 @@ function ToolBlockView({
 
   if (authArgs !== undefined) {
     return <AuthRequestCard args={authArgs} onComplete={onAuthComplete} />;
+  }
+
+  if (tool.toolName === PRESENT_ARTIFACT_TOOL_NAME && tool.status !== "error") {
+    const fileArtifact = parsePresentArtifactTool(tool);
+
+    if (fileArtifact !== undefined) {
+      return (
+        <ArtifactCard
+          artifact={fileArtifact}
+          active={activeArtifactId === fileArtifact.id}
+          onOpen={() => onOpenArtifact(fileArtifact.id)}
+        />
+      );
+    }
+  }
+
+  if (tool.toolName === RENDER_UI_TOOL_NAME && tool.status !== "error") {
+    const uiArtifact = parseRenderUiTool(tool);
+
+    if (uiArtifact !== undefined) {
+      if (uiArtifact.placement === "panel") {
+        return (
+          <ArtifactCard
+            artifact={uiArtifact}
+            active={activeArtifactId === uiArtifact.id}
+            onOpen={() => onOpenArtifact(uiArtifact.id)}
+          />
+        );
+      }
+
+      return (
+        <GenerativeUiCard
+          title={uiArtifact.title}
+          spec={uiArtifact.spec}
+          active={activeArtifactId === uiArtifact.id}
+          onOpenInPanel={() => onOpenArtifact(uiArtifact.id)}
+        />
+      );
+    }
   }
 
   return (
@@ -136,10 +187,14 @@ function ToolBlockView({
 function AssistantBlockView({
   block,
   verbosity,
+  activeArtifactId,
+  onOpenArtifact,
   onAuthComplete,
 }: {
   block: AssistantBlock;
   verbosity: TranscriptVerbosity;
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
 }) {
   const expandTraces = verbosity === "verbose";
@@ -169,7 +224,13 @@ function AssistantBlockView({
       );
     case "tool":
       return (
-        <ToolBlockView tool={block} defaultOpen={expandTraces} onAuthComplete={onAuthComplete} />
+        <ToolBlockView
+          tool={block}
+          defaultOpen={expandTraces}
+          activeArtifactId={activeArtifactId}
+          onOpenArtifact={onOpenArtifact}
+          onAuthComplete={onAuthComplete}
+        />
       );
     case "text":
       return <Markdown content={block.text} />;
@@ -197,10 +258,14 @@ function RunningIndicator() {
 export function SessionTranscript({
   session,
   items,
+  activeArtifactId,
+  onOpenArtifact,
   onAuthComplete,
 }: {
   session: SessionRecord;
   items: readonly DisplayItem[];
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
 }) {
   const { preferences } = usePreferences();
@@ -276,6 +341,8 @@ export function SessionTranscript({
                             }
                             block={block}
                             verbosity={preferences.verbosity}
+                            activeArtifactId={activeArtifactId}
+                            onOpenArtifact={onOpenArtifact}
                             onAuthComplete={onAuthComplete}
                           />
                         ))
