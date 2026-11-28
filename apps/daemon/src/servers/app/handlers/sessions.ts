@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   RpcError,
+  SESSION_ROOT_LEAF_ID,
   sessionIdSchema,
   type SessionHandlers,
   type SessionId,
@@ -95,10 +96,34 @@ export function createSessionHandlers({
 
       return { session, entries };
     },
-    sendMessage(sessionId, { text, model }) {
+    async sendMessage(sessionId, { text, model, branchFromId }) {
       const session = requireSession(sessionId);
 
       requireProfile(registry, session.profileId);
+
+      if (branchFromId !== undefined) {
+        if (session.status === "running" || turns.isRunning(sessionId)) {
+          throw new RpcError(409, "Cannot branch a session while a turn is running.");
+        }
+
+        if (branchFromId !== null) {
+          const entries = await readSessionTranscript(
+            config.sessionsDir,
+            session.profileId,
+            sessionId,
+          );
+
+          if (!entries.some((entry) => entry.id === branchFromId)) {
+            throw new RpcError(400, `transcript entry "${branchFromId}" not found`);
+          }
+        }
+
+        const branched = sessions.updateLeafId(sessionId, branchFromId ?? SESSION_ROOT_LEAF_ID);
+
+        if (branched !== undefined) {
+          events.emit({ kind: "session_updated", session: branched });
+        }
+      }
 
       if (session.title === DEFAULT_SESSION_TITLE) {
         const renamed = sessions.rename(sessionId, sessionTitleFromText(text));
@@ -111,6 +136,31 @@ export function createSessionHandlers({
       turns.enqueue(session.profileId, { kind: "user", text }, { sessionId, model });
 
       return { accepted: true, sessionId };
+    },
+    async rewind(sessionId, { leafId }) {
+      const session = requireSession(sessionId);
+
+      if (session.status === "running" || turns.isRunning(sessionId)) {
+        throw new RpcError(409, "Cannot rewind a session while a turn is running.");
+      }
+
+      if (leafId !== null) {
+        const entries = await readSessionTranscript(
+          config.sessionsDir,
+          session.profileId,
+          sessionId,
+        );
+
+        if (!entries.some((entry) => entry.id === leafId)) {
+          throw new RpcError(400, `transcript entry "${leafId}" not found`);
+        }
+      }
+
+      const updated = sessions.updateLeafId(sessionId, leafId ?? SESSION_ROOT_LEAF_ID) ?? session;
+
+      events.emit({ kind: "session_updated", session: updated });
+
+      return updated;
     },
     abort(sessionId) {
       requireSession(sessionId);

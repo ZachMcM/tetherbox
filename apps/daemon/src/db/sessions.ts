@@ -19,6 +19,7 @@ const sessionRowSchema = z.object({
   trigger_kind: z.string(),
   status: z.string(),
   model_json: z.string().nullable(),
+  leaf_id: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
   last_read_at: z.string().nullable(),
@@ -41,6 +42,7 @@ function mapSessionRow(raw: unknown): SessionRecord {
       raw: row.model_json,
       fallback: null,
     }),
+    leafId: row.leaf_id,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     lastReadAt: row.last_read_at,
@@ -103,6 +105,7 @@ export class SessionTable {
       triggerKind: input.triggerKind,
       status: "idle",
       model: input.model,
+      leafId: null,
       createdAt: now,
       updatedAt: now,
       lastReadAt: null,
@@ -150,6 +153,14 @@ export class SessionTable {
       this.#db
         .prepare("UPDATE sessions SET model_json = ? WHERE id = ? RETURNING *")
         .get(model === null ? null : JSON.stringify(model), id),
+    );
+  }
+
+  updateLeafId(id: SessionId, leafId: string | null): SessionRecord | undefined {
+    return mapOptionalRow(
+      this.#db
+        .prepare("UPDATE sessions SET leaf_id = ?, updated_at = ? WHERE id = ? RETURNING *")
+        .get(leafId, new Date().toISOString(), id),
     );
   }
 

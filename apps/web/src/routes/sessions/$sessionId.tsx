@@ -25,6 +25,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
+  const [draft, setDraft] = useState("");
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const pendingAuthMessages = useRef(new Set<string>());
 
   const sessionQuery = useQuery({
@@ -63,13 +65,41 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async ({ text, model }: { text: string; model: ModelSelection }) =>
+    mutationFn: async ({
+      text,
+      model,
+      branchFromId,
+    }: {
+      text: string;
+      model: ModelSelection;
+      branchFromId?: string | null;
+    }) =>
       unwrapJson(
         await appClient.sessions[":sessionId"].messages.$post({
           param: { sessionId },
-          json: { text, model },
+          json: {
+            text,
+            model,
+            ...(branchFromId !== undefined ? { branchFromId } : {}),
+          },
         }),
       ),
+  });
+
+  const rewindMutation = useMutation({
+    mutationFn: async (leafId: string | null) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].rewind.$post({
+          param: { sessionId },
+          json: { leafId },
+        }),
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.session(sessionId), (previous: typeof sessionQuery.data) =>
+        previous === undefined ? previous : { ...previous, session: data.session },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+    },
   });
 
   const abortMutation = useMutation({
@@ -96,8 +126,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }, [session?.id, session?.unreadAlert]);
 
   const items = useMemo(
-    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn),
-    [sessionQuery.data?.entries, liveTurn],
+    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn, session?.leafId),
+    [sessionQuery.data?.entries, liveTurn, session?.leafId],
   );
 
   if (sessionQuery.isPending) {
@@ -136,8 +166,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const running = session.status === "running" || liveTurn !== undefined;
+  const canEditMessages = session.status === "idle" && liveTurn === undefined;
   const composerError =
     sendMutation.error?.message ??
+    rewindMutation.error?.message ??
     abortMutation.error?.message ??
     updateModelMutation.error?.message ??
     null;
@@ -179,6 +211,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
       <SessionTranscript
         session={session}
         items={items}
+        canEditMessages={canEditMessages}
+        busy={sendMutation.isPending || rewindMutation.isPending}
         onAuthComplete={(message) => {
           if (activeModel === null || pendingAuthMessages.current.has(message)) {
             return;
@@ -190,11 +224,40 @@ function SessionView({ sessionId }: { sessionId: string }) {
             .catch(() => undefined)
             .finally(() => pendingAuthMessages.current.delete(message));
         }}
+        onQuestionnaireSubmit={async (message) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({ text: message, model: activeModel });
+        }}
+        onUndoMessage={(item) => {
+          rewindMutation.mutate(item.parentId, {
+            onSuccess: () => {
+              setDraft(item.text);
+              requestAnimationFrame(() => composerRef.current?.focus());
+            },
+          });
+        }}
+        onEditMessage={async (item, nextText) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({
+            text: nextText,
+            model: activeModel,
+            branchFromId: item.parentId,
+          });
+        }}
       />
 
       <SessionComposer
+        value={draft}
+        onValueChange={setDraft}
+        textareaRef={composerRef}
         running={running}
-        disabled={sendMutation.isPending}
+        disabled={sendMutation.isPending || rewindMutation.isPending}
         aborting={abortMutation.isPending}
         error={composerError}
         models={models}

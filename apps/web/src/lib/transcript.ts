@@ -1,11 +1,11 @@
-import type { TranscriptEntry } from "@tetherbox/core/app";
+import { SESSION_ROOT_LEAF_ID, type TranscriptEntry } from "@tetherbox/core/app";
 import type { LiveAssistantBlock, LiveToolCall, LiveTurnState } from "./live/turn-state.ts";
 
 export type DisplayToolBlock = LiveToolCall & { kind: "tool" };
 export type AssistantBlock = LiveAssistantBlock;
 
 export type DisplayItem =
-  | { kind: "user"; id: string; text: string }
+  | { kind: "user"; id: string; parentId: string | null; text: string; persisted: boolean }
   | {
       kind: "assistant";
       id: string;
@@ -107,13 +107,79 @@ function extractAssistantBlocks(
   return blocks;
 }
 
+interface IndexedEntry {
+  entry: TranscriptEntry;
+  index: number;
+}
+
+function resolveActiveBranch(
+  entries: readonly TranscriptEntry[],
+  leafId: string | null | undefined,
+): IndexedEntry[] {
+  if (leafId === SESSION_ROOT_LEAF_ID) {
+    return [];
+  }
+
+  const byId = new Map<string, IndexedEntry>();
+  let lastEntryId: string | undefined;
+
+  entries.forEach((entry, index) => {
+    if (entry.type === "session" || typeof entry.id !== "string") {
+      return;
+    }
+
+    byId.set(entry.id, { entry, index });
+    lastEntryId = entry.id;
+  });
+
+  if (byId.size === 0) {
+    return entries.map((entry, index) => ({ entry, index }));
+  }
+
+  const startId = typeof leafId === "string" && byId.has(leafId) ? leafId : lastEntryId;
+
+  if (startId === undefined) {
+    return [];
+  }
+
+  const path: IndexedEntry[] = [];
+  const visited = new Set<string>();
+  let currentId: string | null | undefined = startId;
+
+  while (typeof currentId === "string" && !visited.has(currentId)) {
+    const node = byId.get(currentId);
+
+    if (node === undefined) {
+      break;
+    }
+
+    visited.add(currentId);
+    path.push(node);
+    currentId = node.entry.parentId;
+  }
+
+  path.reverse();
+
+  return path;
+}
+
+export function extractAssistantMarkdown(blocks: readonly AssistantBlock[]): string {
+  return blocks
+    .filter((block): block is Extract<AssistantBlock, { kind: "text" }> => block.kind === "text")
+    .map((block) => block.text)
+    .join("\n\n")
+    .trim();
+}
+
 export function buildDisplayItems(
   entries: readonly TranscriptEntry[],
   liveTurn: LiveTurnState | undefined,
+  leafId?: string | null,
 ): DisplayItem[] {
+  const activeBranch = resolveActiveBranch(entries, leafId);
   const toolResults = new Map<string, PersistedToolOutcome>();
 
-  for (const entry of entries) {
+  for (const { entry } of activeBranch) {
     if (entry.type !== "message" || !isRecord(entry.message)) {
       continue;
     }
@@ -145,9 +211,9 @@ export function buildDisplayItems(
   let persistedUserInLiveTurn = false;
   let persistedStepCount = 0;
 
-  entries.forEach((entry, index) => {
+  for (const { entry, index } of activeBranch) {
     if (entry.type !== "message" || !isRecord(entry.message)) {
-      return;
+      continue;
     }
 
     const message = entry.message;
@@ -158,14 +224,20 @@ export function buildDisplayItems(
       const text = extractTextContent(message.content);
 
       if (text !== "") {
-        items.push({ kind: "user", id, text });
+        items.push({
+          kind: "user",
+          id,
+          parentId: entry.parentId ?? null,
+          text,
+          persisted: true,
+        });
 
         if (afterBaseline) {
           persistedUserInLiveTurn = true;
         }
       }
 
-      return;
+      continue;
     }
 
     if (message.role === "assistant") {
@@ -179,14 +251,16 @@ export function buildDisplayItems(
         }
       }
     }
-  });
+  }
 
   if (liveTurn !== undefined) {
     if (liveTurn.triggerText !== undefined && !persistedUserInLiveTurn) {
       items.push({
         kind: "user",
         id: `live-user-${liveTurn.runId}`,
+        parentId: null,
         text: liveTurn.triggerText,
+        persisted: false,
       });
     }
 

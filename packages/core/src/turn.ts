@@ -46,6 +46,8 @@ export const turnInputSchema = z.object({
   model: modelSelectionSchema,
   modelAuth: turnModelAuthSchema,
   trigger: turnTriggerSchema,
+  branchFromId: z.string().min(1).optional(),
+  resetLeaf: z.boolean().optional(),
 });
 export type TurnInput = z.infer<typeof turnInputSchema>;
 

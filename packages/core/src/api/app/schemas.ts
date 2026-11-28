@@ -47,8 +47,14 @@ export type CreateSessionInput = z.infer<typeof createSessionInputSchema>;
 export const sendSessionMessageInputSchema = z.object({
   text: z.string().trim().min(1),
   model: modelSelectionSchema.optional(),
+  branchFromId: z.string().min(1).nullable().optional(),
 });
 export type SendSessionMessageInput = z.infer<typeof sendSessionMessageInputSchema>;
+
+export const rewindSessionInputSchema = z.object({
+  leafId: z.string().min(1).nullable(),
+});
+export type RewindSessionInput = z.infer<typeof rewindSessionInputSchema>;
 
 export const updateSessionInputSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),

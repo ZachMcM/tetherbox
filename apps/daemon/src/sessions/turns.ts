@@ -4,6 +4,7 @@ import { dirname } from "node:path";
 import {
   RpcError,
   runIdSchema,
+  SESSION_ROOT_LEAF_ID,
   sessionIdSchema,
   type ModelSelection,
   type NotifyInput,
@@ -188,6 +189,10 @@ export class TurnRunner {
     this.#queuedProfile.set(sessionId, profileId);
 
     return sessionId;
+  }
+
+  isRunning(sessionId: SessionId): boolean {
+    return this.#activeBySession.has(sessionId) || this.#queues.has(sessionId);
   }
 
   abort(sessionId: SessionId): boolean {
@@ -394,6 +399,8 @@ export class TurnRunner {
     let started = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
+    let baselineEntryCount = 0;
+    let startedLeafId: string | null = null;
 
     try {
       let modelAuth: TurnModelAuth | undefined;
@@ -429,13 +436,20 @@ export class TurnRunner {
 
       await mkdir(dirname(sessionFile), { recursive: true });
 
-      const baselineEntryCount = (
-        await readSessionTranscript(config.sessionsDir, profileId, sessionId)
-      ).length;
+      baselineEntryCount = (await readSessionTranscript(config.sessionsDir, profileId, sessionId))
+        .length;
 
       if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
         return;
       }
+
+      startedLeafId = this.#deps.sessions.get(sessionId)?.leafId ?? null;
+      const branchInput =
+        startedLeafId === SESSION_ROOT_LEAF_ID
+          ? { resetLeaf: true as const }
+          : startedLeafId !== null
+            ? { branchFromId: startedLeafId }
+            : {};
 
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
@@ -466,6 +480,7 @@ export class TurnRunner {
           model,
           modelAuth,
           trigger,
+          ...branchInput,
         },
         {
           signal: controller.signal,
@@ -491,6 +506,26 @@ export class TurnRunner {
 
       if (this.#activeBySession.get(sessionId) === run) {
         this.#activeBySession.delete(sessionId);
+      }
+
+      if (started && startedLeafId !== null && !this.#deletedSessions.has(sessionId)) {
+        try {
+          const afterEntries = await readSessionTranscript(
+            config.sessionsDir,
+            profileId,
+            sessionId,
+          );
+
+          if (afterEntries.length > baselineEntryCount) {
+            const cleared = this.#deps.sessions.updateLeafId(sessionId, null);
+
+            if (cleared !== undefined) {
+              events.emit({ kind: "session_updated", session: cleared });
+            }
+          }
+        } catch (error) {
+          console.error(`could not inspect transcript after run ${runId}`, error);
+        }
       }
 
       if (started || finishStatus === "error") {

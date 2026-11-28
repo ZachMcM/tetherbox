@@ -10,6 +10,8 @@ export type SessionTriggerKind = z.infer<typeof sessionTriggerKindSchema>;
 export const sessionStatusSchema = z.enum(["idle", "running", "error"]);
 export type SessionStatus = z.infer<typeof sessionStatusSchema>;
 
+export const SESSION_ROOT_LEAF_ID = "";
+
 export const sessionRecordSchema = z.object({
   id: sessionIdSchema,
   profileId: profileIdSchema,
@@ -17,6 +19,7 @@ export const sessionRecordSchema = z.object({
   triggerKind: sessionTriggerKindSchema,
   status: sessionStatusSchema,
   model: modelSelectionSchema.nullable(),
+  leafId: z.string().nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   lastReadAt: z.iso.datetime().nullable(),
