@@ -177,6 +177,18 @@ export async function runTurn(
       },
       integrationConfig,
     );
+    const sessionManager = SessionManager.open(
+      input.sessionFile,
+      dirname(input.sessionFile),
+      profileDir,
+    );
+
+    if (input.leaf?.kind === "root") {
+      sessionManager.resetLeaf();
+    } else if (input.leaf?.kind === "entry") {
+      sessionManager.branch(input.leaf.entryId);
+    }
+
     const { session } = await createAgentSession({
       cwd: profileDir,
       agentDir,
@@ -185,11 +197,7 @@ export async function runTurn(
       modelRuntime,
       settingsManager,
       resourceLoader,
-      sessionManager: SessionManager.open(
-        input.sessionFile,
-        dirname(input.sessionFile),
-        profileDir,
-      ),
+      sessionManager,
       customTools: [...createBuiltinTools(client, fetchWithSecret, profileDir), ...moduleTools],
     });
     const unsubscribe = session.subscribe((event) => {

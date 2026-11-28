@@ -1,13 +1,23 @@
+import { useEffect, useState, type KeyboardEvent } from "react";
 import {
   AlertCircleIcon,
   BrainIcon,
   CheckCircle2Icon,
+  CheckIcon,
+  CopyIcon,
   MessageSquareIcon,
+  PencilIcon,
+  Undo2Icon,
   WrenchIcon,
 } from "lucide-react";
-import { REQUEST_AUTH_TOOL_NAME, type SessionRecord } from "@tetherbox/core/app";
+import {
+  ASK_QUESTIONNAIRE_TOOL_NAME,
+  REQUEST_AUTH_TOOL_NAME,
+  type SessionRecord,
+} from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
+import { Button } from "@tetherbox/ui/components/button";
 import {
   Empty,
   EmptyDescription,
@@ -15,7 +25,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@tetherbox/ui/components/empty";
-import { Message, MessageContent } from "@tetherbox/ui/components/message";
+import { Message, MessageContent, MessageFooter } from "@tetherbox/ui/components/message";
 import {
   MessageScroller,
   MessageScrollerButton,
@@ -25,6 +35,8 @@ import {
   MessageScrollerViewport,
 } from "@tetherbox/ui/components/message-scroller";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import { Textarea } from "@tetherbox/ui/components/textarea";
+import { cn } from "@tetherbox/ui/lib/utils";
 import {
   Trace,
   TraceCollapsible,
@@ -36,8 +48,13 @@ import {
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
 import { parseArtifactTool } from "../lib/artifacts.ts";
-import { usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
+  isSendShortcutEvent,
+  usePreferences,
+  type TranscriptVerbosity,
+} from "../lib/preferences.ts";
+import {
+  extractAssistantMarkdown,
   formatToolPayload,
   type AssistantBlock,
   type DisplayItem,
@@ -51,6 +68,22 @@ import {
 } from "./auth-request-card.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
+import {
+  parseAskQuestionnaireArgs,
+  QuestionnaireCard,
+  type QuestionnaireSubmitHandler,
+} from "./questionnaire-card.tsx";
+
+type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
+
+interface QuestionnaireState {
+  answerText: string | undefined;
+  disabled: boolean;
+  onSubmit: QuestionnaireSubmitHandler;
+}
+
+const MESSAGE_ACTIONS_CLASS =
+  "gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100";
 
 function ToolStatusIcon({ status }: { status: DisplayToolBlock["status"] }) {
   switch (status) {
@@ -117,12 +150,14 @@ function ToolBlockView({
   activeArtifactId,
   onOpenArtifact,
   onAuthComplete,
+  questionnaire,
 }: {
   tool: DisplayToolBlock;
   defaultOpen: boolean;
   activeArtifactId: string | null;
   onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
+  questionnaire: QuestionnaireState;
 }) {
   const authArgs =
     tool.toolName === REQUEST_AUTH_TOOL_NAME && tool.status !== "error"
@@ -156,6 +191,15 @@ function ToolBlockView({
     );
   }
 
+  const questionnaireArgs =
+    tool.toolName === ASK_QUESTIONNAIRE_TOOL_NAME && tool.status !== "error"
+      ? parseAskQuestionnaireArgs(tool.args)
+      : undefined;
+
+  if (questionnaireArgs !== undefined) {
+    return <QuestionnaireCard args={questionnaireArgs} {...questionnaire} />;
+  }
+
   return (
     <Trace>
       <ToolTraceItem tool={tool} defaultOpen={defaultOpen} />
@@ -169,12 +213,14 @@ function AssistantBlockView({
   activeArtifactId,
   onOpenArtifact,
   onAuthComplete,
+  questionnaire,
 }: {
   block: AssistantBlock;
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
+  questionnaire: QuestionnaireState;
 }) {
   const expandTraces = verbosity === "verbose";
 
@@ -209,6 +255,7 @@ function AssistantBlockView({
           activeArtifactId={activeArtifactId}
           onOpenArtifact={onOpenArtifact}
           onAuthComplete={onAuthComplete}
+          questionnaire={questionnaire}
         />
       );
     case "text":
@@ -219,6 +266,44 @@ function AssistantBlockView({
       return exhaustive;
     }
   }
+}
+
+function CopyResponseButton({ markdown }: { markdown: string }) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+
+    const timeout = setTimeout(() => setCopied(false), 2000);
+
+    return () => clearTimeout(timeout);
+  }, [copied]);
+
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        data-copied={copied || undefined}
+        aria-label={copied ? "Copied" : "Copy response"}
+        title={copied ? "Copied" : "Copy response"}
+        onClick={() => {
+          void navigator.clipboard
+            .writeText(markdown)
+            .then(() => setCopied(true))
+            .catch(() => undefined);
+        }}
+      >
+        {copied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
+      </Button>
+      <span aria-live="polite" className="sr-only">
+        {copied ? "Copied" : ""}
+      </span>
+    </>
+  );
 }
 
 function RunningIndicator() {
@@ -234,20 +319,111 @@ function RunningIndicator() {
   );
 }
 
+function InlineEditMessage({
+  initialText,
+  disabled,
+  onCancel,
+  onSave,
+}: {
+  initialText: string;
+  disabled: boolean;
+  onCancel: () => void;
+  onSave: (text: string) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState(initialText);
+  const { preferences } = usePreferences();
+  const trimmed = draft.trim();
+
+  const submit = async () => {
+    if (trimmed === "" || disabled) {
+      return;
+    }
+
+    try {
+      await onSave(trimmed);
+    } catch {
+      return;
+    }
+
+    onCancel();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onCancel();
+
+      return;
+    }
+
+    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
+      event.preventDefault();
+      void submit();
+    }
+  };
+
+  return (
+    <div className="w-full max-w-xl space-y-2 rounded-xl border border-border bg-card p-3">
+      <Textarea
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={onKeyDown}
+        rows={3}
+        autoFocus
+        disabled={disabled}
+        className="min-h-20 resize-y"
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={disabled}>
+          Cancel
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          onClick={() => void submit()}
+          disabled={disabled || trimmed === ""}
+        >
+          Send
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 export function SessionTranscript({
   session,
   items,
   activeArtifactId,
   onOpenArtifact,
+  canEditMessages,
+  busy,
   onAuthComplete,
+  onQuestionnaireSubmit,
+  onUndoMessage,
+  onEditMessage,
 }: {
   session: SessionRecord;
   items: readonly DisplayItem[];
   activeArtifactId: string | null;
   onOpenArtifact: (artifactId: string) => void;
+  canEditMessages: boolean;
+  busy: boolean;
   onAuthComplete: AuthCompletionHandler;
+  onQuestionnaireSubmit: QuestionnaireSubmitHandler;
+  onUndoMessage: (item: Pick<UserDisplayItem, "id" | "parentId" | "text">) => void;
+  onEditMessage: (
+    item: Pick<UserDisplayItem, "id" | "parentId">,
+    nextText: string,
+  ) => Promise<void>;
 }) {
   const { preferences } = usePreferences();
+  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!canEditMessages) {
+      setEditingMessageId(null);
+    }
+  }, [canEditMessages]);
 
   if (items.length === 0 && session.status !== "running") {
     return (
@@ -282,15 +458,56 @@ export function SessionTranscript({
               </MessageScrollerItem>
             )}
 
-            {items.map((item) => {
+            {items.map((item, itemIndex) => {
               if (item.kind === "user") {
+                const isEditing = canEditMessages && editingMessageId === item.id;
+
                 return (
                   <MessageScrollerItem key={item.id}>
                     <Message align="end">
                       <MessageContent>
-                        <Bubble variant="secondary" align="end">
-                          <BubbleContent className="whitespace-pre-wrap">{item.text}</BubbleContent>
-                        </Bubble>
+                        {isEditing ? (
+                          <InlineEditMessage
+                            initialText={item.text}
+                            disabled={busy}
+                            onCancel={() => setEditingMessageId(null)}
+                            onSave={(nextText) => onEditMessage(item, nextText)}
+                          />
+                        ) : (
+                          <>
+                            <Bubble variant="secondary" align="end">
+                              <BubbleContent className="whitespace-pre-wrap">
+                                {item.text}
+                              </BubbleContent>
+                            </Bubble>
+                            {canEditMessages && (
+                              <MessageFooter className={MESSAGE_ACTIONS_CLASS}>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  disabled={busy}
+                                  aria-label="Edit message"
+                                  title="Edit message"
+                                  onClick={() => setEditingMessageId(item.id)}
+                                >
+                                  <PencilIcon className="size-3.5" />
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-xs"
+                                  disabled={busy}
+                                  aria-label="Undo message"
+                                  title="Undo message"
+                                  onClick={() => onUndoMessage(item)}
+                                >
+                                  <Undo2Icon className="size-3.5" />
+                                </Button>
+                              </MessageFooter>
+                            )}
+                          </>
+                        )}
                       </MessageContent>
                     </Message>
                   </MessageScrollerItem>
@@ -305,6 +522,16 @@ export function SessionTranscript({
               if (visibleBlocks.length === 0 && !item.streaming) {
                 return null;
               }
+
+              const questionnaire: QuestionnaireState = {
+                answerText: items
+                  .slice(itemIndex + 1)
+                  .find((candidate): candidate is UserDisplayItem => candidate.kind === "user")
+                  ?.text,
+                disabled: busy || !canEditMessages,
+                onSubmit: onQuestionnaireSubmit,
+              };
+              const markdown = !item.streaming ? extractAssistantMarkdown(item.blocks) : "";
 
               return (
                 <MessageScrollerItem key={item.id}>
@@ -323,8 +550,16 @@ export function SessionTranscript({
                             activeArtifactId={activeArtifactId}
                             onOpenArtifact={onOpenArtifact}
                             onAuthComplete={onAuthComplete}
+                            questionnaire={questionnaire}
                           />
                         ))
+                      )}
+                      {markdown !== "" && (
+                        <MessageFooter
+                          className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}
+                        >
+                          <CopyResponseButton markdown={markdown} />
+                        </MessageFooter>
                       )}
                     </MessageContent>
                   </Message>
