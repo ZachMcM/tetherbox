@@ -8,7 +8,6 @@ interface SpeechRecognitionAlternativeLike {
 
 interface SpeechRecognitionResultLike {
   readonly isFinal: boolean;
-  readonly length: number;
   readonly [index: number]: SpeechRecognitionAlternativeLike | undefined;
 }
 
@@ -18,13 +17,11 @@ interface SpeechRecognitionResultListLike {
 }
 
 interface SpeechRecognitionEventLike extends Event {
-  readonly resultIndex: number;
   readonly results: SpeechRecognitionResultListLike;
 }
 
 interface SpeechRecognitionErrorEventLike extends Event {
   readonly error: string;
-  readonly message?: string;
 }
 
 interface SpeechRecognitionEventMap {
@@ -40,10 +37,7 @@ interface SpeechRecognitionLike {
   addEventListener<K extends keyof SpeechRecognitionEventMap>(
     type: K,
     listener: (event: SpeechRecognitionEventMap[K]) => void,
-  ): void;
-  removeEventListener<K extends keyof SpeechRecognitionEventMap>(
-    type: K,
-    listener: (event: SpeechRecognitionEventMap[K]) => void,
+    options?: AddEventListenerOptions,
   ): void;
   start(): void;
   stop(): void;
@@ -52,25 +46,25 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 
+declare global {
+  interface Window {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  }
+}
+
 type DictationState =
   | { kind: "unsupported" }
   | { kind: "idle" }
   | { kind: "listening" }
   | { kind: "error"; message: string };
 
-function isSpeechRecognitionConstructor(value: unknown): value is SpeechRecognitionConstructor {
-  return typeof value === "function";
-}
-
 function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
   if (typeof window === "undefined") {
     return null;
   }
 
-  const candidate: unknown =
-    Reflect.get(window, "SpeechRecognition") ?? Reflect.get(window, "webkitSpeechRecognition");
-
-  return isSpeechRecognitionConstructor(candidate) ? candidate : null;
+  return window.SpeechRecognition ?? window.webkitSpeechRecognition ?? null;
 }
 
 function appendSegment(current: string, segment: string): string {
@@ -148,11 +142,10 @@ export function useComposerDictation({
     getSpeechRecognitionConstructor() === null ? { kind: "unsupported" } : { kind: "idle" },
   );
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const detachRef = useRef<(() => void) | null>(null);
+  const listenersRef = useRef<AbortController | null>(null);
   const baseTextRef = useRef("");
   const latestValueRef = useRef(value);
   const onChangeRef = useRef(onChange);
-  const hadErrorRef = useRef(false);
 
   useEffect(() => {
     latestValueRef.current = value;
@@ -162,27 +155,25 @@ export function useComposerDictation({
     onChangeRef.current = onChange;
   }, [onChange]);
 
-  const detach = useCallback(() => {
-    detachRef.current?.();
-    detachRef.current = null;
-  }, []);
-
   const abort = useCallback(() => {
     const recognition = recognitionRef.current;
 
-    if (recognition !== null) {
-      recognitionRef.current = null;
-      detach();
+    if (recognition === null) {
+      return;
+    }
 
-      try {
-        recognition.abort();
-      } catch {
-        // Ignore already-ended recognition sessions.
-      }
+    recognitionRef.current = null;
+    listenersRef.current?.abort();
+    listenersRef.current = null;
+
+    try {
+      recognition.abort();
+    } catch {
+      // Recognition may already have ended.
     }
 
     setState((current) => (current.kind === "listening" ? { kind: "idle" } : current));
-  }, [detach]);
+  }, []);
 
   const stop = useCallback(() => {
     const recognition = recognitionRef.current;
@@ -192,12 +183,13 @@ export function useComposerDictation({
         recognition.stop();
       } catch {
         recognitionRef.current = null;
-        detach();
+        listenersRef.current?.abort();
+        listenersRef.current = null;
       }
     }
 
     setState((current) => (current.kind === "listening" ? { kind: "idle" } : current));
-  }, [detach]);
+  }, []);
 
   const start = useCallback(() => {
     if (disabled) {
@@ -215,6 +207,7 @@ export function useComposerDictation({
     abort();
 
     const recognition = new RecognitionCtor();
+    const listeners = new AbortController();
 
     recognition.continuous = true;
     recognition.interimResults = true;
@@ -224,63 +217,68 @@ export function useComposerDictation({
     }
 
     baseTextRef.current = latestValueRef.current;
-    hadErrorRef.current = false;
     recognitionRef.current = recognition;
+    listenersRef.current = listeners;
 
-    const onResult = (event: SpeechRecognitionEventLike) => {
-      if (recognitionRef.current !== recognition) {
-        return;
-      }
+    recognition.addEventListener(
+      "result",
+      (event) => {
+        if (recognitionRef.current !== recognition) {
+          return;
+        }
 
-      const spoken = collectTranscript(event.results);
-      const nextValue = joinTranscript(baseTextRef.current, spoken);
+        const spoken = collectTranscript(event.results);
+        const nextValue = joinTranscript(baseTextRef.current, spoken);
 
-      latestValueRef.current = nextValue;
-      onChangeRef.current(nextValue);
-    };
+        latestValueRef.current = nextValue;
+        onChangeRef.current(nextValue);
+      },
+      { signal: listeners.signal },
+    );
 
-    const onError = (event: SpeechRecognitionErrorEventLike) => {
-      if (recognitionRef.current !== recognition || event.error === "aborted") {
-        return;
-      }
+    recognition.addEventListener(
+      "error",
+      (event) => {
+        if (recognitionRef.current !== recognition || event.error === "aborted") {
+          return;
+        }
 
-      hadErrorRef.current = true;
-      recognitionRef.current = null;
-      detach();
-      setState({ kind: "error", message: describeRecognitionError(event.error) });
-    };
+        recognitionRef.current = null;
+        listenersRef.current = null;
+        listeners.abort();
+        setState({ kind: "error", message: describeRecognitionError(event.error) });
+      },
+      { signal: listeners.signal },
+    );
 
-    const onEnd = () => {
-      if (recognitionRef.current !== recognition) {
-        return;
-      }
+    recognition.addEventListener(
+      "end",
+      () => {
+        if (recognitionRef.current !== recognition) {
+          return;
+        }
 
-      recognitionRef.current = null;
-      detach();
-
-      if (!hadErrorRef.current) {
+        recognitionRef.current = null;
+        listenersRef.current = null;
+        listeners.abort();
         setState((current) => (current.kind === "listening" ? { kind: "idle" } : current));
-      }
-    };
-
-    recognition.addEventListener("result", onResult);
-    recognition.addEventListener("error", onError);
-    recognition.addEventListener("end", onEnd);
-    detachRef.current = () => {
-      recognition.removeEventListener("result", onResult);
-      recognition.removeEventListener("error", onError);
-      recognition.removeEventListener("end", onEnd);
-    };
+      },
+      { signal: listeners.signal },
+    );
 
     try {
       recognition.start();
-      setState({ kind: "listening" });
+
+      if (recognitionRef.current === recognition) {
+        setState({ kind: "listening" });
+      }
     } catch {
       recognitionRef.current = null;
-      detach();
+      listenersRef.current = null;
+      listeners.abort();
       setState({ kind: "error", message: "Could not start dictation. Try again." });
     }
-  }, [abort, detach, disabled]);
+  }, [abort, disabled]);
 
   const toggle = useCallback(() => {
     if (state.kind === "unsupported") {
@@ -309,7 +307,6 @@ export function useComposerDictation({
     listening: state.kind === "listening",
     error: state.kind === "error" ? state.message : null,
     toggle,
-    stop,
     abort,
   };
 }

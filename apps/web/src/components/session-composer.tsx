@@ -84,10 +84,7 @@ export function SessionComposer({
           <PromptInputTextarea
             value={value}
             onChange={(event) => {
-              if (dictation.listening) {
-                dictation.abort();
-              }
-
+              dictation.abort();
               setValue(event.target.value);
             }}
             onKeyDown={onKeyDown}

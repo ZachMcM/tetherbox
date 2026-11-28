@@ -178,10 +178,7 @@ function HomePage() {
               <PromptInputTextarea
                 value={draft}
                 onChange={(event) => {
-                  if (dictation.listening) {
-                    dictation.abort();
-                  }
-
+                  dictation.abort();
                   setDraft(event.target.value);
                 }}
                 onKeyDown={onKeyDown}
