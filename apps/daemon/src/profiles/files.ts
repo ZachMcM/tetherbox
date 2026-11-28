@@ -157,14 +157,17 @@ export async function updateProfileOnDisk({
         throw new RpcError(400, `"${integration.id}" is in another profile; add it to copy it`);
       }
 
-      if (
-        integration.source.kind !== "builtin" ||
-        profile.config.integrations.includes(integration.id)
-      ) {
+      if (integration.source.kind !== "builtin") {
         continue;
       }
 
-      if (await pathExists(join(profileDir, integrationPath(integration)))) {
+      const exists = await pathExists(join(profileDir, integrationPath(integration)));
+
+      if (exists && profile.config.integrations.includes(integration.id)) {
+        continue;
+      }
+
+      if (exists) {
         throw new RpcError(
           409,
           `"${integration.id}" already exists in this profile; remove it first`,

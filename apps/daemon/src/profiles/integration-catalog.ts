@@ -366,24 +366,32 @@ export class IntegrationCatalog {
     profile: LoadedProfile;
     integrationId: string;
   }): Promise<void> {
+    const notACopy = new RpcError(400, `"${integrationId}" is not a copy from another profile`);
     const owned = this.ownedBy(profile).find(
       (integration) => integration.catalogId === integrationId,
     );
+
+    if (owned === undefined) {
+      throw notACopy;
+    }
+
     const copy = this.#copies
       .listForProfile(profile.id)
-      .find(
-        (row) => owned !== undefined && isSameIntegration({ id: row.name, kind: row.kind }, owned),
-      );
+      .find((row) => isSameIntegration({ id: row.name, kind: row.kind }, owned));
+
+    if (copy === undefined) {
+      throw notACopy;
+    }
+
     const source = this.all().find(
       (integration) =>
-        copy !== undefined &&
         integration.source.kind === "agent" &&
         integration.source.profileId === copy.sourceProfileId &&
         isSameIntegration(integration, { id: copy.name, kind: copy.kind }),
     );
 
     if (source === undefined) {
-      throw new RpcError(400, `"${integrationId}" is not a copy from another profile`);
+      throw notACopy;
     }
 
     await this.copyInto({ profileId: profile.id, profileDir: profile.dir, integration: source });
