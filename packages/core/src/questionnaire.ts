@@ -1,38 +1,37 @@
 import { z } from "zod";
 
 export const ASK_QUESTIONNAIRE_TOOL_NAME = "ask_questionnaire";
-export const QUESTIONNAIRE_RESPONSE_PREFIX = "Questionnaire responses:";
-export const QUESTIONNAIRE_SKIPPED_LABEL = "(skipped)";
+const QUESTIONNAIRE_RESPONSE_PREFIX = "Questionnaire responses:";
+const QUESTIONNAIRE_SKIPPED_LABEL = "(skipped)";
 
-export const questionnaireOptionSchema = z.object({
-  value: z.string().trim().min(1).max(120),
-  label: z.string().trim().min(1).max(200),
-  description: z.string().trim().min(1).max(400).optional(),
-});
-export type QuestionnaireOption = z.infer<typeof questionnaireOptionSchema>;
-
-const questionnaireQuestionBaseSchema = z.object({
+const questionFields = {
   id: z.string().trim().min(1).max(64),
   title: z.string().trim().min(1).max(300),
   description: z.string().trim().min(1).max(500).optional(),
   required: z.boolean().optional(),
-});
+};
+const choiceFields = {
+  ...questionFields,
+  options: z
+    .array(
+      z.object({
+        value: z.string().trim().min(1).max(120),
+        label: z.string().trim().min(1).max(200),
+        description: z.string().trim().min(1).max(400).optional(),
+      }),
+    )
+    .min(1)
+    .max(20),
+  allowOther: z.boolean().optional(),
+  otherPlaceholder: z.string().trim().min(1).max(200).optional(),
+};
 
 export const questionnaireQuestionSchema = z.discriminatedUnion("kind", [
-  questionnaireQuestionBaseSchema.extend({
-    kind: z.literal("single"),
-    options: z.array(questionnaireOptionSchema).min(1).max(20),
-    allowOther: z.boolean().optional(),
-    otherPlaceholder: z.string().trim().min(1).max(200).optional(),
-  }),
-  questionnaireQuestionBaseSchema.extend({
-    kind: z.literal("multiple"),
-    options: z.array(questionnaireOptionSchema).min(1).max(20),
-    allowOther: z.boolean().optional(),
-    otherPlaceholder: z.string().trim().min(1).max(200).optional(),
-  }),
-  questionnaireQuestionBaseSchema.extend({
+  z.object({ kind: z.literal("single"), ...choiceFields }),
+  z.object({ kind: z.literal("multiple"), ...choiceFields }),
+  z.object({
     kind: z.literal("text"),
+    ...questionFields,
     placeholder: z.string().trim().min(1).max(200).optional(),
   }),
 ]);
@@ -85,6 +84,10 @@ function normalizeInline(value: string): string {
   return value.trim().replace(/\s*\n+\s*/g, " ");
 }
 
+function questionHeader(question: QuestionnaireQuestion, index: number): string {
+  return `${index + 1}. ${normalizeInline(question.title)}\nAnswer: `;
+}
+
 export function formatQuestionnaireResponse(
   args: AskQuestionnaireArgs,
   answersById: Readonly<Record<string, readonly string[]>>,
@@ -95,36 +98,40 @@ export function formatQuestionnaireResponse(
       .filter((value) => value !== "");
     const answerText = cleaned.length > 0 ? cleaned.join(", ") : QUESTIONNAIRE_SKIPPED_LABEL;
 
-    return `${index + 1}. ${normalizeInline(question.title)}\nAnswer: ${answerText}`;
+    return `${questionHeader(question, index)}${answerText}`;
   });
 
   return `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n${blocks.join("\n\n")}`;
 }
 
-export function parseQuestionnaireResponse(text: string): ParsedQuestionnaireAnswer[] | undefined {
-  const trimmed = text.trim();
+export function parseQuestionnaireResponse(
+  args: AskQuestionnaireArgs,
+  text: string,
+): ParsedQuestionnaireAnswer[] | undefined {
+  const prefix = `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n`;
 
-  if (!trimmed.startsWith(`${QUESTIONNAIRE_RESPONSE_PREFIX}\n`)) {
+  if (!text.startsWith(prefix)) {
     return undefined;
   }
 
-  const body = trimmed.slice(QUESTIONNAIRE_RESPONSE_PREFIX.length).trim();
+  const blocks = text.slice(prefix.length).split("\n\n");
 
-  if (body === "") {
+  if (blocks.length !== args.questions.length) {
     return undefined;
   }
 
-  const entries: ParsedQuestionnaireAnswer[] = [];
+  const answers: ParsedQuestionnaireAnswer[] = [];
 
-  for (const block of body.split(/\n{2,}/)) {
-    const match = /^\d+\.\s+(.+)\nAnswer:\s*([\s\S]*)$/.exec(block.trim());
+  for (const [index, question] of args.questions.entries()) {
+    const header = questionHeader(question, index);
+    const block = blocks[index];
 
-    if (match?.[1] === undefined || match[2] === undefined) {
+    if (block === undefined || !block.startsWith(header)) {
       return undefined;
     }
 
-    entries.push({ title: match[1].trim(), answer: match[2].trim() });
+    answers.push({ title: question.title, answer: block.slice(header.length) });
   }
 
-  return entries.length > 0 ? entries : undefined;
+  return answers;
 }

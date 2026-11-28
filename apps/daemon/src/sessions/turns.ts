@@ -4,7 +4,6 @@ import { dirname } from "node:path";
 import {
   RpcError,
   runIdSchema,
-  SESSION_ROOT_LEAF_ID,
   sessionIdSchema,
   type ModelSelection,
   type NotifyInput,
@@ -13,6 +12,7 @@ import {
   type RunContext,
   type RunId,
   type SessionId,
+  type SessionLeaf,
   type TurnModelAuth,
   type TurnStreamEvent,
   type TurnTrigger,
@@ -192,7 +192,7 @@ export class TurnRunner {
   }
 
   isRunning(sessionId: SessionId): boolean {
-    return this.#activeBySession.has(sessionId) || this.#queues.has(sessionId);
+    return this.#activeBySession.has(sessionId);
   }
 
   abort(sessionId: SessionId): boolean {
@@ -400,7 +400,7 @@ export class TurnRunner {
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
     let baselineEntryCount = 0;
-    let startedLeafId: string | null = null;
+    let leaf: SessionLeaf | null = null;
 
     try {
       let modelAuth: TurnModelAuth | undefined;
@@ -443,14 +443,7 @@ export class TurnRunner {
         return;
       }
 
-      startedLeafId = this.#deps.sessions.get(sessionId)?.leafId ?? null;
-      const branchInput =
-        startedLeafId === SESSION_ROOT_LEAF_ID
-          ? { resetLeaf: true as const }
-          : startedLeafId !== null
-            ? { branchFromId: startedLeafId }
-            : {};
-
+      leaf = this.#deps.sessions.get(sessionId)?.leaf ?? null;
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
       started = true;
@@ -462,6 +455,7 @@ export class TurnRunner {
         runId,
         trigger,
         baselineEntryCount,
+        leaf,
       };
 
       this.#liveEvents.set(runId, [turnStarted]);
@@ -480,7 +474,7 @@ export class TurnRunner {
           model,
           modelAuth,
           trigger,
-          ...branchInput,
+          leaf,
         },
         {
           signal: controller.signal,
@@ -508,7 +502,7 @@ export class TurnRunner {
         this.#activeBySession.delete(sessionId);
       }
 
-      if (started && startedLeafId !== null && !this.#deletedSessions.has(sessionId)) {
+      if (started && leaf !== null && !this.#deletedSessions.has(sessionId)) {
         try {
           const afterEntries = await readSessionTranscript(
             config.sessionsDir,
@@ -517,7 +511,7 @@ export class TurnRunner {
           );
 
           if (afterEntries.length > baselineEntryCount) {
-            const cleared = this.#deps.sessions.updateLeafId(sessionId, null);
+            const cleared = this.#deps.sessions.updateLeaf(sessionId, null);
 
             if (cleared !== undefined) {
               events.emit({ kind: "session_updated", session: cleared });

@@ -183,10 +183,10 @@ export async function runTurn(
       profileDir,
     );
 
-    if (input.resetLeaf === true) {
+    if (input.leaf?.kind === "root") {
       sessionManager.resetLeaf();
-    } else if (input.branchFromId !== undefined) {
-      sessionManager.branch(input.branchFromId);
+    } else if (input.leaf?.kind === "entry") {
+      sessionManager.branch(input.leaf.entryId);
     }
 
     const { session } = await createAgentSession({

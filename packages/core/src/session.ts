@@ -2,15 +2,13 @@ import { z } from "zod";
 import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
 import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { modelSelectionSchema } from "./profile.ts";
-import { turnStreamEventSchema, turnTriggerSchema } from "./turn.ts";
+import { sessionLeafSchema, turnStreamEventSchema, turnTriggerSchema } from "./turn.ts";
 
 export const sessionTriggerKindSchema = z.enum(["user", "cron", "webhook", "poll", "reminder"]);
 export type SessionTriggerKind = z.infer<typeof sessionTriggerKindSchema>;
 
 export const sessionStatusSchema = z.enum(["idle", "running", "error"]);
 export type SessionStatus = z.infer<typeof sessionStatusSchema>;
-
-export const SESSION_ROOT_LEAF_ID = "";
 
 export const sessionRecordSchema = z.object({
   id: sessionIdSchema,
@@ -19,7 +17,7 @@ export const sessionRecordSchema = z.object({
   triggerKind: sessionTriggerKindSchema,
   status: sessionStatusSchema,
   model: modelSelectionSchema.nullable(),
-  leafId: z.string().nullable(),
+  leaf: sessionLeafSchema.nullable(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   lastReadAt: z.iso.datetime().nullable(),
@@ -65,6 +63,7 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
     runId: runIdSchema,
     trigger: turnTriggerSchema,
     baselineEntryCount: z.int().nonnegative(),
+    leaf: sessionLeafSchema.nullable(),
   }),
   z.object({
     kind: z.literal("turn_event"),

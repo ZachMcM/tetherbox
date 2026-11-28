@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import type { ModelSelection } from "@tetherbox/core/app";
+import type { ModelSelection, SessionLeaf } from "@tetherbox/core/app";
 import { Trash2Icon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -18,7 +18,7 @@ import {
   llmModelsQueryOptions,
   profilesQueryOptions,
 } from "../../lib/queries.ts";
-import { buildDisplayItems } from "../../lib/transcript.ts";
+import { buildDisplayItems, leafBefore } from "../../lib/transcript.ts";
 
 function SessionView({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate();
@@ -65,33 +65,18 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async ({
-      text,
-      model,
-      branchFromId,
-    }: {
-      text: string;
-      model: ModelSelection;
-      branchFromId?: string | null;
-    }) =>
+    mutationFn: async (json: { text: string; model: ModelSelection; leaf?: SessionLeaf }) =>
       unwrapJson(
-        await appClient.sessions[":sessionId"].messages.$post({
-          param: { sessionId },
-          json: {
-            text,
-            model,
-            ...(branchFromId !== undefined ? { branchFromId } : {}),
-          },
-        }),
+        await appClient.sessions[":sessionId"].messages.$post({ param: { sessionId }, json }),
       ),
   });
 
   const rewindMutation = useMutation({
-    mutationFn: async (leafId: string | null) =>
+    mutationFn: async (leaf: SessionLeaf) =>
       unwrapJson(
         await appClient.sessions[":sessionId"].rewind.$post({
           param: { sessionId },
-          json: { leafId },
+          json: { leaf },
         }),
       ),
     onSuccess: (data) => {
@@ -126,8 +111,13 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }, [session?.id, session?.unreadAlert]);
 
   const items = useMemo(
-    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn, session?.leafId),
-    [sessionQuery.data?.entries, liveTurn, session?.leafId],
+    () =>
+      buildDisplayItems(
+        sessionQuery.data?.entries ?? [],
+        liveTurn,
+        liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
+      ),
+    [sessionQuery.data?.entries, liveTurn, session?.leaf],
   );
 
   if (sessionQuery.isPending) {
@@ -166,7 +156,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const running = session.status === "running" || liveTurn !== undefined;
-  const canEditMessages = session.status === "idle" && liveTurn === undefined;
+  const canEditMessages = !running;
   const composerError =
     sendMutation.error?.message ??
     rewindMutation.error?.message ??
@@ -232,7 +222,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
           await sendMutation.mutateAsync({ text: message, model: activeModel });
         }}
         onUndoMessage={(item) => {
-          rewindMutation.mutate(item.parentId, {
+          rewindMutation.mutate(leafBefore(item.parentId), {
             onSuccess: () => {
               setDraft(item.text);
               requestAnimationFrame(() => composerRef.current?.focus());
@@ -247,7 +237,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
           await sendMutation.mutateAsync({
             text: nextText,
             model: activeModel,
-            branchFromId: item.parentId,
+            leaf: leafBefore(item.parentId),
           });
         }}
       />

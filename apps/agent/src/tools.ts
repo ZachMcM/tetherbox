@@ -217,11 +217,25 @@ function createAuthTools(): ToolDefinition[] {
 }
 
 function createQuestionnaireTools(): ToolDefinition[] {
-  const optionSchema = Type.Object({
-    value: Type.String({ minLength: 1, maxLength: 120 }),
-    label: Type.String({ minLength: 1, maxLength: 200 }),
-    description: Type.Optional(Type.String({ minLength: 1, maxLength: 400 })),
-  });
+  const questionFields = {
+    id: Type.String({ minLength: 1, maxLength: 64 }),
+    title: Type.String({ minLength: 1, maxLength: 300 }),
+    description: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
+    required: Type.Optional(Type.Boolean()),
+  };
+  const choiceFields = {
+    ...questionFields,
+    options: Type.Array(
+      Type.Object({
+        value: Type.String({ minLength: 1, maxLength: 120 }),
+        label: Type.String({ minLength: 1, maxLength: 200 }),
+        description: Type.Optional(Type.String({ minLength: 1, maxLength: 400 })),
+      }),
+      { minItems: 1, maxItems: 20 },
+    ),
+    allowOther: Type.Optional(Type.Boolean()),
+    otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+  };
 
   const askQuestionnaire = defineTool({
     name: ASK_QUESTIONNAIRE_TOOL_NAME,
@@ -239,32 +253,11 @@ function createQuestionnaireTools(): ToolDefinition[] {
       ),
       questions: Type.Array(
         Type.Union([
-          Type.Object({
-            kind: Type.Literal("single"),
-            id: Type.String({ minLength: 1, maxLength: 64 }),
-            title: Type.String({ minLength: 1, maxLength: 300 }),
-            description: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
-            required: Type.Optional(Type.Boolean()),
-            options: Type.Array(optionSchema, { minItems: 1, maxItems: 20 }),
-            allowOther: Type.Optional(Type.Boolean()),
-            otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-          }),
-          Type.Object({
-            kind: Type.Literal("multiple"),
-            id: Type.String({ minLength: 1, maxLength: 64 }),
-            title: Type.String({ minLength: 1, maxLength: 300 }),
-            description: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
-            required: Type.Optional(Type.Boolean()),
-            options: Type.Array(optionSchema, { minItems: 1, maxItems: 20 }),
-            allowOther: Type.Optional(Type.Boolean()),
-            otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
-          }),
+          Type.Object({ kind: Type.Literal("single"), ...choiceFields }),
+          Type.Object({ kind: Type.Literal("multiple"), ...choiceFields }),
           Type.Object({
             kind: Type.Literal("text"),
-            id: Type.String({ minLength: 1, maxLength: 64 }),
-            title: Type.String({ minLength: 1, maxLength: 300 }),
-            description: Type.Optional(Type.String({ minLength: 1, maxLength: 500 })),
-            required: Type.Optional(Type.Boolean()),
+            ...questionFields,
             placeholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
           }),
         ]),

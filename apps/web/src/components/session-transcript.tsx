@@ -12,9 +12,7 @@ import {
 } from "lucide-react";
 import {
   ASK_QUESTIONNAIRE_TOOL_NAME,
-  parseQuestionnaireResponse,
   REQUEST_AUTH_TOOL_NAME,
-  type ParsedQuestionnaireAnswer,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -38,6 +36,7 @@ import {
 } from "@tetherbox/ui/components/message-scroller";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { Textarea } from "@tetherbox/ui/components/textarea";
+import { cn } from "@tetherbox/ui/lib/utils";
 import {
   Trace,
   TraceCollapsible,
@@ -73,6 +72,15 @@ import {
 } from "./questionnaire-card.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
+
+interface QuestionnaireState {
+  answerText: string | undefined;
+  disabled: boolean;
+  onSubmit: QuestionnaireSubmitHandler;
+}
+
+const MESSAGE_ACTIONS_CLASS =
+  "gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100";
 
 function ToolStatusIcon({ status }: { status: DisplayToolBlock["status"] }) {
   switch (status) {
@@ -137,18 +145,12 @@ function ToolBlockView({
   tool,
   defaultOpen,
   onAuthComplete,
-  questionnaireAnswered,
-  questionnaireAnswers,
-  questionnaireDisabled,
-  onQuestionnaireSubmit,
+  questionnaire,
 }: {
   tool: DisplayToolBlock;
   defaultOpen: boolean;
   onAuthComplete: AuthCompletionHandler;
-  questionnaireAnswered: boolean;
-  questionnaireAnswers?: readonly ParsedQuestionnaireAnswer[] | undefined;
-  questionnaireDisabled: boolean;
-  onQuestionnaireSubmit: QuestionnaireSubmitHandler;
+  questionnaire: QuestionnaireState;
 }) {
   const authArgs =
     tool.toolName === REQUEST_AUTH_TOOL_NAME && tool.status !== "error"
@@ -165,15 +167,7 @@ function ToolBlockView({
       : undefined;
 
   if (questionnaireArgs !== undefined) {
-    return (
-      <QuestionnaireCard
-        args={questionnaireArgs}
-        answered={questionnaireAnswered}
-        parsedAnswers={questionnaireAnswers}
-        disabled={questionnaireDisabled}
-        onSubmit={onQuestionnaireSubmit}
-      />
-    );
+    return <QuestionnaireCard args={questionnaireArgs} {...questionnaire} />;
   }
 
   return (
@@ -187,18 +181,12 @@ function AssistantBlockView({
   block,
   verbosity,
   onAuthComplete,
-  questionnaireAnswered,
-  questionnaireAnswers,
-  questionnaireDisabled,
-  onQuestionnaireSubmit,
+  questionnaire,
 }: {
   block: AssistantBlock;
   verbosity: TranscriptVerbosity;
   onAuthComplete: AuthCompletionHandler;
-  questionnaireAnswered: boolean;
-  questionnaireAnswers?: readonly ParsedQuestionnaireAnswer[] | undefined;
-  questionnaireDisabled: boolean;
-  onQuestionnaireSubmit: QuestionnaireSubmitHandler;
+  questionnaire: QuestionnaireState;
 }) {
   const expandTraces = verbosity === "verbose";
 
@@ -231,10 +219,7 @@ function AssistantBlockView({
           tool={block}
           defaultOpen={expandTraces}
           onAuthComplete={onAuthComplete}
-          questionnaireAnswered={questionnaireAnswered}
-          questionnaireAnswers={questionnaireAnswers}
-          questionnaireDisabled={questionnaireDisabled}
-          onQuestionnaireSubmit={onQuestionnaireSubmit}
+          questionnaire={questionnaire}
         />
       );
     case "text":
@@ -310,25 +295,21 @@ function InlineEditMessage({
   onSave: (text: string) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(initialText);
-  const [saving, setSaving] = useState(false);
   const { preferences } = usePreferences();
   const trimmed = draft.trim();
 
   const submit = async () => {
-    if (trimmed === "" || disabled || saving) {
+    if (trimmed === "" || disabled) {
       return;
     }
 
-    setSaving(true);
-
     try {
       await onSave(trimmed);
-      onCancel();
     } catch {
-      // Keep the editor open so the user can retry or cancel.
-    } finally {
-      setSaving(false);
+      return;
     }
+
+    onCancel();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -353,26 +334,20 @@ function InlineEditMessage({
         onKeyDown={onKeyDown}
         rows={3}
         autoFocus
-        disabled={disabled || saving}
+        disabled={disabled}
         className="min-h-20 resize-y"
       />
       <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          onClick={onCancel}
-          disabled={disabled || saving}
-        >
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={disabled}>
           Cancel
         </Button>
         <Button
           type="button"
           size="sm"
           onClick={() => void submit()}
-          disabled={disabled || saving || trimmed === ""}
+          disabled={disabled || trimmed === ""}
         >
-          {saving ? "Sending…" : "Send"}
+          Send
         </Button>
       </div>
     </div>
@@ -383,7 +358,7 @@ export function SessionTranscript({
   session,
   items,
   canEditMessages,
-  busy = false,
+  busy,
   onAuthComplete,
   onQuestionnaireSubmit,
   onUndoMessage,
@@ -392,7 +367,7 @@ export function SessionTranscript({
   session: SessionRecord;
   items: readonly DisplayItem[];
   canEditMessages: boolean;
-  busy?: boolean;
+  busy: boolean;
   onAuthComplete: AuthCompletionHandler;
   onQuestionnaireSubmit: QuestionnaireSubmitHandler;
   onUndoMessage: (item: Pick<UserDisplayItem, "id" | "parentId" | "text">) => void;
@@ -465,8 +440,8 @@ export function SessionTranscript({
                                 {item.text}
                               </BubbleContent>
                             </Bubble>
-                            {canEditMessages && item.persisted && (
-                              <MessageFooter className="gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100">
+                            {canEditMessages && (
+                              <MessageFooter className={MESSAGE_ACTIONS_CLASS}>
                                 <Button
                                   type="button"
                                   variant="ghost"
@@ -508,14 +483,14 @@ export function SessionTranscript({
                 return null;
               }
 
-              const nextUserItem = items
-                .slice(itemIndex + 1)
-                .find((candidate): candidate is UserDisplayItem => candidate.kind === "user");
-              const questionnaireAnswered = nextUserItem !== undefined;
-              const questionnaireAnswers =
-                nextUserItem !== undefined
-                  ? parseQuestionnaireResponse(nextUserItem.text)
-                  : undefined;
+              const questionnaire: QuestionnaireState = {
+                answerText: items
+                  .slice(itemIndex + 1)
+                  .find((candidate): candidate is UserDisplayItem => candidate.kind === "user")
+                  ?.text,
+                disabled: busy || !canEditMessages,
+                onSubmit: onQuestionnaireSubmit,
+              };
               const markdown = !item.streaming ? extractAssistantMarkdown(item.blocks) : "";
 
               return (
@@ -533,15 +508,14 @@ export function SessionTranscript({
                             block={block}
                             verbosity={preferences.verbosity}
                             onAuthComplete={onAuthComplete}
-                            questionnaireAnswered={questionnaireAnswered}
-                            questionnaireAnswers={questionnaireAnswers}
-                            questionnaireDisabled={busy || !canEditMessages}
-                            onQuestionnaireSubmit={onQuestionnaireSubmit}
+                            questionnaire={questionnaire}
                           />
                         ))
                       )}
                       {markdown !== "" && (
-                        <MessageFooter className="gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 has-data-copied:opacity-100 pointer-coarse:opacity-100">
+                        <MessageFooter
+                          className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}
+                        >
                           <CopyResponseButton markdown={markdown} />
                         </MessageFooter>
                       )}

@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from "react";
+import type { FormEvent } from "react";
 import {
   askQuestionnaireArgsSchema,
   formatQuestionnaireResponse,
+  parseQuestionnaireResponse,
   type AskQuestionnaireArgs,
-  type ParsedQuestionnaireAnswer,
   type QuestionnaireQuestion,
 } from "@tetherbox/core/app";
 import { ListChecksIcon } from "lucide-react";
@@ -26,7 +26,7 @@ import {
 } from "@tetherbox/ui/components/questionnaire";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 
-export type QuestionnaireSubmitHandler = (message: string) => Promise<void> | void;
+export type QuestionnaireSubmitHandler = (message: string) => Promise<void>;
 
 export function parseAskQuestionnaireArgs(args: unknown): AskQuestionnaireArgs | undefined {
   const parsed = askQuestionnaireArgsSchema.safeParse(args);
@@ -34,16 +34,14 @@ export function parseAskQuestionnaireArgs(args: unknown): AskQuestionnaireArgs |
   return parsed.success ? parsed.data : undefined;
 }
 
-function mapRawAnswers(question: QuestionnaireQuestion, values: readonly string[]): string[] {
-  const cleaned = values.map((value) => value.trim()).filter((value) => value !== "");
-
+function answerLabels(question: QuestionnaireQuestion, values: readonly string[]): string[] {
   if (question.kind === "text") {
-    return cleaned;
+    return [...values];
   }
 
   const labelByValue = new Map(question.options.map((option) => [option.value, option.label]));
 
-  return cleaned.map((value) => labelByValue.get(value) ?? value);
+  return values.map((value) => labelByValue.get(value) ?? value);
 }
 
 function QuestionBody({ question }: { question: QuestionnaireQuestion }) {
@@ -81,76 +79,94 @@ function QuestionBody({ question }: { question: QuestionnaireQuestion }) {
   }
 }
 
-export function QuestionnaireCard({
+function AnsweredSummary({ args, answerText }: { args: AskQuestionnaireArgs; answerText: string }) {
+  const answers = parseQuestionnaireResponse(args, answerText);
+
+  if (answers === undefined) {
+    return <p className="text-xs text-muted-foreground">Responded in chat.</p>;
+  }
+
+  return (
+    <dl className="space-y-2 text-xs">
+      {answers.map((entry, index) => (
+        <div key={args.questions[index]?.id ?? index} className="space-y-0.5">
+          <dt className="font-medium text-muted-foreground">{entry.title}</dt>
+          <dd className="text-foreground">{entry.answer}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function QuestionnaireForm({
   args,
-  answered,
-  parsedAnswers,
-  disabled = false,
+  disabled,
   onSubmit,
 }: {
   args: AskQuestionnaireArgs;
-  answered: boolean;
-  parsedAnswers?: readonly ParsedQuestionnaireAnswer[] | undefined;
-  disabled?: boolean;
+  disabled: boolean;
   onSubmit: QuestionnaireSubmitHandler;
 }) {
-  const [submitting, setSubmitting] = useState(false);
-
-  if (answered) {
-    return (
-      <div className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 gap-2.5">
-            <ListChecksIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-            <div className="min-w-0 text-sm font-semibold">{args.title ?? "Questionnaire"}</div>
-          </div>
-          <StatusBadge status="success">Answered</StatusBadge>
-        </div>
-        {parsedAnswers !== undefined && parsedAnswers.length > 0 ? (
-          <dl className="space-y-2 text-xs">
-            {parsedAnswers.map((entry, index) => (
-              <div key={`${entry.title}-${index}`} className="space-y-0.5">
-                <dt className="font-medium text-muted-foreground">{entry.title}</dt>
-                <dd className="text-foreground">{entry.answer}</dd>
-              </div>
-            ))}
-          </dl>
-        ) : (
-          <p className="text-xs text-muted-foreground">Responded in chat.</p>
-        )}
-      </div>
-    );
-  }
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (submitting || disabled) {
+    if (disabled) {
       return;
     }
 
     const formData = new FormData(event.currentTarget);
-    const answersById: Record<string, string[]> = {};
+    const answersById = Object.fromEntries(
+      args.questions.map((question) => [
+        question.id,
+        answerLabels(
+          question,
+          formData.getAll(question.id).filter((value) => typeof value === "string"),
+        ),
+      ]),
+    );
 
-    for (const question of args.questions) {
-      const rawValues = formData
-        .getAll(question.id)
-        .filter((value): value is string => typeof value === "string");
-
-      answersById[question.id] = mapRawAnswers(question, rawValues);
-    }
-
-    const formatted = formatQuestionnaireResponse(args, answersById);
-
-    setSubmitting(true);
-
-    try {
-      await onSubmit(formatted);
-    } finally {
-      setSubmitting(false);
-    }
+    void onSubmit(formatQuestionnaireResponse(args, answersById)).catch(() => undefined);
   };
 
+  return (
+    <Questionnaire shortcuts="letters" onSubmit={handleSubmit}>
+      {args.questions.length > 1 && <QuestionnaireProgress />}
+      {args.questions.map((question) => (
+        <QuestionnaireItem
+          key={question.id}
+          name={question.id}
+          multiple={question.kind === "multiple"}
+          required={question.required ?? true}
+        >
+          <QuestionnaireTitle>{question.title}</QuestionnaireTitle>
+          {question.description !== undefined && (
+            <QuestionnaireDescription>{question.description}</QuestionnaireDescription>
+          )}
+          <QuestionBody question={question} />
+          <QuestionnaireError />
+        </QuestionnaireItem>
+      ))}
+      <QuestionnaireActions>
+        <QuestionnairePrevious disabled={disabled} />
+        <QuestionnaireSkip disabled={disabled} />
+        <QuestionnaireNext disabled={disabled} />
+        <QuestionnaireSubmit disabled={disabled}>Submit</QuestionnaireSubmit>
+      </QuestionnaireActions>
+    </Questionnaire>
+  );
+}
+
+export function QuestionnaireCard({
+  args,
+  answerText,
+  disabled,
+  onSubmit,
+}: {
+  args: AskQuestionnaireArgs;
+  answerText: string | undefined;
+  disabled: boolean;
+  onSubmit: QuestionnaireSubmitHandler;
+}) {
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3">
       <div className="flex items-start justify-between gap-3">
@@ -158,35 +174,17 @@ export function QuestionnaireCard({
           <ListChecksIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
           <div className="min-w-0 text-sm font-semibold">{args.title ?? "Questionnaire"}</div>
         </div>
-        <StatusBadge status="attention">Needs input</StatusBadge>
+        {answerText === undefined ? (
+          <StatusBadge status="attention">Needs input</StatusBadge>
+        ) : (
+          <StatusBadge status="success">Answered</StatusBadge>
+        )}
       </div>
-      <Questionnaire shortcuts="letters" onSubmit={(event) => void handleSubmit(event)}>
-        {args.questions.length > 1 && <QuestionnaireProgress />}
-        {args.questions.map((question) => (
-          <QuestionnaireItem
-            key={question.id}
-            name={question.id}
-            multiple={question.kind === "multiple"}
-            required={question.required ?? true}
-            disabled={submitting || disabled}
-          >
-            <QuestionnaireTitle>{question.title}</QuestionnaireTitle>
-            {question.description !== undefined && (
-              <QuestionnaireDescription>{question.description}</QuestionnaireDescription>
-            )}
-            <QuestionBody question={question} />
-            <QuestionnaireError />
-          </QuestionnaireItem>
-        ))}
-        <QuestionnaireActions>
-          <QuestionnairePrevious disabled={submitting || disabled} />
-          <QuestionnaireSkip disabled={submitting || disabled} />
-          <QuestionnaireNext disabled={submitting || disabled} />
-          <QuestionnaireSubmit disabled={submitting || disabled}>
-            {submitting ? "Sending…" : "Submit"}
-          </QuestionnaireSubmit>
-        </QuestionnaireActions>
-      </Questionnaire>
+      {answerText === undefined ? (
+        <QuestionnaireForm args={args} disabled={disabled} onSubmit={onSubmit} />
+      ) : (
+        <AnsweredSummary args={args} answerText={answerText} />
+      )}
     </div>
   );
 }

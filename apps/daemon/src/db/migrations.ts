@@ -86,7 +86,7 @@ const MIGRATIONS: readonly string[] = [
   );
   `,
   `
-  ALTER TABLE sessions ADD COLUMN leaf_id TEXT;
+  ALTER TABLE sessions ADD COLUMN leaf_json TEXT;
   `,
 ];
 
