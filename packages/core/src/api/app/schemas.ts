@@ -4,6 +4,7 @@ import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../att
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
 import { oauthScopeModeSchema, type OAuthPreset, type OAuthProviderConfig } from "../../oauth.ts";
 import type { RegisteredPollJob } from "../../poll.ts";
+import { sessionLeafSchema } from "../../turn.ts";
 import {
   buddySchema,
   modelSelectionSchema,
@@ -38,11 +39,6 @@ export const updateProfileInputSchema = z.object({
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
-export const updateMemoryInputSchema = z.object({
-  content: z.string(),
-});
-export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
-
 export const createSessionInputSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   prompt: z.string().trim().min(1).optional(),
@@ -55,11 +51,17 @@ export const sendSessionMessageInputSchema = z
     text: z.string().trim().default(""),
     attachmentIds: z.array(attachmentIdSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
     model: modelSelectionSchema.optional(),
+    leaf: sessionLeafSchema.optional(),
   })
   .refine((input) => input.text.length > 0 || input.attachmentIds.length > 0, {
     message: "Message must include text or at least one attachment",
   });
 export type SendSessionMessageInput = z.infer<typeof sendSessionMessageInputSchema>;
+
+export const rewindSessionInputSchema = z.object({
+  leaf: sessionLeafSchema,
+});
+export type RewindSessionInput = z.infer<typeof rewindSessionInputSchema>;
 
 export const uploadSessionAttachmentsResponseSchema = z.object({
   attachments: z.array(uploadedAttachmentSchema),
@@ -148,7 +150,6 @@ export interface ProfileSummary extends ProfileRecord {
 export interface ProfileDetail extends ProfileRecord {
   id: ProfileId;
   config: ProfileConfig;
-  memory: string;
   cron: ProfileCronSummary[];
   webhooks: ProfileWebhookSummary[];
   pollJobs: RegisteredPollJob[];

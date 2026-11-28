@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import type { ModelSelection } from "@tetherbox/core/app";
-import { Trash2Icon } from "lucide-react";
+import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
+import { PanelRightIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from "@tetherbox/ui/components/resizable";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import { ArtifactPanel } from "../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../components/model-picker.tsx";
+import type { ComposerEditorHandle } from "../../components/composer-editor.tsx";
 import { SessionComposer } from "../../components/session-composer.tsx";
 import { SessionTranscript } from "../../components/session-transcript.tsx";
 import {
@@ -18,20 +25,25 @@ import {
   unwrapJson,
   uploadSessionAttachments,
 } from "../../lib/api.ts";
+import { extractSessionArtifacts } from "../../lib/artifacts.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
   profilesQueryOptions,
 } from "../../lib/queries.ts";
-import { buildDisplayItems } from "../../lib/transcript.ts";
+import { buildDisplayItems, leafBefore } from "../../lib/transcript.ts";
 
 function SessionView({ sessionId }: { sessionId: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
+  const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const composerRef = useRef<ComposerEditorHandle>(null);
   const pendingAuthMessages = useRef(new Set<string>());
+  const seenArtifactIds = useRef<Set<string> | null>(null);
 
   const sessionQuery = useQuery({
     queryKey: queryKeys.session(sessionId),
@@ -70,22 +82,43 @@ function SessionView({ sessionId }: { sessionId: string }) {
 
   const sendMutation = useMutation({
     mutationFn: async ({
-      text,
-      files,
-      model,
+      files = [],
+      attachmentIds = [],
+      ...json
     }: {
       text: string;
-      files: File[];
       model: ModelSelection;
+      leaf?: SessionLeaf;
+      files?: File[];
+      attachmentIds?: AttachmentId[];
     }) => {
       const uploaded = files.length > 0 ? await uploadSessionAttachments(sessionId, files) : [];
 
       return unwrapJson(
         await appClient.sessions[":sessionId"].messages.$post({
           param: { sessionId },
-          json: { text, attachmentIds: uploaded.map((attachment) => attachment.id), model },
+          json: {
+            ...json,
+            attachmentIds: [...attachmentIds, ...uploaded.map((attachment) => attachment.id)],
+          },
         }),
       );
+    },
+  });
+
+  const rewindMutation = useMutation({
+    mutationFn: async (leaf: SessionLeaf) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].rewind.$post({
+          param: { sessionId },
+          json: { leaf },
+        }),
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.session(sessionId), (previous: typeof sessionQuery.data) =>
+        previous === undefined ? previous : { ...previous, session: data.session },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
     },
   });
 
@@ -113,9 +146,46 @@ function SessionView({ sessionId }: { sessionId: string }) {
   }, [session?.id, session?.unreadAlert]);
 
   const items = useMemo(
-    () => buildDisplayItems(sessionQuery.data?.entries ?? [], liveTurn, sessionId),
-    [sessionQuery.data?.entries, liveTurn, sessionId],
+    () =>
+      buildDisplayItems(
+        sessionQuery.data?.entries ?? [],
+        liveTurn,
+        liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
+        sessionId,
+      ),
+    [sessionQuery.data?.entries, liveTurn, session?.leaf, sessionId],
   );
+  const artifacts = useMemo(() => extractSessionArtifacts(items), [items]);
+
+  const sessionLoaded = sessionQuery.data !== undefined;
+
+  useEffect(() => {
+    if (!sessionLoaded) {
+      return;
+    }
+
+    if (seenArtifactIds.current === null) {
+      seenArtifactIds.current = new Set(artifacts.map((entry) => entry.id));
+
+      return;
+    }
+
+    let newestPanelArtifactId: string | undefined;
+
+    for (const artifact of artifacts) {
+      if (!seenArtifactIds.current.has(artifact.id)) {
+        seenArtifactIds.current.add(artifact.id);
+
+        if (artifact.kind === "file" || artifact.placement === "panel") {
+          newestPanelArtifactId = artifact.id;
+        }
+      }
+    }
+
+    if (newestPanelArtifactId !== undefined) {
+      setOpenArtifactId(newestPanelArtifactId);
+    }
+  }, [artifacts, sessionLoaded]);
 
   if (sessionQuery.isPending) {
     return (
@@ -153,11 +223,96 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const running = session.status === "running" || liveTurn !== undefined;
+  const canEditMessages = !running;
   const composerError =
     sendMutation.error?.message ??
+    rewindMutation.error?.message ??
     abortMutation.error?.message ??
     updateModelMutation.error?.message ??
     null;
+
+  const activeArtifact =
+    openArtifactId !== null ? artifacts.find((entry) => entry.id === openArtifactId) : undefined;
+  const latestArtifact = artifacts[artifacts.length - 1];
+
+  const chatPane = (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SessionTranscript
+        session={session}
+        items={items}
+        activeArtifactId={activeArtifact?.id ?? null}
+        onOpenArtifact={setOpenArtifactId}
+        canEditMessages={canEditMessages}
+        busy={sendMutation.isPending || rewindMutation.isPending}
+        onAuthComplete={(message) => {
+          if (activeModel === null || pendingAuthMessages.current.has(message)) {
+            return;
+          }
+
+          pendingAuthMessages.current.add(message);
+          void sendMutation
+            .mutateAsync({ text: message, model: activeModel })
+            .catch(() => undefined)
+            .finally(() => pendingAuthMessages.current.delete(message));
+        }}
+        onQuestionnaireSubmit={async (message) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({ text: message, model: activeModel });
+        }}
+        onUndoMessage={(item) => {
+          rewindMutation.mutate(leafBefore(item.parentId), {
+            onSuccess: () => {
+              setDraft(item.text);
+              requestAnimationFrame(() => composerRef.current?.focus());
+            },
+          });
+        }}
+        onEditMessage={async (item, nextText) => {
+          if (activeModel === null) {
+            return;
+          }
+
+          await sendMutation.mutateAsync({
+            text: nextText,
+            model: activeModel,
+            leaf: leafBefore(item.parentId),
+            attachmentIds: item.attachments.map((attachment) => attachment.id),
+          });
+        }}
+      />
+
+      <SessionComposer
+        value={draft}
+        onValueChange={setDraft}
+        editorRef={composerRef}
+        running={running}
+        disabled={sendMutation.isPending || rewindMutation.isPending}
+        aborting={abortMutation.isPending}
+        error={composerError}
+        models={models}
+        model={activeModel}
+        onModelChange={(model) => {
+          setChosenModel(model);
+          updateModelMutation.mutate(model);
+        }}
+        onConfigureProviders={() =>
+          void navigate({
+            to: ".",
+            search: (prev) => ({ ...prev, settings: "providers" }),
+          })
+        }
+        onSend={async ({ text, files }) => {
+          if (activeModel !== null) {
+            await sendMutation.mutateAsync({ text, files, model: activeModel });
+          }
+        }}
+        onAbort={() => abortMutation.mutate()}
+      />
+    </div>
+  );
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -182,57 +337,61 @@ function SessionView({ sessionId }: { sessionId: string }) {
             </Badge>
           )}
         </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={() => deleteMutation.mutate()}
-          disabled={deleteMutation.isPending}
-          title="Delete conversation"
-        >
-          <Trash2Icon className="size-3.5" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {artifacts.length > 0 && (
+            <Button
+              variant={activeArtifact !== undefined ? "secondary" : "ghost"}
+              size="xs"
+              onClick={() => {
+                if (activeArtifact !== undefined) {
+                  setOpenArtifactId(null);
+                } else if (latestArtifact !== undefined) {
+                  setOpenArtifactId(latestArtifact.id);
+                }
+              }}
+              title="Toggle artifacts panel"
+              className="gap-1.5"
+            >
+              <PanelRightIcon className="size-3.5" />
+              <span>Artifacts ({artifacts.length})</span>
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={() => deleteMutation.mutate()}
+            disabled={deleteMutation.isPending}
+            title="Delete conversation"
+          >
+            <Trash2Icon className="size-3.5" />
+          </Button>
+        </div>
       </header>
 
-      <SessionTranscript
-        session={session}
-        items={items}
-        onAuthComplete={(message) => {
-          if (activeModel === null || pendingAuthMessages.current.has(message)) {
-            return;
-          }
-
-          pendingAuthMessages.current.add(message);
-          void sendMutation
-            .mutateAsync({ text: message, files: [], model: activeModel })
-            .catch(() => undefined)
-            .finally(() => pendingAuthMessages.current.delete(message));
-        }}
-      />
-
-      <SessionComposer
-        running={running}
-        disabled={sendMutation.isPending}
-        aborting={abortMutation.isPending}
-        error={composerError}
-        models={models}
-        model={activeModel}
-        onModelChange={(model) => {
-          setChosenModel(model);
-          updateModelMutation.mutate(model);
-        }}
-        onConfigureProviders={() =>
-          void navigate({
-            to: ".",
-            search: (prev) => ({ ...prev, settings: "providers" }),
-          })
-        }
-        onSend={async ({ text, files }) => {
-          if (activeModel !== null) {
-            await sendMutation.mutateAsync({ text, files, model: activeModel });
-          }
-        }}
-        onAbort={() => abortMutation.mutate()}
-      />
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        <ResizablePanel id="chat" minSize="30%" className="flex min-h-0 flex-col">
+          {chatPane}
+        </ResizablePanel>
+        {activeArtifact !== undefined && (
+          <>
+            <ResizableHandle withHandle />
+            <ResizablePanel
+              id="artifact"
+              defaultSize="45%"
+              minSize="25%"
+              className="flex min-h-0 flex-col"
+            >
+              <ArtifactPanel
+                sessionId={session.id}
+                artifacts={artifacts}
+                activeArtifact={activeArtifact}
+                onSelect={setOpenArtifactId}
+                onClose={() => setOpenArtifactId(null)}
+              />
+            </ResizablePanel>
+          </>
+        )}
+      </ResizablePanelGroup>
     </div>
   );
 }

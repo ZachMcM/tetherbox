@@ -37,6 +37,12 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
 ]);
 export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
 
+export const sessionLeafSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("root") }),
+  z.object({ kind: z.literal("entry"), entryId: z.string().min(1) }),
+]);
+export type SessionLeaf = z.infer<typeof sessionLeafSchema>;
+
 export const turnInputSchema = z.object({
   runId: runIdSchema,
   runToken: z.string().min(32),
@@ -48,6 +54,7 @@ export const turnInputSchema = z.object({
   model: modelSelectionSchema,
   modelAuth: turnModelAuthSchema,
   trigger: turnTriggerSchema,
+  leaf: sessionLeafSchema.nullable(),
 });
 export type TurnInput = z.infer<typeof turnInputSchema>;
 

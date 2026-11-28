@@ -18,6 +18,7 @@ export const INTEGRATION_CATEGORY_ORDER: readonly {
   { category: "integration", label: "Integrations" },
   { category: "harness", label: "Coding harnesses" },
   { category: "cli", label: "CLIs" },
+  { category: "skill", label: "Skills" },
 ];
 
 export function integrationKindLabel(integration: IntegrationSummary): string {

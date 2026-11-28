@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import type { Ref } from "react";
 import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
 import {
   PromptInput,
@@ -15,9 +15,13 @@ import {
   useComposerAttachments,
 } from "./composer-attachments.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
+import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
+  value,
+  onValueChange,
+  editorRef,
   running,
   disabled,
   aborting = false,
@@ -29,6 +33,9 @@ export function SessionComposer({
   onSend,
   onAbort,
 }: {
+  value: string;
+  onValueChange: (value: string) => void;
+  editorRef?: Ref<ComposerEditorHandle>;
   running: boolean;
   disabled: boolean;
   aborting?: boolean;
@@ -40,25 +47,31 @@ export function SessionComposer({
   onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
-  const editorRef = useRef<ComposerEditorHandle>(null);
-  const [isEmpty, setIsEmpty] = useState(true);
   const { preferences } = usePreferences();
   const attachments = useComposerAttachments();
+  const dictation = useComposerDictation({
+    value,
+    onChange: onValueChange,
+    disabled,
+  });
 
-  const canSend = !disabled && model !== null && (!isEmpty || attachments.attachments.length > 0);
-  const displayedError = attachments.error ?? error;
+  const text = value.trim();
+  const canSend =
+    !disabled && model !== null && (text !== "" || attachments.attachments.length > 0);
+  const displayedError = error ?? attachments.error ?? dictation.error;
 
   const submit = async () => {
-    const markdown = editorRef.current?.getMarkdown() ?? "";
     const submitted = attachments.attachments;
 
-    if ((markdown === "" && submitted.length === 0) || disabled || model === null) {
+    if (!canSend) {
       return;
     }
 
+    dictation.abort();
+
     try {
-      await onSend({ text: markdown, files: submitted.map((attachment) => attachment.file) });
-      editorRef.current?.clear();
+      await onSend({ text, files: submitted.map((attachment) => attachment.file) });
+      onValueChange("");
       attachments.remove(...submitted.map((attachment) => attachment.id));
     } catch {
       return;
@@ -72,16 +85,26 @@ export function SessionComposer({
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
           <ComposerEditor
             ref={editorRef}
+            value={value}
+            onChange={(markdown) => {
+              dictation.abort();
+              onValueChange(markdown);
+            }}
             placeholder="Reply…"
             disabled={disabled}
             sendShortcut={preferences.sendShortcut}
-            onEmptyChange={setIsEmpty}
             onSubmit={() => void submit()}
             onFiles={attachments.add}
           />
           <PromptInputFooter>
             <PromptInputTools>
               <AttachmentButton onFiles={attachments.add} />
+              <DictationButton
+                supported={dictation.supported}
+                listening={dictation.listening}
+                disabled={disabled}
+                onToggle={dictation.toggle}
+              />
             </PromptInputTools>
             <PromptInputActions>
               <ModelPicker

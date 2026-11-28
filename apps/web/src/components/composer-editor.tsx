@@ -9,8 +9,6 @@ import { isSendShortcutEvent, type SendShortcut } from "../lib/preferences.ts";
 import { markdownProseClassName } from "./markdown.tsx";
 
 export interface ComposerEditorHandle {
-  getMarkdown(): string;
-  clear(): void;
   focus(): void;
 }
 
@@ -57,27 +55,30 @@ function isInListOrCodeBlock(state: EditorState): boolean {
 
 export function ComposerEditor({
   ref,
+  value,
   placeholder,
   disabled = false,
   sendShortcut,
   className,
-  onEmptyChange,
+  onChange,
   onSubmit,
   onFiles,
 }: {
-  ref?: Ref<ComposerEditorHandle>;
+  ref?: Ref<ComposerEditorHandle> | undefined;
+  value: string;
   placeholder: string;
   disabled?: boolean;
   sendShortcut: SendShortcut;
   className?: string;
-  onEmptyChange: (empty: boolean) => void;
+  onChange: (markdown: string) => void;
   onSubmit: () => void;
   onFiles: (files: FileList) => void;
 }) {
-  const latest = useRef({ placeholder, sendShortcut, onEmptyChange, onSubmit, onFiles });
+  const latest = useRef({ placeholder, sendShortcut, onChange, onSubmit, onFiles });
+  const editorMarkdown = useRef(value);
 
   useEffect(() => {
-    latest.current = { placeholder, sendShortcut, onEmptyChange, onSubmit, onFiles };
+    latest.current = { placeholder, sendShortcut, onChange, onSubmit, onFiles };
   });
 
   const extensions = useMemo(
@@ -98,6 +99,8 @@ export function ComposerEditor({
 
   const editor = useEditor({
     extensions,
+    content: value,
+    contentType: "markdown",
     editable: !disabled,
     editorProps: {
       attributes: {
@@ -148,9 +151,17 @@ export function ComposerEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
-      latest.current.onEmptyChange(current.getText().trim() === "");
+      editorMarkdown.current = current.getMarkdown();
+      latest.current.onChange(editorMarkdown.current);
     },
   });
+
+  useEffect(() => {
+    if (value !== editorMarkdown.current) {
+      editorMarkdown.current = value;
+      editor.commands.setContent(value, { contentType: "markdown", emitUpdate: false });
+    }
+  }, [editor, value]);
 
   useEffect(() => {
     editor.setEditable(!disabled);
@@ -163,10 +174,6 @@ export function ComposerEditor({
   useImperativeHandle(
     ref,
     () => ({
-      getMarkdown: () => editor.getMarkdown().trim(),
-      clear: () => {
-        editor.commands.clearContent(true);
-      },
       focus: () => {
         editor.commands.focus("end");
       },

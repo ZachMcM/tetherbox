@@ -2,6 +2,9 @@ import {
   formatAttachmentSize,
   isPromptImageMimeType,
   parseAttachedFiles,
+  type AttachedFile,
+  type AttachmentId,
+  type SessionLeaf,
   type TranscriptEntry,
 } from "@tetherbox/core/app";
 import { sessionAttachmentUrl } from "./api.ts";
@@ -16,11 +19,17 @@ export type DisplayToolBlock = LiveToolCall & { kind: "tool" };
 export type AssistantBlock = LiveAssistantBlock;
 
 export type DisplayUserAttachment =
-  | { kind: "image"; src: string; name?: string }
-  | { kind: "file"; name: string; sizeLabel: string; href: string };
+  | { kind: "image"; id: AttachmentId; name: string; src: string }
+  | { kind: "file"; id: AttachmentId; name: string; sizeLabel: string; href: string };
 
 export type DisplayItem =
-  | { kind: "user"; id: string; text: string; attachments: DisplayUserAttachment[] }
+  | {
+      kind: "user";
+      id: string;
+      parentId: string | null;
+      text: string;
+      attachments: DisplayUserAttachment[];
+    }
   | {
       kind: "assistant";
       id: string;
@@ -124,70 +133,103 @@ function extractAssistantBlocks(
   return blocks;
 }
 
+function toDisplayAttachment(file: AttachedFile, sessionId: string): DisplayUserAttachment {
+  const url = sessionAttachmentUrl(sessionId, file.id);
+
+  return isPromptImageMimeType(file.mimeType)
+    ? { kind: "image", id: file.id, name: file.name, src: url }
+    : { kind: "file", id: file.id, name: file.name, sizeLabel: file.sizeLabel, href: url };
+}
+
+function hasImagePart(content: unknown): boolean {
+  return Array.isArray(content) && content.some((part) => isRecord(part) && part.type === "image");
+}
+
 function extractUserContent(
   content: unknown,
   sessionId: string,
 ): { text: string; attachments: DisplayUserAttachment[] } {
-  const images: DisplayUserAttachment[] = [];
-
-  if (Array.isArray(content)) {
-    for (const part of content) {
-      if (
-        isRecord(part) &&
-        part.type === "image" &&
-        typeof part.data === "string" &&
-        typeof part.mimeType === "string"
-      ) {
-        images.push({ kind: "image", src: `data:${part.mimeType};base64,${part.data}` });
-      }
-    }
-  }
-
   const rawText = extractTextContent(content);
   const { text, files } = parseAttachedFiles(
-    images.length > 0 ? rawText.replace(PI_IMAGE_HINTS, "") : rawText,
+    hasImagePart(content) ? rawText.replace(PI_IMAGE_HINTS, "") : rawText,
   );
 
-  return {
-    text,
-    attachments: [
-      ...images,
-      ...files.map((file) => ({
-        kind: "file" as const,
-        name: file.name,
-        sizeLabel: file.sizeLabel,
-        href: sessionAttachmentUrl(sessionId, file.id),
-      })),
-    ],
-  };
+  return { text, attachments: files.map((file) => toDisplayAttachment(file, sessionId)) };
 }
 
 function liveTriggerAttachments(
   trigger: UserTurnTrigger,
   sessionId: string,
 ): DisplayUserAttachment[] {
-  return trigger.attachments.map((attachment) => {
-    const href = sessionAttachmentUrl(sessionId, attachment.id);
+  return trigger.attachments.map((attachment) =>
+    toDisplayAttachment(
+      { ...attachment, sizeLabel: formatAttachmentSize(attachment.size) },
+      sessionId,
+    ),
+  );
+}
 
-    return isPromptImageMimeType(attachment.mimeType)
-      ? { kind: "image", src: href, name: attachment.name }
-      : {
-          kind: "file",
-          name: attachment.name,
-          sizeLabel: formatAttachmentSize(attachment.size),
-          href,
-        };
+interface IndexedEntry {
+  entry: TranscriptEntry;
+  index: number;
+}
+
+function resolveActiveBranch(
+  entries: readonly TranscriptEntry[],
+  leaf: SessionLeaf | null,
+): IndexedEntry[] {
+  if (leaf?.kind === "root") {
+    return [];
+  }
+
+  const byId = new Map<string, IndexedEntry>();
+
+  entries.forEach((entry, index) => {
+    if (entry.type !== "session" && entry.id !== undefined) {
+      byId.set(entry.id, { entry, index });
+    }
   });
+
+  const path: IndexedEntry[] = [];
+  let id: string | null | undefined =
+    leaf?.kind === "entry" && byId.has(leaf.entryId) ? leaf.entryId : entries.at(-1)?.id;
+
+  while (typeof id === "string") {
+    const node = byId.get(id);
+
+    if (node === undefined) {
+      break;
+    }
+
+    path.push(node);
+    id = node.entry.parentId;
+  }
+
+  return path.toReversed();
+}
+
+export function leafBefore(parentId: string | null): SessionLeaf {
+  return parentId === null ? { kind: "root" } : { kind: "entry", entryId: parentId };
+}
+
+export function extractAssistantMarkdown(blocks: readonly AssistantBlock[]): string {
+  return blocks
+    .filter((block): block is Extract<AssistantBlock, { kind: "text" }> => block.kind === "text")
+    .map((block) => block.text)
+    .join("\n\n")
+    .trim();
 }
 
 export function buildDisplayItems(
   entries: readonly TranscriptEntry[],
   liveTurn: LiveTurnState | undefined,
+  leaf: SessionLeaf | null,
   sessionId: string,
 ): DisplayItem[] {
+  const activeBranch = resolveActiveBranch(entries, leaf);
   const toolResults = new Map<string, PersistedToolOutcome>();
 
-  for (const entry of entries) {
+  for (const { entry } of activeBranch) {
     if (entry.type !== "message" || !isRecord(entry.message)) {
       continue;
     }
@@ -219,9 +261,9 @@ export function buildDisplayItems(
   let persistedUserInLiveTurn = false;
   let persistedStepCount = 0;
 
-  entries.forEach((entry, index) => {
+  for (const { entry, index } of activeBranch) {
     if (entry.type !== "message" || !isRecord(entry.message)) {
-      return;
+      continue;
     }
 
     const message = entry.message;
@@ -232,14 +274,14 @@ export function buildDisplayItems(
       const { text, attachments } = extractUserContent(message.content, sessionId);
 
       if (text !== "" || attachments.length > 0) {
-        items.push({ kind: "user", id, text, attachments });
+        items.push({ kind: "user", id, parentId: entry.parentId ?? null, text, attachments });
 
         if (afterBaseline) {
           persistedUserInLiveTurn = true;
         }
       }
 
-      return;
+      continue;
     }
 
     if (message.role === "assistant") {
@@ -253,13 +295,14 @@ export function buildDisplayItems(
         }
       }
     }
-  });
+  }
 
   if (liveTurn !== undefined) {
     if (liveTurn.userTrigger !== undefined && !persistedUserInLiveTurn) {
       items.push({
         kind: "user",
         id: `live-user-${liveTurn.runId}`,
+        parentId: null,
         text: liveTurn.userTrigger.text,
         attachments: liveTriggerAttachments(liveTurn.userTrigger, sessionId),
       });

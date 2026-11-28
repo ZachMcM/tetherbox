@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { RunId, TurnStreamEvent } from "@tetherbox/core/app";
+import type { RunId, SessionLeaf, TurnStreamEvent } from "@tetherbox/core/app";
 import { createListenerSet } from "./listeners.ts";
 import { applyTurnEventToState, type LiveTurnState, type UserTurnTrigger } from "./turn-state.ts";
 
@@ -9,12 +9,13 @@ const { subscribe, emit } = createListenerSet();
 export function startTurn(
   sessionId: string,
   runId: RunId,
-  options: { userTrigger?: UserTurnTrigger; baselineEntryCount: number },
+  options: { userTrigger?: UserTurnTrigger; baselineEntryCount: number; leaf: SessionLeaf | null },
 ): void {
   turns.set(sessionId, {
     runId,
     steps: [],
     baselineEntryCount: options.baselineEntryCount,
+    leaf: options.leaf,
     ...(options.userTrigger !== undefined ? { userTrigger: options.userTrigger } : {}),
   });
   emit();

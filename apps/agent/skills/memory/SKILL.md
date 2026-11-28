@@ -5,7 +5,7 @@ description: How this profile's memory is laid out, and how to read, add to, and
 
 # Memory
 
-Memory is plain markdown in this profile's git repository.
+Memory holds facts and context about this profile in plain Markdown. Put repeatable procedures in skills under `skills/` using `write-skill`.
 
 ## Layout
 
@@ -17,7 +17,7 @@ Memory is plain markdown in this profile's git repository.
 MEMORY.md
   - Prefers short, direct replies.
   - memory/projects/   → one file per active project (see INDEX.md)
-  - memory/routines.md → standup format, weekly review steps
+  - memory/people.md    → teammates, roles, and contact details
 
 memory/projects/INDEX.md
   - billing-v2.md → migration status, contacts

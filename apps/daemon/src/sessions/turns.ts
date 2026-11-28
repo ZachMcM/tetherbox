@@ -13,6 +13,7 @@ import {
   type RunId,
   type SessionId,
   type TurnAttachment,
+  type SessionLeaf,
   type TurnModelAuth,
   type TurnStreamEvent,
   type TurnTrigger,
@@ -208,6 +209,10 @@ export class TurnRunner {
     this.#queuedProfile.set(sessionId, profileId);
 
     return sessionId;
+  }
+
+  isRunning(sessionId: SessionId): boolean {
+    return this.#activeBySession.has(sessionId);
   }
 
   abort(sessionId: SessionId): boolean {
@@ -414,6 +419,8 @@ export class TurnRunner {
     let started = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
+    let baselineEntryCount = 0;
+    let leaf: SessionLeaf | null = null;
 
     try {
       let modelAuth: TurnModelAuth | undefined;
@@ -449,14 +456,14 @@ export class TurnRunner {
 
       await mkdir(dirname(sessionFile), { recursive: true });
 
-      const baselineEntryCount = (
-        await readSessionTranscript(config.sessionsDir, profileId, sessionId)
-      ).length;
+      baselineEntryCount = (await readSessionTranscript(config.sessionsDir, profileId, sessionId))
+        .length;
 
       if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
         return;
       }
 
+      leaf = this.#deps.sessions.get(sessionId)?.leaf ?? null;
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
       started = true;
@@ -468,6 +475,7 @@ export class TurnRunner {
         runId,
         trigger,
         baselineEntryCount,
+        leaf,
       };
 
       this.#liveEvents.set(runId, [turnStarted]);
@@ -486,6 +494,7 @@ export class TurnRunner {
           model,
           modelAuth,
           trigger,
+          leaf,
         },
         {
           signal: controller.signal,
@@ -511,6 +520,26 @@ export class TurnRunner {
 
       if (this.#activeBySession.get(sessionId) === run) {
         this.#activeBySession.delete(sessionId);
+      }
+
+      if (started && leaf !== null && !this.#deletedSessions.has(sessionId)) {
+        try {
+          const afterEntries = await readSessionTranscript(
+            config.sessionsDir,
+            profileId,
+            sessionId,
+          );
+
+          if (afterEntries.length > baselineEntryCount) {
+            const cleared = this.#deps.sessions.updateLeaf(sessionId, null);
+
+            if (cleared !== undefined) {
+              events.emit({ kind: "session_updated", session: cleared });
+            }
+          }
+        } catch (error) {
+          console.error(`could not inspect transcript after run ${runId}`, error);
+        }
       }
 
       if (started || finishStatus === "error") {

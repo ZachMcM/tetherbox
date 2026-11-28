@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
@@ -27,7 +27,8 @@ import {
   AttachmentList,
   useComposerAttachments,
 } from "../components/composer-attachments.tsx";
-import { ComposerEditor, type ComposerEditorHandle } from "../components/composer-editor.tsx";
+import { ComposerEditor } from "../components/composer-editor.tsx";
+import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
 import { CreateProfileDialog } from "../components/create-profile-dialog.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
 import { ProfileSelect } from "../components/profile-select.tsx";
@@ -49,9 +50,8 @@ function HomePage() {
   const requestedProfile = Route.useSearch({ select: (search) => search.profile });
   const { preferences } = usePreferences();
 
-  const editorRef = useRef<ComposerEditorHandle>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [isEmpty, setIsEmpty] = useState(true);
+  const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const attachments = useComposerAttachments();
 
@@ -116,36 +116,38 @@ function HomePage() {
     },
   });
 
+  const dictation = useComposerDictation({
+    value: draft,
+    onChange: setDraft,
+    disabled: startConversationMutation.isPending,
+  });
+  const text = draft.trim();
   const canSend =
     !startConversationMutation.isPending &&
     activeProfileId !== undefined &&
     activeModel !== null &&
-    (!isEmpty || attachments.attachments.length > 0);
-  const displayedError = attachments.error ?? startConversationMutation.error?.message ?? null;
+    (text !== "" || attachments.attachments.length > 0);
+  const displayedError =
+    startConversationMutation.error?.message ?? attachments.error ?? dictation.error;
 
   const submit = () => {
-    const markdown = editorRef.current?.getMarkdown() ?? "";
     const submitted = attachments.attachments;
 
-    if (
-      (markdown === "" && submitted.length === 0) ||
-      activeProfileId === undefined ||
-      activeModel === null ||
-      startConversationMutation.isPending
-    ) {
+    if (!canSend || activeProfileId === undefined || activeModel === null) {
       return;
     }
 
+    dictation.abort();
     startConversationMutation.mutate(
       {
         profileId: activeProfileId,
-        text: markdown,
+        text,
         files: submitted.map((attachment) => attachment.file),
         model: activeModel,
       },
       {
         onSuccess: () => {
-          editorRef.current?.clear();
+          setDraft("");
           attachments.remove(...submitted.map((attachment) => attachment.id));
         },
       },
@@ -195,18 +197,27 @@ function HomePage() {
             <PromptInput onSubmit={submit} {...attachments.dropTarget}>
               <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
               <ComposerEditor
-                ref={editorRef}
+                value={draft}
+                onChange={(markdown) => {
+                  dictation.abort();
+                  setDraft(markdown);
+                }}
                 placeholder={`Ask ${activeProfile.name} anything...`}
                 disabled={startConversationMutation.isPending}
                 sendShortcut={preferences.sendShortcut}
                 className="min-h-20"
-                onEmptyChange={setIsEmpty}
                 onSubmit={submit}
                 onFiles={attachments.add}
               />
               <PromptInputFooter>
                 <PromptInputTools>
                   <AttachmentButton onFiles={attachments.add} />
+                  <DictationButton
+                    supported={dictation.supported}
+                    listening={dictation.listening}
+                    disabled={startConversationMutation.isPending}
+                    onToggle={dictation.toggle}
+                  />
                   <ProfileSelect
                     profiles={profiles}
                     value={activeProfile.id}

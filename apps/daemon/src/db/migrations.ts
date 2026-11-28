@@ -85,6 +85,9 @@ const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (profile_id, kind, name)
   );
   `,
+  `
+  ALTER TABLE sessions ADD COLUMN leaf_json TEXT;
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

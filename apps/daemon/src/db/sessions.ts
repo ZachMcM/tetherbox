@@ -1,10 +1,12 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   modelSelectionSchema,
+  sessionLeafSchema,
   sessionRecordSchema,
   type ModelSelection,
   type ProfileId,
   type SessionId,
+  type SessionLeaf,
   type SessionRecord,
   type SessionStatus,
   type SessionTriggerKind,
@@ -19,6 +21,7 @@ const sessionRowSchema = z.object({
   trigger_kind: z.string(),
   status: z.string(),
   model_json: z.string().nullable(),
+  leaf_json: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
   last_read_at: z.string().nullable(),
@@ -39,6 +42,12 @@ function mapSessionRow(raw: unknown): SessionRecord {
       column: "sessions.model_json",
       schema: modelSelectionSchema.nullable(),
       raw: row.model_json,
+      fallback: null,
+    }),
+    leaf: parseJsonColumn({
+      column: "sessions.leaf_json",
+      schema: sessionLeafSchema.nullable(),
+      raw: row.leaf_json,
       fallback: null,
     }),
     createdAt: row.created_at,
@@ -103,6 +112,7 @@ export class SessionTable {
       triggerKind: input.triggerKind,
       status: "idle",
       model: input.model,
+      leaf: null,
       createdAt: now,
       updatedAt: now,
       lastReadAt: null,
@@ -150,6 +160,14 @@ export class SessionTable {
       this.#db
         .prepare("UPDATE sessions SET model_json = ? WHERE id = ? RETURNING *")
         .get(model === null ? null : JSON.stringify(model), id),
+    );
+  }
+
+  updateLeaf(id: SessionId, leaf: SessionLeaf | null): SessionRecord | undefined {
+    return mapOptionalRow(
+      this.#db
+        .prepare("UPDATE sessions SET leaf_json = ? WHERE id = ? RETURNING *")
+        .get(leaf === null ? null : JSON.stringify(leaf), id),
     );
   }
 

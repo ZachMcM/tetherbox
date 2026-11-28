@@ -38,6 +38,7 @@ const ATTACHED_FILE_LINE = /^- (.+\/([^/]+)\/([^/]+)) \(([^,()]+), ([^()]+)\)$/;
 export interface AttachedFile {
   id: AttachmentId;
   name: string;
+  mimeType: string;
   sizeLabel: string;
 }
 
@@ -54,11 +55,13 @@ function parseAttachedFileLine(line: string): AttachedFile | undefined {
   const match = ATTACHED_FILE_LINE.exec(line);
   const id = attachmentIdSchema.safeParse(match?.[2]);
 
-  if (match === null || !id.success || match[3] === undefined || match[5] === undefined) {
+  const [, , , name, mimeType, sizeLabel] = match ?? [];
+
+  if (!id.success || name === undefined || mimeType === undefined || sizeLabel === undefined) {
     return undefined;
   }
 
-  return { id: id.data, name: match[3], sizeLabel: match[5] };
+  return { id: id.data, name, mimeType, sizeLabel };
 }
 
 export function parseAttachedFiles(prompt: string): { text: string; files: AttachedFile[] } {
