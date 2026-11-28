@@ -169,6 +169,9 @@ export const integrationSchema = z
 export type IntegrationInput = z.input<typeof integrationSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
 
+export const addIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
+export type AddIntegrationInput = z.infer<typeof addIntegrationInputSchema>;
+
 export type IntegrationSource = { kind: "builtin" } | { kind: "agent"; profileId: ProfileId };
 
 export function integrationFromManifestSchema(id: string, kind: IntegrationKind) {

@@ -7,9 +7,6 @@ export const notifyInputSchema = z.object({
 });
 export type NotifyInput = z.infer<typeof notifyInputSchema>;
 
-export const addIntegrationToRunInputSchema = z.object({ integrationId: z.string().min(1) });
-export type AddIntegrationToRunInput = z.infer<typeof addIntegrationToRunInputSchema>;
-
 export interface RunIntegrationSummary {
   id: string;
   name: string;
@@ -19,7 +16,6 @@ export interface RunIntegrationSummary {
 }
 
 export interface AddedIntegration {
-  id: string;
   name: string;
   path: string;
 }

@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import type { IntegrationSummary, ProfileId } from "@tetherbox/core/app";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import {
@@ -10,7 +9,7 @@ import {
   CommandItem,
   CommandList,
 } from "@tetherbox/ui/components/command";
-import { profilesQueryOptions } from "../../../lib/queries.ts";
+import { useProfileSummary } from "../../../lib/queries.ts";
 import { IntegrationIcon } from "../../integration-icons.tsx";
 
 function IntegrationItem({
@@ -34,6 +33,17 @@ function IntegrationItem({
   );
 }
 
+function SourceProfileHeading({ profileId }: { profileId: ProfileId }) {
+  const profile = useProfileSummary(profileId);
+
+  return (
+    <span className="flex items-center gap-1.5">
+      {profile !== undefined && <Buddy {...profile.buddy} size={16} />}
+      {profile?.name ?? profileId}
+    </span>
+  );
+}
+
 export function AddIntegrationDialog({
   open,
   onOpenChange,
@@ -45,7 +55,6 @@ export function AddIntegrationDialog({
   candidates: readonly IntegrationSummary[];
   onSelect: (integration: IntegrationSummary) => void;
 }) {
-  const profilesQuery = useQuery(profilesQueryOptions);
   const builtins = candidates.filter((integration) => integration.source.kind === "builtin");
   const bySourceProfile = new Map<ProfileId, IntegrationSummary[]>();
 
@@ -85,29 +94,17 @@ export function AddIntegrationDialog({
               ))}
             </CommandGroup>
           )}
-          {[...bySourceProfile].map(([profileId, integrations]) => {
-            const profile = profilesQuery.data?.profiles.find((entry) => entry.id === profileId);
-
-            return (
-              <CommandGroup
-                key={profileId}
-                heading={
-                  <span className="flex items-center gap-1.5">
-                    {profile !== undefined && <Buddy {...profile.buddy} size={16} />}
-                    {profile?.name ?? profileId}
-                  </span>
-                }
-              >
-                {integrations.map((integration) => (
-                  <IntegrationItem
-                    key={integration.catalogId}
-                    integration={integration}
-                    onSelect={select}
-                  />
-                ))}
-              </CommandGroup>
-            );
-          })}
+          {[...bySourceProfile].map(([profileId, integrations]) => (
+            <CommandGroup key={profileId} heading={<SourceProfileHeading profileId={profileId} />}>
+              {integrations.map((integration) => (
+                <IntegrationItem
+                  key={integration.catalogId}
+                  integration={integration}
+                  onSelect={select}
+                />
+              ))}
+            </CommandGroup>
+          ))}
         </CommandList>
       </Command>
     </CommandDialog>

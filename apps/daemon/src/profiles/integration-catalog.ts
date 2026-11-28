@@ -1,5 +1,16 @@
 import { createHash, type Hash } from "node:crypto";
-import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm } from "node:fs/promises";
+import {
+  cp,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+} from "node:fs/promises";
 import { basename, join } from "node:path";
 import {
   RpcError,
@@ -15,7 +26,7 @@ import {
 import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tetherbox/starters";
 import type { IntegrationCopyTable } from "../db/integration-copies.ts";
 import type { ProfileTable } from "../db/profiles.ts";
-import { isMissing } from "../file-store.ts";
+import { isMissing, pathExists } from "../file-store.ts";
 import { addBuiltinToProfileConfig } from "./files.ts";
 import type { LoadedProfile, ProfileRegistry } from "./registry.ts";
 
@@ -71,20 +82,6 @@ async function hashDir(dir: string): Promise<string> {
   return hash.digest("hex");
 }
 
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await lstat(path);
-
-    return true;
-  } catch (error) {
-    if (isMissing(error)) {
-      return false;
-    }
-
-    throw error;
-  }
-}
-
 async function hashDirIfPresent(dir: string): Promise<string | undefined> {
   try {
     return await hashDir(dir);
@@ -130,10 +127,6 @@ function isSameIntegration(
   return a.id === b.id && a.kind === b.kind;
 }
 
-/**
- * Built-in integrations plus every agent-written integration in a loaded profile. Copies between
- * profiles are exact, and `integration_copies` records where each copy came from.
- */
 export class IntegrationCatalog {
   readonly #registry: ProfileRegistry;
   readonly #copies: IntegrationCopyTable;
@@ -202,7 +195,6 @@ export class IntegrationCatalog {
     });
   }
 
-  /** The integrations a profile has: its enabled built-ins and every integration in its folders. */
   ownedBy(profile: LoadedProfile): CatalogIntegration[] {
     const builtins = profile.config.integrations.flatMap((id) => {
       const integration = getBuiltinIntegration(id);
@@ -223,14 +215,10 @@ export class IntegrationCatalog {
     return this.ownedBy(profile).some((owned) => isSameIntegration(owned, integration));
   }
 
-  #cliOwner(integrationId: string): CatalogIntegration | undefined {
+  getCli(integrationId: string): IntegrationCli | undefined {
     return this.all().find(
       (integration) => integration.id === integrationId && integration.cli !== undefined,
-    );
-  }
-
-  getCli(integrationId: string): IntegrationCli | undefined {
-    return this.#cliOwner(integrationId)?.cli;
+    )?.cli;
   }
 
   getCliAuth(integrationId: string): CliAuthIntegration | undefined {
@@ -239,7 +227,6 @@ export class IntegrationCatalog {
     return cli?.auth === undefined ? undefined : { integrationId, cli: { ...cli, auth: cli.auth } };
   }
 
-  /** CLI-backed integrations, one per integration id, preferring built-ins. */
   clis(): (CatalogIntegration & { readonly cli: IntegrationCli })[] {
     const seen = new Set<string>();
 
@@ -280,9 +267,16 @@ export class IntegrationCatalog {
     }
 
     const destination = await profileDestination(profileDir, integration);
+    const staging = await mkdtemp(join(profileDir, ".integration-copy-"));
+    const staged = join(staging, integration.id);
 
-    await rm(destination, { recursive: true, force: true });
-    await cp(source, destination, { recursive: true, verbatimSymlinks: true, filter: isCopied });
+    try {
+      await cp(source, staged, { recursive: true, verbatimSymlinks: true, filter: isCopied });
+      await rm(destination, { recursive: true, force: true });
+      await rename(staged, destination);
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
 
     if (integration.source.kind === "agent") {
       this.#copies.upsert({
@@ -290,12 +284,11 @@ export class IntegrationCatalog {
         name: integration.id,
         kind: integration.kind,
         sourceProfileId: integration.source.profileId,
-        sourceHash: await hashDir(source),
+        sourceHash: await hashDir(destination),
       });
     }
   }
 
-  /** Copies a catalog entry's folder into a new profile directory and records where it came from. */
   copyInto(input: {
     profileId: ProfileId;
     profileDir: string;
@@ -333,7 +326,7 @@ export class IntegrationCatalog {
       await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
 
       if (integration.source.kind === "builtin") {
-        await addBuiltinToProfileConfig(target, integration.id);
+        await addBuiltinToProfileConfig(target.dir, integration.id);
       }
 
       return integration;
@@ -376,22 +369,24 @@ export class IntegrationCatalog {
     const owned = this.ownedBy(profile).find(
       (integration) => integration.catalogId === integrationId,
     );
-    const copy =
-      owned === undefined
-        ? undefined
-        : this.#copies
-            .listForProfile(profile.id)
-            .find((row) => isSameIntegration({ id: row.name, kind: row.kind }, owned));
-    const source =
-      copy === undefined ? undefined : this.get(agentCatalogId(copy.sourceProfileId, copy.name));
+    const copy = this.#copies
+      .listForProfile(profile.id)
+      .find(
+        (row) => owned !== undefined && isSameIntegration({ id: row.name, kind: row.kind }, owned),
+      );
+    const source = this.all().find(
+      (integration) =>
+        copy !== undefined &&
+        integration.source.kind === "agent" &&
+        integration.source.profileId === copy.sourceProfileId &&
+        isSameIntegration(integration, { id: copy.name, kind: copy.kind }),
+    );
 
-    if (source === undefined || source.kind !== copy?.kind) {
+    if (source === undefined) {
       throw new RpcError(400, `"${integrationId}" is not a copy from another profile`);
     }
 
-    await this.#serialize(() =>
-      this.#copyInto({ profileId: profile.id, profileDir: profile.dir, integration: source }),
-    );
+    await this.copyInto({ profileId: profile.id, profileDir: profile.dir, integration: source });
   }
 
   async remove({

@@ -37,7 +37,6 @@ export function createIntegrationCopyHandlers({
       }
 
       return {
-        id: integration.catalogId,
         name: integration.name,
         path: integrationPath(integration),
       };

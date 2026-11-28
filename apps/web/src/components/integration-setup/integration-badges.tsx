@@ -1,26 +1,23 @@
-import { useQuery } from "@tanstack/react-query";
-import { type IntegrationSummary } from "@tetherbox/core/app";
+import { type IntegrationSummary, type ProfileId } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { integrationKindLabel } from "../../lib/integration-readiness.ts";
-import { profilesQueryOptions } from "../../lib/queries.ts";
+import { useProfileSummary } from "../../lib/queries.ts";
 
-function SourceBadge({ source }: { source: IntegrationSummary["source"] }) {
-  const profilesQuery = useQuery(profilesQueryOptions);
+function AgentSourceBadge({ profileId }: { profileId: ProfileId }) {
+  const profile = useProfileSummary(profileId);
 
-  if (source.kind === "builtin") {
-    return <Badge variant="attribute">Built-in</Badge>;
-  }
-
-  const profile = profilesQuery.data?.profiles.find((entry) => entry.id === source.profileId);
-
-  return <Badge variant="attribute">Made by {profile?.name ?? source.profileId}</Badge>;
+  return <Badge variant="attribute">Made by {profile?.name ?? profileId}</Badge>;
 }
 
 export function IntegrationBadges({ integration }: { integration: IntegrationSummary }) {
   return (
     <>
       <Badge variant="attribute">{integrationKindLabel(integration)}</Badge>
-      <SourceBadge source={integration.source} />
+      {integration.source.kind === "builtin" ? (
+        <Badge variant="attribute">Built-in</Badge>
+      ) : (
+        <AgentSourceBadge profileId={integration.source.profileId} />
+      )}
     </>
   );
 }

@@ -87,11 +87,9 @@ export class IntegrationCopyTable {
       .run(profileId, kind, name);
   }
 
-  deleteByProfile(profileId: ProfileId): void {
-    this.#db.prepare("DELETE FROM integration_copies WHERE profile_id = ?").run(profileId);
-  }
-
-  deleteBySourceProfile(profileId: ProfileId): void {
-    this.#db.prepare("DELETE FROM integration_copies WHERE source_profile_id = ?").run(profileId);
+  deleteProfile(profileId: string): void {
+    this.#db
+      .prepare("DELETE FROM integration_copies WHERE profile_id = ? OR source_profile_id = ?")
+      .run(profileId, profileId);
   }
 }

@@ -2,12 +2,11 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
 import { profileEntryParam, profileIdParam, profileIntegrationParam } from "../../params.ts";
+import { addIntegrationInputSchema, type AddIntegrationInput } from "../../../integration.ts";
 import {
-  addIntegrationInputSchema,
   createProfileInputSchema,
   updateMemoryInputSchema,
   updateProfileInputSchema,
-  type AddIntegrationInput,
   type CreateProfileInput,
   type ProfileDetail,
   type ProfileSummary,

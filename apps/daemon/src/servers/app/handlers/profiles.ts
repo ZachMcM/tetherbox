@@ -163,8 +163,7 @@ export function createProfileHandlers({
         await deleteProfileOnDisk(config.profilesDir, id);
         await registry.remove(id);
         records.delete(id);
-        integrationCopies.deleteByProfile(id);
-        integrationCopies.deleteBySourceProfile(id);
+        integrationCopies.deleteProfile(id);
 
         for (const sessionId of deletedIds) {
           events.emit({ kind: "session_deleted", profileId: id, sessionId });

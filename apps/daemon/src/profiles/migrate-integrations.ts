@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   integrationConfigSchema,
@@ -8,7 +8,7 @@ import {
   type ProfileIssue,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing } from "../file-store.ts";
+import { isMissing, readJson } from "../file-store.ts";
 import { commitAll } from "./git-repo.ts";
 import { describe } from "./registry.ts";
 
@@ -38,10 +38,6 @@ const legacyManifestSchema = z.looseObject({
     .optional(),
 });
 
-async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, "utf8"));
-}
-
 async function writeJson(path: string, value: unknown): Promise<void> {
   await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
@@ -61,7 +57,19 @@ async function subdirs(dir: string): Promise<string[]> {
 }
 
 async function renameConfigUrlRefs(manifestPath: string): Promise<void> {
-  const manifest = legacyManifestSchema.safeParse(await readJson(manifestPath).catch(() => null));
+  let raw: unknown;
+
+  try {
+    raw = await readJson(manifestPath);
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      return;
+    }
+
+    throw error;
+  }
+
+  const manifest = legacyManifestSchema.safeParse(raw);
 
   if (!manifest.success || manifest.data.secrets === undefined) {
     return;
@@ -112,8 +120,12 @@ async function migrateProfileConfig(profileDir: string): Promise<boolean> {
 
   try {
     raw = await readJson(path);
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissing(error)) {
+      return false;
+    }
+
+    throw error;
   }
 
   const parsed = legacyProfileConfigSchema.safeParse(raw);
@@ -143,10 +155,7 @@ async function commitIfRepo(dir: string): Promise<void> {
   }
 }
 
-/**
- * Renames starter files and keys from before integrations, and deletes the starter library that
- * the cross-profile catalog replaced.
- */
+/** Renames legacy starter files and keys in every profile and deletes the legacy library. */
 export async function migrateToIntegrations({
   dataDir,
   profilesDir,
@@ -159,10 +168,14 @@ export async function migrateToIntegrations({
   for (const profileDir of await subdirs(profilesDir)) {
     try {
       const manifestsChanged = await migrateManifests(profileDir);
-      const configChanged = await migrateProfileConfig(profileDir);
+      let configChanged = false;
 
-      if (manifestsChanged || configChanged) {
-        await commitIfRepo(profileDir);
+      try {
+        configChanged = await migrateProfileConfig(profileDir);
+      } finally {
+        if (manifestsChanged || configChanged) {
+          await commitIfRepo(profileDir);
+        }
       }
     } catch (error) {
       issues.push({

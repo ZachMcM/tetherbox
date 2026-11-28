@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   modelSelectionSchema,
@@ -12,30 +12,20 @@ import {
   type UpdateProfileInput,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing } from "../file-store.ts";
+import { isMissing, pathExists, readJson, replaceFile } from "../file-store.ts";
 import { commitAll, commitFile, initRepo } from "./git-repo.ts";
 import type { CatalogIntegration, IntegrationCatalog } from "./integration-catalog.ts";
-import { loadProfile, type LoadedProfile } from "./registry.ts";
+import { loadProfile } from "./registry.ts";
 
 function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
-}
-
-async function pathExists(path: string): Promise<boolean> {
-  try {
-    await access(path);
-
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function writeProfileConfigFile(
   profileDir: string,
   profileConfig: ProfileConfig,
 ): Promise<void> {
-  await writeFile(
+  await replaceFile(
     join(profileDir, profileLayout.config),
     `${JSON.stringify(profileConfig, null, 2)}\n`,
   );
@@ -54,16 +44,24 @@ export async function readProfileMemoryFile(profileDir: string): Promise<string>
 }
 
 export async function writeProfileMemoryFile(profileDir: string, content: string): Promise<void> {
-  await writeFile(join(profileDir, profileLayout.memory), content);
+  await replaceFile(join(profileDir, profileLayout.memory), content);
 }
 
 export async function addBuiltinToProfileConfig(
-  profile: Pick<LoadedProfile, "dir" | "config">,
+  profileDir: string,
   integrationId: string,
 ): Promise<void> {
-  await writeProfileConfigFile(profile.dir, {
-    ...profile.config,
-    integrations: [...new Set([...profile.config.integrations, integrationId])],
+  const config = profileConfigSchema.safeParse(
+    await readJson(join(profileDir, profileLayout.config)),
+  );
+
+  if (!config.success) {
+    throw new RpcError(400, z.prettifyError(config.error));
+  }
+
+  await writeProfileConfigFile(profileDir, {
+    ...config.data,
+    integrations: [...new Set([...config.data.integrations, integrationId])],
   });
 }
 
@@ -160,11 +158,20 @@ export async function updateProfileOnDisk({
       }
 
       if (
-        integration.source.kind === "builtin" &&
-        !(await pathExists(join(profileDir, integrationPath(integration))))
+        integration.source.kind !== "builtin" ||
+        profile.config.integrations.includes(integration.id)
       ) {
-        await catalog.copyInto({ profileId: id, profileDir, integration });
+        continue;
       }
+
+      if (await pathExists(join(profileDir, integrationPath(integration)))) {
+        throw new RpcError(
+          409,
+          `"${integration.id}" already exists in this profile; remove it first`,
+        );
+      }
+
+      await catalog.copyInto({ profileId: id, profileDir, integration });
     }
 
     const requestedIds = new Set(requested.map((integration) => integration.catalogId));

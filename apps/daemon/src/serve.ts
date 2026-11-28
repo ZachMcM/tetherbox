@@ -109,6 +109,7 @@ export async function serveDaemon(
       profilesDir: config.profilesDir,
       registry,
       table: db.profiles,
+      integrationCopies: db.integrationCopies,
     });
 
     issues.push(...scheduler.syncAll(registry.all()));

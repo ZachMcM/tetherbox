@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   cronJobSchema,
@@ -22,7 +22,7 @@ import {
 } from "@tetherbox/core";
 import { getBuiltinIntegration } from "@tetherbox/starters";
 import { z } from "zod";
-import { isMissing } from "../file-store.ts";
+import { isMissing, readJson } from "../file-store.ts";
 
 export interface LoadedProfile {
   id: ProfileId;
@@ -39,10 +39,6 @@ export type ProfileLoad =
 
 export function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, "utf8"));
 }
 
 async function loadEntries<T>(

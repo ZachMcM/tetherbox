@@ -1,4 +1,5 @@
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
+import type { ProfileId, ProfileSummary } from "@tetherbox/core/app";
 import { appClient, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
 
 export const authQueryOptions = queryOptions({
@@ -15,6 +16,10 @@ export const profilesQueryOptions = queryOptions({
   queryKey: queryKeys.profiles,
   queryFn: async () => unwrapJson(await appClient.profiles.$get()),
 });
+
+export function useProfileSummary(profileId: ProfileId): ProfileSummary | undefined {
+  return useQuery(profilesQueryOptions).data?.profiles.find((profile) => profile.id === profileId);
+}
 
 export const integrationsQueryOptions = queryOptions({
   queryKey: queryKeys.integrations,

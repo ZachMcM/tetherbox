@@ -282,11 +282,7 @@ export function IntegrationsGroup({
                           [integration.catalogId]: !prev[integration.catalogId],
                         }))
                       }
-                      onToggleSwitch={(checked) => {
-                        if (!checked) {
-                          handleRemoveIntegration(integration);
-                        }
-                      }}
+                      onRemove={() => handleRemoveIntegration(integration)}
                       onSaveConfig={(values) => handleSaveIntegrationConfig(integration, values)}
                       onCancelPending={() => closeRow(integration)}
                     />

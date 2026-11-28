@@ -36,7 +36,7 @@ export function IntegrationCatalogRow({
   updating,
   onUpdate,
   onToggleExpand,
-  onToggleSwitch,
+  onRemove,
   onSaveConfig,
   onCancelPending,
 }: {
@@ -54,7 +54,7 @@ export function IntegrationCatalogRow({
   updating: boolean;
   onUpdate: () => void;
   onToggleExpand: () => void;
-  onToggleSwitch: (checked: boolean) => void;
+  onRemove: () => void;
   onSaveConfig: (values: Record<string, string>) => Promise<void>;
   onCancelPending: () => void;
 }) {
@@ -177,9 +177,8 @@ export function IntegrationCatalogRow({
             onCheckedChange={(checked) => {
               if (!checked) {
                 resetDraft();
+                onRemove();
               }
-
-              onToggleSwitch(checked);
             }}
           />
         </div>

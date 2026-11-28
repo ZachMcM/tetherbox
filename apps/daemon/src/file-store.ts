@@ -1,9 +1,47 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+export async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+
+    return true;
+  } catch (error) {
+    if (isMissing(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Writes through a fresh temp file and renames it over `path`, so a symlink at `path` is replaced
+ * rather than followed.
+ */
+export async function replaceFile(
+  path: string,
+  content: string,
+  { mode }: { mode?: number } = {},
+): Promise<void> {
+  const tmpPath = `${path}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
+
+  try {
+    await writeFile(tmpPath, content, { flag: "wx", mode });
+    await rename(tmpPath, path);
+  } catch (error) {
+    await rm(tmpPath, { force: true });
+    throw error;
+  }
+}
+
+export async function readJson(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8"));
 }
 
 export interface SchemaParser<T> {
@@ -71,16 +109,7 @@ export function createKeyedJsonStore<K extends string, V>({
     async write(key, value) {
       await mkdir(dir, { recursive: true, mode: 0o700 });
 
-      const target = fileFor(key);
-      const tmpPath = `${target}.${process.pid}.${randomBytes(6).toString("hex")}.tmp`;
-
-      try {
-        await writeFile(tmpPath, JSON.stringify(value), { mode: 0o600 });
-        await rename(tmpPath, target);
-      } catch (error) {
-        await rm(tmpPath, { force: true });
-        throw error;
-      }
+      await replaceFile(fileFor(key), JSON.stringify(value), { mode: 0o600 });
     },
     async delete(key) {
       await rm(fileFor(key), { force: true });
