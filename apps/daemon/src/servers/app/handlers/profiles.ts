@@ -17,9 +17,7 @@ import type { Poller } from "../../../jobs/poller.ts";
 import {
   createProfileOnDisk,
   deleteProfileOnDisk,
-  readProfileMemoryFile,
   updateProfileOnDisk,
-  writeProfileMemoryFile,
 } from "../../../profiles/files.ts";
 import {
   loadProfile,
@@ -68,16 +66,12 @@ export function createProfileHandlers({
   });
 
   const toDetail = async (profile: LoadedProfile): Promise<ProfileDetail> => {
-    const [memory, load] = await Promise.all([
-      readProfileMemoryFile(profile.dir),
-      loadProfile(profile.id, profile.dir),
-    ]);
+    const load = await loadProfile(profile.id, profile.dir);
 
     return {
       ...records.get(profile.id),
       id: profile.id,
       config: { ...profile.config, integrations: catalog.enabledIds(profile) },
-      memory,
       cron: [...profile.cron.entries()].map(([name, job]) => ({ name, job })),
       webhooks: [...profile.webhooks.entries()].map(([name, webhook]) => ({ name, webhook })),
       pollJobs: poller.list(profile.id),
@@ -138,13 +132,6 @@ export function createProfileHandlers({
       }
 
       return toDetail(fileChanged ? await reloadOrThrow(id) : profile);
-    },
-    async updateMemory(id, content) {
-      const profile = requireProfile(registry, id);
-
-      await writeProfileMemoryFile(profile.dir, content);
-
-      return { content };
     },
     async delete(id) {
       requireProfile(registry, id);
