@@ -1,38 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  formatAttachedFiles,
+  isPromptImageMimeType,
   profileConfigSchema,
   profileLayout,
   type IntegrationConfig,
   type ProfileConfig,
   type SessionId,
-  type TurnAttachment,
   type TurnTrigger,
 } from "@tetherbox/core";
 
 const MEMORY_PROMPT_BYTES = 8 * 1024;
-const PROMPT_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
-export function isPromptImageMimeType(mimeType: string): boolean {
-  return PROMPT_IMAGE_MIME_TYPES.has(mimeType);
-}
-
-function formatAttachmentSize(bytes: number): string {
-  const kilobytes = bytes / 1024;
-
-  return kilobytes >= 1024
-    ? `${(kilobytes / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(kilobytes))} KB`;
-}
-
-function formatFileAttachments(attachments: readonly TurnAttachment[]): string {
-  const lines = attachments.map(
-    (attachment) =>
-      `- ${attachment.name} (${attachment.mimeType}, ${formatAttachmentSize(attachment.size)}): ${attachment.path}`,
-  );
-
-  return `Attached files:\n${lines.join("\n")}`;
-}
 
 const RUNTIME_PROMPT = `You are Tetherbox, a personal assistant for an engineer, running inside one profile.
 Your responses stream directly to the user in the active session. During background runs (cron, webhook, poll, or reminder), call the notify tool only when something needs the user's attention.
@@ -113,18 +92,17 @@ export async function loadSystemPromptAppendix(
 export function formatTrigger(trigger: TurnTrigger): string {
   switch (trigger.kind) {
     case "user": {
-      const fileAttachments = (trigger.attachments ?? []).filter(
+      const files = trigger.attachments.filter(
         (attachment) => !isPromptImageMimeType(attachment.mimeType),
       );
 
-      if (fileAttachments.length === 0) {
+      if (files.length === 0) {
         return trigger.text;
       }
 
-      const trimmedText = trigger.text.trim();
-      const filesSection = formatFileAttachments(fileAttachments);
+      const filesSection = formatAttachedFiles(files);
 
-      return trimmedText === "" ? filesSection : `${trimmedText}\n\n${filesSection}`;
+      return trigger.text === "" ? filesSection : `${trigger.text}\n\n${filesSection}`;
     }
     case "cron":
       return `Scheduled job "${trigger.job}" fired.\n\n${trigger.prompt}`;

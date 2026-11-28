@@ -1,4 +1,6 @@
-import type { RunId, TurnAttachment, TurnStreamEvent } from "@tetherbox/core/app";
+import type { RunId, TurnStreamEvent, TurnTrigger } from "@tetherbox/core/app";
+
+export type UserTurnTrigger = Extract<TurnTrigger, { kind: "user" }>;
 
 export interface LiveToolCall {
   toolCallId: string;
@@ -21,8 +23,7 @@ export interface LiveAssistantStep {
 
 export interface LiveTurnState {
   runId: RunId;
-  triggerText?: string;
-  triggerAttachments?: TurnAttachment[];
+  userTrigger?: UserTurnTrigger;
   baselineEntryCount: number;
   steps: LiveAssistantStep[];
 }

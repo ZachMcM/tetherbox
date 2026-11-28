@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { attachmentIdSchema, profileIdSchema, type EntryName, type ProfileId } from "../../ids.ts";
-import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../turn.ts";
+import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
 import { oauthScopeModeSchema, type OAuthPreset, type OAuthProviderConfig } from "../../oauth.ts";
 import type { RegisteredPollJob } from "../../poll.ts";
@@ -53,10 +53,10 @@ export type CreateSessionInput = z.infer<typeof createSessionInputSchema>;
 export const sendSessionMessageInputSchema = z
   .object({
     text: z.string().trim().default(""),
-    attachmentIds: z.array(attachmentIdSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).optional(),
+    attachmentIds: z.array(attachmentIdSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
     model: modelSelectionSchema.optional(),
   })
-  .refine((input) => input.text.length > 0 || (input.attachmentIds?.length ?? 0) > 0, {
+  .refine((input) => input.text.length > 0 || input.attachmentIds.length > 0, {
     message: "Message must include text or at least one attachment",
   });
 export type SendSessionMessageInput = z.infer<typeof sendSessionMessageInputSchema>;

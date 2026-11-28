@@ -20,7 +20,7 @@ export interface SessionHandlers {
   sendMessage(
     sessionId: SessionId,
     input: SendSessionMessageInput,
-  ): Promise<{ accepted: true; sessionId: SessionId }> | { accepted: true; sessionId: SessionId };
+  ): Promise<{ accepted: true; sessionId: SessionId }>;
   abort(sessionId: SessionId): { aborted: boolean };
   update(sessionId: SessionId, input: UpdateSessionInput): SessionRecord;
   delete(sessionId: SessionId): Promise<void>;

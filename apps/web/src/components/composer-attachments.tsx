@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
-import { MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS_PER_MESSAGE } from "@tetherbox/core/app";
+import {
+  formatAttachmentSize,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from "@tetherbox/core/app";
 import { FileTextIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   Attachment,
@@ -13,18 +17,10 @@ import {
 } from "@tetherbox/ui/components/attachment";
 import { InputGroupAddon, InputGroupButton } from "@tetherbox/ui/components/input-group";
 
-export interface ComposerAttachment {
+interface ComposerAttachment {
   id: string;
   file: File;
   previewUrl: string | null;
-}
-
-export function formatAttachmentSize(bytes: number): string {
-  const kilobytes = bytes / 1024;
-
-  return kilobytes >= 1024
-    ? `${(kilobytes / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(kilobytes))} KB`;
 }
 
 function releasePreviews(attachments: readonly ComposerAttachment[]) {
@@ -80,21 +76,12 @@ export function useComposerAttachments() {
     setAttachments((current) => [...current, ...added]);
   };
 
-  const remove = (id: string) => {
+  const remove = (...ids: string[]) => {
     setError(null);
     setAttachments((current) => {
-      releasePreviews(current.filter((attachment) => attachment.id === id));
+      releasePreviews(current.filter((attachment) => ids.includes(attachment.id)));
 
-      return current.filter((attachment) => attachment.id !== id);
-    });
-  };
-
-  const clear = () => {
-    setError(null);
-    setAttachments((current) => {
-      releasePreviews(current);
-
-      return [];
+      return current.filter((attachment) => !ids.includes(attachment.id));
     });
   };
 
@@ -112,7 +99,7 @@ export function useComposerAttachments() {
     },
   };
 
-  return { attachments, error, add, remove, clear, dropTarget };
+  return { attachments, error, add, remove, dropTarget };
 }
 
 export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => void }) {

@@ -1,10 +1,12 @@
 import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import { EditorContent, Extension, InputRule, useEditor } from "@tiptap/react";
+import type { EditorState } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
+import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { isSendShortcutEvent, type SendShortcut } from "../lib/preferences.ts";
-import { serializeTiptapToMarkdown } from "../lib/tiptap-markdown.ts";
+import { markdownProseClassName } from "./markdown.tsx";
 
 export interface ComposerEditorHandle {
   getMarkdown(): string;
@@ -12,38 +14,46 @@ export interface ComposerEditorHandle {
   focus(): void;
 }
 
-const MARKDOWN_LINK_INPUT_REGEX = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
-
 const MarkdownLinkInputRule = Extension.create({
   name: "markdownLinkInputRule",
   addInputRules() {
     return [
       new InputRule({
-        find: MARKDOWN_LINK_INPUT_REGEX,
+        find: /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/,
         handler: ({ state, range, match }) => {
-          const label = match[1];
-          const href = match[2];
+          const [, label, href] = match;
           const linkMark = state.schema.marks.link;
 
           if (label === undefined || href === undefined || linkMark === undefined) {
             return null;
           }
 
-          const { tr } = state;
-
-          tr.replaceWith(
-            range.from,
-            range.to,
-            state.schema.text(label, [linkMark.create({ href })]),
-          );
-          tr.removeStoredMark(linkMark);
-
-          return null;
+          state.tr
+            .replaceWith(
+              range.from,
+              range.to,
+              state.schema.text(label, [linkMark.create({ href })]),
+            )
+            .removeStoredMark(linkMark);
         },
       }),
     ];
   },
 });
+
+function isInListOrCodeBlock(state: EditorState): boolean {
+  const { $from } = state.selection;
+
+  for (let depth = $from.depth; depth > 0; depth -= 1) {
+    const name = $from.node(depth).type.name;
+
+    if (name === "listItem" || name === "codeBlock") {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 export function ComposerEditor({
   ref,
@@ -64,49 +74,24 @@ export function ComposerEditor({
   onSubmit: () => void;
   onFiles: (files: FileList) => void;
 }) {
-  const placeholderRef = useRef(placeholder);
-  const sendShortcutRef = useRef(sendShortcut);
-  const onSubmitRef = useRef(onSubmit);
-  const onFilesRef = useRef(onFiles);
-  const onEmptyChangeRef = useRef(onEmptyChange);
+  const latest = useRef({ placeholder, sendShortcut, onEmptyChange, onSubmit, onFiles });
 
   useEffect(() => {
-    placeholderRef.current = placeholder;
-  }, [placeholder]);
-
-  useEffect(() => {
-    sendShortcutRef.current = sendShortcut;
-  }, [sendShortcut]);
-
-  useEffect(() => {
-    onSubmitRef.current = onSubmit;
-  }, [onSubmit]);
-
-  useEffect(() => {
-    onFilesRef.current = onFiles;
-  }, [onFiles]);
-
-  useEffect(() => {
-    onEmptyChangeRef.current = onEmptyChange;
-  }, [onEmptyChange]);
+    latest.current = { placeholder, sendShortcut, onEmptyChange, onSubmit, onFiles };
+  });
 
   const extensions = useMemo(
     () => [
       StarterKit.configure({
+        underline: false,
         link: {
           openOnClick: false,
-          autolink: true,
-          linkOnPaste: true,
-          HTMLAttributes: {
-            rel: "noopener noreferrer nofollow",
-            target: "_blank",
-          },
+          HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" },
         },
       }),
+      Markdown,
       MarkdownLinkInputRule,
-      Placeholder.configure({
-        placeholder: () => placeholderRef.current,
-      }),
+      Placeholder.configure({ placeholder: () => latest.current.placeholder }),
     ],
     [],
   );
@@ -118,80 +103,52 @@ export function ComposerEditor({
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
-        class: "tiptap-composer-content outline-none",
+        class: cn("tiptap-composer-content outline-none", markdownProseClassName),
       },
       handleKeyDown: (view, event) => {
         if (event.isComposing) {
           return false;
         }
 
-        const shortcut = sendShortcutRef.current;
+        const { sendShortcut: shortcut } = latest.current;
+        const sends =
+          shortcut === "enter" && isInListOrCodeBlock(view.state)
+            ? isSendShortcutEvent(event, "mod-enter")
+            : isSendShortcutEvent(event, shortcut);
 
-        if (shortcut === "mod-enter") {
-          if (isSendShortcutEvent(event, shortcut)) {
-            event.preventDefault();
-            onSubmitRef.current();
-
-            return true;
-          }
-
+        if (!sends) {
           return false;
         }
 
-        const inCodeBlock = view.state.selection.$from.parent.type.name === "codeBlock";
-        let inListItem = false;
+        event.preventDefault();
+        latest.current.onSubmit();
 
-        for (let depth = view.state.selection.$from.depth; depth > 0; depth -= 1) {
-          if (view.state.selection.$from.node(depth).type.name === "listItem") {
-            inListItem = true;
-            break;
-          }
-        }
-
-        if (
-          (inCodeBlock || inListItem) &&
-          (event.metaKey || event.ctrlKey) &&
-          event.key === "Enter"
-        ) {
-          event.preventDefault();
-          onSubmitRef.current();
-
-          return true;
-        }
-
-        if (!inCodeBlock && !inListItem && isSendShortcutEvent(event, shortcut)) {
-          event.preventDefault();
-          onSubmitRef.current();
-
-          return true;
-        }
-
-        return false;
+        return true;
       },
       handlePaste: (_view, event) => {
-        if (event.clipboardData !== null && event.clipboardData.files.length > 0) {
-          event.preventDefault();
-          onFilesRef.current(event.clipboardData.files);
-
-          return true;
+        if (event.clipboardData === null || event.clipboardData.files.length === 0) {
+          return false;
         }
 
-        return false;
+        event.preventDefault();
+        latest.current.onFiles(event.clipboardData.files);
+
+        return true;
       },
       handleDrop: (_view, event) => {
-        if (event.dataTransfer !== null && event.dataTransfer.files.length > 0) {
-          event.preventDefault();
-          event.stopPropagation();
-          onFilesRef.current(event.dataTransfer.files);
-
-          return true;
+        if (event.dataTransfer === null || event.dataTransfer.files.length === 0) {
+          return false;
         }
 
-        return false;
+        event.preventDefault();
+        event.stopPropagation();
+        latest.current.onFiles(event.dataTransfer.files);
+
+        return true;
       },
     },
     onUpdate: ({ editor: current }) => {
-      onEmptyChangeRef.current(serializeTiptapToMarkdown(current.getJSON()) === "");
+      latest.current.onEmptyChange(current.getText().trim() === "");
     },
   });
 
@@ -206,10 +163,9 @@ export function ComposerEditor({
   useImperativeHandle(
     ref,
     () => ({
-      getMarkdown: () => serializeTiptapToMarkdown(editor.getJSON()),
+      getMarkdown: () => editor.getMarkdown().trim(),
       clear: () => {
         editor.commands.clearContent(true);
-        onEmptyChangeRef.current(true);
       },
       focus: () => {
         editor.commands.focus("end");
@@ -229,7 +185,7 @@ export function ComposerEditor({
         }
       }}
       className={cn(
-        "max-h-48 min-h-12 w-full flex-1 cursor-text overflow-y-auto px-4 py-3 text-sm leading-relaxed",
+        "max-h-48 min-h-12 w-full flex-1 cursor-text overflow-y-auto px-4 py-3",
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}

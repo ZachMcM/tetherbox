@@ -31,7 +31,7 @@ const MAX_SESSION_TITLE_CHARS = 80;
 
 export const DEFAULT_SESSION_TITLE = "New session";
 
-export function sessionTitleFromText(text: string): string {
+function sessionTitleFromText(text: string): string {
   const compact = text.trim().replace(/\s+/g, " ");
 
   if (compact.length <= MAX_SESSION_TITLE_CHARS) {
@@ -43,28 +43,21 @@ export function sessionTitleFromText(text: string): string {
 
 export function sessionTitleFromUserMessage(
   text: string,
-  attachments?: readonly TurnAttachment[],
+  attachments: readonly TurnAttachment[],
 ): string {
-  const compact = text.trim();
-
-  if (compact !== "") {
-    return sessionTitleFromText(compact);
+  if (text.trim() !== "") {
+    return sessionTitleFromText(text);
   }
 
-  if (attachments === undefined || attachments.length === 0) {
-    return DEFAULT_SESSION_TITLE;
-  }
-
-  const first = attachments[0];
+  const [first, ...rest] = attachments;
 
   if (first === undefined) {
     return DEFAULT_SESSION_TITLE;
   }
 
-  const label =
-    attachments.length === 1 ? first.name : `${first.name} (+${attachments.length - 1} more)`;
-
-  return sessionTitleFromText(label);
+  return sessionTitleFromText(
+    rest.length === 0 ? first.name : `${first.name} (+${rest.length} more)`,
+  );
 }
 
 type LiveRunEvent = Extract<DaemonEvent, { kind: "turn_started" | "turn_event" }>;

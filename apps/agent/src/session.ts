@@ -14,6 +14,7 @@ import {
 import {
   createInternalClient,
   createSecretProxyFetch,
+  isPromptImageMimeType,
   profileLayout,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
@@ -22,12 +23,7 @@ import {
 } from "@tetherbox/core";
 import { startLlmForwarder } from "./llm-forwarder.ts";
 import { loadProfileModules } from "./modules.ts";
-import {
-  formatTrigger,
-  isPromptImageMimeType,
-  loadSystemPromptAppendix,
-  readProfileConfig,
-} from "./prompt.ts";
+import { formatTrigger, loadSystemPromptAppendix, readProfileConfig } from "./prompt.ts";
 import { createBuiltinTools } from "./tools.ts";
 import { createWebSearchExtension } from "./web-search.ts";
 
@@ -102,16 +98,16 @@ async function seedModelAuth(input: TurnInput, authPath: string): Promise<void> 
 async function loadPromptImages(
   trigger: TurnInput["trigger"],
 ): Promise<{ type: "image"; data: string; mimeType: string }[]> {
-  if (trigger.kind !== "user" || trigger.attachments === undefined) {
+  if (trigger.kind !== "user") {
     return [];
   }
 
-  const imageAttachments = trigger.attachments.filter((attachment) =>
+  const images = trigger.attachments.filter((attachment) =>
     isPromptImageMimeType(attachment.mimeType),
   );
 
   return Promise.all(
-    imageAttachments.map(async (attachment) => ({
+    images.map(async (attachment) => ({
       type: "image" as const,
       data: (await readFile(attachment.path)).toString("base64"),
       mimeType: attachment.mimeType,

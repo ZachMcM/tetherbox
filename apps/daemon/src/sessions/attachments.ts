@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { basename, join, resolve, sep } from "node:path";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { basename, join, sep } from "node:path";
 import {
   attachmentIdSchema,
   MAX_ATTACHMENT_BYTES,
@@ -17,7 +17,7 @@ import { isMissing } from "../file-store.ts";
 
 const MAX_FILENAME_CHARS = 180;
 
-export function sessionAttachmentsDir(
+function sessionAttachmentsDir(
   sessionsDir: string,
   profileId: ProfileId,
   sessionId: SessionId,
@@ -36,18 +36,10 @@ function sanitizeFilename(rawName: string): string {
     isDisallowedFilenameChar(char) ? "_" : char,
   )
     .join("")
-    .trim();
-  const withoutLeadingDots = leaf.replace(/^\.+/, "");
-  const fallback = withoutLeadingDots === "" ? "attachment" : withoutLeadingDots;
+    .trim()
+    .replace(/^\.+/, "");
 
-  return fallback.slice(0, MAX_FILENAME_CHARS);
-}
-
-function isWithinDir(dir: string, target: string): boolean {
-  const resolvedDir = resolve(dir);
-  const resolvedTarget = resolve(target);
-
-  return resolvedTarget.startsWith(`${resolvedDir}${sep}`);
+  return (leaf === "" ? "attachment" : leaf).slice(0, MAX_FILENAME_CHARS);
 }
 
 export async function saveSessionAttachments(
@@ -67,52 +59,33 @@ export async function saveSessionAttachments(
     );
   }
 
-  const maxMb = Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024));
+  const oversized = files.find((file) => file.size > MAX_ATTACHMENT_BYTES);
 
-  for (const file of files) {
-    if (file.size > MAX_ATTACHMENT_BYTES) {
-      throw new RpcError(413, `"${file.name}" exceeds the ${maxMb} MB file size limit.`);
-    }
+  if (oversized !== undefined) {
+    const maxMb = Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024));
+
+    throw new RpcError(413, `"${oversized.name}" exceeds the ${maxMb} MB file size limit.`);
   }
 
   const attachmentsDir = sessionAttachmentsDir(sessionsDir, profileId, sessionId);
-
-  await mkdir(attachmentsDir, { recursive: true });
-
   const uploaded: UploadedAttachment[] = [];
 
   for (const file of files) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    if (buffer.byteLength > MAX_ATTACHMENT_BYTES) {
-      throw new RpcError(413, `"${file.name}" exceeds the ${maxMb} MB file size limit.`);
-    }
-
-    const id = attachmentIdSchema.parse(randomUUID());
-    const name = sanitizeFilename(file.name);
-    const mimeType = file.type.trim() !== "" ? file.type.trim() : "application/octet-stream";
-    const fileDir = join(attachmentsDir, id);
-    const filePath = join(fileDir, name);
-    const metaPath = join(attachmentsDir, `${id}.json`);
+    const attachment: UploadedAttachment = {
+      id: attachmentIdSchema.parse(randomUUID()),
+      name: sanitizeFilename(file.name),
+      mimeType: file.type.trim() === "" ? "application/octet-stream" : file.type.trim(),
+      size: file.size,
+    };
+    const fileDir = join(attachmentsDir, attachment.id);
+    const record: TurnAttachment = { ...attachment, path: join(fileDir, attachment.name) };
 
     await mkdir(fileDir, { recursive: true });
-    await writeFile(filePath, buffer, { mode: 0o644 });
-
-    const record: TurnAttachment = {
-      id,
-      name,
-      mimeType,
-      size: buffer.byteLength,
-      path: filePath,
-    };
-
-    await writeFile(metaPath, JSON.stringify(record), { mode: 0o644 });
-    uploaded.push({
-      id: record.id,
-      name: record.name,
-      mimeType: record.mimeType,
-      size: record.size,
+    await writeFile(record.path, Buffer.from(await file.arrayBuffer()), { mode: 0o644 });
+    await writeFile(join(attachmentsDir, `${attachment.id}.json`), JSON.stringify(record), {
+      mode: 0o644,
     });
+    uploaded.push(attachment);
   }
 
   return uploaded;
@@ -125,26 +98,27 @@ export async function readSessionAttachment(
   attachmentId: AttachmentId,
 ): Promise<TurnAttachment | undefined> {
   const attachmentsDir = sessionAttachmentsDir(sessionsDir, profileId, sessionId);
-  const metaPath = join(attachmentsDir, `${attachmentId}.json`);
-  let raw: string;
 
   try {
-    raw = await readFile(metaPath, "utf8");
+    const record = turnAttachmentSchema.safeParse(
+      JSON.parse(await readFile(join(attachmentsDir, `${attachmentId}.json`), "utf8")),
+    );
+
+    if (!record.success) {
+      return undefined;
+    }
+
+    const realDir = await realpath(attachmentsDir);
+    const realPath = await realpath(record.data.path);
+
+    return realPath.startsWith(`${realDir}${sep}`) ? { ...record.data, path: realPath } : undefined;
   } catch (error) {
-    if (isMissing(error)) {
+    if (isMissing(error) || error instanceof SyntaxError) {
       return undefined;
     }
 
     throw error;
   }
-
-  const parsed = turnAttachmentSchema.safeParse(JSON.parse(raw));
-
-  if (!parsed.success || !isWithinDir(attachmentsDir, parsed.data.path)) {
-    return undefined;
-  }
-
-  return parsed.data;
 }
 
 export async function resolveSessionAttachments(
@@ -153,10 +127,9 @@ export async function resolveSessionAttachments(
   sessionId: SessionId,
   attachmentIds: readonly AttachmentId[],
 ): Promise<TurnAttachment[]> {
-  const uniqueIds = [...new Set(attachmentIds)];
   const resolved: TurnAttachment[] = [];
 
-  for (const attachmentId of uniqueIds) {
+  for (const attachmentId of new Set(attachmentIds)) {
     const attachment = await readSessionAttachment(sessionsDir, profileId, sessionId, attachmentId);
 
     if (attachment === undefined) {

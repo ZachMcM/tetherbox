@@ -83,49 +83,34 @@ function HomePage() {
       files: File[];
       model: ModelSelection;
     }) => {
-      if (files.length === 0) {
-        const { session } = await unwrapJson(
-          await appClient.profiles[":profileId"].sessions.$post({
-            param: { profileId },
-            json: { prompt: text, model },
-          }),
-        );
-
-        return session;
-      }
-
       const { session } = await unwrapJson(
         await appClient.profiles[":profileId"].sessions.$post({
           param: { profileId },
-          json: { model },
+          json: files.length === 0 ? { prompt: text, model } : { model },
         }),
       );
 
-      try {
-        const uploaded = await uploadSessionAttachments(session.id, files);
+      if (files.length > 0) {
+        try {
+          const uploaded = await uploadSessionAttachments(session.id, files);
 
-        await unwrapJson(
-          await appClient.sessions[":sessionId"].messages.$post({
-            param: { sessionId: session.id },
-            json: {
-              text,
-              attachmentIds: uploaded.map((attachment) => attachment.id),
-              model,
-            },
-          }),
-        );
-      } catch (error) {
-        await appClient.sessions[":sessionId"]
-          .$delete({ param: { sessionId: session.id } })
-          .catch(() => undefined);
-        throw error;
+          await unwrapJson(
+            await appClient.sessions[":sessionId"].messages.$post({
+              param: { sessionId: session.id },
+              json: { text, attachmentIds: uploaded.map((attachment) => attachment.id), model },
+            }),
+          );
+        } catch (error) {
+          await appClient.sessions[":sessionId"]
+            .$delete({ param: { sessionId: session.id } })
+            .catch(() => undefined);
+          throw error;
+        }
       }
 
       return session;
     },
     onSuccess: (session) => {
-      editorRef.current?.clear();
-      attachments.clear();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void navigate({ to: "/sessions/$sessionId", params: { sessionId: session.id } });
     },
@@ -140,10 +125,10 @@ function HomePage() {
 
   const submit = () => {
     const markdown = editorRef.current?.getMarkdown() ?? "";
-    const files = attachments.attachments.map((attachment) => attachment.file);
+    const submitted = attachments.attachments;
 
     if (
-      (markdown === "" && files.length === 0) ||
+      (markdown === "" && submitted.length === 0) ||
       activeProfileId === undefined ||
       activeModel === null ||
       startConversationMutation.isPending
@@ -151,12 +136,20 @@ function HomePage() {
       return;
     }
 
-    startConversationMutation.mutate({
-      profileId: activeProfileId,
-      text: markdown,
-      files,
-      model: activeModel,
-    });
+    startConversationMutation.mutate(
+      {
+        profileId: activeProfileId,
+        text: markdown,
+        files: submitted.map((attachment) => attachment.file),
+        model: activeModel,
+      },
+      {
+        onSuccess: () => {
+          editorRef.current?.clear();
+          attachments.remove(...submitted.map((attachment) => attachment.id));
+        },
+      },
+    );
   };
 
   return (

@@ -75,23 +75,15 @@ function SessionView({ sessionId }: { sessionId: string }) {
       model,
     }: {
       text: string;
-      files?: File[];
+      files: File[];
       model: ModelSelection;
     }) => {
-      const uploaded =
-        files !== undefined && files.length > 0
-          ? await uploadSessionAttachments(sessionId, files)
-          : [];
-      const attachmentIds = uploaded.map((attachment) => attachment.id);
+      const uploaded = files.length > 0 ? await uploadSessionAttachments(sessionId, files) : [];
 
       return unwrapJson(
         await appClient.sessions[":sessionId"].messages.$post({
           param: { sessionId },
-          json: {
-            text,
-            ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
-            model,
-          },
+          json: { text, attachmentIds: uploaded.map((attachment) => attachment.id), model },
         }),
       );
     },
@@ -211,7 +203,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
 
           pendingAuthMessages.current.add(message);
           void sendMutation
-            .mutateAsync({ text: message, model: activeModel })
+            .mutateAsync({ text: message, files: [], model: activeModel })
             .catch(() => undefined)
             .finally(() => pendingAuthMessages.current.delete(message));
         }}

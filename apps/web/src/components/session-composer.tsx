@@ -50,16 +50,16 @@ export function SessionComposer({
 
   const submit = async () => {
     const markdown = editorRef.current?.getMarkdown() ?? "";
-    const files = attachments.attachments.map((attachment) => attachment.file);
+    const submitted = attachments.attachments;
 
-    if ((markdown === "" && files.length === 0) || disabled || model === null) {
+    if ((markdown === "" && submitted.length === 0) || disabled || model === null) {
       return;
     }
 
     try {
-      await onSend({ text: markdown, files });
+      await onSend({ text: markdown, files: submitted.map((attachment) => attachment.file) });
       editorRef.current?.clear();
-      attachments.clear();
+      attachments.remove(...submitted.map((attachment) => attachment.id));
     } catch {
       return;
     }

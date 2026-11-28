@@ -61,7 +61,7 @@ export function createSessionHandlers({
       if (input.prompt !== undefined) {
         const sessionId = turns.enqueue(
           profileId,
-          { kind: "user", text: input.prompt },
+          { kind: "user", text: input.prompt, attachments: [] },
           { model: input.model },
         );
         const created =
@@ -104,15 +104,12 @@ export function createSessionHandlers({
 
       requireProfile(registry, session.profileId);
 
-      const attachments =
-        attachmentIds !== undefined && attachmentIds.length > 0
-          ? await resolveSessionAttachments(
-              config.sessionsDir,
-              session.profileId,
-              sessionId,
-              attachmentIds,
-            )
-          : [];
+      const attachments = await resolveSessionAttachments(
+        config.sessionsDir,
+        session.profileId,
+        sessionId,
+        attachmentIds,
+      );
 
       if (session.title === DEFAULT_SESSION_TITLE) {
         const renamed = sessions.rename(sessionId, sessionTitleFromUserMessage(text, attachments));
@@ -122,15 +119,7 @@ export function createSessionHandlers({
         }
       }
 
-      turns.enqueue(
-        session.profileId,
-        {
-          kind: "user",
-          text,
-          ...(attachments.length > 0 ? { attachments } : {}),
-        },
-        { sessionId, model },
-      );
+      turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
 
       return { accepted: true, sessionId };
     },

@@ -236,19 +236,15 @@ function UserMessageAttachments({
 
         return (
           <Attachment key={`file-${index}-${attachment.name}`} size="sm">
-            {attachment.href !== undefined && (
-              <AttachmentTrigger
-                render={<a href={attachment.href} target="_blank" rel="noreferrer" />}
-              />
-            )}
+            <AttachmentTrigger
+              render={<a href={attachment.href} target="_blank" rel="noreferrer" />}
+            />
             <AttachmentMedia variant="icon">
               <FileTextIcon />
             </AttachmentMedia>
             <AttachmentContent>
               <AttachmentTitle className="text-foreground">{attachment.name}</AttachmentTitle>
-              {attachment.sizeLabel !== undefined && (
-                <AttachmentDescription>{attachment.sizeLabel}</AttachmentDescription>
-              )}
+              <AttachmentDescription>{attachment.sizeLabel}</AttachmentDescription>
             </AttachmentContent>
           </Attachment>
         );
