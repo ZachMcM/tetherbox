@@ -10,7 +10,6 @@ import {
 } from "../../../integration.ts";
 import {
   createProfileInputSchema,
-  updateMemoryInputSchema,
   updateProfileInputSchema,
   type CreateProfileInput,
   type ProfileDetail,
@@ -23,7 +22,6 @@ export interface ProfileHandlers {
   get(id: ProfileId): Promise<ProfileDetail>;
   create(input: CreateProfileInput): Promise<ProfileDetail>;
   update(id: ProfileId, input: UpdateProfileInput): Promise<ProfileDetail>;
-  updateMemory(id: ProfileId, content: string): Promise<{ content: string }>;
   delete(id: ProfileId): Promise<void>;
   copyIntegration(id: ProfileId, input: CopyIntegrationInput): Promise<ProfileDetail>;
   enableIntegration(id: ProfileId, input: EnableIntegrationInput): Promise<ProfileDetail>;
@@ -49,16 +47,6 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
       async (c) =>
         c.json(
           { profile: await handlers.update(c.req.valid("param").profileId, c.req.valid("json")) },
-          200,
-        ),
-    )
-    .put(
-      "/profiles/:profileId/memory",
-      zValidator("param", profileIdParam),
-      zValidator("json", updateMemoryInputSchema),
-      async (c) =>
-        c.json(
-          await handlers.updateMemory(c.req.valid("param").profileId, c.req.valid("json").content),
           200,
         ),
     )

@@ -33,7 +33,7 @@ profile.json                     enabled integrations and their config
 MEMORY.md                        memory index, loaded into every turn (capped at 8 KB)
 memory/                          topic files; folders get an INDEX.md
 skills/<name>/SKILL.md
-skills/<name>/integration.json   CLI install, login, and config the skill needs
+skills/<name>/integration.json   skill metadata and any CLI setup or config
 modules/<name>/index.ts
 modules/<name>/integration.json  secrets, OAuth preset, and config the module needs
 cron/<name>.json                 schedule and prompt
@@ -46,7 +46,7 @@ The daemon validates these files with the schemas in `packages/core` at startup 
 
 ## Built-in tools vs integrations
 
-Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `present_artifact`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
 `packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 
@@ -54,7 +54,7 @@ The integration catalog is the built-in integrations plus every agent-written in
 
 - A user enables a built-in from profile settings. The daemon copies the template, validates its config fields, and records the id in `integrations`.
 - The agent enables a built-in in a turn with `enable_integration`. It calls the same daemon operation as settings and returns missing config fields or the integration's setup requirements for `request_auth`.
-- The agent writes its own skill, module, cron job, or webhook by following the `write-module`, `wrap-cli`, or `profile-jobs` skill.
+- The agent follows `write-skill` for reusable workflows, `write-module` for modules, `wrap-cli` for CLI skills, and `profile-jobs` for cron jobs and webhooks.
 - The agent copies a skill, module, cron job, or webhook from another profile with `copy_integration`. Skill and module copies are exact, and the `integration_copies` table in SQLite records each one's source and the copy's hash, so a profile whose copy is unchanged while its source has changed shows an update in its settings. Job copies are file copies; a cron job drops its `sessionId`, and a webhook gets the target profile's URL.
 
 Only the daemon writes `integrations` in `profile.json`. A built-in listed there without its folder is reported as a profile issue.

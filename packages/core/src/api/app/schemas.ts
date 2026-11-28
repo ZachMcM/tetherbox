@@ -37,11 +37,6 @@ export const updateProfileInputSchema = z.object({
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
-export const updateMemoryInputSchema = z.object({
-  content: z.string(),
-});
-export type UpdateMemoryInput = z.infer<typeof updateMemoryInputSchema>;
-
 export const createSessionInputSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   prompt: z.string().trim().min(1).optional(),
@@ -135,7 +130,6 @@ export interface ProfileSummary extends ProfileRecord {
 export interface ProfileDetail extends ProfileRecord {
   id: ProfileId;
   config: ProfileConfig;
-  memory: string;
   cron: ProfileCronSummary[];
   webhooks: ProfileWebhookSummary[];
   pollJobs: RegisteredPollJob[];

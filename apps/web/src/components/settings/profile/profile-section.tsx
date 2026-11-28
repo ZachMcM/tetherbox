@@ -9,7 +9,6 @@ import { useIntegrationSetupState } from "../../integration-setup/use-integratio
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
-import { ProfileMemorySection } from "./memory-editor.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { IntegrationsGroup } from "./integrations-group.tsx";
 
@@ -90,7 +89,6 @@ export function ProfileSettingsSection({
         setup={integrationSetup}
         onUpdated={applyProfileUpdate}
       />
-      <ProfileMemorySection profile={profile} />
       <AutomationGroup profile={profile} />
       <DangerZone profile={profile} onDeleted={onDeleted} />
     </div>
