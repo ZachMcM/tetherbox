@@ -5,11 +5,11 @@ description: Save a reusable workflow or prompt as a skill that can be copied be
 
 # Writing a workflow skill
 
-Use this skill when saving a workflow the agent can repeat, such as drafting a weekly update. Use `wrap-cli` when the skill's purpose is to teach the agent how to use a specific CLI.
+Use `wrap-cli` for skills that teach the agent how to use a specific CLI.
 
 ## Write the skill
 
-Choose a lowercase slug of letters, digits, and hyphens. Write `skills/<name>/SKILL.md` with YAML frontmatter. Match `name` to the directory and use `description` to say when the agent should load the skill.
+Choose a name of at most 63 characters using lowercase letters and digits separated by single hyphens, such as `weekly-update`. Write `skills/<name>/SKILL.md` with YAML frontmatter. Match `name` to the directory and use `description` to say when to use the skill.
 
 ```markdown
 ---
@@ -19,10 +19,10 @@ description: Draft a weekly project update from recent activity, blockers, and u
 
 # Weekly update
 
-Gather changes from the past week. Draft the update with sections for completed work, blockers, and next steps.
+Find the project and its work tracker through `MEMORY.md`. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
 ```
 
-Include the workflow's inputs, steps, and expected output where they affect how the work gets done. Keep profile-specific facts such as team names, project links, and preferred destinations in `memory/`. Tell the agent what context to look up through `MEMORY.md` or ask for if it is missing. Copying a skill to another profile copies the skill directory alone.
+Keep profile-specific facts such as team names and project links in `memory/`. When a step needs those facts, name the context to look up through `MEMORY.md` or ask for if it is missing. Only the skill directory is copied to another profile.
 
 ## Add the manifest
 
@@ -35,4 +35,4 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. Use category `skill` 
 }
 ```
 
-Call `validate_profile` and fix any issues it reports for the skill. Commit `SKILL.md` and `integration.json` in the profile repository.
+Call `validate_profile` to check the manifest and fix any issues it reports for the skill. Review the `SKILL.md` frontmatter separately, then commit both files in the profile repository.

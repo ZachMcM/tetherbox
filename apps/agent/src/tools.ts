@@ -122,7 +122,7 @@ function createProfileTools(
     name: "validate_profile",
     label: "Validate profile",
     description:
-      "Check profile.json and the cron/ and webhooks/ files in this profile against the daemon's schemas. Run it after editing any of them; changes take effect when this turn ends.",
+      "Check profile.json, skill and module integration manifests, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
     async execute() {
       const response = await client.rpc.profile.validate.$post();
