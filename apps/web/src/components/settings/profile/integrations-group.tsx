@@ -238,6 +238,7 @@ export function IntegrationsGroup({
             </Button>
             <Button
               type="button"
+              size="sm"
               onClick={() => setAddDialogOpen(true)}
               disabled={
                 integrationsQuery.isPending ||
