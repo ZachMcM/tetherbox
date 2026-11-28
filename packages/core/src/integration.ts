@@ -8,7 +8,7 @@ export const integrationIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "use a lowercase slug of letters, digits, and hyphens");
 
-export const integrationCategorySchema = z.enum(["cli", "harness", "integration"]);
+export const integrationCategorySchema = z.enum(["cli", "harness", "integration", "skill"]);
 export type IntegrationCategory = z.infer<typeof integrationCategorySchema>;
 
 export const integrationConfigFieldKindSchema = z.enum(["string", "host-port", "url"]);
