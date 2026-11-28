@@ -47,6 +47,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
+import { parseArtifactTool } from "../lib/artifacts.ts";
 import {
   isSendShortcutEvent,
   usePreferences,
@@ -59,11 +60,13 @@ import {
   type DisplayItem,
   type DisplayToolBlock,
 } from "../lib/transcript.ts";
+import { ArtifactCard } from "./artifact-card.tsx";
 import {
   AuthRequestCard,
   parseRequestAuthArgs,
   type AuthCompletionHandler,
 } from "./auth-request-card.tsx";
+import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
 import {
   parseAskQuestionnaireArgs,
@@ -144,11 +147,15 @@ function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultO
 function ToolBlockView({
   tool,
   defaultOpen,
+  activeArtifactId,
+  onOpenArtifact,
   onAuthComplete,
   questionnaire,
 }: {
   tool: DisplayToolBlock;
   defaultOpen: boolean;
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
   questionnaire: QuestionnaireState;
 }) {
@@ -159,6 +166,29 @@ function ToolBlockView({
 
   if (authArgs !== undefined) {
     return <AuthRequestCard args={authArgs} onComplete={onAuthComplete} />;
+  }
+
+  const artifact = parseArtifactTool(tool);
+
+  if (artifact?.kind === "ui" && artifact.placement === "inline") {
+    return (
+      <GenerativeUiCard
+        title={artifact.title}
+        spec={artifact.spec}
+        active={activeArtifactId === artifact.id}
+        onOpenInPanel={() => onOpenArtifact(artifact.id)}
+      />
+    );
+  }
+
+  if (artifact !== undefined) {
+    return (
+      <ArtifactCard
+        artifact={artifact}
+        active={activeArtifactId === artifact.id}
+        onOpen={() => onOpenArtifact(artifact.id)}
+      />
+    );
   }
 
   const questionnaireArgs =
@@ -180,11 +210,15 @@ function ToolBlockView({
 function AssistantBlockView({
   block,
   verbosity,
+  activeArtifactId,
+  onOpenArtifact,
   onAuthComplete,
   questionnaire,
 }: {
   block: AssistantBlock;
   verbosity: TranscriptVerbosity;
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
   questionnaire: QuestionnaireState;
 }) {
@@ -218,6 +252,8 @@ function AssistantBlockView({
         <ToolBlockView
           tool={block}
           defaultOpen={expandTraces}
+          activeArtifactId={activeArtifactId}
+          onOpenArtifact={onOpenArtifact}
           onAuthComplete={onAuthComplete}
           questionnaire={questionnaire}
         />
@@ -357,6 +393,8 @@ function InlineEditMessage({
 export function SessionTranscript({
   session,
   items,
+  activeArtifactId,
+  onOpenArtifact,
   canEditMessages,
   busy,
   onAuthComplete,
@@ -366,6 +404,8 @@ export function SessionTranscript({
 }: {
   session: SessionRecord;
   items: readonly DisplayItem[];
+  activeArtifactId: string | null;
+  onOpenArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
   busy: boolean;
   onAuthComplete: AuthCompletionHandler;
@@ -507,6 +547,8 @@ export function SessionTranscript({
                             }
                             block={block}
                             verbosity={preferences.verbosity}
+                            activeArtifactId={activeArtifactId}
+                            onOpenArtifact={onOpenArtifact}
                             onAuthComplete={onAuthComplete}
                             questionnaire={questionnaire}
                           />

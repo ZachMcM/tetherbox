@@ -198,7 +198,7 @@ export async function runTurn(
       settingsManager,
       resourceLoader,
       sessionManager,
-      customTools: [...createBuiltinTools(client, fetchWithSecret), ...moduleTools],
+      customTools: [...createBuiltinTools(client, fetchWithSecret, profileDir), ...moduleTools],
     });
     const unsubscribe = session.subscribe((event) => {
       const mapped = mapSessionEvent(event);
