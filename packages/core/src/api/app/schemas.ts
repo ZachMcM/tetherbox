@@ -144,7 +144,11 @@ export interface ProfileDetail extends ProfileRecord {
   integrationUpdates: string[];
 }
 
+export const addIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
+export type AddIntegrationInput = z.infer<typeof addIntegrationInputSchema>;
+
 export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {
+  catalogId: string;
   source: IntegrationSource;
   cli?: { binary: string; hasAuth: boolean };
   hasConnectionCheck: boolean;

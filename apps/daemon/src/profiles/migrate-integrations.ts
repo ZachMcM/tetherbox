@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import {
   integrationConfigSchema,
   integrationKindDirs,
@@ -10,16 +10,15 @@ import {
 import { z } from "zod";
 import { isMissing } from "../file-store.ts";
 import { commitAll } from "./git-repo.ts";
-import {
-  hashDir,
-  LIBRARY_DIR_NAME,
-  SYNC_STATE_FILE_NAME,
-  syncStateSchema,
-} from "./integration-catalog.ts";
 import { describe } from "./registry.ts";
 
 const LEGACY_MANIFEST = "starter.json";
-const LEGACY_SYNC_STATE_FILE_NAME = "library-sync.json";
+const LEGACY_LIBRARY_PATHS = [
+  "library",
+  "library-staging",
+  "library-sync.json",
+  "integration-sync.json",
+];
 const COMMIT_MESSAGE = "Rename starters to integrations";
 
 const legacyProfileConfigSchema = z.looseObject({
@@ -86,12 +85,11 @@ async function renameConfigUrlRefs(manifestPath: string): Promise<void> {
   }
 }
 
-/** Maps each migrated folder's hash before the rename to its hash after. */
-async function migrateManifests(root: string): Promise<Map<string, string>> {
-  const rehashed = new Map<string, string>();
+async function migrateManifests(profileDir: string): Promise<boolean> {
+  let changed = false;
 
   for (const kindDir of Object.values(integrationKindDirs)) {
-    for (const dir of await subdirs(join(root, kindDir))) {
+    for (const dir of await subdirs(join(profileDir, kindDir))) {
       const legacyPath = join(dir, LEGACY_MANIFEST);
       const manifestPath = join(dir, profileLayout.integrationManifest);
 
@@ -99,15 +97,13 @@ async function migrateManifests(root: string): Promise<Map<string, string>> {
         continue;
       }
 
-      const before = await hashDir(dir);
-
       await rename(legacyPath, manifestPath);
       await renameConfigUrlRefs(manifestPath);
-      rehashed.set(before, await hashDir(dir));
+      changed = true;
     }
   }
 
-  return rehashed;
+  return changed;
 }
 
 async function migrateProfileConfig(profileDir: string): Promise<boolean> {
@@ -147,46 +143,10 @@ async function commitIfRepo(dir: string): Promise<void> {
   }
 }
 
-async function migrateSyncState(
-  dataDir: string,
-  rehashedByProfile: ReadonlyMap<string, ReadonlyMap<string, string>>,
-): Promise<void> {
-  const legacyPath = join(dataDir, LEGACY_SYNC_STATE_FILE_NAME);
-  const path = join(dataDir, SYNC_STATE_FILE_NAME);
-
-  if (!existsSync(legacyPath)) {
-    return;
-  }
-
-  if (existsSync(path)) {
-    await rm(legacyPath);
-
-    return;
-  }
-
-  const state = syncStateSchema.safeParse(await readJson(legacyPath).catch(() => null));
-
-  if (state.success) {
-    const seen = Object.fromEntries(
-      Object.entries(state.data.seen).map(([profileId, hashes]) => {
-        const rehashed = rehashedByProfile.get(profileId);
-
-        return [
-          profileId,
-          Object.fromEntries(
-            Object.entries(hashes).map(([id, hash]) => [id, rehashed?.get(hash) ?? hash]),
-          ),
-        ];
-      }),
-    );
-
-    await writeJson(legacyPath, { ...state.data, seen });
-  }
-
-  await rename(legacyPath, path);
-}
-
-/** Renames starter files and keys from before integrations to their integration names. */
+/**
+ * Renames starter files and keys from before integrations, and deletes the starter library that
+ * the cross-profile catalog replaced.
+ */
 export async function migrateToIntegrations({
   dataDir,
   profilesDir,
@@ -195,18 +155,15 @@ export async function migrateToIntegrations({
   profilesDir: string;
 }): Promise<ProfileIssue[]> {
   const issues: ProfileIssue[] = [];
-  const rehashedByProfile = new Map<string, Map<string, string>>();
 
   for (const profileDir of await subdirs(profilesDir)) {
     try {
-      const rehashed = await migrateManifests(profileDir);
+      const manifestsChanged = await migrateManifests(profileDir);
       const configChanged = await migrateProfileConfig(profileDir);
 
-      if (rehashed.size > 0 || configChanged) {
+      if (manifestsChanged || configChanged) {
         await commitIfRepo(profileDir);
       }
-
-      rehashedByProfile.set(basename(profileDir), rehashed);
     } catch (error) {
       issues.push({
         file: profileDir,
@@ -215,19 +172,8 @@ export async function migrateToIntegrations({
     }
   }
 
-  try {
-    const libraryDir = join(dataDir, LIBRARY_DIR_NAME);
-
-    if ((await migrateManifests(libraryDir)).size > 0) {
-      await commitIfRepo(libraryDir);
-    }
-
-    await migrateSyncState(dataDir, rehashedByProfile);
-  } catch (error) {
-    issues.push({
-      file: dataDir,
-      message: `could not rename the starter library: ${describe(error)}`,
-    });
+  for (const name of LEGACY_LIBRARY_PATHS) {
+    await rm(join(dataDir, name), { recursive: true, force: true });
   }
 
   return issues;

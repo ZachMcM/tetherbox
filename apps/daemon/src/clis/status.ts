@@ -1,5 +1,4 @@
 import type {
-  Integration,
   IntegrationCli,
   IntegrationCliStatus,
   IntegrationCliStatusEntry,
@@ -90,15 +89,8 @@ export class CliStatusProbe {
   }
 
   async list(): Promise<IntegrationCliStatusEntry[]> {
-    const cliIntegrations: readonly (Integration & { readonly cli: IntegrationCli })[] =
-      this.#catalog
-        .all()
-        .flatMap((integration) =>
-          integration.cli === undefined ? [] : [{ ...integration, cli: integration.cli }],
-        );
-
     return Promise.all(
-      cliIntegrations.map(async (integration) => ({
+      this.#catalog.clis().map(async (integration) => ({
         integrationId: integration.id,
         name: integration.name,
         binary: integration.cli.binary,

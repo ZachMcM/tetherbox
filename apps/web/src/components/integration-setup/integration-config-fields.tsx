@@ -41,7 +41,7 @@ export function IntegrationConfigFields({
       signature: input.signature,
       result: await unwrapJson(
         await appClient.integrations[":integrationId"].check.$post({
-          param: { integrationId: integration.id },
+          param: { integrationId: encodeURIComponent(integration.catalogId) },
           json: { config: input.config },
         }),
       ),

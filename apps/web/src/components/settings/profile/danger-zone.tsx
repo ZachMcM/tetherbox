@@ -34,6 +34,7 @@ export function DangerZone({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
       queryClient.removeQueries({ queryKey: queryKeys.profile(profileId) });
       onDeleted();
     },

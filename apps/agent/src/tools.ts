@@ -289,6 +289,49 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   return [registerPollJob, listPollJobs, cancelPollJob];
 }
 
+function createIntegrationTools(client: InternalClient): ToolDefinition[] {
+  const listIntegrations = defineTool({
+    name: "list_integrations",
+    label: "List integrations",
+    description:
+      "List integrations (skills and modules) available to add to this profile, including ones written in other profiles.",
+    parameters: Type.Object({}),
+    async execute() {
+      const response = await client.rpc.integrations.$get();
+
+      if (!response.ok) {
+        throw await failure(response, "list_integrations");
+      }
+
+      return json((await response.json()).integrations);
+    },
+  });
+  const addIntegration = defineTool({
+    name: "add_integration",
+    label: "Add integration",
+    description:
+      "Copy an integration into this profile exactly as it is. Use this instead of rewriting an integration from another profile. The copy is available from the next turn.",
+    parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
+    async execute(_toolCallId, params) {
+      const response = await client.rpc.integrations.$post({
+        json: { integrationId: params.integrationId },
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "add_integration");
+      }
+
+      const { integration } = await response.json();
+
+      return text(
+        `Copied ${integration.name} to ${integration.path}. It loads at the start of the next turn, so it is not available in this one.`,
+      );
+    },
+  });
+
+  return [listIntegrations, addIntegration];
+}
+
 function createWebTools(): ToolDefinition[] {
   const webFetch = defineTool({
     name: "web_fetch",
@@ -404,6 +447,7 @@ export function createBuiltinTools(
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
     ...createPollTools(client),
+    ...createIntegrationTools(client),
     ...createReminderTools(client),
   ];
 }

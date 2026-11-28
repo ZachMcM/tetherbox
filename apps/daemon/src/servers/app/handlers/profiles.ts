@@ -9,6 +9,7 @@ import {
   type ProfileSummary,
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../../../config.ts";
+import type { IntegrationCopyTable } from "../../../db/integration-copies.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
 import type { DaemonEventBus } from "../../../events.ts";
@@ -35,6 +36,7 @@ export function createProfileHandlers({
   config,
   sessions,
   records,
+  integrationCopies,
   events,
   registry,
   scheduler,
@@ -46,6 +48,7 @@ export function createProfileHandlers({
   config: DaemonConfig;
   sessions: SessionTable;
   records: ProfileTable;
+  integrationCopies: IntegrationCopyTable;
   events: DaemonEventBus;
   registry: ProfileRegistry;
   scheduler: Scheduler;
@@ -160,6 +163,8 @@ export function createProfileHandlers({
         await deleteProfileOnDisk(config.profilesDir, id);
         await registry.remove(id);
         records.delete(id);
+        integrationCopies.deleteByProfile(id);
+        integrationCopies.deleteBySourceProfile(id);
 
         for (const sessionId of deletedIds) {
           events.emit({ kind: "session_deleted", profileId: id, sessionId });
@@ -167,6 +172,11 @@ export function createProfileHandlers({
       } finally {
         turns.finishProfileDeletion(id);
       }
+    },
+    async addIntegration(id, { integrationId }) {
+      await catalog.copyIntegration({ target: requireProfile(registry, id), integrationId });
+
+      return toDetail(await reloadOrThrow(id));
     },
     async updateIntegration(id, integrationId) {
       await catalog.updateProfileCopy({ profile: requireProfile(registry, id), integrationId });

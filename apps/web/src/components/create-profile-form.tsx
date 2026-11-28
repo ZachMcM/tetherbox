@@ -74,9 +74,11 @@ export function CreateProfileForm({
   } = useIntegrationSetupState();
 
   const selectedSet = new Set(selectedIntegrations);
-  const selectedSummaries = integrations.filter((integration) => selectedSet.has(integration.id));
+  const selectedSummaries = integrations.filter((integration) =>
+    selectedSet.has(integration.catalogId),
+  );
   const integrationsNeedingSetup = selectedSummaries.filter((integration) => {
-    const readiness = readinessById.get(integration.id);
+    const readiness = readinessById.get(integration.catalogId);
 
     return readiness !== undefined && integrationNeedsSetupStep(integration, readiness);
   });
@@ -98,6 +100,7 @@ export function CreateProfileForm({
     },
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
       onCreated(data.profile.id);
     },
   });
@@ -123,7 +126,9 @@ export function CreateProfileForm({
     event.preventDefault();
 
     if (integrationsNeedingSetup.length > 0) {
-      setPrepareIntegrationIds(integrationsNeedingSetup.map((integration) => integration.id));
+      setPrepareIntegrationIds(
+        integrationsNeedingSetup.map((integration) => integration.catalogId),
+      );
       setFieldErrors({});
       setStep("prepare");
 
@@ -156,8 +161,8 @@ export function CreateProfileForm({
     });
   };
 
-  const prepareSummaries: IntegrationSummary[] = prepareIntegrationIds.flatMap((integrationId) => {
-    const found = integrations.find((entry) => entry.id === integrationId);
+  const prepareSummaries: IntegrationSummary[] = prepareIntegrationIds.flatMap((catalogId) => {
+    const found = integrations.find((entry) => entry.catalogId === catalogId);
 
     return found !== undefined ? [found] : [];
   });
@@ -165,7 +170,7 @@ export function CreateProfileForm({
   const installEntries = selectInstallEntries(prepareSummaries, readinessById, installRunner);
 
   const configOrAuthIntegrations = prepareSummaries.filter((integration) => {
-    const readiness = readinessById.get(integration.id);
+    const readiness = readinessById.get(integration.catalogId);
 
     return (
       integration.configFields.length > 0 ||
@@ -384,7 +389,7 @@ export function CreateProfileForm({
               </div>
 
               {configOrAuthIntegrations.map((integration) => {
-                const readiness = readinessById.get(integration.id);
+                const readiness = readinessById.get(integration.catalogId);
 
                 if (readiness === undefined) {
                   return null;
@@ -392,7 +397,7 @@ export function CreateProfileForm({
 
                 return (
                   <IntegrationSetupCard
-                    key={integration.id}
+                    key={integration.catalogId}
                     idPrefix={idPrefix}
                     integration={integration}
                     readiness={readiness}

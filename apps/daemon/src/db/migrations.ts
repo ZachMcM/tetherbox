@@ -74,6 +74,17 @@ const MIGRATIONS: readonly string[] = [
     updated_at TEXT NOT NULL
   );
   `,
+  `
+  CREATE TABLE integration_copies (
+    profile_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    source_profile_id TEXT NOT NULL,
+    source_hash TEXT NOT NULL,
+    copied_at TEXT NOT NULL,
+    PRIMARY KEY (profile_id, kind, name)
+  );
+  `,
 ];
 
 export function migrate(db: DatabaseSync): void {

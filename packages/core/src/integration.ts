@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { secretKeySchema } from "./ids.ts";
+import { secretKeySchema, type ProfileId } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
 import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
@@ -169,7 +169,7 @@ export const integrationSchema = z
 export type IntegrationInput = z.input<typeof integrationSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
 
-export type IntegrationSource = "builtin" | "agent";
+export type IntegrationSource = { kind: "builtin" } | { kind: "agent"; profileId: ProfileId };
 
 export function integrationFromManifestSchema(id: string, kind: IntegrationKind) {
   return z.preprocess((manifest, ctx) => {

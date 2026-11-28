@@ -46,11 +46,11 @@ The daemon validates these files with the schemas in `packages/core` at startup 
 
 ## Built-in tools vs integrations
 
-Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `add_integration`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
 `packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 
-The integration library is a git repo at `<dataDir>/library` with the same `skills/` and `modules/` layout. After each run, the daemon copies every agent-written skill or module with a valid `integration.json` from that profile into the library, skipping copies the profile has not changed since it last synced or received them. The integration picker lists built-in and library integrations together, and enabling a library integration copies it into the profile. A profile whose copy is unchanged while the library has moved on shows an update in its settings. Removing an integration from the library leaves existing copies alone, and it returns only if a profile changes its copy. Library sync state lives in `<dataDir>/integration-sync.json`.
+The integration catalog is the built-in integrations plus every agent-written integration in any loaded profile. Agent-written entries have ids of the form `<profileId>/<name>`, so two profiles can each have their own `linear`. Adding an integration to a profile, from the web app or through the agent's `add_integration` tool, copies its folder exactly. The `integration_copies` table in SQLite records where each copy came from and the source folder's hash at copy time. A profile whose copy is unchanged while its source has changed shows an update in its settings.
 
 ## Commands
 

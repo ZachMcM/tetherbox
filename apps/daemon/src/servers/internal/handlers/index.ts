@@ -1,11 +1,13 @@
 import type { InternalApiHandlers } from "@tetherbox/core";
 import type { LlmOAuth } from "../../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
+import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
+import { createIntegrationCopyHandlers } from "./integrations.ts";
 import { createNotifyHandlers } from "./notify.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationHandlers } from "./profile.ts";
@@ -21,6 +23,7 @@ export interface InternalHandlerDeps {
   turns: TurnRunner;
   poller: Poller;
   reminders: ReminderStore;
+  catalog: IntegrationCatalog;
 }
 
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {
@@ -30,6 +33,7 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
     secrets: createSecretCheckHandlers(deps),
     profile: createProfileValidationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),
+    integrations: createIntegrationCopyHandlers(deps),
     reminders: createReminderHandlers(deps),
     proxy: createProxyHandlers(deps),
   };

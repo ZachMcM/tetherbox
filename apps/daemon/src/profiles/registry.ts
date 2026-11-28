@@ -122,7 +122,7 @@ export async function loadIntegrationDirs({
         integrationPath({ id: entry.name, kind }),
         profileLayout.integrationManifest,
       );
-      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind} so other profiles can enable it`;
+      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind} so other profiles can add it`;
 
       try {
         const parsed = integrationFromManifestSchema(entry.name, kind).safeParse(

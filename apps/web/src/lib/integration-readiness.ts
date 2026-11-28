@@ -115,7 +115,7 @@ export function selectInstallEntries(
   installRunner: { readonly jobs: Readonly<Record<string, CliInstallJobState>> },
 ): IntegrationCliStatusEntry[] {
   return integrations.flatMap((integration) => {
-    const entry = readinessById.get(integration.id)?.cliEntry;
+    const entry = readinessById.get(integration.catalogId)?.cliEntry;
 
     if (entry === undefined) {
       return [];
@@ -185,7 +185,7 @@ export function validateSelectedIntegrationConfig(
   const cleaned: Record<string, Record<string, string>> = {};
 
   for (const integration of integrations) {
-    if (!selectedSet.has(integration.id)) {
+    if (!selectedSet.has(integration.catalogId)) {
       continue;
     }
 
@@ -227,7 +227,7 @@ export function countIncompleteVmItems(
   let count = 0;
 
   for (const integration of integrations) {
-    const readiness = readinessById.get(integration.id);
+    const readiness = readinessById.get(integration.catalogId);
 
     if (readiness === undefined) {
       continue;

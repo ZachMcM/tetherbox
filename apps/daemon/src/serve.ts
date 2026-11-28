@@ -45,12 +45,16 @@ export async function serveDaemon(
 
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
-  const catalog = new IntegrationCatalog(config.dataDir);
+  const registry = new ProfileRegistry(config.profilesDir);
+  const catalog = new IntegrationCatalog({
+    registry,
+    copies: db.integrationCopies,
+    records: db.profiles,
+  });
   const agentRunner = new AgentProcessRunner(config.agent.user);
   const cliStatus = new CliStatusProbe({ runner: agentRunner, catalog });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, catalog, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, catalog, events });
-  const registry = new ProfileRegistry(config.profilesDir);
   const scheduler = new Scheduler((profile, name, job) => {
     turns.enqueue(
       profile.id,
@@ -94,16 +98,12 @@ export async function serveDaemon(
     onProfileReloaded: async (profile) => {
       await importProfileRecord({ profile, table: db.profiles });
 
-      return [...scheduler.sync(profile), ...(await catalog.sync(profile))];
+      return scheduler.sync(profile);
     },
   });
 
   const reloadAll = async () => {
-    const issues = [
-      ...(await migrateToIntegrations(config)),
-      ...(await catalog.load()),
-      ...(await registry.loadAll()),
-    ];
+    const issues = [...(await migrateToIntegrations(config)), ...(await registry.loadAll())];
 
     await reconcileProfileRecords({
       profilesDir: config.profilesDir,
@@ -112,10 +112,6 @@ export async function serveDaemon(
     });
 
     issues.push(...scheduler.syncAll(registry.all()));
-
-    for (const profile of registry.all()) {
-      issues.push(...(await catalog.sync(profile)));
-    }
 
     for (const issue of issues) {
       console.warn(`${issue.file}: ${issue.message}`);
@@ -136,6 +132,7 @@ export async function serveDaemon(
     turns,
     poller,
     reminders,
+    catalog,
   });
   const publicServer = serve({
     fetch: createPublicServer({ registry, secrets, turns }).fetch,

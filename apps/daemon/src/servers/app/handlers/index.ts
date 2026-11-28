@@ -53,7 +53,12 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
 
   return {
     settings: createSettingsHandlers({ settings: db.settings }),
-    profiles: createProfileHandlers({ ...deps, sessions: db.sessions, records: db.profiles }),
+    profiles: createProfileHandlers({
+      ...deps,
+      sessions: db.sessions,
+      records: db.profiles,
+      integrationCopies: db.integrationCopies,
+    }),
     integrations: createIntegrationHandlers(deps),
     clis: createCliHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),

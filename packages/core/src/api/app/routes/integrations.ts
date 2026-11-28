@@ -14,7 +14,6 @@ export interface IntegrationHandlers {
     integrationId: string,
     input: CheckIntegrationConnectionInput,
   ): Promise<IntegrationConnectionCheckResult>;
-  removeFromLibrary(integrationId: string): Promise<void>;
 }
 
 export function createIntegrationRoutes(handlers: IntegrationHandlers) {
@@ -29,10 +28,5 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
           await handlers.checkConnection(c.req.valid("param").integrationId, c.req.valid("json")),
           200,
         ),
-    )
-    .delete("/integrations/:integrationId", zValidator("param", integrationIdParam), async (c) => {
-      await handlers.removeFromLibrary(c.req.valid("param").integrationId);
-
-      return c.body(null, 204);
-    });
+    );
 }

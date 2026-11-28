@@ -30,7 +30,7 @@ export function useIntegrationSetupState() {
 
     for (const integration of integrations) {
       map.set(
-        integration.id,
+        integration.catalogId,
         getIntegrationReadiness(integration, {
           secrets: secretsQuery.data?.secrets,
           oauthLogins: oauthStatusQuery.data?.logins,

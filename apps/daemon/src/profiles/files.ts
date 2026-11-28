@@ -14,8 +14,8 @@ import {
 import { z } from "zod";
 import { isMissing } from "../file-store.ts";
 import { commitAll, commitFile, initRepo } from "./git-repo.ts";
-import { loadProfile } from "./registry.ts";
-import type { IntegrationCatalog } from "./integration-catalog.ts";
+import type { CatalogIntegration, IntegrationCatalog } from "./integration-catalog.ts";
+import { loadProfile, type LoadedProfile } from "./registry.ts";
 
 function isAlreadyExists(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "EEXIST";
@@ -57,6 +57,22 @@ export async function writeProfileMemoryFile(profileDir: string, content: string
   await writeFile(join(profileDir, profileLayout.memory), content);
 }
 
+export async function addBuiltinToProfileConfig(
+  profile: Pick<LoadedProfile, "dir" | "config">,
+  integrationId: string,
+): Promise<void> {
+  await writeProfileConfigFile(profile.dir, {
+    ...profile.config,
+    integrations: [...new Set([...profile.config.integrations, integrationId])],
+  });
+}
+
+function builtinIds(integrations: readonly CatalogIntegration[]): string[] {
+  return integrations
+    .filter((integration) => integration.source.kind === "builtin")
+    .map((integration) => integration.id);
+}
+
 export async function createProfileOnDisk({
   profilesDir,
   catalog,
@@ -66,9 +82,15 @@ export async function createProfileOnDisk({
   catalog: IntegrationCatalog;
   input: CreateProfileInput;
 }): Promise<ProfileConfig> {
-  const selectedIntegrations = catalog.resolve(input.integrations);
+  const selected = catalog.resolve(input.integrations);
+  const paths = new Set(selected.map((integration) => integrationPath(integration)));
+
+  if (paths.size < selected.length) {
+    throw new RpcError(400, "pick at most one integration with each name");
+  }
+
   const profileConfig = profileConfigSchema.parse({
-    integrations: selectedIntegrations.map((integration) => integration.id),
+    integrations: builtinIds(selected),
     integrationConfig: input.integrationConfig,
   });
   const profileDir = join(profilesDir, input.id);
@@ -89,7 +111,7 @@ export async function createProfileOnDisk({
     await writeProfileConfigFile(profileDir, profileConfig);
     await writeFile(join(profileDir, profileLayout.memory), `# ${input.name}\n`);
 
-    for (const integration of selectedIntegrations) {
+    for (const integration of selected) {
       await catalog.copyInto({ profileId: input.id, profileDir, integration });
     }
 
@@ -126,34 +148,40 @@ export async function updateProfileOnDisk({
     throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
   }
 
-  const current = load.profile.config;
-  const currentIntegrationIds = catalog.enabledIds(load.profile);
-  const resolvedIntegrations = catalog.resolve(input.integrations ?? currentIntegrationIds);
-  const nextIntegrationSet = new Set(resolvedIntegrations.map((integration) => integration.id));
-  const updated = profileConfigSchema.parse({
-    integrations: resolvedIntegrations.map((integration) => integration.id),
-    integrationConfig: input.integrationConfig ?? current.integrationConfig,
-  });
-
-  for (const integration of resolvedIntegrations) {
-    const destination = join(profileDir, integrationPath(integration));
-
-    if (!(await pathExists(destination))) {
-      await catalog.copyInto({ profileId: id, profileDir, integration });
-    }
-  }
+  const profile = load.profile;
+  let integrationIds = profile.config.integrations;
 
   if (input.integrations !== undefined) {
-    const removedIds = currentIntegrationIds.filter(
-      (integrationId) => !nextIntegrationSet.has(integrationId),
-    );
+    const requested = catalog.resolve(input.integrations);
 
-    for (const integration of catalog.all()) {
-      if (removedIds.includes(integration.id)) {
-        await rm(join(profileDir, integrationPath(integration)), { recursive: true, force: true });
+    for (const integration of requested) {
+      if (integration.source.kind === "agent" && integration.source.profileId !== id) {
+        throw new RpcError(400, `"${integration.id}" is in another profile; add it to copy it`);
+      }
+
+      if (
+        integration.source.kind === "builtin" &&
+        !(await pathExists(join(profileDir, integrationPath(integration))))
+      ) {
+        await catalog.copyInto({ profileId: id, profileDir, integration });
       }
     }
+
+    const requestedIds = new Set(requested.map((integration) => integration.catalogId));
+
+    for (const integration of catalog.ownedBy(profile)) {
+      if (!requestedIds.has(integration.catalogId)) {
+        await catalog.remove({ profile, integration });
+      }
+    }
+
+    integrationIds = builtinIds(requested);
   }
+
+  const updated = profileConfigSchema.parse({
+    integrations: integrationIds,
+    integrationConfig: input.integrationConfig ?? profile.config.integrationConfig,
+  });
 
   await writeProfileConfigFile(profileDir, updated);
 

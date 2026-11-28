@@ -123,6 +123,5 @@ export function createIntegrationHandlers({
         error: detail !== "" ? detail : `Check exited with code ${result.code}`,
       };
     },
-    removeFromLibrary: (integrationId) => catalog.remove(integrationId),
   };
 }

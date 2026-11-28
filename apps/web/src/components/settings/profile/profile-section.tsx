@@ -34,6 +34,7 @@ export function ProfileSettingsSection({
   const applyProfileUpdate = (data: { profile: ProfileDetail }) => {
     queryClient.setQueryData(queryKeys.profile(profileId), data);
     void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
   };
 
   if (profileQuery.isPending) {

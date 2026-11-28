@@ -1,55 +1,30 @@
 import { createHash, type Hash } from "node:crypto";
-import {
-  cp,
-  lstat,
-  mkdir,
-  readdir,
-  readFile,
-  readlink,
-  rename,
-  rm,
-  writeFile,
-} from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
+import { cp, lstat, mkdir, readdir, readFile, readlink, realpath, rm } from "node:fs/promises";
+import { basename, join } from "node:path";
 import {
   RpcError,
+  integrationKindDirs,
   integrationPath,
-  type ProfileIssue,
   type Integration,
   type IntegrationCli,
   type IntegrationCliAuth,
   type IntegrationSource,
   type IntegrationSummary,
+  type ProfileId,
 } from "@tetherbox/core";
 import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tetherbox/starters";
-import { z } from "zod";
+import type { IntegrationCopyTable } from "../db/integration-copies.ts";
+import type { ProfileTable } from "../db/profiles.ts";
 import { isMissing } from "../file-store.ts";
-import { commitAll, initRepo } from "./git-repo.ts";
-import { describe, loadIntegrationDirs, type LoadedProfile } from "./registry.ts";
+import { addBuiltinToProfileConfig } from "./files.ts";
+import type { LoadedProfile, ProfileRegistry } from "./registry.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
-export const LIBRARY_DIR_NAME = "library";
-export const SYNC_STATE_FILE_NAME = "integration-sync.json";
-
-export const syncStateSchema = z.object({
-  seen: z.record(z.string(), z.record(z.string(), z.string())),
-  removed: z.array(z.string()),
-});
-
-type SyncState = z.infer<typeof syncStateSchema>;
-
-const EMPTY_SYNC_STATE: SyncState = { seen: {}, removed: [] };
-
-function withSeen(
-  state: SyncState,
-  profileId: string,
-  seen: Readonly<Record<string, string>>,
-): SyncState {
-  return { ...state, seen: { ...state.seen, [profileId]: { ...state.seen[profileId], ...seen } } };
-}
-
-type CatalogIntegration = Integration & { readonly source: IntegrationSource };
+export type CatalogIntegration = Integration & {
+  readonly catalogId: string;
+  readonly source: IntegrationSource;
+};
 
 interface CliAuthIntegration {
   readonly integrationId: string;
@@ -88,7 +63,7 @@ async function addDirToHash(hash: Hash, dir: string, prefix: string): Promise<vo
   }
 }
 
-export async function hashDir(dir: string): Promise<string> {
+async function hashDir(dir: string): Promise<string> {
   const hash = createHash("sha256");
 
   await addDirToHash(hash, dir, "");
@@ -96,19 +71,87 @@ export async function hashDir(dir: string): Promise<string> {
   return hash.digest("hex");
 }
 
+async function pathExists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+
+    return true;
+  } catch (error) {
+    if (isMissing(error)) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+async function hashDirIfPresent(dir: string): Promise<string | undefined> {
+  try {
+    return await hashDir(dir);
+  } catch (error) {
+    if (isMissing(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * Agent runs own profile directories, so a kind directory such as `skills/` may be a symlink
+ * planted to redirect the daemon's writes. Resolve it and refuse anything outside the profile.
+ */
+async function profileDestination(
+  profileDir: string,
+  integration: Pick<Integration, "id" | "kind">,
+): Promise<string> {
+  const kindDir = join(profileDir, integrationKindDirs[integration.kind]);
+
+  await mkdir(kindDir, { recursive: true });
+
+  if (
+    (await realpath(kindDir)) !==
+    join(await realpath(profileDir), integrationKindDirs[integration.kind])
+  ) {
+    throw new RpcError(409, `${kindDir} must be a directory inside the profile`);
+  }
+
+  return join(kindDir, integration.id);
+}
+
+function agentCatalogId(profileId: ProfileId, name: string): string {
+  return `${profileId}/${name}`;
+}
+
+function isSameIntegration(
+  a: Pick<Integration, "id" | "kind">,
+  b: Pick<Integration, "id" | "kind">,
+): boolean {
+  return a.id === b.id && a.kind === b.kind;
+}
+
+/**
+ * Built-in integrations plus every agent-written integration in a loaded profile. Copies between
+ * profiles are exact, and `integration_copies` records where each copy came from.
+ */
 export class IntegrationCatalog {
-  readonly #libraryDir: string;
-  readonly #stagingDir: string;
-  readonly #syncStatePath: string;
-  #library = new Map<string, Integration>();
-  #libraryHashes = new Map<string, string>();
-  #syncState: SyncState = EMPTY_SYNC_STATE;
+  readonly #registry: ProfileRegistry;
+  readonly #copies: IntegrationCopyTable;
+  readonly #records: ProfileTable;
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(dataDir: string) {
-    this.#libraryDir = join(dataDir, LIBRARY_DIR_NAME);
-    this.#stagingDir = join(dataDir, "library-staging");
-    this.#syncStatePath = join(dataDir, SYNC_STATE_FILE_NAME);
+  constructor({
+    registry,
+    copies,
+    records,
+  }: {
+    registry: ProfileRegistry;
+    copies: IntegrationCopyTable;
+    records: ProfileTable;
+  }) {
+    this.#registry = registry;
+    this.#copies = copies;
+    this.#records = records;
   }
 
   #serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -122,307 +165,248 @@ export class IntegrationCatalog {
     return next;
   }
 
-  async #readSyncState(): Promise<SyncState> {
-    try {
-      return syncStateSchema.parse(JSON.parse(await readFile(this.#syncStatePath, "utf8")));
-    } catch (error) {
-      if (isMissing(error)) {
-        return EMPTY_SYNC_STATE;
-      }
-
-      throw error;
-    }
-  }
-
-  async #saveSyncState(update: (state: SyncState) => SyncState): Promise<void> {
-    const merged = update(await this.#readSyncState().catch(() => EMPTY_SYNC_STATE));
-    const tempPath = `${this.#syncStatePath}.${process.pid}.tmp`;
-
-    await writeFile(tempPath, `${JSON.stringify(merged, null, 2)}\n`);
-    await rename(tempPath, this.#syncStatePath);
-    this.#syncState = merged;
-  }
-
-  load(): Promise<ProfileIssue[]> {
-    return this.#serialize(async () => {
-      await mkdir(this.#libraryDir, { recursive: true });
-      await initRepo(this.#libraryDir);
-
-      const issues: ProfileIssue[] = [];
-      const loaded = await loadIntegrationDirs({
-        root: this.#libraryDir,
-        issues,
-        skip: (id) => getBuiltinIntegration(id) !== undefined,
-      });
-
-      this.#library = new Map(loaded.map((integration) => [integration.id, integration]));
-      this.#libraryHashes = new Map();
-
-      for (const integration of loaded) {
-        this.#libraryHashes.set(
-          integration.id,
-          await hashDir(join(this.#libraryDir, integrationPath(integration))),
-        );
-      }
-
-      try {
-        this.#syncState = await this.#readSyncState();
-      } catch (error) {
-        this.#syncState = EMPTY_SYNC_STATE;
-        issues.push({
-          file: this.#syncStatePath,
-          message: `resetting library sync state: ${describe(error)}`,
-        });
-      }
-
-      return issues;
-    });
-  }
-
-  async #copyToLibrary(source: string, integration: Integration): Promise<void> {
-    const staging = join(this.#stagingDir, integrationPath(integration));
-    const destination = join(this.#libraryDir, integrationPath(integration));
-
-    try {
-      await rm(staging, { recursive: true, force: true });
-      await cp(source, staging, { recursive: true, verbatimSymlinks: true, filter: isCopied });
-      await rm(destination, { recursive: true, force: true });
-      await mkdir(dirname(destination), { recursive: true });
-      await rename(staging, destination);
-    } finally {
-      await rm(staging, { recursive: true, force: true });
-    }
-  }
-
-  sync(profile: LoadedProfile): Promise<ProfileIssue[]> {
-    return this.#serialize(async () => {
-      const issues: ProfileIssue[] = [];
-      const seen: Record<string, string> = {};
-      const restored: string[] = [];
-
-      for (const integration of profile.authoredIntegrations) {
-        const source = join(profile.dir, integrationPath(integration));
-
-        if (getBuiltinIntegration(integration.id) !== undefined) {
-          issues.push({
-            file: source,
-            message: `"${integration.id}" is a built-in integration id; rename this ${integration.kind} to share it with other profiles`,
-          });
-          continue;
-        }
-
-        const existing = this.#library.get(integration.id);
-
-        if (existing !== undefined && existing.kind !== integration.kind) {
-          issues.push({
-            file: source,
-            message: `the library already has a ${existing.kind} named "${integration.id}"; rename this ${integration.kind} to share it with other profiles`,
-          });
-          continue;
-        }
-
-        try {
-          const contentHash = await hashDir(source);
-          const removed = this.#syncState.removed.includes(integration.id);
-          const seenHash = this.#syncState.seen[profile.id]?.[integration.id];
-
-          if (seenHash === undefined && existing !== undefined) {
-            seen[integration.id] = contentHash;
-            continue;
-          }
-
-          if (seenHash === contentHash && (existing !== undefined || removed)) {
-            continue;
-          }
-
-          await this.#copyToLibrary(source, integration);
-          this.#library.set(integration.id, integration);
-          this.#libraryHashes.set(integration.id, contentHash);
-          seen[integration.id] = contentHash;
-
-          if (removed) {
-            restored.push(integration.id);
-          }
-        } catch (error) {
-          issues.push({
-            file: source,
-            message: `could not copy into the integration library: ${describe(error)}`,
-          });
-        }
-      }
-
-      if (Object.keys(seen).length === 0) {
-        return issues;
-      }
-
-      try {
-        await commitAll(this.#libraryDir, `Sync from profile ${profile.id}`);
-        await this.#saveSyncState((state) => ({
-          ...withSeen(state, profile.id, seen),
-          removed: state.removed.filter((id) => !restored.includes(id)),
-        }));
-      } catch (error) {
-        issues.push({
-          file: this.#libraryDir,
-          message: `could not record the integration library sync: ${describe(error)}`,
-        });
-      }
-
-      return issues;
-    });
-  }
-
   all(): CatalogIntegration[] {
     return [
-      ...builtinIntegrations.map((integration) => ({ ...integration, source: "builtin" as const })),
-      ...[...this.#library.values()]
-        .toSorted((a, b) => a.name.localeCompare(b.name))
-        .map((integration) => ({ ...integration, source: "agent" as const })),
+      ...builtinIntegrations.map((integration) => ({
+        ...integration,
+        catalogId: integration.id,
+        source: { kind: "builtin" as const },
+      })),
+      ...this.#registry.all().flatMap((profile) => this.#authoredEntries(profile)),
     ];
   }
 
-  get(id: string): CatalogIntegration | undefined {
-    const builtin = getBuiltinIntegration(id);
-
-    if (builtin !== undefined) {
-      return { ...builtin, source: "builtin" };
-    }
-
-    const library = this.#library.get(id);
-
-    return library === undefined ? undefined : { ...library, source: "agent" };
+  #authoredEntries(profile: LoadedProfile): CatalogIntegration[] {
+    return profile.authoredIntegrations
+      .toSorted((a, b) => a.name.localeCompare(b.name))
+      .map((integration) => ({
+        ...integration,
+        catalogId: agentCatalogId(profile.id, integration.id),
+        source: { kind: "agent" as const, profileId: profile.id },
+      }));
   }
 
-  resolve(ids: readonly string[]): CatalogIntegration[] {
-    return [...new Set(ids)].map((id) => {
-      const integration = this.get(id);
+  get(catalogId: string): CatalogIntegration | undefined {
+    return this.all().find((integration) => integration.catalogId === catalogId);
+  }
+
+  resolve(catalogIds: readonly string[]): CatalogIntegration[] {
+    return [...new Set(catalogIds)].map((catalogId) => {
+      const integration = this.get(catalogId);
 
       if (integration === undefined) {
-        throw new RpcError(400, `unknown integration "${id}"`);
+        throw new RpcError(400, `unknown integration "${catalogId}"`);
       }
 
       return integration;
     });
   }
 
-  enabledIds(profile: LoadedProfile): string[] {
-    const sharedAuthoredIds = profile.authoredIntegrations
-      .filter((integration) => this.#library.get(integration.id)?.kind === integration.kind)
-      .map((integration) => integration.id);
+  /** The integrations a profile has: its enabled built-ins and every integration in its folders. */
+  ownedBy(profile: LoadedProfile): CatalogIntegration[] {
+    const builtins = profile.config.integrations.flatMap((id) => {
+      const integration = getBuiltinIntegration(id);
 
-    return [...new Set([...profile.config.integrations, ...sharedAuthoredIds])].filter(
-      (id) => this.get(id) !== undefined,
+      return integration === undefined
+        ? []
+        : [{ ...integration, catalogId: id, source: { kind: "builtin" as const } }];
+    });
+
+    return [...builtins, ...this.#authoredEntries(profile)];
+  }
+
+  enabledIds(profile: LoadedProfile): string[] {
+    return this.ownedBy(profile).map((integration) => integration.catalogId);
+  }
+
+  has(profile: LoadedProfile, integration: Pick<Integration, "id" | "kind">): boolean {
+    return this.ownedBy(profile).some((owned) => isSameIntegration(owned, integration));
+  }
+
+  #cliOwner(integrationId: string): CatalogIntegration | undefined {
+    return this.all().find(
+      (integration) => integration.id === integrationId && integration.cli !== undefined,
     );
   }
 
-  getCliAuth(id: string): CliAuthIntegration | undefined {
-    const cli = this.get(id)?.cli;
-
-    return cli?.auth === undefined
-      ? undefined
-      : { integrationId: id, cli: { ...cli, auth: cli.auth } };
+  getCli(integrationId: string): IntegrationCli | undefined {
+    return this.#cliOwner(integrationId)?.cli;
   }
 
-  copyInto({
+  getCliAuth(integrationId: string): CliAuthIntegration | undefined {
+    const cli = this.getCli(integrationId);
+
+    return cli?.auth === undefined ? undefined : { integrationId, cli: { ...cli, auth: cli.auth } };
+  }
+
+  /** CLI-backed integrations, one per integration id, preferring built-ins. */
+  clis(): (CatalogIntegration & { readonly cli: IntegrationCli })[] {
+    const seen = new Set<string>();
+
+    return this.all().flatMap((integration) => {
+      if (integration.cli === undefined || seen.has(integration.id)) {
+        return [];
+      }
+
+      seen.add(integration.id);
+
+      return [{ ...integration, cli: integration.cli }];
+    });
+  }
+
+  #sourceDir(integration: CatalogIntegration): string | undefined {
+    if (integration.source.kind === "builtin") {
+      return join(templatesDir, integrationPath(integration));
+    }
+
+    const profile = this.#registry.get(integration.source.profileId);
+
+    return profile === undefined ? undefined : join(profile.dir, integrationPath(integration));
+  }
+
+  async #copyInto({
     profileId,
     profileDir,
     integration,
   }: {
-    profileId: string;
+    profileId: ProfileId;
     profileDir: string;
     integration: CatalogIntegration;
   }): Promise<void> {
-    const path = integrationPath(integration);
-    const destination = join(profileDir, path);
+    const source = this.#sourceDir(integration);
 
-    if (integration.source === "builtin") {
-      return cp(join(templatesDir, path), destination, { recursive: true });
+    if (source === undefined) {
+      throw new RpcError(404, `the profile that wrote "${integration.id}" no longer exists`);
     }
 
-    return this.#serialize(async () => {
-      await rm(destination, { recursive: true, force: true });
-      await cp(join(this.#libraryDir, path), destination, {
-        recursive: true,
-        verbatimSymlinks: true,
+    const destination = await profileDestination(profileDir, integration);
+
+    await rm(destination, { recursive: true, force: true });
+    await cp(source, destination, { recursive: true, verbatimSymlinks: true, filter: isCopied });
+
+    if (integration.source.kind === "agent") {
+      this.#copies.upsert({
+        profileId,
+        name: integration.id,
+        kind: integration.kind,
+        sourceProfileId: integration.source.profileId,
+        sourceHash: await hashDir(source),
       });
+    }
+  }
 
-      const contentHash = await hashDir(destination);
+  /** Copies a catalog entry's folder into a new profile directory and records where it came from. */
+  copyInto(input: {
+    profileId: ProfileId;
+    profileDir: string;
+    integration: CatalogIntegration;
+  }): Promise<void> {
+    return this.#serialize(() => this.#copyInto(input));
+  }
 
-      await this.#saveSyncState((state) =>
-        withSeen(state, profileId, { [integration.id]: contentHash }),
-      );
+  /** Copies a catalog entry into a loaded profile. The caller reloads the profile afterwards. */
+  copyIntegration({
+    target,
+    integrationId,
+  }: {
+    target: LoadedProfile;
+    integrationId: string;
+  }): Promise<CatalogIntegration> {
+    return this.#serialize(async () => {
+      const integration = this.get(integrationId);
+
+      if (integration === undefined) {
+        throw new RpcError(404, `unknown integration "${integrationId}"`);
+      }
+
+      if (integration.source.kind === "agent" && integration.source.profileId === target.id) {
+        throw new RpcError(409, `"${integration.id}" is already in this profile`);
+      }
+
+      if (await pathExists(join(target.dir, integrationPath(integration)))) {
+        throw new RpcError(
+          409,
+          `"${integration.id}" already exists in ${this.profileName(target.id)}; remove it first`,
+        );
+      }
+
+      await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
+
+      if (integration.source.kind === "builtin") {
+        await addBuiltinToProfileConfig(target, integration.id);
+      }
+
+      return integration;
     });
   }
 
   async updatesFor(profile: LoadedProfile): Promise<string[]> {
     const updates: string[] = [];
 
-    for (const id of this.enabledIds(profile)) {
-      const integration = this.#library.get(id);
-      const seenHash = this.#syncState.seen[profile.id]?.[id];
+    for (const copy of this.#copies.listForProfile(profile.id)) {
+      const source = this.#registry.get(copy.sourceProfileId);
 
-      if (
-        integration === undefined ||
-        seenHash === undefined ||
-        seenHash === this.#libraryHashes.get(id)
-      ) {
+      if (source === undefined) {
         continue;
       }
 
-      try {
-        if ((await hashDir(join(profile.dir, integrationPath(integration)))) === seenHash) {
-          updates.push(id);
-        }
-      } catch (error) {
-        if (!isMissing(error)) {
-          throw error;
-        }
+      const path = integrationPath({ id: copy.name, kind: copy.kind });
+      const copyHash = await hashDirIfPresent(join(profile.dir, path));
+      const sourceHash = await hashDirIfPresent(join(source.dir, path));
+
+      if (
+        copyHash === copy.sourceHash &&
+        sourceHash !== undefined &&
+        sourceHash !== copy.sourceHash
+      ) {
+        updates.push(agentCatalogId(profile.id, copy.name));
       }
     }
 
     return updates;
   }
 
-  updateProfileCopy({
+  async updateProfileCopy({
     profile,
     integrationId,
   }: {
     profile: LoadedProfile;
     integrationId: string;
   }): Promise<void> {
-    const integration = this.get(integrationId);
+    const owned = this.ownedBy(profile).find(
+      (integration) => integration.catalogId === integrationId,
+    );
+    const copy =
+      owned === undefined
+        ? undefined
+        : this.#copies
+            .listForProfile(profile.id)
+            .find((row) => isSameIntegration({ id: row.name, kind: row.kind }, owned));
+    const source =
+      copy === undefined ? undefined : this.get(agentCatalogId(copy.sourceProfileId, copy.name));
 
-    if (integration?.source !== "agent" || !this.enabledIds(profile).includes(integrationId)) {
-      throw new RpcError(
-        400,
-        `"${integrationId}" is not a library integration enabled in this profile`,
-      );
+    if (source === undefined || source.kind !== copy?.kind) {
+      throw new RpcError(400, `"${integrationId}" is not a copy from another profile`);
     }
 
-    return this.copyInto({ profileId: profile.id, profileDir: profile.dir, integration });
+    await this.#serialize(() =>
+      this.#copyInto({ profileId: profile.id, profileDir: profile.dir, integration: source }),
+    );
   }
 
-  remove(integrationId: string): Promise<void> {
-    return this.#serialize(async () => {
-      const integration = this.#library.get(integrationId);
-
-      if (integration === undefined) {
-        throw new RpcError(404, `"${integrationId}" is not in the integration library`);
-      }
-
-      await rm(join(this.#libraryDir, integrationPath(integration)), {
+  async remove({
+    profile,
+    integration,
+  }: {
+    profile: LoadedProfile;
+    integration: CatalogIntegration;
+  }): Promise<void> {
+    await this.#serialize(async () => {
+      await rm(await profileDestination(profile.dir, integration), {
         recursive: true,
         force: true,
       });
-      await commitAll(this.#libraryDir, `Remove ${integrationId}`);
-      this.#library.delete(integrationId);
-      this.#libraryHashes.delete(integrationId);
-      await this.#saveSyncState((state) => ({
-        ...state,
-        removed: state.removed.includes(integrationId)
-          ? state.removed
-          : [...state.removed, integrationId],
-      }));
+      this.#copies.delete({ profileId: profile.id, kind: integration.kind, name: integration.id });
     });
   }
 
@@ -434,5 +418,9 @@ export class IntegrationCatalog {
         : {}),
       hasConnectionCheck: connectionCheck !== undefined,
     }));
+  }
+
+  profileName(id: ProfileId): string {
+    return this.#records.get(id).name;
   }
 }

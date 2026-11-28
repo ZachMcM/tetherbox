@@ -36,13 +36,11 @@ export class CliInstallJobs {
   start(integrationId: string): CliInstallJobState {
     this.#jobs.prune();
 
-    const integration = this.#catalog.get(integrationId);
+    const cli = this.#catalog.getCli(integrationId);
 
-    if (integration?.cli === undefined) {
+    if (cli === undefined) {
       throw new RpcError(400, `integration "${integrationId}" does not define a CLI`);
     }
-
-    const { cli } = integration;
 
     if (cli.install === undefined) {
       throw new RpcError(400, `CLI "${cli.binary}" does not support automatic installation`);

@@ -7,6 +7,8 @@ description: Wrap a mature CLI as a markdown skill invoked through bash.
 
 Use a CLI skill (`skills/<name>/SKILL.md`) when a tool has a clean headless CLI and its credentials can live in the agent user's home directory.
 
+Before writing one, call `list_integrations`. If the user wants an integration that already exists in another profile, call `add_integration` with its id instead of writing it again. The copy is exact, so later edits in the source profile show up as updates in this profile's settings.
+
 If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service only exposes an HTTP API, write a TypeScript module instead (see the `write-module` skill).
 
 ## Inspect the CLI first
@@ -23,7 +25,7 @@ External CLIs manage their own auth state under the `tetherbox-agent` user's hom
 - Never store credentials in `SKILL.md`, `profile.json`, or memory.
 - Document the CLI's non-interactive status check (such as `gh auth status` or `claude auth status`) in the skill and run it when commands fail with auth errors.
 - When authentication is missing or expired, direct the user to sign in:
-  - For a CLI that has an integration with a login command (built-in or in the integration library): call `request_auth` with kind `cli-login` and the integration id, then end your turn.
+  - For a CLI that has an integration with a login command (built-in or written in any profile): call `request_auth` with kind `cli-login` and the integration id, then end your turn.
   - For any other wrapped CLI: run the login command on the VM as `tetherbox-agent` over `tetherbox ssh` so credentials land in `tetherbox-agent`'s home directory.
 - Some CLIs (such as Tailscale- or SSH-connected tools like `rex`, `paseo`, or `opencode`) have no login step and only need a remote host or URL. Ask the user for that non-secret host or URL once, store it in `profile.json` under `integrationConfig.<name>` (not in `MEMORY.md`, which gets summarized), and reference that config key in `skills/<name>/SKILL.md`.
 
@@ -53,7 +55,7 @@ Keep recipes short and verified against the installed version on the VM.
 
 ## Manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. It tells the web app how to install and sign in to the CLI when another profile enables this skill. Do not include `id` or `kind`; the directory path sets both.
+Write `skills/<name>/integration.json` next to `SKILL.md`. It tells the web app how to install and sign in to the CLI when another profile adds this skill. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
