@@ -223,11 +223,20 @@ function CliLoginCard({
       : entry?.status.kind === "installed" &&
         (entry.status.auth === "authenticated" || entry.status.auth === "none");
   const label = entry?.name ?? request.integration;
+  const installOnly = entry?.hasAuth === false;
 
-  useNotifyWhenCompleted(done, `Signed in to ${label}.`, onComplete);
+  useNotifyWhenCompleted(
+    done,
+    installOnly ? `Installed ${label}.` : `Signed in to ${label}.`,
+    onComplete,
+  );
 
   return (
-    <CardShell title={`Sign in to ${label}`} reason={reason} done={done}>
+    <CardShell
+      title={installOnly ? `Install ${label}` : `Sign in to ${label}`}
+      reason={reason}
+      done={done}
+    >
       {entry !== undefined ? (
         <CliAuthFlowPanel entry={entry} installRunner={installRunner} showStatusBadge={false} />
       ) : (

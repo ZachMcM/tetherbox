@@ -1,6 +1,5 @@
 import {
   integrationPath,
-  jobPath,
   RpcError,
   webhookPath,
   type IntegrationSetup,
@@ -17,9 +16,15 @@ import { requireProfile } from "../../app/handlers/require-profile.ts";
 
 function setupFor(integration: CatalogIntegration): IntegrationSetup {
   return {
-    secrets: integration.secrets.map((secret) => secret.key),
+    secrets: integration.secrets,
     oauthPreset: integration.oauthPreset ?? null,
-    cliLogin: integration.cli?.auth !== undefined,
+    cli:
+      integration.cli === undefined
+        ? null
+        : {
+            install: integration.cli.install !== undefined,
+            login: integration.cli.auth !== undefined,
+          },
     setupNote: integration.setupNote ?? null,
   };
 }
@@ -72,10 +77,9 @@ export function createRunIntegrationHandlers({
       const job = catalogJobs(registry).find((entry) => entry.catalogId === integrationId);
 
       if (job !== undefined) {
-        await copyJob({ job, target });
-        await reloadRunProfile(run.profileId);
+        const path = await copyJob({ job, target });
 
-        const path = jobPath(job);
+        await reloadRunProfile(run.profileId);
 
         return job.kind === "cron"
           ? { kind: job.kind, name: job.name, path }

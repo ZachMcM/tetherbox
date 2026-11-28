@@ -84,13 +84,11 @@ export function defaultBuddy(profileId: string): Buddy {
   };
 }
 
-export const jobKindSchema = z.enum(["cron", "webhook"]);
-export type JobKind = z.infer<typeof jobKindSchema>;
-
 export const jobKindDirs = {
   cron: profileLayout.cronDir,
   webhook: profileLayout.webhooksDir,
-} as const satisfies Record<JobKind, string>;
+} as const;
+export type JobKind = keyof typeof jobKindDirs;
 
 export function jobPath(job: { kind: JobKind; name: string }) {
   return `${jobKindDirs[job.kind]}/${job.name}.json` as const;

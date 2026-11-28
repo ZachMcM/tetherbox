@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { IntegrationKind } from "../../integration.ts";
+import type { IntegrationKind, IntegrationSecret } from "../../integration.ts";
 import type { OAuthPresetId } from "../../oauth.ts";
 import type { JobKind } from "../../profile.ts";
 
@@ -30,9 +30,9 @@ export type CopiedIntegration =
   | { kind: "webhook"; name: string; path: string; url: string };
 
 export interface IntegrationSetup {
-  secrets: string[];
+  secrets: IntegrationSecret[];
   oauthPreset: OAuthPresetId | null;
-  cliLogin: boolean;
+  cli: { install: boolean; login: boolean } | null;
   setupNote: string | null;
 }
 

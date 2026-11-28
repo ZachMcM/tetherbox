@@ -2,7 +2,6 @@ import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   modelSelectionSchema,
-  parseIntegrationConfig,
   profileConfigSchema,
   profileLayout,
   RpcError,
@@ -13,20 +12,24 @@ import {
   type UpdateProfileInput,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing, pathExists, readJson, replaceFile } from "../file-store.ts";
+import {
+  createKeyedLock,
+  isAlreadyExists,
+  isMissing,
+  pathExists,
+  writeFileAtomically,
+} from "../file-store.ts";
 import { commitAll, commitFile, initRepo } from "./git-repo.ts";
 import type { CatalogIntegration, IntegrationCatalog } from "./integration-catalog.ts";
 import { loadProfile } from "./registry.ts";
 
-function isAlreadyExists(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EEXIST";
-}
+export const profileConfigLock = createKeyedLock<string>();
 
-async function writeProfileConfigFile(
+export async function writeProfileConfigFile(
   profileDir: string,
   profileConfig: ProfileConfig,
 ): Promise<void> {
-  await replaceFile(
+  await writeFileAtomically(
     join(profileDir, profileLayout.config),
     `${JSON.stringify(profileConfig, null, 2)}\n`,
   );
@@ -45,7 +48,7 @@ export async function readProfileMemoryFile(profileDir: string): Promise<string>
 }
 
 export async function writeProfileMemoryFile(profileDir: string, content: string): Promise<void> {
-  await replaceFile(join(profileDir, profileLayout.memory), content);
+  await writeFileAtomically(join(profileDir, profileLayout.memory), content);
 }
 
 /**
@@ -62,32 +65,6 @@ export async function profileSubdir(profileDir: string, name: string): Promise<s
   }
 
   return dir;
-}
-
-export async function addBuiltinToProfileConfig({
-  profileDir,
-  integrationId,
-  values,
-}: {
-  profileDir: string;
-  integrationId: string;
-  values: Record<string, string>;
-}): Promise<void> {
-  const config = profileConfigSchema.safeParse(
-    await readJson(join(profileDir, profileLayout.config)),
-  );
-
-  if (!config.success) {
-    throw new RpcError(400, z.prettifyError(config.error));
-  }
-
-  await writeProfileConfigFile(profileDir, {
-    integrations: [...new Set([...config.data.integrations, integrationId])],
-    integrationConfig:
-      Object.keys(values).length > 0
-        ? { ...config.data.integrationConfig, [integrationId]: values }
-        : config.data.integrationConfig,
-  });
 }
 
 function builtinIds(integrations: readonly CatalogIntegration[]): string[] {
@@ -157,86 +134,95 @@ export async function updateProfileOnDisk({
   profilesDir: string;
   catalog: IntegrationCatalog;
   id: ProfileId;
-  input: Pick<UpdateProfileInput, "integrations" | "integrationConfig">;
+  input:
+    | ({ kind: "update" } & Pick<UpdateProfileInput, "integrations" | "integrationConfig">)
+    | { kind: "remove"; integrationId: string };
 }): Promise<ProfileConfig> {
   const profileDir = join(profilesDir, id);
 
-  if (!(await pathExists(profileDir))) {
-    throw new RpcError(404, `profile "${id}" does not exist`);
-  }
+  return profileConfigLock.withLock(profileDir, async () => {
+    if (!(await pathExists(profileDir))) {
+      throw new RpcError(404, `profile "${id}" does not exist`);
+    }
 
-  const load = await loadProfile(id, profileDir);
+    const load = await loadProfile(id, profileDir);
 
-  if (load.kind === "invalid") {
-    throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
-  }
+    if (load.kind === "invalid") {
+      throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
+    }
 
-  const profile = load.profile;
-  const integrationConfig = input.integrationConfig ?? profile.config.integrationConfig;
-  let integrationIds = profile.config.integrations;
+    const profile = load.profile;
+    const owned = catalog.ownedBy(profile);
+    const requested =
+      input.kind === "remove"
+        ? owned.filter((integration) => integration.catalogId !== input.integrationId)
+        : input.integrations === undefined
+          ? undefined
+          : catalog.resolve(input.integrations);
+    const integrationConfig = {
+      ...profile.config.integrationConfig,
+      ...(input.kind === "update" && input.integrationConfig),
+    };
+    let integrationIds = profile.config.integrations;
 
-  if (input.integrations !== undefined) {
-    const requested = catalog.resolve(input.integrations);
-    const toCopy: CatalogIntegration[] = [];
+    if (requested !== undefined && input.kind === "update") {
+      const toCopy: CatalogIntegration[] = [];
 
-    for (const integration of requested) {
-      if (integration.source.kind === "agent") {
-        if (integration.source.profileId !== id) {
-          throw new RpcError(400, `"${integration.id}" is in another profile; copy it instead`);
+      for (const integration of requested) {
+        if (integration.source.kind === "agent") {
+          if (integration.source.profileId !== id) {
+            throw new RpcError(400, `"${integration.id}" is in another profile; copy it instead`);
+          }
+
+          continue;
         }
 
-        continue;
-      }
+        const enabled = profile.config.integrations.includes(integration.id);
+        const exists = await pathExists(join(profileDir, integrationPath(integration)));
 
-      const enabled = profile.config.integrations.includes(integration.id);
-      const exists = await pathExists(join(profileDir, integrationPath(integration)));
-
-      if (exists && !enabled) {
-        throw new RpcError(
-          409,
-          `"${integration.id}" already exists in this profile; remove it first`,
-        );
-      }
-
-      if (!enabled) {
-        const parsed = parseIntegrationConfig(integration, integrationConfig[integration.id] ?? {});
-
-        if (!parsed.ok) {
+        if (!enabled) {
           throw new RpcError(
             400,
-            `"${integration.id}" needs valid ${Object.keys(parsed.errors).join(", ")}`,
+            `"${integration.id}" must be enabled before updating the profile`,
           );
+        }
+
+        if (!exists) {
+          toCopy.push(integration);
         }
       }
 
-      if (!exists) {
-        toCopy.push(integration);
+      for (const integration of toCopy) {
+        await catalog.copyInto({ profileId: id, profileDir, integration });
       }
     }
 
-    for (const integration of toCopy) {
-      await catalog.copyInto({ profileId: id, profileDir, integration });
-    }
+    if (requested !== undefined) {
+      const requestedIds = new Set(requested.map((integration) => integration.catalogId));
+      const requestedConfigKeys = new Set(requested.map((integration) => integration.id));
 
-    const requestedIds = new Set(requested.map((integration) => integration.catalogId));
+      for (const integration of owned) {
+        if (!requestedIds.has(integration.catalogId)) {
+          await catalog.remove({ profile, integration });
 
-    for (const integration of catalog.ownedBy(profile)) {
-      if (!requestedIds.has(integration.catalogId)) {
-        await catalog.remove({ profile, integration });
+          if (!requestedConfigKeys.has(integration.id)) {
+            delete integrationConfig[integration.id];
+          }
+        }
       }
+
+      integrationIds = builtinIds(requested);
     }
 
-    integrationIds = builtinIds(requested);
-  }
+    const updated = profileConfigSchema.parse({
+      integrations: integrationIds,
+      integrationConfig,
+    });
 
-  const updated = profileConfigSchema.parse({
-    integrations: integrationIds,
-    integrationConfig,
+    await writeProfileConfigFile(profileDir, updated);
+
+    return updated;
   });
-
-  await writeProfileConfigFile(profileDir, updated);
-
-  return updated;
 }
 
 const legacyProfileFieldsSchema = z.object({

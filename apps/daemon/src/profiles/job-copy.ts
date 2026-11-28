@@ -1,13 +1,14 @@
 import { join } from "node:path";
 import {
   jobKindDirs,
+  jobPath,
   RpcError,
   type CronJob,
   type EntryName,
   type ProfileId,
   type Webhook,
 } from "@tetherbox/core";
-import { pathExists, replaceFile } from "../file-store.ts";
+import { isAlreadyExists, writeFileAtomically } from "../file-store.ts";
 import { profileSubdir } from "./files.ts";
 import type { LoadedProfile, ProfileRegistry } from "./registry.ts";
 
@@ -42,28 +43,33 @@ export function hasJob(profile: LoadedProfile, job: Pick<CatalogJob, "kind" | "n
   return (job.kind === "cron" ? profile.cron : profile.webhooks).has(job.name);
 }
 
-/**
- * Copies a cron job or webhook file from another profile. A cron job drops its `sessionId`,
- * because that session belongs to the source profile; runs in the copy start fresh sessions.
- */
 export async function copyJob({
   job,
   target,
 }: {
   job: CatalogJob;
   target: LoadedProfile;
-}): Promise<void> {
+}): Promise<string> {
   if (job.profileId === target.id) {
     throw new RpcError(409, `"${job.name}" is already in this profile`);
   }
 
-  const path = join(await profileSubdir(target.dir, jobKindDirs[job.kind]), `${job.name}.json`);
+  await profileSubdir(target.dir, jobKindDirs[job.kind]);
 
-  if (await pathExists(path)) {
-    throw new RpcError(409, `a ${job.kind} named "${job.name}" already exists; remove it first`);
-  }
-
+  const path = jobPath(job);
   const content = job.kind === "cron" ? { ...job.job, sessionId: undefined } : job.job;
 
-  await replaceFile(path, `${JSON.stringify(content, null, 2)}\n`);
+  try {
+    await writeFileAtomically(join(target.dir, path), `${JSON.stringify(content, null, 2)}\n`, {
+      ifExists: "fail",
+    });
+  } catch (error) {
+    if (isAlreadyExists(error)) {
+      throw new RpcError(409, `a ${job.kind} named "${job.name}" already exists; remove it first`);
+    }
+
+    throw error;
+  }
+
+  return path;
 }

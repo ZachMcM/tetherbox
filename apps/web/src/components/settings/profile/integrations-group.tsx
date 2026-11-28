@@ -42,15 +42,45 @@ export function IntegrationsGroup({
   const [pendingEnableIds, setPendingEnableIds] = useState<Record<string, boolean>>({});
   const [addDialogOpen, setAddDialogOpen] = useState(false);
 
-  const updateIntegrationsMutation = useMutation({
-    mutationFn: async (input: { integrations: string[]; integrationConfig: IntegrationConfig }) =>
+  const configureIntegrationMutation = useMutation({
+    mutationFn: async (integrationConfig: IntegrationConfig) =>
       unwrapJson(
         await appClient.profiles[":profileId"].$patch({
           param: { profileId },
-          json: input,
+          json: { integrationConfig },
         }),
       ),
     onSuccess: onUpdated,
+  });
+
+  const removeIntegrationMutation = useMutation({
+    mutationFn: async (integration: IntegrationSummary) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].integrations[":integrationId"].$delete({
+          param: { profileId, integrationId: encodeURIComponent(integration.catalogId) },
+        }),
+      ),
+    onSuccess: onUpdated,
+  });
+
+  const enableIntegrationMutation = useMutation({
+    mutationFn: async ({
+      integration,
+      config,
+    }: {
+      integration: IntegrationSummary;
+      config: Record<string, string>;
+    }) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].integrations.enable.$post({
+          param: { profileId },
+          json: { integrationId: integration.catalogId, config },
+        }),
+      ),
+    onSuccess: (data, { integration }) => {
+      onUpdated(data);
+      toast.add({ type: "success", title: `Enabled ${integration.name}` });
+    },
   });
 
   const copyIntegrationMutation = useMutation({
@@ -143,13 +173,7 @@ export function IntegrationsGroup({
     }
 
     expandIfNeedsSetup(integration);
-    updateIntegrationsMutation.mutate(
-      {
-        integrations: [...profile.config.integrations, integration.catalogId],
-        integrationConfig: profile.config.integrationConfig,
-      },
-      { onSuccess: () => toast.add({ type: "success", title: `Enabled ${integration.name}` }) },
-    );
+    enableIntegrationMutation.mutate({ integration, config: {} });
   };
 
   const handleRemoveIntegration = (integration: IntegrationSummary) => {
@@ -159,36 +183,19 @@ export function IntegrationsGroup({
       return;
     }
 
-    const remaining = enabledSummaries.filter(
-      (enabled) => enabled.catalogId !== integration.catalogId,
-    );
-    const remainingConfigKeys = new Set(remaining.map((enabled) => enabled.id));
-    const nextConfig: IntegrationConfig = {};
-
-    for (const [id, fields] of Object.entries(profile.config.integrationConfig)) {
-      if (remainingConfigKeys.has(id)) {
-        nextConfig[id] = fields;
-      }
-    }
-
-    updateIntegrationsMutation.mutate({
-      integrations: remaining.map((enabled) => enabled.catalogId),
-      integrationConfig: nextConfig,
-    });
+    removeIntegrationMutation.mutate(integration);
   };
 
   const handleSaveIntegrationConfig = async (
     integration: IntegrationSummary,
     values: Record<string, string>,
   ) => {
-    const nextIds = new Set(profile.config.integrations);
-
-    nextIds.add(integration.catalogId);
-
-    await updateIntegrationsMutation.mutateAsync({
-      integrations: [...nextIds],
-      integrationConfig: { ...profile.config.integrationConfig, [integration.id]: values },
-    });
+    if (pendingEnableIds[integration.catalogId] === true) {
+      await enableIntegrationMutation.mutateAsync({ integration, config: values });
+    } else {
+      await configureIntegrationMutation.mutateAsync({ [integration.id]: values });
+      toast.add({ type: "success", title: `Updated ${integration.name} settings` });
+    }
 
     setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: false }));
 
@@ -201,13 +208,6 @@ export function IntegrationsGroup({
     ) {
       setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: false }));
     }
-
-    toast.add({
-      type: "success",
-      title: enabledSet.has(integration.catalogId)
-        ? `Updated ${integration.name} settings`
-        : `Enabled ${integration.name}`,
-    });
   };
 
   return (
@@ -239,7 +239,11 @@ export function IntegrationsGroup({
             <Button
               type="button"
               onClick={() => setAddDialogOpen(true)}
-              disabled={integrationsQuery.isPending || copyIntegrationMutation.isPending}
+              disabled={
+                integrationsQuery.isPending ||
+                copyIntegrationMutation.isPending ||
+                enableIntegrationMutation.isPending
+              }
             >
               <PlusIcon />
               <span>Add integration</span>
@@ -285,7 +289,11 @@ export function IntegrationsGroup({
                       installRunner={installRunner}
                       expanded={expandedIntegrations[integration.catalogId] === true}
                       pendingEnable={pendingEnableIds[integration.catalogId] === true}
-                      busy={updateIntegrationsMutation.isPending}
+                      busy={
+                        configureIntegrationMutation.isPending ||
+                        removeIntegrationMutation.isPending ||
+                        enableIntegrationMutation.isPending
+                      }
                       updateAvailable={updateSet.has(integration.catalogId)}
                       updating={updatingIntegrationIds[integration.catalogId] === true}
                       onUpdate={() => updateIntegrationMutation.mutate(integration)}
@@ -307,14 +315,20 @@ export function IntegrationsGroup({
         )}
 
         {statusError !== null && <FieldError>{statusError.message}</FieldError>}
-        {updateIntegrationsMutation.error !== null && (
-          <FieldError>{updateIntegrationsMutation.error.message}</FieldError>
+        {configureIntegrationMutation.error !== null && (
+          <FieldError>{configureIntegrationMutation.error.message}</FieldError>
+        )}
+        {removeIntegrationMutation.error !== null && (
+          <FieldError>{removeIntegrationMutation.error.message}</FieldError>
         )}
         {updateIntegrationMutation.error !== null && (
           <FieldError>{updateIntegrationMutation.error.message}</FieldError>
         )}
         {copyIntegrationMutation.error !== null && (
           <FieldError>{copyIntegrationMutation.error.message}</FieldError>
+        )}
+        {enableIntegrationMutation.error !== null && (
+          <FieldError>{enableIntegrationMutation.error.message}</FieldError>
         )}
       </section>
     </>

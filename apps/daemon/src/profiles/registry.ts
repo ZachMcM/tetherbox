@@ -1,4 +1,5 @@
-import { readdir } from "node:fs/promises";
+import { constants } from "node:fs";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   cronJobSchema,
@@ -39,6 +40,28 @@ export type ProfileLoad =
 
 export function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+export async function readProfileConfigFile(dir: string): Promise<ProfileConfig> {
+  const content = await readFile(join(dir, profileLayout.config), {
+    encoding: "utf8",
+    flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  });
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(content);
+  } catch {
+    throw new Error(`${profileLayout.config} must contain valid JSON`);
+  }
+
+  const parsed = profileConfigSchema.safeParse(raw);
+
+  if (!parsed.success) {
+    throw new Error(z.prettifyError(parsed.error));
+  }
+
+  return parsed.data;
 }
 
 async function loadEntries<T>(
@@ -147,16 +170,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   let config: ProfileConfig;
 
   try {
-    const parsed = profileConfigSchema.safeParse(await readJson(configPath));
-
-    if (!parsed.success) {
-      return {
-        kind: "invalid",
-        issues: [{ file: configPath, message: z.prettifyError(parsed.error) }],
-      };
-    }
-
-    config = parsed.data;
+    config = await readProfileConfigFile(dir);
   } catch (error) {
     return { kind: "invalid", issues: [{ file: configPath, message: describe(error) }] };
   }

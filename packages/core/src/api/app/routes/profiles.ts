@@ -2,7 +2,12 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
 import { profileEntryParam, profileIdParam, profileIntegrationParam } from "../../params.ts";
-import { copyIntegrationInputSchema, type CopyIntegrationInput } from "../../../integration.ts";
+import {
+  copyIntegrationInputSchema,
+  enableIntegrationInputSchema,
+  type CopyIntegrationInput,
+  type EnableIntegrationInput,
+} from "../../../integration.ts";
 import {
   createProfileInputSchema,
   updateMemoryInputSchema,
@@ -21,7 +26,9 @@ export interface ProfileHandlers {
   updateMemory(id: ProfileId, content: string): Promise<{ content: string }>;
   delete(id: ProfileId): Promise<void>;
   copyIntegration(id: ProfileId, input: CopyIntegrationInput): Promise<ProfileDetail>;
+  enableIntegration(id: ProfileId, input: EnableIntegrationInput): Promise<ProfileDetail>;
   updateIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
+  removeIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
   cancelPollJob(id: ProfileId, name: EntryName): { cancelled: boolean };
   cancelReminder(id: ProfileId, name: EntryName): { cancelled: boolean };
 }
@@ -86,12 +93,34 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
         ),
     )
     .post(
+      "/profiles/:profileId/integrations/enable",
+      zValidator("param", profileIdParam),
+      zValidator("json", enableIntegrationInputSchema),
+      async (c) => {
+        const { profileId } = c.req.valid("param");
+
+        return c.json(
+          { profile: await handlers.enableIntegration(profileId, c.req.valid("json")) },
+          200,
+        );
+      },
+    )
+    .post(
       "/profiles/:profileId/integrations/:integrationId/update",
       zValidator("param", profileIntegrationParam),
       async (c) => {
         const { profileId, integrationId } = c.req.valid("param");
 
         return c.json({ profile: await handlers.updateIntegration(profileId, integrationId) }, 200);
+      },
+    )
+    .delete(
+      "/profiles/:profileId/integrations/:integrationId",
+      zValidator("param", profileIntegrationParam),
+      async (c) => {
+        const { profileId, integrationId } = c.req.valid("param");
+
+        return c.json({ profile: await handlers.removeIntegration(profileId, integrationId) }, 200);
       },
     );
 }

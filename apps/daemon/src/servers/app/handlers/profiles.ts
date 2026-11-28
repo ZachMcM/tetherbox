@@ -125,7 +125,7 @@ export function createProfileHandlers({
           profilesDir: config.profilesDir,
           catalog,
           id,
-          input: { integrations, integrationConfig },
+          input: { kind: "update", integrations, integrationConfig },
         });
       }
 
@@ -177,8 +177,31 @@ export function createProfileHandlers({
 
       return toDetail(await reloadOrThrow(id));
     },
+    async enableIntegration(id, { integrationId, config: integrationConfig }) {
+      const result = await catalog.enableBuiltin({
+        target: requireProfile(registry, id),
+        integrationId,
+        config: integrationConfig,
+      });
+
+      if (!result.ok) {
+        throw new RpcError(400, Object.values(result.errors).join("; "));
+      }
+
+      return toDetail(await reloadOrThrow(id));
+    },
     async updateIntegration(id, integrationId) {
       await catalog.updateProfileCopy({ profile: requireProfile(registry, id), integrationId });
+
+      return toDetail(await reloadOrThrow(id));
+    },
+    async removeIntegration(id, integrationId) {
+      await updateProfileOnDisk({
+        profilesDir: config.profilesDir,
+        catalog,
+        id,
+        input: { kind: "remove", integrationId },
+      });
 
       return toDetail(await reloadOrThrow(id));
     },

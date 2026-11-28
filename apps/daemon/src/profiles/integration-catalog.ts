@@ -17,8 +17,13 @@ import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tethe
 import type { IntegrationCopyTable } from "../db/integration-copies.ts";
 import type { ProfileTable } from "../db/profiles.ts";
 import { isMissing, pathExists } from "../file-store.ts";
-import { addBuiltinToProfileConfig, profileSubdir } from "./files.ts";
-import type { LoadedProfile, ProfileRegistry } from "./registry.ts";
+import { profileConfigLock, profileSubdir, writeProfileConfigFile } from "./files.ts";
+import {
+  describe,
+  readProfileConfigFile,
+  type LoadedProfile,
+  type ProfileRegistry,
+} from "./registry.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
@@ -323,40 +328,58 @@ export class IntegrationCatalog {
     | { ok: true; integration: CatalogIntegration }
     | { ok: false; integration: CatalogIntegration; errors: Record<string, string> }
   > {
-    return this.#serialize(async () => {
-      const integration = this.get(integrationId);
+    return profileConfigLock.withLock(target.dir, () =>
+      this.#serialize(async () => {
+        const integration = this.get(integrationId);
 
-      if (integration?.source.kind !== "builtin") {
-        throw new RpcError(404, `"${integrationId}" is not a built-in integration`);
-      }
+        if (integration?.source.kind !== "builtin") {
+          throw new RpcError(404, `"${integrationId}" is not a built-in integration`);
+        }
 
-      if (await pathExists(join(target.dir, integrationPath(integration)))) {
-        throw new RpcError(
-          409,
-          target.config.integrations.includes(integration.id)
-            ? `"${integration.id}" is already enabled in this profile`
-            : `"${integration.id}" already exists in this profile; remove it first`,
-        );
-      }
+        const profileConfig = await readProfileConfigFile(target.dir).catch((error: unknown) => {
+          throw new RpcError(400, describe(error));
+        });
+        const enabled = profileConfig.integrations.includes(integration.id);
+        const destination = join(target.dir, integrationPath(integration));
 
-      const parsed = parseIntegrationConfig(integration, {
-        ...target.config.integrationConfig[integration.id],
-        ...config,
-      });
+        if (await pathExists(destination)) {
+          throw new RpcError(
+            409,
+            enabled
+              ? `"${integration.id}" is already enabled in this profile`
+              : `"${integration.id}" already exists in this profile; remove it first`,
+          );
+        }
 
-      if (!parsed.ok) {
-        return { ok: false, integration, errors: parsed.errors };
-      }
+        const parsed = parseIntegrationConfig(integration, {
+          ...profileConfig.integrationConfig[integration.id],
+          ...config,
+        });
 
-      await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
-      await addBuiltinToProfileConfig({
-        profileDir: target.dir,
-        integrationId: integration.id,
-        values: parsed.values,
-      });
+        if (!parsed.ok) {
+          return { ok: false, integration, errors: parsed.errors };
+        }
 
-      return { ok: true, integration };
-    });
+        await this.#copyInto({ profileId: target.id, profileDir: target.dir, integration });
+
+        try {
+          await writeProfileConfigFile(target.dir, {
+            integrations: enabled
+              ? profileConfig.integrations
+              : [...profileConfig.integrations, integration.id],
+            integrationConfig:
+              integration.configFields.length > 0
+                ? { ...profileConfig.integrationConfig, [integration.id]: parsed.values }
+                : profileConfig.integrationConfig,
+          });
+        } catch (error) {
+          await rm(destination, { recursive: true, force: true });
+          throw error;
+        }
+
+        return { ok: true, integration };
+      }),
+    );
   }
 
   async updatesFor(profile: LoadedProfile): Promise<string[]> {

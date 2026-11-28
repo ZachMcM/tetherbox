@@ -149,7 +149,7 @@ function describeAuthRequest(request: AuthRequest): string {
     case "oauth":
       return `the ${request.preset} OAuth connection`;
     case "cli-login":
-      return `the ${request.integration} CLI login`;
+      return `the ${request.integration} CLI setup`;
     default: {
       const exhaustive: never = request;
 
@@ -163,7 +163,7 @@ function createAuthTools(): ToolDefinition[] {
     name: REQUEST_AUTH_TOOL_NAME,
     label: "Request auth",
     description:
-      "Show the user a setup card in chat for auth this profile needs. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to sign in to an integration's CLI. Call `check_secret` first and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to install or sign in to an integration's CLI. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({
@@ -310,7 +310,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "copy_integration",
     label: "Copy integration",
     description:
-      "Copy a skill, module, cron job, or webhook from another profile into this one exactly as it is. Built-in integrations are not copied; enable them with enable_integration.",
+      "Copy a skill, module, cron job, or webhook from another profile into this one. Cron copies start fresh sessions. To add a built-in integration, call enable_integration.",
     parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
     async execute(_toolCallId, params) {
       const response = await client.rpc.integrations.copy.$post({
@@ -335,12 +335,12 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
           );
         case "webhook":
           return text(
-            `Copied ${integration.name} to ${integration.path}. It is served at ${integration.url} once this turn ends; point the sending service at that path on the daemon's public URL.`,
+            `Copied ${integration.name} to ${integration.path}. Point the sending service at ${integration.url} on the daemon's public URL.`,
           );
         default: {
-          const _exhaustive: never = integration;
+          const exhaustive: never = integration;
 
-          return _exhaustive;
+          return exhaustive;
         }
       }
     },
@@ -349,7 +349,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "enable_integration",
     label: "Enable integration",
     description:
-      "Enable a built-in integration in this profile. Pass `config` with a value for each of its config fields; if any are missing or invalid, the result lists them with prompts to ask the user, then call again. Once enabled, the result lists the secrets, OAuth connection, or CLI login it needs; set those up with check_secret and request_auth. It loads at the start of the next turn.",
+      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, and CLI install or login options. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
     parameters: Type.Object({
       integrationId: Type.String({ pattern: SLUG_PATTERN }),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),
