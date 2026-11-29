@@ -12,7 +12,12 @@ import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { cn } from "@tetherbox/ui/lib/utils";
-import { isSendShortcutEvent, type SendShortcut } from "../lib/preferences.ts";
+import {
+  isSendShortcutEvent,
+  TEXT_SIZE_CLASS,
+  usePreferences,
+  type SendShortcut,
+} from "../lib/preferences.ts";
 import { markdownProseClassName } from "./markdown.tsx";
 
 export interface ComposerEditorHandle {
@@ -237,6 +242,8 @@ export function ComposerEditor({
     editor.view.dispatch(editor.state.tr);
   }, [editor, placeholder]);
 
+  const { preferences } = usePreferences();
+
   useImperativeHandle(
     ref,
     () => ({
@@ -258,7 +265,8 @@ export function ComposerEditor({
         }
       }}
       className={cn(
-        "max-h-48 min-h-12 w-full flex-1 cursor-text overflow-y-auto px-4 py-3",
+        "max-h-60 min-h-16 w-full flex-1 cursor-text overflow-y-auto px-4 py-3",
+        TEXT_SIZE_CLASS[preferences.textSize],
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}

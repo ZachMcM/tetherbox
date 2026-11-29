@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
-import { PanelRightIcon, Trash2Icon } from "lucide-react";
+import { PanelRightIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
+import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   ResizableHandle,
@@ -17,14 +18,8 @@ import { ArtifactPanel } from "../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../components/model-picker.tsx";
 import type { ComposerEditorHandle } from "../../components/composer-editor.tsx";
 import { SessionComposer } from "../../components/session-composer.tsx";
-import { SessionTranscript } from "../../components/session-transcript.tsx";
-import {
-  appClient,
-  expectOk,
-  queryKeys,
-  unwrapJson,
-  uploadSessionAttachments,
-} from "../../lib/api.ts";
+import { SessionTranscript, type UserMessageTarget } from "../../components/session-transcript.tsx";
+import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
 import { extractSessionArtifacts } from "../../lib/artifacts.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
@@ -41,6 +36,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
   const composerRef = useRef<ComposerEditorHandle>(null);
   const pendingAuthMessages = useRef(new Set<string>());
   const seenArtifactIds = useRef<Set<string> | null>(null);
@@ -127,16 +123,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
       unwrapJson(await appClient.sessions[":sessionId"].abort.$post({ param: { sessionId } })),
   });
 
-  const deleteMutation = useMutation({
-    mutationFn: async () => {
-      await expectOk(await appClient.sessions[":sessionId"].$delete({ param: { sessionId } }));
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      void navigate({ to: "/" });
-    },
-  });
-
   const session = sessionQuery.data?.session;
 
   useEffect(() => {
@@ -144,6 +130,14 @@ function SessionView({ sessionId }: { sessionId: string }) {
       markReadMutation.mutate(session.id);
     }
   }, [session?.id, session?.unreadAlert]);
+
+  const running = session?.status === "running" || liveTurn !== undefined;
+
+  useEffect(() => {
+    if (running) {
+      setEditingMessage(null);
+    }
+  }, [running]);
 
   const items = useMemo(
     () =>
@@ -222,7 +216,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
     settingsQuery.data?.defaultModel,
   ]);
 
-  const running = session.status === "running" || liveTurn !== undefined;
   const canEditMessages = !running;
   const composerError =
     sendMutation.error?.message ??
@@ -263,6 +256,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
           await sendMutation.mutateAsync({ text: message, model: activeModel });
         }}
         onUndoMessage={(item) => {
+          setEditingMessage(null);
           rewindMutation.mutate(leafBefore(item.parentId), {
             onSuccess: () => {
               setDraft(item.text);
@@ -270,17 +264,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
             },
           });
         }}
-        onEditMessage={async (item, nextText) => {
-          if (activeModel === null) {
-            return;
-          }
-
-          await sendMutation.mutateAsync({
-            text: nextText,
-            model: activeModel,
-            leaf: leafBefore(item.parentId),
-            attachmentIds: item.attachments.map((attachment) => attachment.id),
-          });
+        onEditMessage={(item) => {
+          setEditingMessage(item);
+          setDraft(item.text);
+          requestAnimationFrame(() => composerRef.current?.focus());
         }}
       />
 
@@ -304,10 +291,32 @@ function SessionView({ sessionId }: { sessionId: string }) {
             search: (prev) => ({ ...prev, settings: "providers" }),
           })
         }
+        editing={
+          editingMessage === null
+            ? null
+            : {
+                keptAttachmentCount: editingMessage.attachments.length,
+                onCancel: () => {
+                  setEditingMessage(null);
+                  setDraft("");
+                },
+              }
+        }
         onSend={async ({ text, files }) => {
-          if (activeModel !== null) {
-            await sendMutation.mutateAsync({ text, files, model: activeModel });
+          if (activeModel === null) {
+            return;
           }
+
+          await sendMutation.mutateAsync({
+            text,
+            files,
+            model: activeModel,
+            ...(editingMessage !== null && {
+              leaf: leafBefore(editingMessage.parentId),
+              attachmentIds: editingMessage.attachments.map((attachment) => attachment.id),
+            }),
+          });
+          setEditingMessage(null);
         }}
         onAbort={() => abortMutation.mutate()}
       />
@@ -326,11 +335,12 @@ function SessionView({ sessionId }: { sessionId: string }) {
           <Link
             to="/profiles/$profileId"
             params={{ profileId: session.profileId }}
-            className="shrink-0"
+            className="flex shrink-0 items-center gap-2 text-sm font-medium hover:underline hover:underline-offset-4"
           >
-            <Badge variant="secondary">{session.profileId}</Badge>
+            {profile !== undefined && <Buddy {...profile.buddy} size={20} animated={false} />}
+            <span>{profile?.name ?? session.profileId}</span>
           </Link>
-          <h1 className="truncate text-sm font-medium">{session.title}</h1>
+          <h1 className="truncate text-sm text-muted-foreground">{session.title}</h1>
           {session.triggerKind !== "user" && (
             <Badge variant="outline" className="shrink-0">
               {session.triggerKind}
@@ -356,15 +366,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
               <span>Artifacts ({artifacts.length})</span>
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            onClick={() => deleteMutation.mutate()}
-            disabled={deleteMutation.isPending}
-            title="Delete conversation"
-          >
-            <Trash2Icon className="size-3.5" />
-          </Button>
         </div>
       </header>
 

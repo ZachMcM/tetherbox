@@ -13,7 +13,7 @@ import {
 import { useHighlightedCode } from "@tetherbox/ui/hooks/use-highlighted-code";
 
 export const markdownProseClassName =
-  "min-w-0 space-y-2.5 text-sm leading-relaxed wrap-break-word [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_p]:leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5";
+  "min-w-0 space-y-2.5 leading-relaxed wrap-break-word [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h1]:text-[1.25em] [&_h1]:font-semibold [&_h2]:text-[1.125em] [&_h2]:font-semibold [&_h3]:text-[1em] [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_p]:leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.875em] [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5";
 
 function HighlightedFence({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedCode(code, language);
@@ -67,7 +67,8 @@ export function Markdown({ content }: { content: string }) {
             return (
               <code
                 className={
-                  className ?? "rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground"
+                  className ??
+                  "rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.85em] text-foreground"
                 }
                 {...props}
               >

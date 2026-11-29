@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircleIcon,
   BrainIcon,
@@ -44,7 +44,6 @@ import {
   MessageScrollerViewport,
 } from "@tetherbox/ui/components/message-scroller";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { Textarea } from "@tetherbox/ui/components/textarea";
 import { cn } from "@tetherbox/ui/lib/utils";
 import {
   Trace,
@@ -57,11 +56,7 @@ import {
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
 import { parseArtifactTool } from "../lib/artifacts.ts";
-import {
-  isSendShortcutEvent,
-  usePreferences,
-  type TranscriptVerbosity,
-} from "../lib/preferences.ts";
+import { TEXT_SIZE_CLASS, usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
   formatToolPayload,
@@ -70,6 +65,7 @@ import {
   type DisplayToolBlock,
   type DisplayUserAttachment,
 } from "../lib/transcript.ts";
+import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
 import {
   AuthRequestCard,
@@ -85,6 +81,7 @@ import {
 } from "./questionnaire-card.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
+export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "attachments">;
 
 interface QuestionnaireState {
   answerText: string | undefined;
@@ -217,8 +214,28 @@ function ToolBlockView({
   );
 }
 
+function AssistantText({
+  text,
+  streaming,
+  className,
+}: {
+  text: string;
+  streaming: boolean;
+  className: string;
+}) {
+  const shown = useSmoothText(text, streaming);
+
+  return (
+    <div className={className}>
+      <Markdown content={shown} />
+    </div>
+  );
+}
+
 function AssistantBlockView({
   block,
+  streaming,
+  textSizeClass,
   verbosity,
   activeArtifactId,
   onOpenArtifact,
@@ -226,6 +243,8 @@ function AssistantBlockView({
   questionnaire,
 }: {
   block: AssistantBlock;
+  streaming: boolean;
+  textSizeClass: string;
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onOpenArtifact: (artifactId: string) => void;
@@ -269,7 +288,7 @@ function AssistantBlockView({
         />
       );
     case "text":
-      return <Markdown content={block.text} />;
+      return <AssistantText text={block.text} streaming={streaming} className={textSizeClass} />;
     default: {
       const exhaustive: never = block;
 
@@ -378,75 +397,6 @@ function UserMessageAttachments({
   );
 }
 
-function InlineEditMessage({
-  initialText,
-  allowEmpty,
-  disabled,
-  onCancel,
-  onSave,
-}: {
-  initialText: string;
-  allowEmpty: boolean;
-  disabled: boolean;
-  onCancel: () => void;
-  onSave: (text: string) => Promise<void>;
-}) {
-  const [draft, setDraft] = useState(initialText);
-  const { preferences } = usePreferences();
-  const trimmed = draft.trim();
-  const canSave = !disabled && (trimmed !== "" || allowEmpty);
-
-  const submit = async () => {
-    if (!canSave) {
-      return;
-    }
-
-    try {
-      await onSave(trimmed);
-    } catch {
-      return;
-    }
-
-    onCancel();
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      onCancel();
-
-      return;
-    }
-
-    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
-      event.preventDefault();
-      void submit();
-    }
-  };
-
-  return (
-    <div className="w-full max-w-xl space-y-2 rounded-xl border border-border bg-card p-3">
-      <Textarea
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={onKeyDown}
-        rows={3}
-        autoFocus
-        disabled={disabled}
-        className="min-h-20 resize-y"
-      />
-      <div className="flex justify-end gap-2">
-        <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={disabled}>
-          Cancel
-        </Button>
-        <Button type="button" size="sm" onClick={() => void submit()} disabled={!canSave}>
-          Send
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function SessionTranscript({
   session,
   items,
@@ -467,20 +417,11 @@ export function SessionTranscript({
   busy: boolean;
   onAuthComplete: AuthCompletionHandler;
   onQuestionnaireSubmit: QuestionnaireSubmitHandler;
-  onUndoMessage: (item: Pick<UserDisplayItem, "id" | "parentId" | "text">) => void;
-  onEditMessage: (
-    item: Pick<UserDisplayItem, "id" | "parentId" | "attachments">,
-    nextText: string,
-  ) => Promise<void>;
+  onUndoMessage: (item: UserMessageTarget) => void;
+  onEditMessage: (item: UserMessageTarget) => void;
 }) {
   const { preferences } = usePreferences();
-  const [editingMessageId, setEditingMessageId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!canEditMessages) {
-      setEditingMessageId(null);
-    }
-  }, [canEditMessages]);
+  const textSizeClass = TEXT_SIZE_CLASS[preferences.textSize];
 
   if (items.length === 0 && session.status !== "running") {
     return (
@@ -517,57 +458,49 @@ export function SessionTranscript({
 
             {items.map((item, itemIndex) => {
               if (item.kind === "user") {
-                const isEditing = canEditMessages && editingMessageId === item.id;
-
                 return (
                   <MessageScrollerItem key={item.id}>
                     <Message align="end">
                       <MessageContent className="items-end gap-2">
-                        {isEditing ? (
-                          <InlineEditMessage
-                            initialText={item.text}
-                            allowEmpty={item.attachments.length > 0}
-                            disabled={busy}
-                            onCancel={() => setEditingMessageId(null)}
-                            onSave={(nextText) => onEditMessage(item, nextText)}
-                          />
-                        ) : (
-                          <>
-                            <UserMessageAttachments attachments={item.attachments} />
-                            {item.text !== "" && (
-                              <Bubble variant="secondary" align="end">
-                                <BubbleContent className="whitespace-pre-wrap">
-                                  {item.text}
-                                </BubbleContent>
-                              </Bubble>
-                            )}
-                            {canEditMessages && (
-                              <MessageFooter className={MESSAGE_ACTIONS_CLASS}>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  disabled={busy}
-                                  aria-label="Edit message"
-                                  title="Edit message"
-                                  onClick={() => setEditingMessageId(item.id)}
-                                >
-                                  <PencilIcon className="size-3.5" />
-                                </Button>
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-xs"
-                                  disabled={busy}
-                                  aria-label="Undo message"
-                                  title="Undo message"
-                                  onClick={() => onUndoMessage(item)}
-                                >
-                                  <Undo2Icon className="size-3.5" />
-                                </Button>
-                              </MessageFooter>
-                            )}
-                          </>
+                        <UserMessageAttachments attachments={item.attachments} />
+                        {item.text !== "" && (
+                          <Bubble variant="secondary" align="end">
+                            <BubbleContent
+                              className={cn(
+                                "whitespace-pre-wrap",
+                                textSizeClass,
+                                "leading-relaxed",
+                              )}
+                            >
+                              {item.text}
+                            </BubbleContent>
+                          </Bubble>
+                        )}
+                        {canEditMessages && (
+                          <MessageFooter className={MESSAGE_ACTIONS_CLASS}>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={busy}
+                              aria-label="Edit message"
+                              title="Edit message"
+                              onClick={() => onEditMessage(item)}
+                            >
+                              <PencilIcon className="size-3.5" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-xs"
+                              disabled={busy}
+                              aria-label="Undo message"
+                              title="Undo message"
+                              onClick={() => onUndoMessage(item)}
+                            >
+                              <Undo2Icon className="size-3.5" />
+                            </Button>
+                          </MessageFooter>
                         )}
                       </MessageContent>
                     </Message>
@@ -607,6 +540,8 @@ export function SessionTranscript({
                               block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`
                             }
                             block={block}
+                            streaming={item.streaming === true}
+                            textSizeClass={textSizeClass}
                             verbosity={preferences.verbosity}
                             activeArtifactId={activeArtifactId}
                             onOpenArtifact={onOpenArtifact}

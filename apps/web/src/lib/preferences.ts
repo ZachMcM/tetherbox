@@ -5,6 +5,15 @@ const STORAGE_KEY = "tetherbox-preferences";
 export type TranscriptVerbosity = "compact" | "standard" | "verbose";
 export type SendShortcut = "enter" | "mod-enter";
 
+export const TRANSCRIPT_TEXT_SIZES = ["small", "medium", "large"] as const;
+export type TranscriptTextSize = (typeof TRANSCRIPT_TEXT_SIZES)[number];
+
+export const TEXT_SIZE_CLASS = {
+  small: "text-sm",
+  medium: "text-base",
+  large: "text-lg",
+} as const satisfies Record<TranscriptTextSize, string>;
+
 export const UPDATED_WITHIN_OPTIONS = ["any", "today", "7d", "30d"] as const;
 export type UpdatedWithin = (typeof UPDATED_WITHIN_OPTIONS)[number];
 
@@ -26,12 +35,14 @@ export const EMPTY_SESSION_FILTER: SessionFilter = {
 export interface UiPreferences {
   verbosity: TranscriptVerbosity;
   sendShortcut: SendShortcut;
+  textSize: TranscriptTextSize;
   sessionFilter: SessionFilter;
 }
 
 const DEFAULT_PREFERENCES: UiPreferences = {
   verbosity: "standard",
   sendShortcut: "enter",
+  textSize: "medium",
   sessionFilter: EMPTY_SESSION_FILTER,
 };
 
@@ -72,6 +83,10 @@ function parseSendShortcut(value: unknown): SendShortcut {
   return value === "enter" || value === "mod-enter" ? value : DEFAULT_PREFERENCES.sendShortcut;
 }
 
+function parseTextSize(value: unknown): TranscriptTextSize {
+  return TRANSCRIPT_TEXT_SIZES.find((size) => size === value) ?? DEFAULT_PREFERENCES.textSize;
+}
+
 function readPreferences(): UiPreferences {
   if (typeof window === "undefined") {
     return DEFAULT_PREFERENCES;
@@ -93,6 +108,7 @@ function readPreferences(): UiPreferences {
     return {
       verbosity: parseVerbosity("verbosity" in parsed ? parsed.verbosity : undefined),
       sendShortcut: parseSendShortcut("sendShortcut" in parsed ? parsed.sendShortcut : undefined),
+      textSize: parseTextSize("textSize" in parsed ? parsed.textSize : undefined),
       sessionFilter: parseSessionFilter(
         "sessionFilter" in parsed ? parsed.sessionFilter : undefined,
       ),

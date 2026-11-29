@@ -90,7 +90,7 @@ function MarkdownArtifactViewer({ sessionId, artifact }: ViewerProps) {
           {showSource ? "Preview" : "Source"}
         </Button>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-5">
+      <div className="min-h-0 flex-1 overflow-auto p-5 text-sm">
         {showSource ? (
           <pre className="whitespace-pre-wrap font-mono text-xs text-foreground">{query.data}</pre>
         ) : (

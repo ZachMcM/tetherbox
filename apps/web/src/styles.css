@@ -17,7 +17,7 @@
   background-color: var(--muted);
   padding: 0.125rem 0.375rem;
   font-family: var(--font-mono);
-  font-size: 0.75rem;
+  font-size: 0.85em;
 }
 
 .tiptap-composer-content pre {

@@ -1,5 +1,7 @@
 import type { Ref } from "react";
+import { PencilIcon, XIcon } from "lucide-react";
 import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
+import { Button } from "@tetherbox/ui/components/button";
 import {
   PromptInput,
   PromptInputActions,
@@ -30,6 +32,7 @@ export function SessionComposer({
   model,
   onModelChange,
   onConfigureProviders,
+  editing = null,
   onSend,
   onAbort,
 }: {
@@ -44,6 +47,7 @@ export function SessionComposer({
   model: ModelSelection | null;
   onModelChange: (model: ModelSelection) => void;
   onConfigureProviders: () => void;
+  editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
   onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
@@ -57,7 +61,9 @@ export function SessionComposer({
 
   const text = value.trim();
   const canSend =
-    !disabled && model !== null && (text !== "" || attachments.attachments.length > 0);
+    !disabled &&
+    model !== null &&
+    (text !== "" || attachments.attachments.length > 0 || (editing?.keptAttachmentCount ?? 0) > 0);
   const displayedError = error ?? attachments.error ?? dictation.error;
 
   const submit = async () => {
@@ -79,8 +85,22 @@ export function SessionComposer({
   };
 
   return (
-    <div className="border-t border-border bg-background/80 px-4 py-3 backdrop-blur-sm sm:px-6">
+    <div className="bg-background/80 px-4 py-3 backdrop-blur-sm sm:px-6">
       <div className="mx-auto w-full max-w-3xl">
+        {editing !== null && (
+          <div className="mb-2 flex items-center gap-2 px-2 text-xs text-muted-foreground">
+            <PencilIcon className="size-3.5" />
+            <span className="flex-1">
+              Editing message
+              {editing.keptAttachmentCount > 0 &&
+                `, keeping ${editing.keptAttachmentCount} attachment${editing.keptAttachmentCount === 1 ? "" : "s"}`}
+            </span>
+            <Button type="button" variant="ghost" size="xs" onClick={editing.onCancel}>
+              <XIcon className="size-3.5" />
+              Cancel
+            </Button>
+          </div>
+        )}
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
           <ComposerEditor

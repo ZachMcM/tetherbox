@@ -129,7 +129,7 @@ function SessionRow({
         <DropdownMenuContent align="end">
           <DropdownMenuItem variant="destructive-outline" onClick={onDelete}>
             <Trash2Icon className="size-3.5" />
-            <span>Delete conversation</span>
+            <span>Delete</span>
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
