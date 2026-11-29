@@ -27,6 +27,7 @@ const sessionRowSchema = z.object({
   last_read_at: z.string().nullable(),
   unread_alert: z.number().int(),
   error_message: z.string().nullable(),
+  archived_at: z.string().nullable(),
 });
 
 function mapSessionRow(raw: unknown): SessionRecord {
@@ -55,6 +56,7 @@ function mapSessionRow(raw: unknown): SessionRecord {
     lastReadAt: row.last_read_at,
     unreadAlert: row.unread_alert !== 0,
     errorMessage: row.error_message,
+    archivedAt: row.archived_at,
   });
 }
 
@@ -118,6 +120,7 @@ export class SessionTable {
       lastReadAt: null,
       unreadAlert: false,
       errorMessage: null,
+      archivedAt: null,
     };
   }
 
@@ -168,6 +171,14 @@ export class SessionTable {
       this.#db
         .prepare("UPDATE sessions SET leaf_json = ? WHERE id = ? RETURNING *")
         .get(leaf === null ? null : JSON.stringify(leaf), id),
+    );
+  }
+
+  setArchived(id: SessionId, archived: boolean): SessionRecord | undefined {
+    return mapOptionalRow(
+      this.#db
+        .prepare("UPDATE sessions SET archived_at = ? WHERE id = ? RETURNING *")
+        .get(archived ? new Date().toISOString() : null, id),
     );
   }
 

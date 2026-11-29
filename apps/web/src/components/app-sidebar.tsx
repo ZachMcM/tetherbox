@@ -1,27 +1,20 @@
 import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
 import {
   ActivityIcon,
+  ArchiveIcon,
   BellIcon,
   ClockIcon,
-  MoreHorizontalIcon,
   PlusIcon,
   SearchIcon,
   CogIcon,
-  Trash2Icon,
   WebhookIcon,
   XIcon,
 } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@tetherbox/ui/components/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -37,9 +30,9 @@ import {
   SidebarRail,
 } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, expectOk, queryKeys } from "../lib/api.ts";
 import { EMPTY_SESSION_FILTER, usePreferences, type SessionFilter } from "../lib/preferences.ts";
 import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
+import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
 import { CommandPalette } from "./command-palette.tsx";
 import { CreateProfileDialog } from "./create-profile-dialog.tsx";
@@ -88,19 +81,19 @@ function SessionRow({
   session,
   profile,
   isActive,
-  onDelete,
+  onArchive,
 }: {
   session: SessionRecord;
   profile: ProfileSummary | undefined;
   isActive: boolean;
-  onDelete: () => void;
+  onArchive: () => void;
 }) {
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         size="lg"
         isActive={isActive}
-        className="gap-2.5"
+        className="gap-2.5 pr-10! group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground max-md:pr-16!"
         render={<Link to="/sessions/$sessionId" params={{ sessionId: session.id }} />}
       >
         {profile !== undefined && <Buddy {...profile.buddy} size={28} />}
@@ -112,27 +105,18 @@ function SessionRow({
             </span>
           )}
         </span>
-        <SessionStatusMark session={session} />
       </SidebarMenuButton>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          render={
-            <SidebarMenuAction
-              showOnHover
-              aria-label="Session actions"
-              className="top-1/2! -translate-y-1/2"
-            />
-          }
-        >
-          <MoreHorizontalIcon className="size-3.5" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem variant="destructive-outline" onClick={onDelete}>
-            <Trash2Icon className="size-3.5" />
-            <span>Delete</span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <span className="pointer-events-none absolute top-1/2 right-8 flex size-5 -translate-y-1/2 items-center justify-center transition-opacity duration-200 ease-out md:right-2 md:group-hover/menu-item:opacity-0 md:group-has-focus-visible/menu-item:opacity-0">
+        <SessionStatusMark session={session} />
+      </span>
+      <SidebarMenuAction
+        aria-label="Archive conversation"
+        title="Archive conversation"
+        className="top-1/2! right-2 -translate-y-1/2 text-muted-foreground! transition-[opacity,color] duration-200 ease-out group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 hover:bg-transparent md:opacity-0 hover:text-sidebar-foreground/80! [&>svg]:size-3.5"
+        onClick={onArchive}
+      >
+        <ArchiveIcon />
+      </SidebarMenuAction>
     </SidebarMenuItem>
   );
 }
@@ -218,7 +202,6 @@ function ActiveFilterChips({
 
 export function AppSidebar() {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { preferences, updatePreferences } = usePreferences();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -240,27 +223,28 @@ export function AppSidebar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const deleteSessionMutation = useMutation({
-    mutationFn: async (sessionId: string) => {
-      await expectOk(await appClient.sessions[":sessionId"].$delete({ param: { sessionId } }));
-
-      return sessionId;
-    },
-    onSuccess: (deletedId) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-
-      if (pathname === `/sessions/${deletedId}`) {
-        void navigate({ to: "/" });
-      }
-    },
-  });
+  const setArchived = useSetSessionArchived();
+  const archiveSession = (session: SessionRecord) => {
+    setArchived.mutate(
+      { sessionId: session.id, archived: true },
+      {
+        onSuccess: () => {
+          if (pathname === `/sessions/${session.id}`) {
+            void navigate({ to: "/" });
+          }
+        },
+      },
+    );
+  };
 
   const openSettings = (tab: SettingsTab) => {
     void navigate({ to: ".", search: (prev) => ({ ...prev, settings: tab }) });
   };
 
   const profiles = profilesQuery.data?.profiles ?? [];
-  const sessions = sessionsQuery.data?.sessions ?? [];
+  const sessions = (sessionsQuery.data?.sessions ?? []).filter(
+    (session) => session.archivedAt === null,
+  );
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
   const storedFilter = preferences.sessionFilter;
   const filter = profilesQuery.isSuccess
@@ -329,7 +313,7 @@ export function AppSidebar() {
                       session={session}
                       profile={profileById.get(session.profileId)}
                       isActive={pathname === `/sessions/${session.id}`}
-                      onDelete={() => deleteSessionMutation.mutate(session.id)}
+                      onArchive={() => archiveSession(session)}
                     />
                   ))}
                 </SidebarMenu>

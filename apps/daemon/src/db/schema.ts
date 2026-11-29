@@ -16,7 +16,8 @@ const SCHEMA = `
     unread_alert INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
     model_json TEXT,
-    leaf_json TEXT
+    leaf_json TEXT,
+    archived_at TEXT
   );
   CREATE INDEX idx_sessions_profile_updated ON sessions (profile_id, updated_at DESC);
 
@@ -81,21 +82,28 @@ const SCHEMA = `
   );
 `;
 
-/** Creates the tables in a new database. An initialized one has a nonzero `user_version`. */
-export function createSchema(db: DatabaseSync): void {
+const MIGRATIONS: readonly string[] = [SCHEMA, "ALTER TABLE sessions ADD COLUMN archived_at TEXT;"];
+
+/** `SCHEMA` already includes every later migration, so a new database runs only `SCHEMA`. */
+export function migrateSchema(db: DatabaseSync): void {
   const { user_version: version } = userVersionRowSchema.parse(
     db.prepare("PRAGMA user_version").get(),
   );
 
-  if (version !== 0) {
+  if (version >= MIGRATIONS.length) {
     return;
   }
+
+  const pending = version === 0 ? [SCHEMA] : MIGRATIONS.slice(version);
 
   db.exec("BEGIN");
 
   try {
-    db.exec(SCHEMA);
-    db.exec("PRAGMA user_version = 1;");
+    for (const statement of pending) {
+      db.exec(statement);
+    }
+
+    db.exec(`PRAGMA user_version = ${MIGRATIONS.length};`);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");

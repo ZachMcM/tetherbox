@@ -358,6 +358,17 @@ function CopyResponseButton({ markdown }: { markdown: string }) {
   );
 }
 
+function turnResponseMarkdown(items: readonly DisplayItem[], lastIndex: number): string {
+  const turnStart = items.findLastIndex(
+    (item, index) => index <= lastIndex && item.kind === "user",
+  );
+  const blocks = items
+    .slice(turnStart + 1, lastIndex + 1)
+    .flatMap((item) => (item.kind === "assistant" ? item.blocks : []));
+
+  return extractAssistantMarkdown(blocks);
+}
+
 function RunningIndicator() {
   return (
     <Trace>
@@ -402,7 +413,7 @@ function UserMessageAttachments({
         }
 
         return (
-          <Attachment key={attachment.id} size="sm">
+          <Attachment key={attachment.id} className="w-64">
             <AttachmentTrigger
               render={<a href={attachment.href} target="_blank" rel="noreferrer" />}
             />
@@ -536,7 +547,14 @@ export function SessionTranscript({
                   ? item.blocks.filter((block) => block.kind !== "thinking")
                   : item.blocks;
 
-              if (visibleBlocks.length === 0 && !item.streaming) {
+              const streaming = item.streaming === true;
+              const nextItem = items[itemIndex + 1];
+              const endsTurn =
+                !streaming &&
+                (nextItem === undefined ? session.status !== "running" : nextItem.kind === "user");
+              const markdown = endsTurn ? turnResponseMarkdown(items, itemIndex) : "";
+
+              if (visibleBlocks.length === 0 && !streaming && markdown === "") {
                 return null;
               }
 
@@ -548,33 +566,27 @@ export function SessionTranscript({
                 disabled: busy || !canEditMessages,
                 onSubmit: onQuestionnaireSubmit,
               };
-              const markdown = !item.streaming ? extractAssistantMarkdown(item.blocks) : "";
 
               return (
                 <MessageScrollerItem key={item.id}>
                   <Message align="start">
                     <MessageContent className="gap-3">
-                      {visibleBlocks.length === 0 ? (
-                        <RunningIndicator />
-                      ) : (
-                        visibleBlocks.map((block, index) => (
-                          <AssistantBlockView
-                            key={
-                              block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`
-                            }
-                            profileId={session.profileId}
-                            sessionId={session.id}
-                            block={block}
-                            streaming={item.streaming === true}
-                            textSizeClass={textSizeClass}
-                            verbosity={preferences.verbosity}
-                            activeArtifactId={activeArtifactId}
-                            onToggleArtifact={onToggleArtifact}
-                            onAuthComplete={onAuthComplete}
-                            questionnaire={questionnaire}
-                          />
-                        ))
-                      )}
+                      {streaming && visibleBlocks.length === 0 && <RunningIndicator />}
+                      {visibleBlocks.map((block, index) => (
+                        <AssistantBlockView
+                          key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
+                          profileId={session.profileId}
+                          sessionId={session.id}
+                          block={block}
+                          streaming={streaming}
+                          textSizeClass={textSizeClass}
+                          verbosity={preferences.verbosity}
+                          activeArtifactId={activeArtifactId}
+                          onToggleArtifact={onToggleArtifact}
+                          onAuthComplete={onAuthComplete}
+                          questionnaire={questionnaire}
+                        />
+                      ))}
                       {markdown !== "" && (
                         <MessageFooter
                           className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}

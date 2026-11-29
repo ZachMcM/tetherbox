@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Dialog, DialogContent, DialogTitle } from "@tetherbox/ui/components/dialog";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { logout, queryKeys } from "../../lib/api.ts";
+import { ArchivedSection } from "./archived-section.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { CliToolsSection } from "./cli-tools-section.tsx";
 import { GeneralSection } from "./general-section.tsx";
@@ -97,6 +98,7 @@ export function SettingsDialog({ activeTab }: { activeTab: SettingsTab | undefin
               onProfileCreated={(id) => void navigate({ to: "/", search: { profile: id } })}
             />
           )}
+          {activeTab === "archived" && <ArchivedSection />}
           {profileId !== undefined && (
             <ProfileSettingsSection
               key={profileId}

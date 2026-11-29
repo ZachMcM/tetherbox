@@ -81,6 +81,7 @@ export const updateSessionInputSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
   markRead: z.boolean().optional(),
   model: modelSelectionSchema.nullable().optional(),
+  archived: z.boolean().optional(),
 });
 export type UpdateSessionInput = z.infer<typeof updateSessionInputSchema>;
 

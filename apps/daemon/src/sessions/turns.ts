@@ -509,14 +509,11 @@ export class TurnRunner {
         },
       );
     } catch (error) {
-      if (!this.#deletedSessions.has(sessionId)) {
+      if (!controller.signal.aborted) {
         console.error(`run ${runId} for profile ${profileId} session ${sessionId} failed`, error);
+        finishStatus = "error";
+        finishError = "This run failed before it finished. Check the daemon logs.";
       }
-
-      finishStatus = "error";
-      finishError = controller.signal.aborted
-        ? "Run was aborted."
-        : "This run failed before it finished. Check the daemon logs.";
     } finally {
       this.#liveEvents.delete(runId);
       this.#revokeRun(run);

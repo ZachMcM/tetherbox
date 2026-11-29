@@ -23,6 +23,7 @@ export const sessionRecordSchema = z.object({
   lastReadAt: z.iso.datetime().nullable(),
   unreadAlert: z.boolean(),
   errorMessage: z.string().nullable(),
+  archivedAt: z.iso.datetime().nullable(),
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 

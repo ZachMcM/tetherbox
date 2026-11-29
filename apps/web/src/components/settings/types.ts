@@ -6,6 +6,7 @@ export type SettingsTab =
   | "integrations"
   | "tools"
   | "profiles"
+  | "archived"
   | `profile:${string}`;
 
 export const SETTINGS_NAV = [
@@ -16,6 +17,7 @@ export const SETTINGS_NAV = [
   { tab: "integrations", label: "Integrations" },
   { tab: "tools", label: "CLI tools" },
   { tab: "profiles", label: "Profiles" },
+  { tab: "archived", label: "Archived chats" },
 ] as const;
 
 export function parseSettingsTab(value: unknown): SettingsTab | undefined {
