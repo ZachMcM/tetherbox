@@ -8,6 +8,7 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  CommandShortcut,
 } from "@tetherbox/ui/components/command";
 import { useProfileSummary } from "../../../lib/queries.ts";
 import { IntegrationIcon } from "../../integration-icons.tsx";
@@ -26,9 +27,9 @@ function IntegrationItem({
     >
       <IntegrationIcon integration={integration} />
       <span className="truncate">{integration.name}</span>
-      <span className="ml-auto text-xs text-muted-foreground">
+      <CommandShortcut className="tracking-normal">
         {integration.kind === "module" ? "Module" : "Skill"}
-      </span>
+      </CommandShortcut>
     </CommandItem>
   );
 }
