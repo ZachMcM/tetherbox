@@ -15,5 +15,14 @@ export default defineConfig({
       name: "TetherboxArtifactRuntime",
       fileName: () => "artifact-runtime.js",
     },
+    rolldownOptions: {
+      // lucide-react marks its modules "use client" for React Server Components, which means
+      // nothing in this browser-only bundle.
+      onwarn(warning, warn) {
+        if (warning.code !== "MODULE_LEVEL_DIRECTIVE") {
+          warn(warning);
+        }
+      },
+    },
   },
 });
