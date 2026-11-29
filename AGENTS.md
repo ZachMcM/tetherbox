@@ -7,7 +7,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 | Path                | What it is                                                                                                                                               |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `apps/daemon`       | Always-on service. Owns secrets, SQLite session state, the internal, app, and public Hono servers, cron, the background poller, and spawning agent runs. |
-| `apps/agent`        | Pi SDK runner. The daemon spawns one process per turn as an unprivileged OS user. Ships the built-in tools and skills.                                   |
+| `apps/agent`        | Pi SDK runner. The daemon spawns one process per turn as an unprivileged OS user. Ships the built-in tools and skills and the `agent-browser` wrapper.   |
 | `apps/web`          | Vite + React SPA using TanStack Router, TanStack Query, `@tetherbox/ui`, and `@tetherbox/core/app`. Served by the daemon over Tailscale Serve.           |
 | `apps/cli`          | `tetherbox` CLI that runs on the user's machine and drives the VM over an SSH alias.                                                                     |
 | `packages/core`     | Shared zod schemas, branded ids, the TS module contract, and the typed internal and app RPC APIs and clients.                                            |
@@ -23,6 +23,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 - The app server listens on localhost (`TETHERBOX_APP_PORT`, default 8788), is exposed privately through Tailscale Serve, and requires the daemon's `app-token` (bearer header or `HttpOnly` cookie) on `/api/*` so unprivileged local users such as `tetherbox-agent` cannot call admin routes over loopback.
 - The public server listens on localhost and is exposed through Tailscale Funnel. Treat every route on it as internet-facing.
 - The daemon never imports or runs code from a profile. Profile modules load only inside agent runs.
+- Each profile's browser runs as the agent user, which is the one place credentials live outside the daemon. Its cookies, and anything typed into its pages, are within reach of any agent run. Profiles share that OS user, so separate browser data dirs keep their logins apart by convention only.
 
 ## Profiles
 
@@ -45,6 +46,16 @@ Agent-written skills and modules need an `integration.json`. Copies of enabled b
 
 The daemon validates these files with the schemas in `packages/core` at startup and reloads a profile after each of its runs exits. Files hold what the agent reads or edits and what a user would want versioned. A profile's name, model override, and buddy live in the `profiles` table in the daemon's SQLite, keyed by the profile directory name, because only the daemon and the web app use them. The daemon creates missing rows and deletes orphaned ones each time it loads profiles. Short-lived runtime state (sessions, poll jobs, reminders, push subscriptions) also lives in SQLite in the daemon's data dir. Profile modules run under Node's type stripping outside any package, so they may only `import type` from `@tetherbox/core` and get everything else from `ModuleContext`.
 
+## Profile browser
+
+Every profile has its own Chromium, driven with the `agent-browser` CLI. `apps/agent/bin/agent-browser` wraps the real CLI, and both agent runs and the daemon go through it:
+
+- The first command launches the profile's Chromium with a persistent data dir at `~/.local/share/tetherbox/browser/<profileId>` in the agent user's home. Logins survive restarts. Chromium runs headed on a virtual display when `Xvfb` is installed, and exits after 15 minutes without a command.
+- Each session attaches to that Chromium and pins its own tab. A run's session is `run-<runId>`, so concurrent turns share logins without sharing tabs. The daemon closes a run's tab when the run exits.
+- `close` closes the session's tab. `delete-profile-data` stops the Chromium and deletes its data dir, which the daemon runs when a profile is deleted.
+
+The user signs in to sites through `request_auth` with kind `browser-login`. The card asks the daemon to open the page in a `sign-in-<id>` session, and `BrowserSignIns` relays agent-browser's live view of that tab to the web app over a WebSocket at `/api/browser/sign-ins/<id>/stream` and sends pointer and keyboard input back. Credentials go from the user's browser to the page and never through a model. The sign-in follows popups its own tabs open. It ends when the user finishes or cancels, when nobody has watched it for a minute, after 30 minutes, when its last tab closes, or when another sign-in starts in the same profile.
+
 ## How the web app shows agent output
 
 - `render_ui` renders a spec built from the `@tetherbox/ui` component catalog in `packages/core/src/ui-catalog.ts` inline in the reply.
@@ -53,7 +64,7 @@ The daemon validates these files with the schemas in `packages/core` at startup 
 
 ## Built-in tools vs integrations
 
-Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`notify`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts, using the profile browser). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
 `packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 
@@ -87,7 +98,7 @@ Internal imports use `.ts` extensions so `node src/main.ts` runs without a build
 
 ## Engineering principles
 
-- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Service integrations and coding harnesses belong in integrations.
+- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, cron, reminders, the poller, and the profile browser. Service integrations and coding harnesses belong in integrations.
 - Validate input once at the boundary with zod, then pass typed values inward.
 - Model variants as discriminated unions instead of objects full of optional fields.
 - Prefer a CLI skill over an SDK dependency when a tool has a clean headless CLI.

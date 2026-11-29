@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { browserLoginUrlSchema } from "./browser.ts";
 import { secretKeySchema } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { proxySecretBindingSchema } from "./secrets.ts";
@@ -19,6 +20,7 @@ export const authRequestSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("oauth"), preset: oauthPresetSchema }),
   z.object({ kind: z.literal("cli-login"), integration: integrationIdSchema }),
+  z.object({ kind: z.literal("browser-login"), url: browserLoginUrlSchema }),
 ]);
 export type AuthRequest = z.infer<typeof authRequestSchema>;
 

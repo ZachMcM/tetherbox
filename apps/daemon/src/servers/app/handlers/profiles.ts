@@ -8,6 +8,8 @@ import {
   type ProfileId,
   type ProfileSummary,
 } from "@tetherbox/core";
+import type { BrowserSessions } from "../../../browser/sessions.ts";
+import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
 import type { DaemonConfig } from "../../../config.ts";
 import type { IntegrationCopyTable } from "../../../db/integration-copies.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
@@ -41,9 +43,13 @@ export function createProfileHandlers({
   poller,
   reminders,
   turns,
+  browserSessions,
+  browserSignIns,
   catalog,
 }: {
   config: DaemonConfig;
+  browserSessions: BrowserSessions;
+  browserSignIns: BrowserSignIns;
   sessions: SessionTable;
   records: ProfileTable;
   integrationCopies: IntegrationCopyTable;
@@ -151,6 +157,8 @@ export function createProfileHandlers({
         await registry.remove(id);
         records.delete(id);
         integrationCopies.deleteProfile(id);
+        await browserSignIns.endForProfile(id);
+        await browserSessions.deleteProfileData(id);
 
         for (const sessionId of deletedIds) {
           events.emit({ kind: "session_deleted", profileId: id, sessionId });

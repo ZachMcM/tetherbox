@@ -112,14 +112,18 @@ export class AgentProcessRunner {
 
   capture(
     command: readonly string[],
-    { timeoutMs = CAPTURE_TIMEOUT_MS, cwd }: { timeoutMs?: number; cwd?: string } = {},
+    {
+      timeoutMs = CAPTURE_TIMEOUT_MS,
+      cwd,
+      env,
+    }: { timeoutMs?: number; cwd?: string; env?: Readonly<Record<string, string>> } = {},
   ): Promise<CaptureResult> {
     let child: ChildProcess;
 
     try {
       child = this.spawn(command, {
         stdio: ["ignore", "pipe", "pipe"],
-        extraEnv: { NO_COLOR: "1", FORCE_COLOR: "0" },
+        extraEnv: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
         ...(cwd !== undefined ? { cwd } : {}),
       });
     } catch (error) {

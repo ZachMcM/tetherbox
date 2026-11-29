@@ -32,15 +32,8 @@ function parseValidHost(raw: string | undefined): string | undefined {
   return parsed.host;
 }
 
-export function requestOrigin(url: string, headers: Headers): string {
-  const parsed = new URL(url);
-  const rawForwardedProto = headers.get("x-forwarded-proto");
-  const forwardedProto = parseForwardedProto(rawForwardedProto);
-
-  if (rawForwardedProto !== null && forwardedProto === undefined) {
-    throw new RpcError(400, "invalid x-forwarded-proto header");
-  }
-
+/** The host the client connected to, which a reverse proxy passes on in `x-forwarded-host`. */
+export function requestHost(url: string, headers: Headers): string {
   const rawForwardedHost = headers.get("x-forwarded-host");
   const forwardedHost = parseValidHost(lastHeaderEntry(rawForwardedHost));
 
@@ -48,9 +41,18 @@ export function requestOrigin(url: string, headers: Headers): string {
     throw new RpcError(400, "invalid x-forwarded-host header");
   }
 
-  const requestProto = parsed.protocol === "https:" ? "https" : "http";
-  const proto = forwardedProto ?? requestProto;
-  const host = forwardedHost ?? parseValidHost(headers.get("host") ?? undefined) ?? parsed.host;
+  return forwardedHost ?? parseValidHost(headers.get("host") ?? undefined) ?? new URL(url).host;
+}
 
-  return `${proto}://${host}`;
+export function requestOrigin(url: string, headers: Headers): string {
+  const rawForwardedProto = headers.get("x-forwarded-proto");
+  const forwardedProto = parseForwardedProto(rawForwardedProto);
+
+  if (rawForwardedProto !== null && forwardedProto === undefined) {
+    throw new RpcError(400, "invalid x-forwarded-proto header");
+  }
+
+  const requestProto = new URL(url).protocol === "https:" ? "https" : "http";
+
+  return `${forwardedProto ?? requestProto}://${requestHost(url, headers)}`;
 }

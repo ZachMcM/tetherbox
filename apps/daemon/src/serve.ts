@@ -1,6 +1,8 @@
 import { serve } from "@hono/node-server";
 import { loadOrCreateAppToken } from "./servers/app/app-token.ts";
 import { createAppServer } from "./servers/app/server.ts";
+import { BrowserSessions } from "./browser/sessions.ts";
+import { BrowserSignIns } from "./browser/sign-ins.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
 import { CliInstallJobs } from "./clis/install-jobs.ts";
@@ -13,8 +15,7 @@ import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
-import { migrateToIntegrations } from "./profiles/migrate-integrations.ts";
-import { importProfileRecord, reconcileProfileRecords } from "./profiles/records.ts";
+import { reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
@@ -52,6 +53,11 @@ export async function serveDaemon(
     records: db.profiles,
   });
   const agentRunner = new AgentProcessRunner(config.agent.user);
+  const browserSessions = new BrowserSessions({
+    runner: agentRunner,
+    bin: config.agent.browserBin,
+  });
+  const browserSignIns = new BrowserSignIns({ browserSessions });
   const cliStatus = new CliStatusProbe({ runner: agentRunner, catalog });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, catalog, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, catalog, events });
@@ -91,19 +97,16 @@ export async function serveDaemon(
     config,
     registry,
     llmOAuth,
+    browserSessions,
     sessions: db.sessions,
     profiles: db.profiles,
     settings: db.settings,
     events,
-    onProfileReloaded: async (profile) => {
-      await importProfileRecord({ profile, table: db.profiles });
-
-      return scheduler.sync(profile);
-    },
+    onProfileReloaded: async (profile) => scheduler.sync(profile),
   });
 
   const reloadAll = async () => {
-    const issues = [...(await migrateToIntegrations(config)), ...(await registry.loadAll())];
+    const issues = await registry.loadAll();
 
     await reconcileProfileRecords({
       profilesDir: config.profilesDir,
@@ -141,32 +144,33 @@ export async function serveDaemon(
     hostname: config.publicHost,
     port: config.publicPort,
   });
-  const appServer = serve({
-    fetch: createAppServer({
-      config,
-      appToken,
-      vapidKeys,
-      db,
-      events,
-      registry,
-      scheduler,
-      poller,
-      reminders,
-      turns,
-      secrets,
-      llmOAuth,
-      llmWebAuth,
-      oauth,
-      cliStatus,
-      cliInstalls,
-      cliAuthFlows,
-      agentRunner,
-      catalog,
-      shutdownSignal: shutdownController.signal,
-    }).fetch,
-    hostname: config.appHost,
-    port: config.appPort,
+  const { app, injectWebSocket } = createAppServer({
+    config,
+    appToken,
+    vapidKeys,
+    db,
+    events,
+    registry,
+    scheduler,
+    poller,
+    reminders,
+    turns,
+    secrets,
+    llmOAuth,
+    llmWebAuth,
+    oauth,
+    cliStatus,
+    cliInstalls,
+    cliAuthFlows,
+    agentRunner,
+    browserSessions,
+    browserSignIns,
+    catalog,
+    shutdownSignal: shutdownController.signal,
   });
+  const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });
+
+  injectWebSocket(appServer);
 
   console.log(
     `tetherbox daemon serving ${registry.all().length} profile(s) (app http://${config.appHost}:${config.appPort}, public http://${config.publicHost}:${config.publicPort})`,
@@ -181,6 +185,7 @@ export async function serveDaemon(
       llmWebAuth.stopAll();
       cliInstalls.stop();
       cliAuthFlows.stop();
+      browserSignIns.stop();
       shutdownController.abort();
       internal.close();
       publicServer.close();

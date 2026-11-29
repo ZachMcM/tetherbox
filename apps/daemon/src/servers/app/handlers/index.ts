@@ -1,4 +1,6 @@
 import type { AppApiHandlers } from "@tetherbox/core";
+import type { BrowserSessions } from "../../../browser/sessions.ts";
+import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
 import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
@@ -17,6 +19,7 @@ import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import type { VapidKeys } from "../../../credentials/vapid.ts";
+import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
@@ -45,6 +48,8 @@ export interface AppHandlerDeps {
   cliInstalls: CliInstallJobs;
   cliAuthFlows: CliAuthFlows;
   agentRunner: AgentProcessRunner;
+  browserSessions: BrowserSessions;
+  browserSignIns: BrowserSignIns;
   catalog: IntegrationCatalog;
 }
 
@@ -61,6 +66,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     }),
     integrations: createIntegrationHandlers(deps),
     clis: createCliHandlers(deps),
+    browser: createBrowserHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),
     secrets: createSecretHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),

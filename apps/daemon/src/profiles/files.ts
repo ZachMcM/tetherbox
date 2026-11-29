@@ -1,7 +1,6 @@
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
-  modelSelectionSchema,
   profileConfigSchema,
   profileLayout,
   RpcError,
@@ -11,14 +10,13 @@ import {
   integrationPath,
   type UpdateProfileInput,
 } from "@tetherbox/core";
-import { z } from "zod";
 import {
   createKeyedLock,
   isAlreadyExists,
   pathExists,
   writeFileAtomically,
 } from "../file-store.ts";
-import { commitAll, commitFile, initRepo } from "./git-repo.ts";
+import { commitAll, initRepo } from "./git-repo.ts";
 import type { CatalogIntegration, IntegrationCatalog } from "./integration-catalog.ts";
 import { loadProfile } from "./registry.ts";
 
@@ -206,42 +204,6 @@ export async function updateProfileOnDisk({
 
     return updated;
   });
-}
-
-const legacyProfileFieldsSchema = z.object({
-  name: z.string().trim().min(1).optional().catch(undefined),
-  model: modelSelectionSchema.optional().catch(undefined),
-});
-
-export async function takeLegacyProfileFields(
-  profileDir: string,
-): Promise<z.infer<typeof legacyProfileFieldsSchema>> {
-  const path = join(profileDir, profileLayout.config);
-  let raw: unknown;
-
-  try {
-    raw = JSON.parse(await readFile(path, "utf8"));
-  } catch {
-    return {};
-  }
-
-  if (typeof raw !== "object" || raw === null || !("name" in raw || "model" in raw)) {
-    return {};
-  }
-
-  const legacy = legacyProfileFieldsSchema.parse(raw);
-  const config = profileConfigSchema.safeParse(raw);
-
-  if (config.success) {
-    await writeProfileConfigFile(profileDir, config.data);
-    await commitFile({
-      dir: profileDir,
-      file: profileLayout.config,
-      message: "Move profile name and model to Tetherbox settings",
-    });
-  }
-
-  return legacy;
 }
 
 export async function deleteProfileOnDisk(profilesDir: string, id: ProfileId): Promise<void> {

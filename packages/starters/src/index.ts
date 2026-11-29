@@ -26,12 +26,10 @@ function promptDomainProxySecret(
   return { kind: "prompt-domain", inject: { kind: "bearer" }, ...input };
 }
 
-function npmUserInstall(packageName: string, postInstall?: string): IntegrationCliInstall {
-  const base = `npm install -g --prefix "$HOME/.local" ${packageName}`;
-
+function npmUserInstall(packageName: string): IntegrationCliInstall {
   return {
     description: `Install ${packageName} into ~/.local`,
-    command: ["sh", "-c", postInstall !== undefined ? `${base} && { ${postInstall}; }` : base],
+    command: ["sh", "-c", `npm install -g --prefix "$HOME/.local" ${packageName}`],
   };
 }
 
@@ -51,17 +49,6 @@ const GH_USER_INSTALL_SCRIPT = [
   'if [ "$EXT" = "tar.gz" ]; then tar -xzf "$TMP/gh.tar.gz" -C "$TMP"; else unzip -q "$TMP/gh.zip" -d "$TMP"; fi',
   'install -m 0755 "$TMP/gh_${VER}_${OS}_${ARCH}/bin/gh" "$HOME/.local/bin/gh"',
 ].join("; ");
-
-const USE_SYSTEM_CHROMIUM_SCRIPT = [
-  'const fs = require("node:fs"), path = require("node:path");',
-  'const file = path.join(process.env.HOME, ".agent-browser", "config.json");',
-  "let config = {};",
-  'try { config = JSON.parse(fs.readFileSync(file, "utf8")); } catch (error) { if (error.code !== "ENOENT") throw error; }',
-  'if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error("Expected an object in " + file);',
-  "config.executablePath = process.argv[1];",
-  "fs.mkdirSync(path.dirname(file), { recursive: true });",
-  'fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\\n");',
-].join(" ");
 
 export const templatesDir = fileURLToPath(new URL("../templates", import.meta.url));
 
@@ -89,23 +76,6 @@ const builtinIntegrationInputs = [
           "--git-protocol",
           "https",
         ],
-      },
-    },
-  },
-  {
-    kind: "skill",
-    id: "browser",
-    name: "Agent Browser",
-    category: "cli",
-    cli: {
-      binary: "agent-browser",
-      install: {
-        ...npmUserInstall(
-          "agent-browser",
-          `CHROMIUM=$(command -v chromium || command -v chromium-browser || true); if [ -n "$CHROMIUM" ]; then node -e '${USE_SYSTEM_CHROMIUM_SCRIPT}' "$CHROMIUM"; else "$HOME/.local/bin/agent-browser" install; fi`,
-        ),
-        description:
-          "Install agent-browser into ~/.local and use the system Chromium, or download one when none is installed",
       },
     },
   },

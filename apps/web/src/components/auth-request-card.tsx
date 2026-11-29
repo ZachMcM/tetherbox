@@ -1,8 +1,9 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   requestAuthArgsSchema,
   type AuthRequest,
+  type ProfileId,
   type RequestAuthArgs,
   type SecretBinding,
   type SecretInjection,
@@ -15,6 +16,7 @@ import {
   secretsQueryOptions,
 } from "../lib/queries.ts";
 import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
+import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
 import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
 import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
@@ -23,6 +25,7 @@ import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
 type ValueRequest = Extract<AuthRequest, { kind: "value" }>;
 type OAuthRequest = Extract<AuthRequest, { kind: "oauth" }>;
 type CliLoginRequest = Extract<AuthRequest, { kind: "cli-login" }>;
+type BrowserLoginRequest = Extract<AuthRequest, { kind: "browser-login" }>;
 export type AuthCompletionHandler = (message: string) => void;
 
 function injectionMatches(stored: SecretInjection, wanted: SecretInjection): boolean {
@@ -261,11 +264,50 @@ function CliLoginCard({
   );
 }
 
+/**
+ * The daemon cannot tell whether a site is signed in, so the card is done once the user says so
+ * or has replied since.
+ */
+function BrowserLoginCard({
+  request,
+  reason,
+  profileId,
+  answered,
+  onComplete,
+}: {
+  request: BrowserLoginRequest;
+  reason: string;
+  profileId: ProfileId;
+  answered: boolean;
+  onComplete: AuthCompletionHandler;
+}) {
+  const [signedIn, setSignedIn] = useState(false);
+  const site = new URL(request.url).host;
+
+  return (
+    <CardShell title={`Sign in to ${site}`} reason={reason} done={signedIn || answered}>
+      <BrowserSignInPanel
+        profileId={profileId}
+        url={request.url}
+        onSignedIn={() => {
+          setSignedIn(true);
+          onComplete(`Signed in to ${site}.`);
+        }}
+      />
+    </CardShell>
+  );
+}
+
 export function AuthRequestCard({
   args,
+  profileId,
+  answered,
   onComplete,
 }: {
   args: RequestAuthArgs;
+  profileId: ProfileId;
+  /** Whether the user has sent a message since this request. */
+  answered: boolean;
   onComplete: AuthCompletionHandler;
 }) {
   const { request, reason } = args;
@@ -277,6 +319,16 @@ export function AuthRequestCard({
       return <OAuthCard request={request} reason={reason} onComplete={onComplete} />;
     case "cli-login":
       return <CliLoginCard request={request} reason={reason} onComplete={onComplete} />;
+    case "browser-login":
+      return (
+        <BrowserLoginCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          answered={answered}
+          onComplete={onComplete}
+        />
+      );
     default: {
       const exhaustive: never = request;
 

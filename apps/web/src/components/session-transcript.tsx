@@ -16,6 +16,7 @@ import {
   parseRenderUiArgs,
   RENDER_UI_TOOL_NAME,
   REQUEST_AUTH_TOOL_NAME,
+  type ProfileId,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -155,6 +156,7 @@ function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultO
 }
 
 function ToolBlockView({
+  profileId,
   sessionId,
   tool,
   defaultOpen,
@@ -163,6 +165,7 @@ function ToolBlockView({
   onAuthComplete,
   questionnaire,
 }: {
+  profileId: ProfileId;
   sessionId: string;
   tool: DisplayToolBlock;
   defaultOpen: boolean;
@@ -177,7 +180,14 @@ function ToolBlockView({
       : undefined;
 
   if (authArgs !== undefined) {
-    return <AuthRequestCard args={authArgs} onComplete={onAuthComplete} />;
+    return (
+      <AuthRequestCard
+        args={authArgs}
+        profileId={profileId}
+        answered={questionnaire.answerText !== undefined}
+        onComplete={onAuthComplete}
+      />
+    );
   }
 
   const renderUi =
@@ -240,6 +250,7 @@ function AssistantText({
 }
 
 function AssistantBlockView({
+  profileId,
   sessionId,
   block,
   streaming,
@@ -250,6 +261,7 @@ function AssistantBlockView({
   onAuthComplete,
   questionnaire,
 }: {
+  profileId: ProfileId;
   sessionId: string;
   block: AssistantBlock;
   streaming: boolean;
@@ -288,6 +300,7 @@ function AssistantBlockView({
     case "tool":
       return (
         <ToolBlockView
+          profileId={profileId}
           sessionId={sessionId}
           tool={block}
           defaultOpen={expandTraces}
@@ -549,6 +562,7 @@ export function SessionTranscript({
                             key={
                               block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`
                             }
+                            profileId={session.profileId}
                             sessionId={session.id}
                             block={block}
                             streaming={item.streaming === true}

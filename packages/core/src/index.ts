@@ -1,6 +1,6 @@
 export * from "./agent-command.ts";
 export * from "./api/app/client.ts";
-export { parseForwardedProto } from "./api/app/origin.ts";
+export { parseForwardedProto, requestHost } from "./api/app/origin.ts";
 export * from "./api/app/routes/index.ts";
 export * from "./api/app/schemas.ts";
 export * from "./api/errors.ts";
@@ -11,6 +11,7 @@ export * from "./api/internal/schemas.ts";
 export * from "./attachments.ts";
 export * from "./artifact.ts";
 export * from "./auth-request.ts";
+export * from "./browser.ts";
 export * from "./cli.ts";
 export * from "./ids.ts";
 export * from "./llm-auth.ts";

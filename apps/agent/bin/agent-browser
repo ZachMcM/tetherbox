@@ -1,0 +1,93 @@
+#!/bin/sh
+# Runs agent-browser for one Tetherbox browser session. Each profile has one Chromium, started by
+# an owner session with a persistent data dir. Every other session attaches to it over CDP and
+# pins its own tab, so concurrent turns in a profile share logins without sharing tabs.
+set -eu
+
+profile="${TETHERBOX_BROWSER_PROFILE:?agent-browser runs inside a Tetherbox turn}"
+bin="$(dirname "$0")/../node_modules/.bin/agent-browser"
+# agent-browser rejects session names whose socket path is too long, and a profile id can be 63
+# characters.
+owner="p-$(printf %.20s "$profile")-$(printf %s "$profile" | cksum | cut -d " " -f 1)"
+data_dir="$HOME/.local/share/tetherbox/browser/$profile"
+owner_idle_ms=900000
+# CDP sessions are exempt from the default idle shutdown, so one orphaned by a killed run would
+# otherwise never exit.
+session_idle_ms=1800000
+
+export AGENT_BROWSER_SOCKET_DIR="$HOME/.agent-browser"
+
+owner_cdp_url() {
+  AGENT_BROWSER_IDLE_TIMEOUT_MS="$owner_idle_ms" "$bin" --session "$owner" get cdp-url 2>/dev/null
+}
+
+launch_owner() {
+  if [ ! -e "$data_dir/Default/Preferences" ]; then
+    (umask 077 && mkdir -p "$data_dir/Default")
+    # Chromium deletes session cookies at startup unless it restores the last session, which
+    # would sign the profile out of sites that do not set a persistent cookie.
+    printf '{"session":{"restore_on_startup":1}}' >"$data_dir/Default/Preferences"
+  fi
+
+  # Restoring the session also reopens every tab that was open at exit, so drop the saved tabs
+  # and keep the cookies.
+  rm -rf "$data_dir/Default/Sessions" "$data_dir/Default/Sessions_Encrypted"
+
+  chromium="$(command -v chromium || command -v chromium-browser || true)"
+
+  if [ -n "$chromium" ]; then
+    export AGENT_BROWSER_EXECUTABLE_PATH="$chromium"
+  fi
+
+  set -- --session "$owner" --profile "$data_dir"
+
+  # Headless Chromium reports HeadlessChrome in its user agent, and many sites refuse it. Headed
+  # mode on a virtual display reports a normal one.
+  if command -v Xvfb >/dev/null 2>&1; then
+    set -- "$@" --headed
+  fi
+
+  launch_log="$(AGENT_BROWSER_IDLE_TIMEOUT_MS="$owner_idle_ms" "$bin" "$@" open about:blank 2>&1)" || {
+    printf '%s\n' "$launch_log" >&2
+    exit 1
+  }
+}
+
+# agent-browser's own close detaches from the shared Chromium but leaves the session's tab open.
+close_session() {
+  if [ -e "$AGENT_BROWSER_SOCKET_DIR/$session.pid" ]; then
+    "$bin" --session "$session" tab close >/dev/null 2>&1 || true
+    "$bin" --session "$session" close >/dev/null 2>&1 || true
+  fi
+
+  rm -f "$AGENT_BROWSER_SOCKET_DIR/$session".*
+}
+
+if [ "${1:-}" = "delete-profile-data" ]; then
+  "$bin" --session "$owner" close >/dev/null 2>&1 || true
+  rm -f "$AGENT_BROWSER_SOCKET_DIR/$owner".*
+  rm -rf "$data_dir"
+  exit 0
+fi
+
+session="${TETHERBOX_BROWSER_SESSION:?agent-browser runs inside a Tetherbox turn}"
+
+for arg in "$@"; do
+  case "$arg" in
+    -*) ;;
+    close | quit | exit)
+      close_session
+      exit 0
+      ;;
+    *) break ;;
+  esac
+done
+
+# Asking the owner for its URL also resets its idle timer, which keeps Chromium running while any
+# session is in use.
+cdp_url="$(owner_cdp_url)" || {
+  launch_owner
+  cdp_url="$(owner_cdp_url)"
+}
+
+AGENT_BROWSER_IDLE_TIMEOUT_MS="$session_idle_ms" exec "$bin" --session "$session" --cdp "$cdp_url" --pin-tab "$@"

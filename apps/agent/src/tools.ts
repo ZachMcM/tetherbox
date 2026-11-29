@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   ARTIFACT_FILE_EXTENSIONS,
@@ -166,6 +166,8 @@ function describeAuthRequest(request: AuthRequest): string {
       return `the ${request.preset} OAuth connection`;
     case "cli-login":
       return `the ${request.integration} CLI setup`;
+    case "browser-login":
+      return `signing in at ${new URL(request.url).host} in this profile's browser`;
     default: {
       const exhaustive: never = request;
 
@@ -179,7 +181,7 @@ function createAuthTools(): ToolDefinition[] {
     name: REQUEST_AUTH_TOOL_NAME,
     label: "Request auth",
     description:
-      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to install or sign in to an integration's CLI. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({
@@ -211,6 +213,13 @@ function createAuthTools(): ToolDefinition[] {
         Type.Object({
           kind: Type.Literal("cli-login"),
           integration: Type.String({ pattern: SLUG_PATTERN }),
+        }),
+        Type.Object({
+          kind: Type.Literal("browser-login"),
+          url: Type.String({
+            minLength: 1,
+            description: "The http or https page where the user should sign in.",
+          }),
         }),
       ]),
     }),
@@ -475,13 +484,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   return [listIntegrations, copyIntegration, enableIntegration, disableIntegration];
 }
 
-async function isBrowserSkillEnabled(profileDir: string): Promise<boolean> {
-  const skillFile = join(profileDir, profileLayout.skillsDir, "browser", "SKILL.md");
-
-  return (await stat(skillFile).catch(() => undefined))?.isFile() ?? false;
-}
-
-function createWebTools(profileDir: string): ToolDefinition[] {
+function createWebTools(): ToolDefinition[] {
   const webFetch = defineTool({
     name: "web_fetch",
     label: "Fetch web page",
@@ -495,7 +498,6 @@ function createWebTools(profileDir: string): ToolDefinition[] {
       return json(
         await fetchWebPage({
           url: params.url,
-          browserEnabled: await isBrowserSkillEnabled(profileDir),
           ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
         }),
       );
@@ -772,7 +774,7 @@ export function createBuiltinTools(
 ): ToolDefinition[] {
   return [
     ...createNotificationTools(client),
-    ...createWebTools(profileDir),
+    ...createWebTools(),
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
     ...createPresentationTools(profileDir),

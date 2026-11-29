@@ -3,8 +3,7 @@ import { z } from "zod";
 
 const userVersionRowSchema = z.object({ user_version: z.number().int() });
 
-const MIGRATIONS: readonly string[] = [
-  `
+const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
     profile_id TEXT NOT NULL,
@@ -15,7 +14,9 @@ const MIGRATIONS: readonly string[] = [
     updated_at TEXT NOT NULL,
     last_read_at TEXT,
     unread_alert INTEGER NOT NULL DEFAULT 0,
-    error_message TEXT
+    error_message TEXT,
+    model_json TEXT,
+    leaf_json TEXT
   );
   CREATE INDEX idx_sessions_profile_updated ON sessions (profile_id, updated_at DESC);
 
@@ -46,17 +47,13 @@ const MIGRATIONS: readonly string[] = [
     auth TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
-  `,
-  `
+
   CREATE TABLE app_settings (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
 
-  ALTER TABLE sessions ADD COLUMN model_json TEXT;
-  `,
-  `
   CREATE TABLE favorite_models (
     provider TEXT NOT NULL,
     auth TEXT NOT NULL,
@@ -64,8 +61,7 @@ const MIGRATIONS: readonly string[] = [
     created_at TEXT NOT NULL,
     PRIMARY KEY (provider, auth, model_id)
   );
-  `,
-  `
+
   CREATE TABLE profiles (
     profile_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -73,8 +69,7 @@ const MIGRATIONS: readonly string[] = [
     model_json TEXT,
     updated_at TEXT NOT NULL
   );
-  `,
-  `
+
   CREATE TABLE integration_copies (
     profile_id TEXT NOT NULL,
     name TEXT NOT NULL,
@@ -84,33 +79,26 @@ const MIGRATIONS: readonly string[] = [
     copied_at TEXT NOT NULL,
     PRIMARY KEY (profile_id, kind, name)
   );
-  `,
-  `
-  ALTER TABLE sessions ADD COLUMN leaf_json TEXT;
-  `,
-];
+`;
 
-export function migrate(db: DatabaseSync): void {
-  const { user_version: currentVersion } = userVersionRowSchema.parse(
+/** Creates the tables in a new database. An initialized one has a nonzero `user_version`. */
+export function createSchema(db: DatabaseSync): void {
+  const { user_version: version } = userVersionRowSchema.parse(
     db.prepare("PRAGMA user_version").get(),
   );
 
-  for (let index = currentVersion; index < MIGRATIONS.length; index++) {
-    const sql = MIGRATIONS[index];
+  if (version !== 0) {
+    return;
+  }
 
-    if (sql === undefined) {
-      continue;
-    }
+  db.exec("BEGIN");
 
-    db.exec("BEGIN");
-
-    try {
-      db.exec(sql);
-      db.exec(`PRAGMA user_version = ${index + 1};`);
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
+  try {
+    db.exec(SCHEMA);
+    db.exec("PRAGMA user_version = 1;");
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
   }
 }
