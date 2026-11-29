@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { basename, relative, resolve, sep } from "node:path";
+import { basename, join, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   ARTIFACT_FILE_EXTENSIONS,
@@ -475,12 +475,18 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   return [listIntegrations, copyIntegration, enableIntegration, disableIntegration];
 }
 
-function createWebTools(): ToolDefinition[] {
-  const fetchUrl = defineTool({
-    name: "fetch_url",
-    label: "Fetch URL",
+async function isBrowserSkillEnabled(profileDir: string): Promise<boolean> {
+  const skillFile = join(profileDir, profileLayout.skillsDir, "browser", "SKILL.md");
+
+  return (await stat(skillFile).catch(() => undefined))?.isFile() ?? false;
+}
+
+function createWebTools(profileDir: string): ToolDefinition[] {
+  const webFetch = defineTool({
+    name: "web_fetch",
+    label: "Fetch web page",
     description:
-      'Fetch an http or https URL from this machine and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Use it when no built-in web fetch tool is available or the built-in one could not read the URL. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render; follow the hint instead of retrying.',
+      'Fetch an http or https URL and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render. Do not retry a blocked URL; follow the hint.',
     parameters: Type.Object({
       url: Type.String({ minLength: 1 }),
       timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000 })),
@@ -489,13 +495,14 @@ function createWebTools(): ToolDefinition[] {
       return json(
         await fetchWebPage({
           url: params.url,
+          browserEnabled: await isBrowserSkillEnabled(profileDir),
           ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
         }),
       );
     },
   });
 
-  return [fetchUrl];
+  return [webFetch];
 }
 
 function createReminderTools(client: InternalClient): ToolDefinition[] {
@@ -765,7 +772,7 @@ export function createBuiltinTools(
 ): ToolDefinition[] {
   return [
     ...createNotificationTools(client),
-    ...createWebTools(),
+    ...createWebTools(profileDir),
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
     ...createPresentationTools(profileDir),

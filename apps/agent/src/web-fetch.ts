@@ -10,12 +10,19 @@ const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 const BLOCKING_STATUSES = new Set([401, 403, 429, 451, 999]);
 const LOGIN_WALL_PATH = /\/(authwall|login|signin|sign-in|i\/flow\/login)(\.\w+)?\/?$/i;
-const BLOCKED_HINT =
-  "A plain HTTP request cannot read this page. Use web search to find the page's content, or the browser skill (agent-browser) if this profile has it enabled.";
+const LOGIN_WALL_TEXT = /See what['’]s happening|Continue with phone|JavaScript is not available/i;
+const LOGIN_WALL_TEXT_WINDOW = 1_000;
+const SEARCH_HINT =
+  "A plain HTTP request cannot read this page. Search the web for it instead: results often summarize the page, and related public pages they link to may load with web_fetch (for example a person's LinkedIn posts when their profile needs a login).";
+const BROWSER_HINT =
+  "The browser skill is enabled in this profile, so you can also read the page in a real browser: run `agent-browser open <url>`, then `agent-browser snapshot -i`, then `agent-browser close`.";
+const ENABLE_BROWSER_HINT =
+  "A real browser may also get through: ask the user whether to enable the browser integration.";
 
 export interface WebFetchInput {
   readonly url: string;
   readonly timeoutMs?: number;
+  readonly browserEnabled: boolean;
 }
 
 export type WebFetchResult =
@@ -104,17 +111,20 @@ function isLoginRedirect(requested: URL, finalUrl: string): boolean {
   );
 }
 
-function blocked(response: Response, reason: string): WebFetchResult {
-  return {
+function isLoginWallText(content: string): boolean {
+  return LOGIN_WALL_TEXT.test(content.slice(0, LOGIN_WALL_TEXT_WINDOW));
+}
+
+export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult> {
+  const hint = `${SEARCH_HINT} ${input.browserEnabled ? BROWSER_HINT : ENABLE_BROWSER_HINT}`;
+  const blocked = (response: Response, reason: string): WebFetchResult => ({
     kind: "blocked",
     url: response.url,
     status: response.status,
     reason,
-    hint: BLOCKED_HINT,
-  };
-}
+    hint,
+  });
 
-export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult> {
   const target = validateUrl(input.url);
   const timeoutMs = Math.min(
     Math.max(input.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1_000),
@@ -163,6 +173,10 @@ export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult
 
     if (response.ok && content.length < MIN_READABLE_CHARS) {
       return blocked(response, "the page has almost no readable text without JavaScript");
+    }
+
+    if (response.ok && isLoginWallText(content)) {
+      return blocked(response, "the page only shows a sign-up or login prompt");
     }
   }
 
