@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
-import { PanelRightIcon } from "lucide-react";
+import { LayersIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
@@ -20,7 +20,7 @@ import type { ComposerEditorHandle } from "../../components/composer-editor.tsx"
 import { SessionComposer } from "../../components/session-composer.tsx";
 import { SessionTranscript, type UserMessageTarget } from "../../components/session-transcript.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
-import { extractSessionArtifacts } from "../../lib/artifacts.ts";
+import { extractPanelArtifacts } from "../../lib/artifacts.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -149,7 +149,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
       ),
     [sessionQuery.data?.entries, liveTurn, session?.leaf, sessionId],
   );
-  const artifacts = useMemo(() => extractSessionArtifacts(items), [items]);
+  const artifacts = useMemo(() => extractPanelArtifacts(items), [items]);
 
   const sessionLoaded = sessionQuery.data !== undefined;
 
@@ -164,20 +164,17 @@ function SessionView({ sessionId }: { sessionId: string }) {
       return;
     }
 
-    let newestPanelArtifactId: string | undefined;
+    let newestArtifactId: string | undefined;
 
     for (const artifact of artifacts) {
       if (!seenArtifactIds.current.has(artifact.id)) {
         seenArtifactIds.current.add(artifact.id);
-
-        if (artifact.kind === "file" || artifact.placement === "panel") {
-          newestPanelArtifactId = artifact.id;
-        }
+        newestArtifactId = artifact.id;
       }
     }
 
-    if (newestPanelArtifactId !== undefined) {
-      setOpenArtifactId(newestPanelArtifactId);
+    if (newestArtifactId !== undefined) {
+      setOpenArtifactId(newestArtifactId);
     }
   }, [artifacts, sessionLoaded]);
 
@@ -234,7 +231,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
         session={session}
         items={items}
         activeArtifactId={activeArtifact?.id ?? null}
-        onOpenArtifact={setOpenArtifactId}
+        onToggleArtifact={(artifactId) =>
+          setOpenArtifactId((current) => (current === artifactId ? null : artifactId))
+        }
         canEditMessages={canEditMessages}
         busy={sendMutation.isPending || rewindMutation.isPending}
         onAuthComplete={(message) => {
@@ -325,7 +324,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-16 shrink-0 items-center justify-between gap-3 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+      <header
+        className={`flex h-16 shrink-0 items-center justify-between gap-3 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12 ${
+          activeArtifact !== undefined ? "border-b border-border" : ""
+        }`}
+      >
         <div className="flex min-w-0 items-center gap-2">
           <SidebarTrigger className="-ml-1" />
           <Separator
@@ -350,8 +353,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
         <div className="flex shrink-0 items-center gap-1">
           {artifacts.length > 0 && (
             <Button
-              variant={activeArtifact !== undefined ? "secondary" : "ghost"}
-              size="xs"
+              variant={activeArtifact !== undefined ? "secondary" : "outline"}
+              size="sm"
               onClick={() => {
                 if (activeArtifact !== undefined) {
                   setOpenArtifactId(null);
@@ -359,11 +362,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
                   setOpenArtifactId(latestArtifact.id);
                 }
               }}
-              title="Toggle artifacts panel"
-              className="gap-1.5"
             >
-              <PanelRightIcon className="size-3.5" />
-              <span>Artifacts ({artifacts.length})</span>
+              <LayersIcon />
+              {activeArtifact !== undefined ? "Hide artifacts" : `Artifacts (${artifacts.length})`}
             </Button>
           )}
         </div>

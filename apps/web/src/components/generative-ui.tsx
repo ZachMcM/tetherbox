@@ -1,13 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { defineRegistry, JSONUIProvider, Renderer, type Spec } from "@json-render/react";
 import { tetherboxUiCatalog, type UiComponentProps } from "@tetherbox/core/app";
-import {
-  AlertCircleIcon,
-  ArrowDownRightIcon,
-  ArrowUpRightIcon,
-  MinusIcon,
-  PanelRightOpenIcon,
-} from "lucide-react";
+import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, MinusIcon } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -30,7 +24,6 @@ import {
 } from "@tetherbox/ui/components/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Badge } from "@tetherbox/ui/components/badge";
-import { Button } from "@tetherbox/ui/components/button";
 import {
   Card,
   CardContent,
@@ -425,7 +418,7 @@ class GenerativeUiErrorBoundary extends Component<{ children: ReactNode }, Error
   }
 }
 
-export function GenerativeUiView({ spec }: { spec: Spec }) {
+function GenerativeUiView({ spec }: { spec: Spec }) {
   return (
     <GenerativeUiErrorBoundary>
       <JSONUIProvider registry={tetherboxUiRegistry} initialState={spec.state ?? {}}>
@@ -437,35 +430,12 @@ export function GenerativeUiView({ spec }: { spec: Spec }) {
   );
 }
 
-export function GenerativeUiCard({
-  title,
-  spec,
-  active,
-  onOpenInPanel,
-}: {
-  title: string;
-  spec: Spec;
-  active: boolean;
-  onOpenInPanel: () => void;
-}) {
+export function GenerativeUiCard({ title, spec }: { title: string | undefined; spec: Spec }) {
   return (
-    <div
-      className={`space-y-3 rounded-xl border bg-card p-3.5 text-card-foreground ${
-        active ? "border-primary/50 ring-1 ring-primary/20" : "border-border"
-      }`}
-    >
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-3 rounded-xl border border-border bg-card p-3.5 text-card-foreground">
+      {title !== undefined && (
         <div className="truncate text-xs font-medium text-muted-foreground">{title}</div>
-        <Button
-          variant="ghost"
-          size="xs"
-          onClick={onOpenInPanel}
-          className="h-6 gap-1 px-2 text-xs text-muted-foreground"
-        >
-          <PanelRightOpenIcon className="size-3" />
-          {active ? "In panel" : "Expand"}
-        </Button>
-      </div>
+      )}
       <GenerativeUiView spec={spec} />
     </div>
   );

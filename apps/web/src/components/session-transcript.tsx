@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import {
   ASK_QUESTIONNAIRE_TOOL_NAME,
+  parseRenderUiArgs,
+  RENDER_UI_TOOL_NAME,
   REQUEST_AUTH_TOOL_NAME,
   type SessionRecord,
 } from "@tetherbox/core/app";
@@ -55,7 +57,7 @@ import {
   TraceLine,
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
-import { parseArtifactTool } from "../lib/artifacts.ts";
+import { isPanelArtifact, parseArtifactTool } from "../lib/artifacts.ts";
 import { TEXT_SIZE_CLASS, usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
@@ -67,6 +69,7 @@ import {
 } from "../lib/transcript.ts";
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
+import { InlineImageArtifact } from "./inline-image-artifact.tsx";
 import {
   AuthRequestCard,
   parseRequestAuthArgs,
@@ -152,17 +155,19 @@ function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultO
 }
 
 function ToolBlockView({
+  sessionId,
   tool,
   defaultOpen,
   activeArtifactId,
-  onOpenArtifact,
+  onToggleArtifact,
   onAuthComplete,
   questionnaire,
 }: {
+  sessionId: string;
   tool: DisplayToolBlock;
   defaultOpen: boolean;
   activeArtifactId: string | null;
-  onOpenArtifact: (artifactId: string) => void;
+  onToggleArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
   questionnaire: QuestionnaireState;
 }) {
@@ -175,25 +180,27 @@ function ToolBlockView({
     return <AuthRequestCard args={authArgs} onComplete={onAuthComplete} />;
   }
 
-  const artifact = parseArtifactTool(tool);
+  const renderUi =
+    tool.toolName === RENDER_UI_TOOL_NAME && tool.status !== "error"
+      ? parseRenderUiArgs(tool.args)
+      : undefined;
 
-  if (artifact?.kind === "ui" && artifact.placement === "inline") {
-    return (
-      <GenerativeUiCard
-        title={artifact.title}
-        spec={artifact.spec}
-        active={activeArtifactId === artifact.id}
-        onOpenInPanel={() => onOpenArtifact(artifact.id)}
-      />
-    );
+  if (renderUi?.ok === true) {
+    return <GenerativeUiCard title={renderUi.data.title} spec={renderUi.data.spec} />;
   }
 
+  const artifact = parseArtifactTool(tool);
+
   if (artifact !== undefined) {
+    if (!isPanelArtifact(artifact)) {
+      return <InlineImageArtifact sessionId={sessionId} artifact={artifact} />;
+    }
+
     return (
       <ArtifactCard
         artifact={artifact}
         active={activeArtifactId === artifact.id}
-        onOpen={() => onOpenArtifact(artifact.id)}
+        onToggle={() => onToggleArtifact(artifact.id)}
       />
     );
   }
@@ -233,21 +240,23 @@ function AssistantText({
 }
 
 function AssistantBlockView({
+  sessionId,
   block,
   streaming,
   textSizeClass,
   verbosity,
   activeArtifactId,
-  onOpenArtifact,
+  onToggleArtifact,
   onAuthComplete,
   questionnaire,
 }: {
+  sessionId: string;
   block: AssistantBlock;
   streaming: boolean;
   textSizeClass: string;
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
-  onOpenArtifact: (artifactId: string) => void;
+  onToggleArtifact: (artifactId: string) => void;
   onAuthComplete: AuthCompletionHandler;
   questionnaire: QuestionnaireState;
 }) {
@@ -279,10 +288,11 @@ function AssistantBlockView({
     case "tool":
       return (
         <ToolBlockView
+          sessionId={sessionId}
           tool={block}
           defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
-          onOpenArtifact={onOpenArtifact}
+          onToggleArtifact={onToggleArtifact}
           onAuthComplete={onAuthComplete}
           questionnaire={questionnaire}
         />
@@ -401,7 +411,7 @@ export function SessionTranscript({
   session,
   items,
   activeArtifactId,
-  onOpenArtifact,
+  onToggleArtifact,
   canEditMessages,
   busy,
   onAuthComplete,
@@ -412,7 +422,7 @@ export function SessionTranscript({
   session: SessionRecord;
   items: readonly DisplayItem[];
   activeArtifactId: string | null;
-  onOpenArtifact: (artifactId: string) => void;
+  onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
   busy: boolean;
   onAuthComplete: AuthCompletionHandler;
@@ -539,12 +549,13 @@ export function SessionTranscript({
                             key={
                               block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`
                             }
+                            sessionId={session.id}
                             block={block}
                             streaming={item.streaming === true}
                             textSizeClass={textSizeClass}
                             verbosity={preferences.verbosity}
                             activeArtifactId={activeArtifactId}
-                            onOpenArtifact={onOpenArtifact}
+                            onToggleArtifact={onToggleArtifact}
                             onAuthComplete={onAuthComplete}
                             questionnaire={questionnaire}
                           />

@@ -1,57 +1,45 @@
-import {
-  CodeIcon,
-  FileIcon,
-  FileTextIcon,
-  ImageIcon,
-  LayoutGridIcon,
-  PanelRightOpenIcon,
-  type LucideIcon,
-} from "lucide-react";
-import type { ArtifactKind } from "@tetherbox/core/app";
+import { AppWindowIcon, CodeIcon, FileIcon, FileTextIcon, type LucideIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
-import { artifactKindLabel, type SessionArtifact } from "../lib/artifacts.ts";
+import { Button } from "@tetherbox/ui/components/button";
+import type { PanelArtifact } from "../lib/artifacts.ts";
 
-const FILE_KIND_ICONS: Record<ArtifactKind, LucideIcon> = {
+const KIND_ICONS: Record<PanelArtifact["kind"], LucideIcon> = {
   markdown: FileTextIcon,
-  image: ImageIcon,
   html: CodeIcon,
+  react: AppWindowIcon,
   pdf: FileIcon,
 };
 
 export function ArtifactCard({
   artifact,
   active,
-  onOpen,
+  onToggle,
 }: {
-  artifact: SessionArtifact;
+  artifact: PanelArtifact;
   active: boolean;
-  onOpen: () => void;
+  onToggle: () => void;
 }) {
-  const subtitle = artifact.kind === "file" ? artifact.path : "Interactive UI";
-  const Icon = artifact.kind === "file" ? FILE_KIND_ICONS[artifact.fileKind] : LayoutGridIcon;
+  const Icon = KIND_ICONS[artifact.kind];
 
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-card px-3.5 py-2.5 text-left transition-colors hover:bg-accent/50 ${
-        active ? "border-primary/50 ring-1 ring-primary/20" : "border-border"
+    <div
+      className={`flex w-full items-center justify-between gap-3 rounded-xl border border-border px-3.5 py-2.5 transition-colors ${
+        active ? "bg-muted/60" : "bg-card"
       }`}
     >
       <div className="flex min-w-0 items-center gap-2.5">
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0">
           <div className="truncate text-sm font-medium text-card-foreground">{artifact.title}</div>
-          <div className="truncate font-mono text-xs text-muted-foreground">{subtitle}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{artifact.path}</div>
         </div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        <Badge variant="secondary">{artifactKindLabel(artifact)}</Badge>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <PanelRightOpenIcon className="size-3.5" />
-          {active ? "Viewing" : "Open"}
-        </span>
+        <Badge variant="secondary">{artifact.kind.toUpperCase()}</Badge>
+        <Button variant="outline" size="sm" onClick={onToggle}>
+          {active ? "Close" : "Open"}
+        </Button>
       </div>
-    </button>
+    </div>
   );
 }

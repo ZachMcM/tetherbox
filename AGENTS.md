@@ -38,15 +38,22 @@ modules/<name>/index.ts
 modules/<name>/integration.json  secrets, OAuth preset, and config the module needs
 cron/<name>.json                 schedule and prompt
 webhooks/<name>.json             prompt and verification, served at /hooks/<profileId>/<name>
+artifacts/<name>.html|.tsx|.jsx  standalone pages and React components shown in the web app's side panel
 ```
 
 Agent-written skills and modules need an `integration.json`. Copies of enabled built-in integrations do not.
 
 The daemon validates these files with the schemas in `packages/core` at startup and reloads a profile after each of its runs exits. Files hold what the agent reads or edits and what a user would want versioned. A profile's name, model override, and buddy live in the `profiles` table in the daemon's SQLite, keyed by the profile directory name, because only the daemon and the web app use them. The daemon creates missing rows and deletes orphaned ones each time it loads profiles. Short-lived runtime state (sessions, poll jobs, reminders, push subscriptions) also lives in SQLite in the daemon's data dir. Profile modules run under Node's type stripping outside any package, so they may only `import type` from `@tetherbox/core` and get everything else from `ModuleContext`.
 
+## How the web app shows agent output
+
+- `render_ui` renders a spec built from the `@tetherbox/ui` component catalog in `packages/core/src/ui-catalog.ts` inline in the reply.
+- `present_artifact` opens an artifact from `artifacts/` in the side panel. HTML loads as-is in a sandboxed iframe. React artifacts load the runtime in `apps/web/src/artifact-runtime/`, which `vite.runtime.config.ts` builds to `public/artifact-runtime.js`. The runtime compiles the component with sucrase and provides React, recharts, lucide-react, and Tailwind.
+- `show_file` displays an existing file. Images render inline, and markdown and PDF open in the side panel.
+
 ## Built-in tools vs integrations
 
-Every profile gets the agent's built-in tools (`notify`, `fetch_url`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`notify`, `fetch_url`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
 `packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 

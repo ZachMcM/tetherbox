@@ -9,9 +9,6 @@ import { z } from "zod";
 
 export const RENDER_UI_TOOL_NAME = "render_ui";
 
-const renderUiPlacementSchema = z.enum(["inline", "panel"]);
-export type RenderUiPlacement = z.infer<typeof renderUiPlacementSchema>;
-
 const tableCellValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
 const chartSeriesSchema = z.object({
   key: z.string().min(1),
@@ -310,7 +307,6 @@ function validateUiSpec(input: unknown): UiSpecResult {
 
 const renderUiEnvelopeSchema = z.object({
   title: z.string().min(1).max(200).optional(),
-  placement: renderUiPlacementSchema.default("inline"),
   spec: z.unknown(),
 });
 

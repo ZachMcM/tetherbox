@@ -14,13 +14,8 @@ import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { queryKeys } from "../lib/api.ts";
-import {
-  artifactKindLabel,
-  sessionArtifactUrl,
-  type FileArtifact,
-  type SessionArtifact,
-} from "../lib/artifacts.ts";
-import { GenerativeUiView } from "./generative-ui.tsx";
+import { reactArtifactDocument } from "../artifact-runtime/source.ts";
+import { sessionArtifactUrl, type PanelArtifact } from "../lib/artifacts.ts";
 import { Markdown } from "./markdown.tsx";
 
 async function fetchArtifactText(url: string): Promise<string> {
@@ -62,7 +57,7 @@ function ArtifactLoading() {
 
 interface ViewerProps {
   sessionId: string;
-  artifact: FileArtifact;
+  artifact: PanelArtifact;
 }
 
 function MarkdownArtifactViewer({ sessionId, artifact }: ViewerProps) {
@@ -101,26 +96,7 @@ function MarkdownArtifactViewer({ sessionId, artifact }: ViewerProps) {
   );
 }
 
-function ImageArtifactViewer({ sessionId, artifact }: ViewerProps) {
-  const [failed, setFailed] = useState(false);
-
-  if (failed) {
-    return <ArtifactError message={`Could not load image at ${artifact.path}.`} />;
-  }
-
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto bg-muted/30 p-4">
-      <img
-        src={sessionArtifactUrl(sessionId, artifact.path)}
-        alt={artifact.title}
-        onError={() => setFailed(true)}
-        className="max-h-full max-w-full rounded-md object-contain shadow-sm"
-      />
-    </div>
-  );
-}
-
-function HtmlArtifactViewer({ sessionId, artifact }: ViewerProps) {
+function SandboxedArtifactViewer({ sessionId, artifact }: ViewerProps) {
   const query = useArtifactText(sessionId, artifact.path);
 
   if (query.isPending) {
@@ -131,11 +107,16 @@ function HtmlArtifactViewer({ sessionId, artifact }: ViewerProps) {
     return <ArtifactError message={query.error.message} />;
   }
 
+  const srcDoc =
+    artifact.kind === "react"
+      ? reactArtifactDocument({ source: query.data, filename: artifact.path })
+      : query.data;
+
   return (
     <iframe
       title={artifact.title}
       sandbox="allow-scripts"
-      srcDoc={query.data}
+      srcDoc={srcDoc}
       className="h-full w-full flex-1 border-0 bg-white"
     />
   );
@@ -151,18 +132,19 @@ function PdfArtifactViewer({ sessionId, artifact }: ViewerProps) {
   );
 }
 
-function FileArtifactBody({ sessionId, artifact }: ViewerProps) {
-  switch (artifact.fileKind) {
+function ArtifactBody({ sessionId, artifact }: ViewerProps) {
+  switch (artifact.kind) {
     case "markdown":
       return <MarkdownArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />;
-    case "image":
-      return <ImageArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />;
     case "html":
-      return <HtmlArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />;
+    case "react":
+      return (
+        <SandboxedArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />
+      );
     case "pdf":
       return <PdfArtifactViewer key={artifact.id} sessionId={sessionId} artifact={artifact} />;
     default: {
-      const exhaustive: never = artifact.fileKind;
+      const exhaustive: never = artifact.kind;
 
       return exhaustive;
     }
@@ -177,8 +159,8 @@ export function ArtifactPanel({
   onClose,
 }: {
   sessionId: string;
-  artifacts: readonly SessionArtifact[];
-  activeArtifact: SessionArtifact;
+  artifacts: readonly PanelArtifact[];
+  activeArtifact: PanelArtifact;
   onSelect: (artifactId: string) => void;
   onClose: () => void;
 }) {
@@ -186,15 +168,14 @@ export function ArtifactPanel({
   const prevArtifact = activeIndex > 0 ? artifacts[activeIndex - 1] : undefined;
   const nextArtifact =
     activeIndex >= 0 && activeIndex < artifacts.length - 1 ? artifacts[activeIndex + 1] : undefined;
-  const downloadUrl =
-    activeArtifact.kind === "file" ? sessionArtifactUrl(sessionId, activeArtifact.path) : undefined;
+  const downloadUrl = sessionArtifactUrl(sessionId, activeArtifact.path);
 
   return (
     <div className="flex h-full min-h-0 flex-col border-l border-border bg-background">
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border px-3">
         <div className="flex min-w-0 items-center gap-2">
           <Badge variant="secondary" className="shrink-0">
-            {artifactKindLabel(activeArtifact)}
+            {activeArtifact.kind.toUpperCase()}
           </Badge>
           <span className="truncate text-sm font-medium">{activeArtifact.title}</span>
         </div>
@@ -234,16 +215,14 @@ export function ArtifactPanel({
             </div>
           )}
 
-          {downloadUrl !== undefined && (
-            <a
-              href={downloadUrl}
-              download={activeArtifact.title}
-              className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              title="Download artifact"
-            >
-              <DownloadIcon className="size-3.5" />
-            </a>
-          )}
+          <a
+            href={downloadUrl}
+            download={activeArtifact.title}
+            className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            title="Download artifact"
+          >
+            <DownloadIcon className="size-3.5" />
+          </a>
 
           <Button variant="ghost" size="icon-xs" onClick={onClose} title="Close artifact panel">
             <XIcon className="size-3.5" />
@@ -251,13 +230,7 @@ export function ArtifactPanel({
         </div>
       </div>
 
-      {activeArtifact.kind === "file" ? (
-        <FileArtifactBody sessionId={sessionId} artifact={activeArtifact} />
-      ) : (
-        <div className="min-h-0 flex-1 overflow-auto p-5">
-          <GenerativeUiView spec={activeArtifact.spec} />
-        </div>
-      )}
+      <ArtifactBody sessionId={sessionId} artifact={activeArtifact} />
     </div>
   );
 }

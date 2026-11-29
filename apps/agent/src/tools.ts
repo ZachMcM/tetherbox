@@ -3,17 +3,21 @@ import { basename, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   ARTIFACT_FILE_EXTENSIONS,
-  inferArtifactKindFromPath,
-  normalizeArtifactRelativePath,
   ASK_QUESTIONNAIRE_TOOL_NAME,
   askQuestionnaireArgsSchema,
+  displayFileArgsSchema,
+  inferArtifactKindFromPath,
+  inferFileKindFromPath,
+  normalizeProfileRelativePath,
   oauthPresetIds,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
-  presentArtifactArgsSchema,
+  profileLayout,
   RENDER_UI_TOOL_NAME,
   REQUEST_AUTH_TOOL_NAME,
   requestAuthArgsSchema,
+  SHOW_FILE_TOOL_NAME,
+  SHOWABLE_FILE_EXTENSIONS,
   TETHERBOX_UI_COMPONENT_NAMES,
   type AuthRequest,
   type InternalClient,
@@ -576,7 +580,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   return [scheduleReminder, listReminders, cancelReminder];
 }
 
-const RENDER_UI_DESCRIPTION = `Render a validated interactive UI tree in the Tetherbox web app using @tetherbox/ui components. Set placement to "inline" to render directly in the transcript (default) or "panel" to open in the resizable artifact side panel.
+const RENDER_UI_DESCRIPTION = `Render structured content inline in your chat response, built from the fixed component catalog below. Use it for tables, metrics, charts, tabs, and status cards that belong in the answer itself. This is the default for visual answers. When the user asks for a standalone page or app, write an artifact instead and follow the artifacts skill.
 
 Spec shape: { "root": "<rootKey>", "elements": { "<key>": { "type": "<Component>", "props": { ... }, "children": ["<childKey>", ...] } }, "state"?: { ... } }.
 Every element must include a "children" array (use [] for leaf components), and every child key must exist in "elements".
@@ -598,9 +602,9 @@ Available components (${TETHERBOX_UI_COMPONENT_NAMES.join(", ")}):
 - Accordion: { multiple?: boolean, items: [{ value, title, content }] }
 - Progress: { label?, value, max?, showValue?: boolean }`;
 
-async function resolveProfileArtifactPath(profileDir: string, rawPath: string): Promise<string> {
+async function resolveProfileFilePath(profileDir: string, rawPath: string): Promise<string> {
   const profileRoot = await realpath(profileDir);
-  const normalized = normalizeArtifactRelativePath(rawPath);
+  const normalized = normalizeProfileRelativePath(rawPath);
 
   if (normalized === undefined) {
     throw new Error("path must be a relative path inside the profile directory");
@@ -608,27 +612,75 @@ async function resolveProfileArtifactPath(profileDir: string, rawPath: string): 
 
   const target = resolve(profileRoot, normalized);
   const resolvedTarget = await realpath(target).catch(() => {
-    throw new Error(`artifact file not found: ${normalized}`);
+    throw new Error(`file not found: ${normalized}`);
   });
 
   if (resolvedTarget !== profileRoot && !resolvedTarget.startsWith(`${profileRoot}${sep}`)) {
-    throw new Error("artifact path must stay inside the profile directory");
+    throw new Error("path must stay inside the profile directory");
   }
 
   const info = await stat(resolvedTarget);
 
   if (!info.isFile()) {
-    throw new Error(`artifact path is not a regular file: ${normalized}`);
+    throw new Error(`path is not a regular file: ${normalized}`);
   }
 
   return relative(profileRoot, resolvedTarget);
 }
 
 function createPresentationTools(profileDir: string): ToolDefinition[] {
+  const titleParameter = Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: 200,
+      description: "Display title. Defaults to the file name.",
+    }),
+  );
+
   const presentArtifact = defineTool({
     name: PRESENT_ARTIFACT_TOOL_NAME,
     label: "Present artifact",
-    description: `Present a file from this profile directory in the web app's artifact side panel. Supports markdown, images, standalone HTML (rendered in a sandboxed iframe), and PDF files with these extensions: ${ARTIFACT_FILE_EXTENSIONS.join(", ")}.`,
+    description: `Open an artifact you wrote in the web app's side panel. Artifacts live in ${profileLayout.artifactsDir}/ and are a self-contained HTML page (.html) or React component (.jsx or .tsx). Read the artifacts skill before writing one.`,
+    exposure: "model-only",
+    parameters: Type.Object({
+      path: Type.String({
+        minLength: 1,
+        maxLength: 1000,
+        description: `Path relative to the profile directory, inside ${profileLayout.artifactsDir}/.`,
+      }),
+      title: titleParameter,
+    }),
+    async execute(_toolCallId, params) {
+      const parsed = displayFileArgsSchema.safeParse(params);
+
+      if (!parsed.success) {
+        throw new Error(`present_artifact: ${parsed.error.message}`);
+      }
+
+      const relPath = await resolveProfileFilePath(profileDir, parsed.data.path);
+
+      if (!relPath.startsWith(`${profileLayout.artifactsDir}${sep}`)) {
+        throw new Error(
+          `Artifacts must live in ${profileLayout.artifactsDir}/. To display any other file, use ${SHOW_FILE_TOOL_NAME}.`,
+        );
+      }
+
+      const kind = inferArtifactKindFromPath(relPath);
+
+      if (kind === undefined) {
+        throw new Error(
+          `Unsupported artifact type for ${relPath}. Supported extensions: ${ARTIFACT_FILE_EXTENSIONS.join(", ")}.`,
+        );
+      }
+
+      return json({ path: relPath, kind, title: parsed.data.title ?? basename(relPath) });
+    },
+  });
+
+  const showFile = defineTool({
+    name: SHOW_FILE_TOOL_NAME,
+    label: "Show file",
+    description: `Display an existing file from this profile directory to the user. Images render inline in your reply. Markdown and PDF open in the side panel. Supported extensions: ${SHOWABLE_FILE_EXTENSIONS.join(", ")}.`,
     exposure: "model-only",
     parameters: Type.Object({
       path: Type.String({
@@ -636,28 +688,23 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
         maxLength: 1000,
         description: "Path to the file relative to the profile directory.",
       }),
-      title: Type.Optional(
-        Type.String({
-          minLength: 1,
-          maxLength: 200,
-          description: "Optional display title for the artifact panel header.",
-        }),
-      ),
+      title: titleParameter,
     }),
     async execute(_toolCallId, params) {
-      const parsed = presentArtifactArgsSchema.safeParse(params);
+      const parsed = displayFileArgsSchema.safeParse(params);
 
       if (!parsed.success) {
-        throw new Error(`present_artifact: ${parsed.error.message}`);
+        throw new Error(`show_file: ${parsed.error.message}`);
       }
 
-      const relPath = await resolveProfileArtifactPath(profileDir, parsed.data.path);
-
-      const kind = inferArtifactKindFromPath(relPath);
+      const relPath = await resolveProfileFilePath(profileDir, parsed.data.path);
+      const kind = inferFileKindFromPath(relPath);
 
       if (kind === undefined) {
         throw new Error(
-          `Unsupported artifact file type for ${relPath}. Supported extensions: ${ARTIFACT_FILE_EXTENSIONS.join(", ")}.`,
+          inferArtifactKindFromPath(relPath) === undefined
+            ? `Unsupported file type for ${relPath}. Supported extensions: ${SHOWABLE_FILE_EXTENSIONS.join(", ")}.`
+            : `${relPath} is an artifact type. Present artifacts from ${profileLayout.artifactsDir}/ with ${PRESENT_ARTIFACT_TOOL_NAME}.`,
         );
       }
 
@@ -676,11 +723,6 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
           minLength: 1,
           maxLength: 200,
           description: "Optional title shown above the rendered UI.",
-        }),
-      ),
-      placement: Type.Optional(
-        Type.Union([Type.Literal("inline"), Type.Literal("panel")], {
-          description: 'Where to render: "inline" in chat (default) or "panel" in the side pane.',
         }),
       ),
       spec: Type.Object(
@@ -709,11 +751,11 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
         throw new Error(`render_ui: ${parsed.error}`);
       }
 
-      return text(`Rendered ${parsed.data.title ?? "UI"} (${parsed.data.placement}).`);
+      return text(`Rendered ${parsed.data.title ?? "UI"}.`);
     },
   });
 
-  return [presentArtifact, renderUi];
+  return [presentArtifact, showFile, renderUi];
 }
 
 export function createBuiltinTools(

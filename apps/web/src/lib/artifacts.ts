@@ -1,22 +1,23 @@
-import type { Spec } from "@json-render/react";
 import {
-  parseRenderUiArgs,
+  displayedFileResultSchema,
   PRESENT_ARTIFACT_TOOL_NAME,
-  presentedArtifactResultSchema,
-  RENDER_UI_TOOL_NAME,
+  SHOW_FILE_TOOL_NAME,
   type ArtifactKind,
-  type RenderUiPlacement,
+  type FileKind,
 } from "@tetherbox/core/app";
 import { formatToolPayload, type DisplayItem, type DisplayToolBlock } from "./transcript.ts";
 
-export type SessionArtifact =
-  | { kind: "file"; id: string; title: string; path: string; fileKind: ArtifactKind }
-  | { kind: "ui"; id: string; title: string; spec: Spec; placement: RenderUiPlacement };
+export interface SessionArtifact {
+  id: string;
+  title: string;
+  path: string;
+  kind: ArtifactKind | FileKind;
+}
 
-export type FileArtifact = Extract<SessionArtifact, { kind: "file" }>;
+export type PanelArtifact = SessionArtifact & { kind: Exclude<SessionArtifact["kind"], "image"> };
 
-export function artifactKindLabel(artifact: SessionArtifact): string {
-  return artifact.kind === "ui" ? "UI" : artifact.fileKind.toUpperCase();
+export function isPanelArtifact(artifact: SessionArtifact): artifact is PanelArtifact {
+  return artifact.kind !== "image";
 }
 
 export function sessionArtifactUrl(sessionId: string, path: string): string {
@@ -33,64 +34,32 @@ function parseJson(text: string): unknown {
   }
 }
 
-function parsePresentArtifactTool(tool: DisplayToolBlock): SessionArtifact | undefined {
-  if (tool.status !== "done" || tool.result === undefined) {
-    return undefined;
-  }
-
-  const parsed = presentedArtifactResultSchema.safeParse(parseJson(formatToolPayload(tool.result)));
-
-  if (!parsed.success) {
-    return undefined;
-  }
-
-  return {
-    kind: "file",
-    id: tool.toolCallId,
-    title: parsed.data.title,
-    path: parsed.data.path,
-    fileKind: parsed.data.kind,
-  };
-}
-
-function parseRenderUiTool(tool: DisplayToolBlock): SessionArtifact | undefined {
-  if (tool.status === "error") {
-    return undefined;
-  }
-
-  const parsed = parseRenderUiArgs(tool.args);
-
-  if (!parsed.ok) {
-    return undefined;
-  }
-
-  return {
-    kind: "ui",
-    id: tool.toolCallId,
-    title: parsed.data.title ?? "Interactive UI",
-    spec: parsed.data.spec,
-    placement: parsed.data.placement,
-  };
-}
+const DISPLAY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  PRESENT_ARTIFACT_TOOL_NAME,
+  SHOW_FILE_TOOL_NAME,
+]);
 
 export function parseArtifactTool(tool: DisplayToolBlock): SessionArtifact | undefined {
-  switch (tool.toolName) {
-    case PRESENT_ARTIFACT_TOOL_NAME:
-      return parsePresentArtifactTool(tool);
-    case RENDER_UI_TOOL_NAME:
-      return parseRenderUiTool(tool);
-    default:
-      return undefined;
+  if (
+    !DISPLAY_TOOL_NAMES.has(tool.toolName) ||
+    tool.status !== "done" ||
+    tool.result === undefined
+  ) {
+    return undefined;
   }
+
+  const parsed = displayedFileResultSchema.safeParse(parseJson(formatToolPayload(tool.result)));
+
+  return parsed.success ? { id: tool.toolCallId, ...parsed.data } : undefined;
 }
 
-export function extractSessionArtifacts(items: readonly DisplayItem[]): SessionArtifact[] {
+export function extractPanelArtifacts(items: readonly DisplayItem[]): PanelArtifact[] {
   return items.flatMap((item) =>
     item.kind === "assistant"
       ? item.blocks.flatMap((block) => {
           const artifact = block.kind === "tool" ? parseArtifactTool(block) : undefined;
 
-          return artifact === undefined ? [] : [artifact];
+          return artifact !== undefined && isPanelArtifact(artifact) ? [artifact] : [];
         })
       : [],
   );

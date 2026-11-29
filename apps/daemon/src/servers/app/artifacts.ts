@@ -1,8 +1,8 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import {
-  artifactMimeTypeForPath,
-  normalizeArtifactRelativePath,
+  normalizeProfileRelativePath,
+  servedMimeTypeForPath,
   sessionIdSchema,
 } from "@tetherbox/core";
 import type { Context } from "hono";
@@ -32,16 +32,16 @@ export function createSessionArtifactHandler({
       return c.json({ error: "path query parameter is required" }, 400);
     }
 
-    const relativePath = normalizeArtifactRelativePath(rawPath);
+    const relativePath = normalizeProfileRelativePath(rawPath);
 
     if (relativePath === undefined) {
-      return c.json({ error: "invalid artifact path" }, 400);
+      return c.json({ error: "invalid path" }, 400);
     }
 
-    const mimeType = artifactMimeTypeForPath(relativePath);
+    const mimeType = servedMimeTypeForPath(relativePath);
 
     if (mimeType === undefined) {
-      return c.json({ error: "unsupported artifact file type" }, 415);
+      return c.json({ error: "unsupported file type" }, 415);
     }
 
     const session = sessions.get(parsedSessionId.data);
