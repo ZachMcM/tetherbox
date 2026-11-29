@@ -178,6 +178,9 @@ export const enableIntegrationInputSchema = z.object({
 });
 export type EnableIntegrationInput = z.infer<typeof enableIntegrationInputSchema>;
 
+export const disableIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
+export type DisableIntegrationInput = z.infer<typeof disableIntegrationInputSchema>;
+
 export type IntegrationConfigParse =
   | { ok: true; values: Record<string, string> }
   | { ok: false; errors: Record<string, string> };

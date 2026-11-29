@@ -42,3 +42,9 @@ export type EnableIntegrationResult =
       fields: { key: string; prompt: string; placeholder: string; error: string }[];
     }
   | { status: "enabled"; name: string; path: string; setup: IntegrationSetup };
+
+export interface DisabledIntegration {
+  kind: IntegrationKind;
+  name: string;
+  path: string;
+}

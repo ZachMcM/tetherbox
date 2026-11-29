@@ -10,6 +10,7 @@ import type {
   CatalogIntegration,
   IntegrationCatalog,
 } from "../../../profiles/integration-catalog.ts";
+import { updateProfileOnDisk } from "../../../profiles/files.ts";
 import { catalogJobs, copyJob, hasJob } from "../../../profiles/job-copy.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { requireProfile } from "../../app/handlers/require-profile.ts";
@@ -30,9 +31,11 @@ function setupFor(integration: CatalogIntegration): IntegrationSetup {
 }
 
 export function createRunIntegrationHandlers({
+  profilesDir,
   registry,
   catalog,
 }: {
+  profilesDir: string;
   registry: ProfileRegistry;
   catalog: IntegrationCatalog;
 }): RunIntegrationHandlers {
@@ -120,6 +123,24 @@ export function createRunIntegrationHandlers({
         path: integrationPath(result.integration),
         setup: setupFor(result.integration),
       };
+    },
+    async disable(run, { integrationId }) {
+      const profile = requireProfile(registry, run.profileId);
+      const integration = catalog.findOwned(profile, integrationId);
+
+      if (integration === undefined) {
+        throw new RpcError(404, `"${integrationId}" is not in this profile`);
+      }
+
+      await updateProfileOnDisk({
+        profilesDir,
+        catalog,
+        id: run.profileId,
+        input: { kind: "remove", integrationId: integration.catalogId },
+      });
+      await reloadRunProfile(run.profileId);
+
+      return { kind: integration.kind, name: integration.name, path: integrationPath(integration) };
     },
   };
 }

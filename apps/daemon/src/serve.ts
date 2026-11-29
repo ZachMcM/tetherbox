@@ -126,6 +126,7 @@ export async function serveDaemon(
   const shutdownController = new AbortController();
   const internal = await startInternalServer({
     socketPath: config.socketPath,
+    profilesDir: config.profilesDir,
     registry,
     secrets,
     llmOAuth,

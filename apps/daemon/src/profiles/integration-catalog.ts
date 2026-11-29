@@ -198,6 +198,32 @@ export class IntegrationCatalog {
     return this.ownedBy(profile).some((owned) => isSameIntegration(owned, integration));
   }
 
+  findOwned(profile: LoadedProfile, catalogId: string): CatalogIntegration | undefined {
+    const owned = this.ownedBy(profile);
+    const direct = owned.find((integration) => integration.catalogId === catalogId);
+
+    if (direct !== undefined) {
+      return direct;
+    }
+
+    const source = this.get(catalogId);
+
+    if (source === undefined || source.source.kind !== "agent") {
+      return undefined;
+    }
+
+    const sourceProfileId = source.source.profileId;
+    const isCopy = this.#copies
+      .listForProfile(profile.id)
+      .some(
+        (row) =>
+          row.sourceProfileId === sourceProfileId &&
+          isSameIntegration({ id: row.name, kind: row.kind }, source),
+      );
+
+    return isCopy ? owned.find((integration) => isSameIntegration(integration, source)) : undefined;
+  }
+
   getCli(integrationId: string): IntegrationCli | undefined {
     return this.all().find(
       (integration) => integration.id === integrationId && integration.cli !== undefined,

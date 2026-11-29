@@ -445,7 +445,30 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     },
   });
 
-  return [listIntegrations, copyIntegration, enableIntegration];
+  const disableIntegration = defineTool({
+    name: "disable_integration",
+    label: "Disable integration",
+    description:
+      "Remove a skill or module from this profile: a built-in integration or one written or copied here. Its folder is deleted and a built-in's saved config is cleared. Pass the id from list_integrations; for a copy, either its id here or its source's id works. Only call this when the user asks to remove it. It stays loaded for the rest of this turn.",
+    parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
+    async execute(_toolCallId, params) {
+      const response = await client.rpc.integrations.disable.$post({
+        json: { integrationId: params.integrationId },
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "disable_integration");
+      }
+
+      const { integration } = await response.json();
+
+      return text(
+        `Disabled the ${integration.name} ${integration.kind} and deleted ${integration.path}.`,
+      );
+    },
+  });
+
+  return [listIntegrations, copyIntegration, enableIntegration, disableIntegration];
 }
 
 function createWebTools(): ToolDefinition[] {

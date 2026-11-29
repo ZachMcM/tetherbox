@@ -16,6 +16,7 @@ import { createReminderHandlers } from "./reminders.ts";
 import { createSecretCheckHandlers } from "./secrets.ts";
 
 export interface InternalHandlerDeps {
+  profilesDir: string;
   registry: ProfileRegistry;
   secrets: SecretStore;
   llmOAuth: LlmOAuth;
