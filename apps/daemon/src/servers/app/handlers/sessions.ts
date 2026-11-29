@@ -13,10 +13,14 @@ import type { DaemonEventBus } from "../../../events.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
+import {
+  removeSessionAttachments,
+  resolveSessionAttachments,
+} from "../../../sessions/attachments.ts";
 import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
 import {
   DEFAULT_SESSION_TITLE,
-  sessionTitleFromText,
+  sessionTitleFromUserMessage,
   type TurnRunner,
 } from "../../../sessions/turns.ts";
 import { requireProfile } from "./require-profile.ts";
@@ -82,7 +86,7 @@ export function createSessionHandlers({
       if (input.prompt !== undefined) {
         const sessionId = turns.enqueue(
           profileId,
-          { kind: "user", text: input.prompt },
+          { kind: "user", text: input.prompt, attachments: [] },
           { model: input.model },
         );
         const created =
@@ -120,24 +124,31 @@ export function createSessionHandlers({
 
       return { session, entries };
     },
-    async sendMessage(sessionId, { text, model, leaf }) {
+    async sendMessage(sessionId, { text, attachmentIds, model, leaf }) {
       const session = requireSession(sessionId);
 
       requireProfile(registry, session.profileId);
+
+      const attachments = await resolveSessionAttachments(
+        config.sessionsDir,
+        session.profileId,
+        sessionId,
+        attachmentIds,
+      );
 
       if (leaf !== undefined) {
         await moveLeaf(session, leaf);
       }
 
       if (session.title === DEFAULT_SESSION_TITLE) {
-        const renamed = sessions.rename(sessionId, sessionTitleFromText(text));
+        const renamed = sessions.rename(sessionId, sessionTitleFromUserMessage(text, attachments));
 
         if (renamed !== undefined) {
           events.emit({ kind: "session_updated", session: renamed });
         }
       }
 
-      turns.enqueue(session.profileId, { kind: "user", text }, { sessionId, model });
+      turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
 
       return { accepted: true, sessionId };
     },
@@ -176,6 +187,7 @@ export function createSessionHandlers({
       reminders.cancelBySession(sessionId);
       sessions.delete(sessionId);
       await removeSessionTranscript(config.sessionsDir, session.profileId, sessionId);
+      await removeSessionAttachments(config.sessionsDir, session.profileId, sessionId);
       events.emit({ kind: "session_deleted", profileId: session.profileId, sessionId });
     },
   };

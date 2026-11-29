@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
@@ -18,22 +18,22 @@ import {
   PromptInputActions,
   PromptInputFooter,
   PromptInputSubmit,
-  PromptInputTextarea,
   PromptInputTools,
 } from "@tetherbox/ui/components/prompt-input";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import {
-  AttachmentList,
   AttachmentButton,
+  AttachmentList,
   useComposerAttachments,
 } from "../components/composer-attachments.tsx";
+import { ComposerEditor } from "../components/composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
 import { CreateProfileDialog } from "../components/create-profile-dialog.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
 import { ProfileSelect } from "../components/profile-select.tsx";
-import { appClient, queryKeys, unwrapJson } from "../lib/api.ts";
-import { isSendShortcutEvent, usePreferences } from "../lib/preferences.ts";
+import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../lib/api.ts";
+import { usePreferences } from "../lib/preferences.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
@@ -75,24 +75,42 @@ function HomePage() {
     mutationFn: async ({
       profileId,
       text,
+      files,
       model,
     }: {
       profileId: string;
       text: string;
+      files: File[];
       model: ModelSelection;
     }) => {
       const { session } = await unwrapJson(
         await appClient.profiles[":profileId"].sessions.$post({
           param: { profileId },
-          json: { prompt: text, model },
+          json: files.length === 0 ? { prompt: text, model } : { model },
         }),
       );
+
+      if (files.length > 0) {
+        try {
+          const uploaded = await uploadSessionAttachments(session.id, files);
+
+          await unwrapJson(
+            await appClient.sessions[":sessionId"].messages.$post({
+              param: { sessionId: session.id },
+              json: { text, attachmentIds: uploaded.map((attachment) => attachment.id), model },
+            }),
+          );
+        } catch (error) {
+          await appClient.sessions[":sessionId"]
+            .$delete({ param: { sessionId: session.id } })
+            .catch(() => undefined);
+          throw error;
+        }
+      }
 
       return session;
     },
     onSuccess: (session) => {
-      setDraft("");
-      attachments.clear();
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       void navigate({ to: "/sessions/$sessionId", params: { sessionId: session.id } });
     },
@@ -103,34 +121,37 @@ function HomePage() {
     onChange: setDraft,
     disabled: startConversationMutation.isPending,
   });
+  const text = draft.trim();
+  const canSend =
+    !startConversationMutation.isPending &&
+    activeProfileId !== undefined &&
+    activeModel !== null &&
+    (text !== "" || attachments.attachments.length > 0);
+  const displayedError =
+    startConversationMutation.error?.message ?? attachments.error ?? dictation.error;
 
   const submit = () => {
-    const trimmed = draft.trim();
+    const submitted = attachments.attachments;
 
-    if (
-      trimmed === "" ||
-      activeProfileId === undefined ||
-      activeModel === null ||
-      startConversationMutation.isPending
-    ) {
+    if (!canSend || activeProfileId === undefined || activeModel === null) {
       return;
     }
 
     dictation.abort();
-
-    // TODO: Upload attachments once turns accept files.
-    startConversationMutation.mutate({
-      profileId: activeProfileId,
-      text: trimmed,
-      model: activeModel,
-    });
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
-    }
+    startConversationMutation.mutate(
+      {
+        profileId: activeProfileId,
+        text,
+        files: submitted.map((attachment) => attachment.file),
+        model: activeModel,
+      },
+      {
+        onSuccess: () => {
+          setDraft("");
+          attachments.remove(...submitted.map((attachment) => attachment.id));
+        },
+      },
+    );
   };
 
   return (
@@ -175,18 +196,18 @@ function HomePage() {
 
             <PromptInput onSubmit={submit} {...attachments.dropTarget}>
               <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
-              <PromptInputTextarea
+              <ComposerEditor
                 value={draft}
-                onChange={(event) => {
+                onChange={(markdown) => {
                   dictation.abort();
-                  setDraft(event.target.value);
+                  setDraft(markdown);
                 }}
-                onKeyDown={onKeyDown}
-                onPaste={attachments.onPaste}
                 placeholder={`Ask ${activeProfile.name} anything...`}
-                rows={3}
-                className="min-h-20"
                 disabled={startConversationMutation.isPending}
+                sendShortcut={preferences.sendShortcut}
+                className="min-h-20"
+                onSubmit={submit}
+                onFiles={attachments.add}
               />
               <PromptInputFooter>
                 <PromptInputTools>
@@ -225,21 +246,13 @@ function HomePage() {
                       })
                     }
                   />
-                  <PromptInputSubmit
-                    disabled={
-                      startConversationMutation.isPending ||
-                      draft.trim() === "" ||
-                      activeModel === null
-                    }
-                  />
+                  <PromptInputSubmit disabled={!canSend} />
                 </PromptInputActions>
               </PromptInputFooter>
             </PromptInput>
 
-            {(startConversationMutation.error?.message ?? dictation.error) !== null && (
-              <p className="px-2 text-xs text-destructive">
-                {startConversationMutation.error?.message ?? dictation.error}
-              </p>
+            {displayedError !== null && (
+              <p className="px-2 text-xs text-destructive">{displayedError}</p>
             )}
           </div>
         )}

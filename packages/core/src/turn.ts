@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_ATTACHMENTS_PER_MESSAGE, turnAttachmentSchema } from "./attachments.ts";
 import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { turnModelAuthSchema } from "./llm-auth.ts";
 import { pollOutcomeStatusSchema } from "./poll.ts";
@@ -7,7 +8,8 @@ import { modelSelectionSchema } from "./profile.ts";
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("user"),
-    text: z.string().min(1),
+    text: z.string(),
+    attachments: z.array(turnAttachmentSchema).max(MAX_ATTACHMENTS_PER_MESSAGE),
   }),
   z.object({
     kind: z.literal("cron"),

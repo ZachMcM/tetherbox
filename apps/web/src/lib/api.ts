@@ -1,4 +1,8 @@
-import { createAppClient } from "@tetherbox/core/app";
+import {
+  createAppClient,
+  uploadSessionAttachmentsResponseSchema,
+  type UploadedAttachment,
+} from "@tetherbox/core/app";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -123,4 +127,29 @@ export async function logout(): Promise<void> {
   });
 
   await expectOk(response);
+}
+
+export function sessionAttachmentUrl(sessionId: string, attachmentId: string): string {
+  return `/api/sessions/${encodeURIComponent(sessionId)}/attachments/${encodeURIComponent(attachmentId)}`;
+}
+
+export async function uploadSessionAttachments(
+  sessionId: string,
+  files: readonly File[],
+): Promise<UploadedAttachment[]> {
+  const formData = new FormData();
+
+  for (const file of files) {
+    formData.append("files", file, file.name);
+  }
+
+  const response = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/attachments`, {
+    method: "POST",
+    credentials: "same-origin",
+    body: formData,
+  });
+
+  const payload = await unwrapJson<unknown>(response);
+
+  return uploadSessionAttachmentsResponseSchema.parse(payload).attachments;
 }

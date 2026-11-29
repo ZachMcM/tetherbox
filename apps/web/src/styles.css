@@ -1,1 +1,37 @@
 @import "@tetherbox/ui/globals.css";
+
+.tiptap-composer-content p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--muted-foreground);
+}
+
+.tiptap-composer-content li > p {
+  margin: 0;
+}
+
+.tiptap-composer-content code {
+  border-radius: 0.375rem;
+  background-color: var(--muted);
+  padding: 0.125rem 0.375rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.tiptap-composer-content pre {
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background-color: var(--muted);
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+
+.tiptap-composer-content pre code {
+  border-radius: 0;
+  background-color: transparent;
+  padding: 0;
+  font-size: inherit;
+}

@@ -53,7 +53,7 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       break;
     case "turn_started":
       startTurn(event.sessionId, event.runId, {
-        ...(event.trigger.kind === "user" ? { triggerText: event.trigger.text } : {}),
+        ...(event.trigger.kind === "user" ? { userTrigger: event.trigger } : {}),
         baselineEntryCount: event.baselineEntryCount,
         leaf: event.leaf,
       });

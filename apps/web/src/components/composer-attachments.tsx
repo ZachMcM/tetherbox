@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
+import {
+  formatAttachmentSize,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENTS_PER_MESSAGE,
+} from "@tetherbox/core/app";
 import { FileTextIcon, PlusIcon, XIcon } from "lucide-react";
 import {
   Attachment,
@@ -18,14 +23,6 @@ interface ComposerAttachment {
   previewUrl: string | null;
 }
 
-function formatSize(bytes: number): string {
-  const kilobytes = bytes / 1024;
-
-  return kilobytes >= 1024
-    ? `${(kilobytes / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(kilobytes))} KB`;
-}
-
 function releasePreviews(attachments: readonly ComposerAttachment[]) {
   for (const attachment of attachments) {
     if (attachment.previewUrl !== null) {
@@ -36,6 +33,7 @@ function releasePreviews(attachments: readonly ComposerAttachment[]) {
 
 export function useComposerAttachments() {
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const latest = useRef(attachments);
 
   useEffect(() => {
@@ -45,30 +43,45 @@ export function useComposerAttachments() {
   useEffect(() => () => releasePreviews(latest.current), []);
 
   const add = (files: FileList | readonly File[]) => {
-    const added = Array.from(files, (file) => ({
+    const incoming = Array.from(files);
+
+    if (incoming.length === 0) {
+      return;
+    }
+
+    const maxMb = Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024));
+    const oversized = incoming.find((file) => file.size > MAX_ATTACHMENT_BYTES);
+    const validFiles = incoming.filter((file) => file.size <= MAX_ATTACHMENT_BYTES);
+    const remainingSlots = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - latest.current.length);
+    const accepted = validFiles.slice(0, remainingSlots);
+
+    if (oversized !== undefined) {
+      setError(`"${oversized.name}" exceeds the ${maxMb} MB file size limit.`);
+    } else if (validFiles.length > remainingSlots) {
+      setError(`Up to ${MAX_ATTACHMENTS_PER_MESSAGE} files can be attached per message.`);
+    } else {
+      setError(null);
+    }
+
+    if (accepted.length === 0) {
+      return;
+    }
+
+    const added = accepted.map((file) => ({
       id: crypto.randomUUID(),
       file,
       previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
     }));
 
-    if (added.length > 0) {
-      setAttachments((current) => [...current, ...added]);
-    }
+    setAttachments((current) => [...current, ...added]);
   };
 
-  const remove = (id: string) => {
+  const remove = (...ids: string[]) => {
+    setError(null);
     setAttachments((current) => {
-      releasePreviews(current.filter((attachment) => attachment.id === id));
+      releasePreviews(current.filter((attachment) => ids.includes(attachment.id)));
 
-      return current.filter((attachment) => attachment.id !== id);
-    });
-  };
-
-  const clear = () => {
-    setAttachments((current) => {
-      releasePreviews(current);
-
-      return [];
+      return current.filter((attachment) => !ids.includes(attachment.id));
     });
   };
 
@@ -86,14 +99,7 @@ export function useComposerAttachments() {
     },
   };
 
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    if (event.clipboardData.files.length > 0) {
-      event.preventDefault();
-      add(event.clipboardData.files);
-    }
-  };
-
-  return { attachments, add, remove, clear, dropTarget, onPaste };
+  return { attachments, error, add, remove, dropTarget };
 }
 
 export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => void }) {
@@ -151,7 +157,9 @@ export function AttachmentList({
             </AttachmentMedia>
             <AttachmentContent>
               <AttachmentTitle className="text-foreground">{attachment.file.name}</AttachmentTitle>
-              <AttachmentDescription>{formatSize(attachment.file.size)}</AttachmentDescription>
+              <AttachmentDescription>
+                {formatAttachmentSize(attachment.file.size)}
+              </AttachmentDescription>
             </AttachmentContent>
             <AttachmentActions>
               <AttachmentAction

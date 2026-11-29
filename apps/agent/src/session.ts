@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ import {
 import {
   createInternalClient,
   createSecretProxyFetch,
+  isPromptImageMimeType,
   profileLayout,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
@@ -92,6 +93,26 @@ async function seedModelAuth(input: TurnInput, authPath: string): Promise<void> 
   await writeFile(authPath, JSON.stringify({ [input.model.provider]: credential }), {
     mode: 0o600,
   });
+}
+
+async function loadPromptImages(
+  trigger: TurnInput["trigger"],
+): Promise<{ type: "image"; data: string; mimeType: string }[]> {
+  if (trigger.kind !== "user") {
+    return [];
+  }
+
+  const images = trigger.attachments.filter((attachment) =>
+    isPromptImageMimeType(attachment.mimeType),
+  );
+
+  return Promise.all(
+    images.map(async (attachment) => ({
+      type: "image" as const,
+      data: (await readFile(attachment.path)).toString("base64"),
+      mimeType: attachment.mimeType,
+    })),
+  );
 }
 
 export async function runTurn(
@@ -210,7 +231,12 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
-      await session.prompt(formatTrigger(input.trigger));
+      const images = await loadPromptImages(input.trigger);
+
+      await session.prompt(
+        formatTrigger(input.trigger),
+        images.length > 0 ? { images } : undefined,
+      );
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });
     } finally {
       unsubscribe();

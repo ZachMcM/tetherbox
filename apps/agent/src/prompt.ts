@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  formatAttachedFiles,
   profileConfigSchema,
   profileLayout,
+  type IntegrationConfig,
   type ProfileConfig,
   type SessionId,
-  type IntegrationConfig,
   type TurnTrigger,
 } from "@tetherbox/core";
 
@@ -91,8 +92,15 @@ export async function loadSystemPromptAppendix(
 
 export function formatTrigger(trigger: TurnTrigger): string {
   switch (trigger.kind) {
-    case "user":
-      return trigger.text;
+    case "user": {
+      if (trigger.attachments.length === 0) {
+        return trigger.text;
+      }
+
+      const filesSection = formatAttachedFiles(trigger.attachments);
+
+      return trigger.text === "" ? filesSection : `${trigger.text}\n\n${filesSection}`;
+    }
     case "cron":
       return `Scheduled job "${trigger.job}" fired.\n\n${trigger.prompt}`;
     case "webhook":

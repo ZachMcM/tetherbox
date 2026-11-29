@@ -12,6 +12,9 @@ import {
 } from "@tetherbox/ui/components/code-block";
 import { useHighlightedCode } from "@tetherbox/ui/hooks/use-highlighted-code";
 
+export const markdownProseClassName =
+  "min-w-0 space-y-2.5 text-sm leading-relaxed wrap-break-word [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_p]:leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5";
+
 function HighlightedFence({ code, language }: { code: string; language: string }) {
   const lines = useHighlightedCode(code, language);
 
@@ -47,7 +50,7 @@ function extractFence(children: ReactNode): { code: string; language: string } |
 
 export function Markdown({ content }: { content: string }) {
   return (
-    <div className="min-w-0 space-y-2.5 text-sm leading-relaxed wrap-break-word [&_a]:underline [&_a]:underline-offset-4 [&_blockquote]:border-l-2 [&_blockquote]:border-border [&_blockquote]:pl-3 [&_blockquote]:text-muted-foreground [&_h1]:text-lg [&_h1]:font-semibold [&_h2]:text-base [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_ol]:list-decimal [&_ol]:space-y-1 [&_ol]:pl-5 [&_p]:leading-relaxed [&_table]:w-full [&_table]:border-collapse [&_table]:text-xs [&_td]:border [&_td]:border-border [&_td]:px-2.5 [&_td]:py-1.5 [&_th]:border [&_th]:border-border [&_th]:bg-muted [&_th]:px-2.5 [&_th]:py-1.5 [&_th]:text-left [&_th]:font-medium [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
+    <div className={markdownProseClassName}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{

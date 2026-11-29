@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import type { ModelSelection, SessionLeaf } from "@tetherbox/core/app";
+import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
 import { PanelRightIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -15,9 +15,16 @@ import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../components/model-picker.tsx";
+import type { ComposerEditorHandle } from "../../components/composer-editor.tsx";
 import { SessionComposer } from "../../components/session-composer.tsx";
 import { SessionTranscript } from "../../components/session-transcript.tsx";
-import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
+import {
+  appClient,
+  expectOk,
+  queryKeys,
+  unwrapJson,
+  uploadSessionAttachments,
+} from "../../lib/api.ts";
 import { extractSessionArtifacts } from "../../lib/artifacts.ts";
 import { useLiveTurn } from "../../lib/live/turn-store.ts";
 import {
@@ -34,7 +41,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<ComposerEditorHandle>(null);
   const pendingAuthMessages = useRef(new Set<string>());
   const seenArtifactIds = useRef<Set<string> | null>(null);
 
@@ -74,10 +81,29 @@ function SessionView({ sessionId }: { sessionId: string }) {
   });
 
   const sendMutation = useMutation({
-    mutationFn: async (json: { text: string; model: ModelSelection; leaf?: SessionLeaf }) =>
-      unwrapJson(
-        await appClient.sessions[":sessionId"].messages.$post({ param: { sessionId }, json }),
-      ),
+    mutationFn: async ({
+      files = [],
+      attachmentIds = [],
+      ...json
+    }: {
+      text: string;
+      model: ModelSelection;
+      leaf?: SessionLeaf;
+      files?: File[];
+      attachmentIds?: AttachmentId[];
+    }) => {
+      const uploaded = files.length > 0 ? await uploadSessionAttachments(sessionId, files) : [];
+
+      return unwrapJson(
+        await appClient.sessions[":sessionId"].messages.$post({
+          param: { sessionId },
+          json: {
+            ...json,
+            attachmentIds: [...attachmentIds, ...uploaded.map((attachment) => attachment.id)],
+          },
+        }),
+      );
+    },
   });
 
   const rewindMutation = useMutation({
@@ -125,8 +151,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
         sessionQuery.data?.entries ?? [],
         liveTurn,
         liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
+        sessionId,
       ),
-    [sessionQuery.data?.entries, liveTurn, session?.leaf],
+    [sessionQuery.data?.entries, liveTurn, session?.leaf, sessionId],
   );
   const artifacts = useMemo(() => extractSessionArtifacts(items), [items]);
 
@@ -252,6 +279,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
             text: nextText,
             model: activeModel,
             leaf: leafBefore(item.parentId),
+            attachmentIds: item.attachments.map((attachment) => attachment.id),
           });
         }}
       />
@@ -259,7 +287,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
       <SessionComposer
         value={draft}
         onValueChange={setDraft}
-        textareaRef={composerRef}
+        editorRef={composerRef}
         running={running}
         disabled={sendMutation.isPending || rewindMutation.isPending}
         aborting={abortMutation.isPending}
@@ -276,9 +304,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
             search: (prev) => ({ ...prev, settings: "providers" }),
           })
         }
-        onSend={async (text) => {
+        onSend={async ({ text, files }) => {
           if (activeModel !== null) {
-            await sendMutation.mutateAsync({ text, model: activeModel });
+            await sendMutation.mutateAsync({ text, files, model: activeModel });
           }
         }}
         onAbort={() => abortMutation.mutate()}

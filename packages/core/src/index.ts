@@ -8,6 +8,7 @@ export * from "./api/headers.ts";
 export * from "./api/internal/client.ts";
 export * from "./api/internal/routes/index.ts";
 export * from "./api/internal/schemas.ts";
+export * from "./attachments.ts";
 export * from "./artifact.ts";
 export * from "./auth-request.ts";
 export * from "./cli.ts";

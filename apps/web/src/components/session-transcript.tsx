@@ -5,6 +5,7 @@ import {
   CheckCircle2Icon,
   CheckIcon,
   CopyIcon,
+  FileTextIcon,
   MessageSquareIcon,
   PencilIcon,
   Undo2Icon,
@@ -16,6 +17,14 @@ import {
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+} from "@tetherbox/ui/components/attachment";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import { Button } from "@tetherbox/ui/components/button";
 import {
@@ -59,6 +68,7 @@ import {
   type AssistantBlock,
   type DisplayItem,
   type DisplayToolBlock,
+  type DisplayUserAttachment,
 } from "../lib/transcript.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
 import {
@@ -319,13 +329,64 @@ function RunningIndicator() {
   );
 }
 
+function UserMessageAttachments({
+  attachments,
+}: {
+  attachments: readonly DisplayUserAttachment[];
+}) {
+  if (attachments.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex max-w-full flex-wrap justify-end gap-2">
+      {attachments.map((attachment) => {
+        if (attachment.kind === "image") {
+          return (
+            <a
+              key={attachment.id}
+              href={attachment.src}
+              target="_blank"
+              rel="noreferrer"
+              className="block overflow-hidden rounded-xl border border-border bg-muted"
+            >
+              <img
+                src={attachment.src}
+                alt={attachment.name}
+                className="max-h-56 max-w-64 object-cover"
+              />
+            </a>
+          );
+        }
+
+        return (
+          <Attachment key={attachment.id} size="sm">
+            <AttachmentTrigger
+              render={<a href={attachment.href} target="_blank" rel="noreferrer" />}
+            />
+            <AttachmentMedia variant="icon">
+              <FileTextIcon />
+            </AttachmentMedia>
+            <AttachmentContent>
+              <AttachmentTitle className="text-foreground">{attachment.name}</AttachmentTitle>
+              <AttachmentDescription>{attachment.sizeLabel}</AttachmentDescription>
+            </AttachmentContent>
+          </Attachment>
+        );
+      })}
+    </div>
+  );
+}
+
 function InlineEditMessage({
   initialText,
+  allowEmpty,
   disabled,
   onCancel,
   onSave,
 }: {
   initialText: string;
+  allowEmpty: boolean;
   disabled: boolean;
   onCancel: () => void;
   onSave: (text: string) => Promise<void>;
@@ -333,9 +394,10 @@ function InlineEditMessage({
   const [draft, setDraft] = useState(initialText);
   const { preferences } = usePreferences();
   const trimmed = draft.trim();
+  const canSave = !disabled && (trimmed !== "" || allowEmpty);
 
   const submit = async () => {
-    if (trimmed === "" || disabled) {
+    if (!canSave) {
       return;
     }
 
@@ -377,12 +439,7 @@ function InlineEditMessage({
         <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={disabled}>
           Cancel
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => void submit()}
-          disabled={disabled || trimmed === ""}
-        >
+        <Button type="button" size="sm" onClick={() => void submit()} disabled={!canSave}>
           Send
         </Button>
       </div>
@@ -412,7 +469,7 @@ export function SessionTranscript({
   onQuestionnaireSubmit: QuestionnaireSubmitHandler;
   onUndoMessage: (item: Pick<UserDisplayItem, "id" | "parentId" | "text">) => void;
   onEditMessage: (
-    item: Pick<UserDisplayItem, "id" | "parentId">,
+    item: Pick<UserDisplayItem, "id" | "parentId" | "attachments">,
     nextText: string,
   ) => Promise<void>;
 }) {
@@ -465,21 +522,25 @@ export function SessionTranscript({
                 return (
                   <MessageScrollerItem key={item.id}>
                     <Message align="end">
-                      <MessageContent>
+                      <MessageContent className="items-end gap-2">
                         {isEditing ? (
                           <InlineEditMessage
                             initialText={item.text}
+                            allowEmpty={item.attachments.length > 0}
                             disabled={busy}
                             onCancel={() => setEditingMessageId(null)}
                             onSave={(nextText) => onEditMessage(item, nextText)}
                           />
                         ) : (
                           <>
-                            <Bubble variant="secondary" align="end">
-                              <BubbleContent className="whitespace-pre-wrap">
-                                {item.text}
-                              </BubbleContent>
-                            </Bubble>
+                            <UserMessageAttachments attachments={item.attachments} />
+                            {item.text !== "" && (
+                              <Bubble variant="secondary" align="end">
+                                <BubbleContent className="whitespace-pre-wrap">
+                                  {item.text}
+                                </BubbleContent>
+                              </Bubble>
+                            )}
                             {canEditMessages && (
                               <MessageFooter className={MESSAGE_ACTIONS_CLASS}>
                                 <Button

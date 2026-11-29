@@ -1,4 +1,4 @@
-import type { KeyboardEvent, Ref } from "react";
+import type { Ref } from "react";
 import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
 import {
   PromptInput,
@@ -6,22 +6,22 @@ import {
   PromptInputFooter,
   PromptInputStop,
   PromptInputSubmit,
-  PromptInputTextarea,
   PromptInputTools,
 } from "@tetherbox/ui/components/prompt-input";
-import { isSendShortcutEvent, usePreferences } from "../lib/preferences.ts";
+import { usePreferences } from "../lib/preferences.ts";
 import {
-  AttachmentList,
   AttachmentButton,
+  AttachmentList,
   useComposerAttachments,
 } from "./composer-attachments.tsx";
+import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
 import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
   value,
   onValueChange,
-  textareaRef,
+  editorRef,
   running,
   disabled,
   aborting = false,
@@ -35,7 +35,7 @@ export function SessionComposer({
 }: {
   value: string;
   onValueChange: (value: string) => void;
-  textareaRef?: Ref<HTMLTextAreaElement>;
+  editorRef?: Ref<ComposerEditorHandle>;
   running: boolean;
   disabled: boolean;
   aborting?: boolean;
@@ -44,7 +44,7 @@ export function SessionComposer({
   model: ModelSelection | null;
   onModelChange: (model: ModelSelection) => void;
   onConfigureProviders: () => void;
-  onSend: (text: string) => Promise<void>;
+  onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
   const { preferences } = usePreferences();
@@ -55,29 +55,26 @@ export function SessionComposer({
     disabled,
   });
 
-  const submit = async () => {
-    const trimmed = value.trim();
+  const text = value.trim();
+  const canSend =
+    !disabled && model !== null && (text !== "" || attachments.attachments.length > 0);
+  const displayedError = error ?? attachments.error ?? dictation.error;
 
-    if (trimmed === "" || disabled || model === null) {
+  const submit = async () => {
+    const submitted = attachments.attachments;
+
+    if (!canSend) {
       return;
     }
 
     dictation.abort();
 
     try {
-      // TODO: Upload attachments once turns accept files.
-      await onSend(trimmed);
+      await onSend({ text, files: submitted.map((attachment) => attachment.file) });
       onValueChange("");
-      attachments.clear();
+      attachments.remove(...submitted.map((attachment) => attachment.id));
     } catch {
       return;
-    }
-  };
-
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (isSendShortcutEvent(event, preferences.sendShortcut)) {
-      event.preventDefault();
-      event.currentTarget.form?.requestSubmit();
     }
   };
 
@@ -86,18 +83,18 @@ export function SessionComposer({
       <div className="mx-auto w-full max-w-3xl">
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
-          <PromptInputTextarea
-            ref={textareaRef}
+          <ComposerEditor
+            ref={editorRef}
             value={value}
-            onChange={(event) => {
+            onChange={(markdown) => {
               dictation.abort();
-              onValueChange(event.target.value);
+              onValueChange(markdown);
             }}
-            onKeyDown={onKeyDown}
-            onPaste={attachments.onPaste}
             placeholder="Reply…"
-            rows={2}
             disabled={disabled}
+            sendShortcut={preferences.sendShortcut}
+            onSubmit={() => void submit()}
+            onFiles={attachments.add}
           />
           <PromptInputFooter>
             <PromptInputTools>
@@ -123,13 +120,13 @@ export function SessionComposer({
               {running ? (
                 <PromptInputStop stopping={aborting} onClick={onAbort} />
               ) : (
-                <PromptInputSubmit disabled={disabled || value.trim() === "" || model === null} />
+                <PromptInputSubmit disabled={!canSend} />
               )}
             </PromptInputActions>
           </PromptInputFooter>
         </PromptInput>
-        {(error ?? dictation.error) !== null && (
-          <p className="mt-2 px-2 text-xs text-destructive">{error ?? dictation.error}</p>
+        {displayedError !== null && (
+          <p className="mt-2 px-2 text-xs text-destructive">{displayedError}</p>
         )}
       </div>
     </div>

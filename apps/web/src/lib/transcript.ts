@@ -1,17 +1,43 @@
-import type { SessionLeaf, TranscriptEntry } from "@tetherbox/core/app";
-import type { LiveAssistantBlock, LiveToolCall, LiveTurnState } from "./live/turn-state.ts";
+import {
+  formatAttachmentSize,
+  isPromptImageMimeType,
+  parseAttachedFiles,
+  type AttachedFile,
+  type AttachmentId,
+  type SessionLeaf,
+  type TranscriptEntry,
+} from "@tetherbox/core/app";
+import { sessionAttachmentUrl } from "./api.ts";
+import type {
+  LiveAssistantBlock,
+  LiveToolCall,
+  LiveTurnState,
+  UserTurnTrigger,
+} from "./live/turn-state.ts";
 
 export type DisplayToolBlock = LiveToolCall & { kind: "tool" };
 export type AssistantBlock = LiveAssistantBlock;
 
+export type DisplayUserAttachment =
+  | { kind: "image"; id: AttachmentId; name: string; src: string }
+  | { kind: "file"; id: AttachmentId; name: string; sizeLabel: string; href: string };
+
 export type DisplayItem =
-  | { kind: "user"; id: string; parentId: string | null; text: string }
+  | {
+      kind: "user";
+      id: string;
+      parentId: string | null;
+      text: string;
+      attachments: DisplayUserAttachment[];
+    }
   | {
       kind: "assistant";
       id: string;
       blocks: AssistantBlock[];
       streaming?: boolean;
     };
+
+const PI_IMAGE_HINTS = /\n\n(?:\[Image[^\n]*\](?:\n|$))+$/;
 
 interface PersistedToolOutcome {
   result: unknown;
@@ -107,6 +133,38 @@ function extractAssistantBlocks(
   return blocks;
 }
 
+function toDisplayAttachment(file: AttachedFile, sessionId: string): DisplayUserAttachment {
+  const url = sessionAttachmentUrl(sessionId, file.id);
+
+  return isPromptImageMimeType(file.mimeType)
+    ? { kind: "image", id: file.id, name: file.name, src: url }
+    : { kind: "file", id: file.id, name: file.name, sizeLabel: file.sizeLabel, href: url };
+}
+
+function extractUserContent(
+  content: unknown,
+  sessionId: string,
+): { text: string; attachments: DisplayUserAttachment[] } {
+  const rawText = extractTextContent(content);
+  const { text, files } = parseAttachedFiles(rawText.replace(PI_IMAGE_HINTS, ""));
+
+  return files.length === 0
+    ? { text: rawText, attachments: [] }
+    : { text, attachments: files.map((file) => toDisplayAttachment(file, sessionId)) };
+}
+
+function liveTriggerAttachments(
+  trigger: UserTurnTrigger,
+  sessionId: string,
+): DisplayUserAttachment[] {
+  return trigger.attachments.map((attachment) =>
+    toDisplayAttachment(
+      { ...attachment, sizeLabel: formatAttachmentSize(attachment.size) },
+      sessionId,
+    ),
+  );
+}
+
 interface IndexedEntry {
   entry: TranscriptEntry;
   index: number;
@@ -162,6 +220,7 @@ export function buildDisplayItems(
   entries: readonly TranscriptEntry[],
   liveTurn: LiveTurnState | undefined,
   leaf: SessionLeaf | null,
+  sessionId: string,
 ): DisplayItem[] {
   const activeBranch = resolveActiveBranch(entries, leaf);
   const toolResults = new Map<string, PersistedToolOutcome>();
@@ -208,10 +267,10 @@ export function buildDisplayItems(
     const afterBaseline = liveTurn !== undefined && index >= liveTurn.baselineEntryCount;
 
     if (message.role === "user") {
-      const text = extractTextContent(message.content);
+      const { text, attachments } = extractUserContent(message.content, sessionId);
 
-      if (text !== "") {
-        items.push({ kind: "user", id, parentId: entry.parentId ?? null, text });
+      if (text !== "" || attachments.length > 0) {
+        items.push({ kind: "user", id, parentId: entry.parentId ?? null, text, attachments });
 
         if (afterBaseline) {
           persistedUserInLiveTurn = true;
@@ -235,12 +294,13 @@ export function buildDisplayItems(
   }
 
   if (liveTurn !== undefined) {
-    if (liveTurn.triggerText !== undefined && !persistedUserInLiveTurn) {
+    if (liveTurn.userTrigger !== undefined && !persistedUserInLiveTurn) {
       items.push({
         kind: "user",
         id: `live-user-${liveTurn.runId}`,
         parentId: null,
-        text: liveTurn.triggerText,
+        text: liveTurn.userTrigger.text,
+        attachments: liveTriggerAttachments(liveTurn.userTrigger, sessionId),
       });
     }
 
