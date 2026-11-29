@@ -99,12 +99,6 @@ export function SessionComposer({
           <PromptInputFooter>
             <PromptInputTools>
               <AttachmentButton onFiles={attachments.add} />
-              <DictationButton
-                supported={dictation.supported}
-                listening={dictation.listening}
-                disabled={disabled}
-                onToggle={dictation.toggle}
-              />
             </PromptInputTools>
             <PromptInputActions>
               <ModelPicker
@@ -116,6 +110,12 @@ export function SessionComposer({
                 disabled={running}
                 onChange={onModelChange}
                 onConfigureProviders={onConfigureProviders}
+              />
+              <DictationButton
+                supported={dictation.supported}
+                listening={dictation.listening}
+                disabled={disabled}
+                onToggle={dictation.toggle}
               />
               {running ? (
                 <PromptInputStop stopping={aborting} onClick={onAbort} />

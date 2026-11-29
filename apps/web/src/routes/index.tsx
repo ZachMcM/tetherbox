@@ -212,12 +212,6 @@ function HomePage() {
               <PromptInputFooter>
                 <PromptInputTools>
                   <AttachmentButton onFiles={attachments.add} />
-                  <DictationButton
-                    supported={dictation.supported}
-                    listening={dictation.listening}
-                    disabled={startConversationMutation.isPending}
-                    onToggle={dictation.toggle}
-                  />
                   <ProfileSelect
                     profiles={profiles}
                     value={activeProfile.id}
@@ -245,6 +239,12 @@ function HomePage() {
                         search: (prev) => ({ ...prev, settings: "providers" }),
                       })
                     }
+                  />
+                  <DictationButton
+                    supported={dictation.supported}
+                    listening={dictation.listening}
+                    disabled={startConversationMutation.isPending}
+                    onToggle={dictation.toggle}
                   />
                   <PromptInputSubmit disabled={!canSend} />
                 </PromptInputActions>

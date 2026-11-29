@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { MicIcon } from "lucide-react";
+import { CirclePauseIcon, MicIcon } from "lucide-react";
 import { InputGroupButton } from "@tetherbox/ui/components/input-group";
 
 interface SpeechRecognitionAlternativeLike {
@@ -328,20 +328,15 @@ export function DictationButton({
 
   return (
     <InputGroupButton
-      variant="ghost"
+      variant={listening ? "secondary" : "ghost"}
       size="icon-sm"
-      aria-label={listening ? "Stop dictation" : "Start dictation"}
+      aria-label={listening ? "Pause dictation" : "Start dictation"}
       aria-pressed={listening}
-      title={listening ? "Stop dictation" : "Dictate"}
+      title={listening ? "Pause dictation" : "Dictate"}
       disabled={disabled}
-      className={
-        listening
-          ? "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
-          : undefined
-      }
       onClick={onToggle}
     >
-      <MicIcon className={listening ? "animate-pulse" : undefined} />
+      {listening ? <CirclePauseIcon /> : <MicIcon />}
     </InputGroupButton>
   );
 }

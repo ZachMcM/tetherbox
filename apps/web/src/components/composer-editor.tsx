@@ -7,7 +7,7 @@ import {
   type Editor,
   type JSONContent,
 } from "@tiptap/react";
-import type { EditorState } from "@tiptap/pm/state";
+import { Plugin, type EditorState } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
@@ -79,6 +79,31 @@ const MarkdownLinkInputRule = Extension.create({
   },
 });
 
+// Deleting the last character keeps its marks for the next keystroke, so a leading
+// code span would otherwise follow the user into an empty editor.
+const DropCodeMarkWhenEmptied = Extension.create({
+  name: "dropCodeMarkWhenEmptied",
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        appendTransaction: (transactions, _oldState, state) => {
+          const code = state.schema.marks.code;
+
+          if (
+            code === undefined ||
+            state.doc.textContent !== "" ||
+            !transactions.some((transaction) => transaction.docChanged)
+          ) {
+            return null;
+          }
+
+          return state.tr.removeStoredMark(code);
+        },
+      }),
+    ];
+  },
+});
+
 function isInListOrCodeBlock(state: EditorState): boolean {
   const { $from } = state.selection;
 
@@ -132,6 +157,7 @@ export function ComposerEditor({
       }),
       Markdown,
       MarkdownLinkInputRule,
+      DropCodeMarkWhenEmptied,
       Placeholder.configure({ placeholder: () => latest.current.placeholder }),
     ],
     [],
