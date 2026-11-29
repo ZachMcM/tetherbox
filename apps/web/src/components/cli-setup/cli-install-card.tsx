@@ -6,7 +6,11 @@ import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { CliOutputLog } from "./cli-output-log.tsx";
-import { isCliInstalled, type CliInstallRunner } from "./use-cli-install-runner.ts";
+import {
+  isCliInstalled,
+  isCliInstalling,
+  type CliInstallRunner,
+} from "./use-cli-install-runner.ts";
 
 export function CliInstallCard({
   entries,
@@ -68,8 +72,7 @@ export function CliInstallCard({
       <div className="divide-y divide-border border-t border-border">
         {entries.map((entry) => {
           const job = runner.jobs[entry.integrationId];
-          const isStarting = runner.starting[entry.integrationId] === true;
-          const isRunning = isStarting || job?.status === "running";
+          const isRunning = isCliInstalling(runner, entry.integrationId);
           const isInstalled = !isRunning && isCliInstalled(entry, job);
           const hasFailed = job?.status === "failed";
           const showLog = expandedLogs[entry.integrationId] === true || hasFailed;

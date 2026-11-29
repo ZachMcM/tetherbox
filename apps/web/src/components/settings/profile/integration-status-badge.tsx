@@ -1,4 +1,8 @@
-import type { IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
+import type {
+  CliInstallJobState,
+  IntegrationConfig,
+  IntegrationSummary,
+} from "@tetherbox/core/app";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   isIntegrationConfigValid,
@@ -10,6 +14,7 @@ export function integrationStatusBadge(
   enabled: boolean,
   readiness: IntegrationReadiness | undefined,
   integrationConfig: IntegrationConfig,
+  installStatus: CliInstallJobState["status"] | undefined,
 ) {
   if (readiness === undefined) {
     return null;
@@ -29,7 +34,11 @@ export function integrationStatusBadge(
     return <StatusBadge status="error">Error</StatusBadge>;
   }
 
-  if (readiness.needsBinaryInstall) {
+  if (installStatus === "running") {
+    return <StatusBadge status="pending">Installing…</StatusBadge>;
+  }
+
+  if (readiness.needsBinaryInstall && installStatus !== "completed") {
     return <StatusBadge status="attention">Needs install</StatusBadge>;
   }
 

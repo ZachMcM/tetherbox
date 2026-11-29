@@ -10,7 +10,11 @@ import { DeviceCodePrompt } from "../auth-setup/device-code-prompt.tsx";
 import { CliOutputLog } from "./cli-output-log.tsx";
 import { CliResponseForm } from "./cli-response-form.tsx";
 import { useCliAuthFlow } from "./use-cli-auth-flow.ts";
-import { isCliInstalled, type CliInstallRunner } from "./use-cli-install-runner.ts";
+import {
+  isCliInstalled,
+  isCliInstalling,
+  type CliInstallRunner,
+} from "./use-cli-install-runner.ts";
 
 type AuthState = "none" | "unknown" | "authenticated" | "unauthenticated";
 
@@ -61,8 +65,7 @@ export function CliAuthFlowPanel({
   const { activeFlow, flow } = auth;
 
   const installJob = installRunner.jobs[entry.integrationId];
-  const isInstalling =
-    installRunner.starting[entry.integrationId] === true || installJob?.status === "running";
+  const isInstalling = isCliInstalling(installRunner, entry.integrationId);
   const isInstalled = !isInstalling && isCliInstalled(entry, installJob);
   const authState: AuthState =
     entry.status.kind === "installed"

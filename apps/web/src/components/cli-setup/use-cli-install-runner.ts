@@ -24,6 +24,12 @@ export function isCliInstalled(
   return job === undefined ? entry.status.kind === "installed" : job.status === "completed";
 }
 
+export function isCliInstalling(runner: CliInstallRunner, integrationId: string): boolean {
+  return (
+    runner.starting[integrationId] === true || runner.jobs[integrationId]?.status === "running"
+  );
+}
+
 export function useCliInstallRunner(): CliInstallRunner {
   const queryClient = useQueryClient();
   const jobs = useCliInstallJobs();

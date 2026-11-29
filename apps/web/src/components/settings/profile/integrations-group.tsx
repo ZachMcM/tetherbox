@@ -7,12 +7,12 @@ import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../../lib/api.ts";
-import { CliInstallCard } from "../../cli-setup/cli-install-card.tsx";
 import { type useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
 import {
-  selectInstallEntries,
   INTEGRATION_CATEGORY_ORDER,
+  isIntegrationConfigValid,
 } from "../../../lib/integration-readiness.ts";
+import { isCliInstalling } from "../../cli-setup/use-cli-install-runner.ts";
 import { SettingGroup } from "../shared.tsx";
 import { AddIntegrationDialog } from "./add-integration-dialog.tsx";
 import { IntegrationCatalogRow } from "./integration-catalog-row.tsx";
@@ -79,6 +79,7 @@ export function IntegrationsGroup({
       ),
     onSuccess: (data, { integration }) => {
       onUpdated(data);
+      installMissingCli(integration);
       toast.add({ type: "success", title: `Enabled ${integration.name}` });
     },
   });
@@ -93,6 +94,7 @@ export function IntegrationsGroup({
       ),
     onSuccess: (data, integration) => {
       onUpdated(data);
+      installMissingCli(integration);
       toast.add({ type: "success", title: `Copied ${integration.name}` });
     },
   });
@@ -120,9 +122,6 @@ export function IntegrationsGroup({
 
   const enabledSet = new Set(profile.config.integrations);
   const updateSet = new Set(profile.integrationUpdates);
-  const enabledSummaries = integrations.filter((integration) =>
-    enabledSet.has(integration.catalogId),
-  );
   const shownSummaries = integrations.filter(
     (integration) =>
       enabledSet.has(integration.catalogId) || pendingEnableIds[integration.catalogId] === true,
@@ -133,15 +132,33 @@ export function IntegrationsGroup({
         (shown) => shown.id === integration.id && shown.kind === integration.kind,
       ),
   );
-  const missingInstallEntries = selectInstallEntries(
-    enabledSummaries,
-    readinessById,
-    installRunner,
-  );
+
+  const installMissingCli = (integration: IntegrationSummary) => {
+    const readiness = readinessById.get(integration.catalogId);
+    const entry = readiness?.cliEntry;
+
+    if (
+      readiness?.needsBinaryInstall === true &&
+      entry?.hasInstall === true &&
+      !isCliInstalling(installRunner, entry.integrationId)
+    ) {
+      void installRunner.installOne(entry.integrationId);
+    }
+  };
+
+  const needsAttention = (integration: IntegrationSummary) => {
+    const readiness = readinessById.get(integration.catalogId);
+
+    return (
+      readiness?.isStatusLoaded === true &&
+      (!readiness.isVmReady ||
+        !isIntegrationConfigValid(integration, profile.config.integrationConfig))
+    );
+  };
 
   const closeRow = (integration: IntegrationSummary) => {
     setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: false }));
-    setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: false }));
+    setExpandedIntegrations(({ [integration.catalogId]: _closed, ...rest }) => rest);
   };
 
   const expandIfNeedsSetup = (integration: IntegrationSummary) => {
@@ -211,127 +228,123 @@ export function IntegrationsGroup({
   };
 
   return (
-    <>
-      {missingInstallEntries.length > 0 && (
-        <CliInstallCard entries={missingInstallEntries} runner={installRunner} />
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h3 className="text-sm font-medium">Integrations</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Integrations, coding harnesses, and CLIs this profile can use. Binaries and credentials
+            persist across the VM.
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={refreshStatus}
+            disabled={isRefreshing}
+          >
+            <RefreshCwIcon className="size-3.5" />
+            <span>Refresh</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => setAddDialogOpen(true)}
+            disabled={
+              integrationsQuery.isPending ||
+              copyIntegrationMutation.isPending ||
+              enableIntegrationMutation.isPending
+            }
+          >
+            <PlusIcon />
+            <span>Add integration</span>
+          </Button>
+        </div>
+      </div>
+
+      <AddIntegrationDialog
+        open={addDialogOpen}
+        onOpenChange={setAddDialogOpen}
+        candidates={addCandidates}
+        onSelect={handleAddIntegration}
+      />
+
+      {integrationsQuery.isPending ? (
+        <div className="flex justify-center py-6">
+          <Spinner className="size-4 text-muted-foreground" />
+        </div>
+      ) : integrationsQuery.error !== null ? (
+        <FieldError>{integrationsQuery.error.message}</FieldError>
+      ) : (
+        <div className="space-y-4">
+          {INTEGRATION_CATEGORY_ORDER.map(({ category, label }) => {
+            const group = shownSummaries.filter((integration) => integration.category === category);
+
+            if (group.length === 0) {
+              return null;
+            }
+
+            return (
+              <SettingGroup key={category} title={label}>
+                {group.map((integration) => (
+                  <IntegrationCatalogRow
+                    key={`${profile.id}-${integration.catalogId}`}
+                    profile={profile}
+                    integration={integration}
+                    enabled={enabledSet.has(integration.catalogId)}
+                    readiness={readinessById.get(integration.catalogId)}
+                    oauthPresets={oauthPresets}
+                    oauthLogins={oauthLogins}
+                    installRunner={installRunner}
+                    expanded={
+                      expandedIntegrations[integration.catalogId] ?? needsAttention(integration)
+                    }
+                    pendingEnable={pendingEnableIds[integration.catalogId] === true}
+                    busy={
+                      configureIntegrationMutation.isPending ||
+                      removeIntegrationMutation.isPending ||
+                      enableIntegrationMutation.isPending
+                    }
+                    updateAvailable={updateSet.has(integration.catalogId)}
+                    updating={updatingIntegrationIds[integration.catalogId] === true}
+                    onUpdate={() => updateIntegrationMutation.mutate(integration)}
+                    onToggleExpand={() =>
+                      setExpandedIntegrations((prev) => ({
+                        ...prev,
+                        [integration.catalogId]: !(
+                          prev[integration.catalogId] ?? needsAttention(integration)
+                        ),
+                      }))
+                    }
+                    onRemove={() => handleRemoveIntegration(integration)}
+                    onSaveConfig={(values) => handleSaveIntegrationConfig(integration, values)}
+                    onCancelPending={() => closeRow(integration)}
+                  />
+                ))}
+              </SettingGroup>
+            );
+          })}
+        </div>
       )}
 
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <h3 className="text-sm font-medium">Integrations</h3>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Integrations, coding harnesses, and CLIs this profile can use. Binaries and
-              credentials persist across the VM.
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={refreshStatus}
-              disabled={isRefreshing}
-            >
-              <RefreshCwIcon className="size-3.5" />
-              <span>Refresh</span>
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              onClick={() => setAddDialogOpen(true)}
-              disabled={
-                integrationsQuery.isPending ||
-                copyIntegrationMutation.isPending ||
-                enableIntegrationMutation.isPending
-              }
-            >
-              <PlusIcon />
-              <span>Add integration</span>
-            </Button>
-          </div>
-        </div>
-
-        <AddIntegrationDialog
-          open={addDialogOpen}
-          onOpenChange={setAddDialogOpen}
-          candidates={addCandidates}
-          onSelect={handleAddIntegration}
-        />
-
-        {integrationsQuery.isPending ? (
-          <div className="flex justify-center py-6">
-            <Spinner className="size-4 text-muted-foreground" />
-          </div>
-        ) : integrationsQuery.error !== null ? (
-          <FieldError>{integrationsQuery.error.message}</FieldError>
-        ) : (
-          <div className="space-y-4">
-            {INTEGRATION_CATEGORY_ORDER.map(({ category, label }) => {
-              const group = shownSummaries.filter(
-                (integration) => integration.category === category,
-              );
-
-              if (group.length === 0) {
-                return null;
-              }
-
-              return (
-                <SettingGroup key={category} title={label}>
-                  {group.map((integration) => (
-                    <IntegrationCatalogRow
-                      key={`${profile.id}-${integration.catalogId}`}
-                      profile={profile}
-                      integration={integration}
-                      enabled={enabledSet.has(integration.catalogId)}
-                      readiness={readinessById.get(integration.catalogId)}
-                      oauthPresets={oauthPresets}
-                      oauthLogins={oauthLogins}
-                      installRunner={installRunner}
-                      expanded={expandedIntegrations[integration.catalogId] === true}
-                      pendingEnable={pendingEnableIds[integration.catalogId] === true}
-                      busy={
-                        configureIntegrationMutation.isPending ||
-                        removeIntegrationMutation.isPending ||
-                        enableIntegrationMutation.isPending
-                      }
-                      updateAvailable={updateSet.has(integration.catalogId)}
-                      updating={updatingIntegrationIds[integration.catalogId] === true}
-                      onUpdate={() => updateIntegrationMutation.mutate(integration)}
-                      onToggleExpand={() =>
-                        setExpandedIntegrations((prev) => ({
-                          ...prev,
-                          [integration.catalogId]: !prev[integration.catalogId],
-                        }))
-                      }
-                      onRemove={() => handleRemoveIntegration(integration)}
-                      onSaveConfig={(values) => handleSaveIntegrationConfig(integration, values)}
-                      onCancelPending={() => closeRow(integration)}
-                    />
-                  ))}
-                </SettingGroup>
-              );
-            })}
-          </div>
-        )}
-
-        {statusError !== null && <FieldError>{statusError.message}</FieldError>}
-        {configureIntegrationMutation.error !== null && (
-          <FieldError>{configureIntegrationMutation.error.message}</FieldError>
-        )}
-        {removeIntegrationMutation.error !== null && (
-          <FieldError>{removeIntegrationMutation.error.message}</FieldError>
-        )}
-        {updateIntegrationMutation.error !== null && (
-          <FieldError>{updateIntegrationMutation.error.message}</FieldError>
-        )}
-        {copyIntegrationMutation.error !== null && (
-          <FieldError>{copyIntegrationMutation.error.message}</FieldError>
-        )}
-        {enableIntegrationMutation.error !== null && (
-          <FieldError>{enableIntegrationMutation.error.message}</FieldError>
-        )}
-      </section>
-    </>
+      {statusError !== null && <FieldError>{statusError.message}</FieldError>}
+      {configureIntegrationMutation.error !== null && (
+        <FieldError>{configureIntegrationMutation.error.message}</FieldError>
+      )}
+      {removeIntegrationMutation.error !== null && (
+        <FieldError>{removeIntegrationMutation.error.message}</FieldError>
+      )}
+      {updateIntegrationMutation.error !== null && (
+        <FieldError>{updateIntegrationMutation.error.message}</FieldError>
+      )}
+      {copyIntegrationMutation.error !== null && (
+        <FieldError>{copyIntegrationMutation.error.message}</FieldError>
+      )}
+      {enableIntegrationMutation.error !== null && (
+        <FieldError>{enableIntegrationMutation.error.message}</FieldError>
+      )}
+    </section>
   );
 }

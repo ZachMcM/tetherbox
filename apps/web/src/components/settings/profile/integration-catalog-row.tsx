@@ -6,10 +6,9 @@ import type {
   IntegrationConfig,
   IntegrationSummary,
 } from "@tetherbox/core/app";
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
-import { Switch } from "@tetherbox/ui/components/switch";
-import type { CliInstallRunner } from "../../cli-setup/use-cli-install-runner.ts";
+import { isCliInstalling, type CliInstallRunner } from "../../cli-setup/use-cli-install-runner.ts";
 import { IntegrationBadges } from "../../integration-setup/integration-badges.tsx";
 import { IntegrationConfigFields } from "../../integration-setup/integration-config-fields.tsx";
 import { IntegrationVmSetupPanels } from "../../integration-setup/integration-vm-setup-panels.tsx";
@@ -79,6 +78,14 @@ export function IntegrationCatalogRow({
     ...profile.config.integrationConfig,
     [integration.id]: draftFields,
   };
+
+  const cliId = readiness?.cliEntry?.integrationId;
+  const installStatus =
+    cliId === undefined
+      ? undefined
+      : isCliInstalling(installRunner, cliId)
+        ? "running"
+        : installRunner.jobs[cliId]?.status;
 
   const hasConfigFields = integration.configFields.length > 0;
   const configDirty =
@@ -163,24 +170,22 @@ export function IntegrationCatalogRow({
             enabled,
             readiness,
             profile.config.integrationConfig,
+            installStatus,
           )}
-          {enabled && hasDetailContent && (
-            <Button type="button" variant="ghost" size="xs" onClick={onToggleExpand}>
-              {expanded ? "Done" : "Configure"}
-            </Button>
-          )}
-          <Switch
-            size="sm"
-            checked={enabled || pendingEnable}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
             disabled={busy}
-            aria-label={`Enable ${integration.name}`}
-            onCheckedChange={(checked) => {
-              if (!checked) {
-                resetDraft();
-                onRemove();
-              }
+            aria-label={`Remove ${integration.name} from profile`}
+            title="Remove from profile"
+            onClick={() => {
+              resetDraft();
+              onRemove();
             }}
-          />
+          >
+            <XIcon />
+          </Button>
         </div>
       </div>
 
