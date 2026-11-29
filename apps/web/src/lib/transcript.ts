@@ -141,20 +141,16 @@ function toDisplayAttachment(file: AttachedFile, sessionId: string): DisplayUser
     : { kind: "file", id: file.id, name: file.name, sizeLabel: file.sizeLabel, href: url };
 }
 
-function hasImagePart(content: unknown): boolean {
-  return Array.isArray(content) && content.some((part) => isRecord(part) && part.type === "image");
-}
-
 function extractUserContent(
   content: unknown,
   sessionId: string,
 ): { text: string; attachments: DisplayUserAttachment[] } {
   const rawText = extractTextContent(content);
-  const { text, files } = parseAttachedFiles(
-    hasImagePart(content) ? rawText.replace(PI_IMAGE_HINTS, "") : rawText,
-  );
+  const { text, files } = parseAttachedFiles(rawText.replace(PI_IMAGE_HINTS, ""));
 
-  return { text, attachments: files.map((file) => toDisplayAttachment(file, sessionId)) };
+  return files.length === 0
+    ? { text: rawText, attachments: [] }
+    : { text, attachments: files.map((file) => toDisplayAttachment(file, sessionId)) };
 }
 
 function liveTriggerAttachments(

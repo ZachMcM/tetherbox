@@ -1,5 +1,12 @@
-import { useEffect, useImperativeHandle, useMemo, useRef, type Ref } from "react";
-import { EditorContent, Extension, InputRule, useEditor } from "@tiptap/react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, type Ref } from "react";
+import {
+  EditorContent,
+  Extension,
+  InputRule,
+  useEditor,
+  type Editor,
+  type JSONContent,
+} from "@tiptap/react";
 import type { EditorState } from "@tiptap/pm/state";
 import { Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
@@ -10,6 +17,39 @@ import { markdownProseClassName } from "./markdown.tsx";
 
 export interface ComposerEditorHandle {
   focus(): void;
+}
+
+const LITERAL_PLACEHOLDER = /\uE000(\d+)\uE001/g;
+const EDGE_WHITESPACE = /^(\s*)([\s\S]*?)(\s*)$/;
+
+// The markdown serializer entity-encodes and backslash-escapes plain text. Swapping each
+// non-code text run for a placeholder keeps typed characters literal in the sent message.
+function getLiteralMarkdown(editor: Editor): string {
+  const literals: string[] = [];
+
+  const protect = (node: JSONContent, inCodeBlock: boolean): JSONContent => {
+    const isCode = inCodeBlock || node.marks?.some((mark) => mark.type === "code") === true;
+    const [, leading = "", core = "", trailing = ""] = EDGE_WHITESPACE.exec(node.text ?? "") ?? [];
+
+    if (node.type === "text" && !isCode && core !== "") {
+      literals.push(core);
+
+      return { ...node, text: `${leading}\uE000${literals.length - 1}\uE001${trailing}` };
+    }
+
+    return node.content === undefined
+      ? node
+      : {
+          ...node,
+          content: node.content.map((child) =>
+            protect(child, inCodeBlock || node.type === "codeBlock"),
+          ),
+        };
+  };
+
+  return editor.storage.markdown.manager
+    .serialize(protect(editor.getJSON(), false))
+    .replace(LITERAL_PLACEHOLDER, (_, index: string) => literals[Number(index)] ?? "");
 }
 
 const MarkdownLinkInputRule = Extension.create({
@@ -77,7 +117,7 @@ export function ComposerEditor({
   const latest = useRef({ placeholder, sendShortcut, onChange, onSubmit, onFiles });
   const editorMarkdown = useRef(value);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = { placeholder, sendShortcut, onChange, onSubmit, onFiles };
   });
 
@@ -151,7 +191,7 @@ export function ComposerEditor({
       },
     },
     onUpdate: ({ editor: current }) => {
-      editorMarkdown.current = current.getMarkdown();
+      editorMarkdown.current = getLiteralMarkdown(current);
       latest.current.onChange(editorMarkdown.current);
     },
   });
