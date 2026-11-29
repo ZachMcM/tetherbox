@@ -5,21 +5,36 @@ import TurndownService from "turndown";
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_TIMEOUT_MS = 60_000;
 const MAX_FETCH_CHARS = 32 * 1024;
-const USER_AGENT = "Tetherbox/1.0";
+const MIN_READABLE_CHARS = 200;
+const USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const BLOCKING_STATUSES = new Set([401, 403, 429, 451, 999]);
+const LOGIN_WALL_PATH = /\/(authwall|login|signin|sign-in|i\/flow\/login)(\.\w+)?\/?$/i;
+const BLOCKED_HINT =
+  "A plain HTTP request cannot read this page. Use web search to find the page's content, or the browser skill (agent-browser) if this profile has it enabled.";
 
 export interface WebFetchInput {
   readonly url: string;
   readonly timeoutMs?: number;
 }
 
-export interface WebFetchResult {
-  readonly url: string;
-  readonly status: number;
-  readonly contentType: string;
-  readonly title?: string;
-  readonly body: string;
-  readonly truncated?: true;
-}
+export type WebFetchResult =
+  | {
+      readonly kind: "page";
+      readonly url: string;
+      readonly status: number;
+      readonly contentType: string;
+      readonly title?: string;
+      readonly body: string;
+      readonly truncated?: true;
+    }
+  | {
+      readonly kind: "blocked";
+      readonly url: string;
+      readonly status: number;
+      readonly reason: string;
+      readonly hint: string;
+    };
 
 function validateUrl(rawUrl: string): URL {
   const parsed = URL.parse(rawUrl.trim());
@@ -79,6 +94,26 @@ function htmlToMarkdown(html: string): { title?: string; markdown: string } {
   };
 }
 
+function isLoginRedirect(requested: URL, finalUrl: string): boolean {
+  const final = URL.parse(finalUrl);
+
+  return (
+    final !== null &&
+    LOGIN_WALL_PATH.test(final.pathname) &&
+    !LOGIN_WALL_PATH.test(requested.pathname)
+  );
+}
+
+function blocked(response: Response, reason: string): WebFetchResult {
+  return {
+    kind: "blocked",
+    url: response.url,
+    status: response.status,
+    reason,
+    hint: BLOCKED_HINT,
+  };
+}
+
 export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult> {
   const target = validateUrl(input.url);
   const timeoutMs = Math.min(
@@ -93,8 +128,21 @@ export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult
     headers: {
       "User-Agent": USER_AGENT,
       Accept: "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.5",
+      "Accept-Language": "en-US,en;q=0.9",
     },
   });
+
+  if (BLOCKING_STATUSES.has(response.status)) {
+    await response.body?.cancel();
+
+    return blocked(response, `HTTP ${response.status}`);
+  }
+
+  if (isLoginRedirect(target, response.url)) {
+    await response.body?.cancel();
+
+    return blocked(response, "redirected to a login page");
+  }
 
   const contentType = response.headers.get("content-type") ?? "";
 
@@ -112,12 +160,17 @@ export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult
 
     title = extracted.title;
     content = extracted.markdown;
+
+    if (response.ok && content.length < MIN_READABLE_CHARS) {
+      return blocked(response, "the page has almost no readable text without JavaScript");
+    }
   }
 
   const truncated = content.length > MAX_FETCH_CHARS;
   const body = truncated ? content.slice(0, MAX_FETCH_CHARS) : content;
 
   return {
+    kind: "page",
     url: response.url,
     status: response.status,
     contentType,

@@ -5,7 +5,7 @@ description: Inspect JavaScript-rendered web pages, take screenshots, and intera
 
 # browser
 
-Use `agent-browser` when `web_fetch` is not enough, such as for client-rendered SPAs, interactive dashboards, multi-step forms, or capturing screenshots.
+Use `agent-browser` when `web_fetch` or `fetch_url` cannot read a page, such as for sites that block automated requests (LinkedIn, X), client-rendered SPAs, interactive dashboards, multi-step forms, or capturing screenshots.
 
 ## Discovering commands
 

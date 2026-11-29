@@ -449,11 +449,11 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
 }
 
 function createWebTools(): ToolDefinition[] {
-  const webFetch = defineTool({
-    name: "web_fetch",
-    label: "Fetch web page",
+  const fetchUrl = defineTool({
+    name: "fetch_url",
+    label: "Fetch URL",
     description:
-      "Fetch an http or https URL and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles.",
+      'Fetch an http or https URL from this machine and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Use it when no built-in web fetch tool is available or the built-in one could not read the URL. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render; follow the hint instead of retrying.',
     parameters: Type.Object({
       url: Type.String({ minLength: 1 }),
       timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000 })),
@@ -468,7 +468,7 @@ function createWebTools(): ToolDefinition[] {
     },
   });
 
-  return [webFetch];
+  return [fetchUrl];
 }
 
 function createReminderTools(client: InternalClient): ToolDefinition[] {

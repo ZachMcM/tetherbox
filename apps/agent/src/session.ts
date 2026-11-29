@@ -25,7 +25,7 @@ import { startLlmForwarder } from "./llm-forwarder.ts";
 import { loadProfileModules } from "./modules.ts";
 import { formatTrigger, loadSystemPromptAppendix, readProfileConfig } from "./prompt.ts";
 import { createBuiltinTools } from "./tools.ts";
-import { createWebSearchExtension } from "./web-search.ts";
+import { createNativeWebToolsExtension } from "./native-web-tools.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
@@ -172,7 +172,7 @@ export async function runTurn(
       settingsManager,
       extensionFactories: [
         createCodemodeExtension({ mode: "on" }),
-        createWebSearchExtension(webSearchMode),
+        createNativeWebToolsExtension(webSearchMode),
       ],
       additionalSkillPaths: [builtinSkillsDir, join(profileDir, profileLayout.skillsDir)],
       appendSystemPrompt: await loadSystemPromptAppendix(
