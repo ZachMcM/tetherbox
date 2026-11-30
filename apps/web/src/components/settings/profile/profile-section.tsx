@@ -19,7 +19,7 @@ export function ProfileSettingsSection({
 }: {
   profileId: string;
   onDeleted: () => void;
-  onBack?: (() => void) | undefined;
+  onBack: () => void;
 }) {
   const queryClient = useQueryClient();
   const integrationSetup = useIntegrationSetupState();

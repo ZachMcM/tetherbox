@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
 import { LayersIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
@@ -335,14 +335,10 @@ function SessionView({ sessionId }: { sessionId: string }) {
             orientation="vertical"
             className="mr-2 data-vertical:h-4 data-vertical:self-center"
           />
-          <Link
-            to="/profiles/$profileId"
-            params={{ profileId: session.profileId }}
-            className="flex shrink-0 items-center gap-2 text-sm font-medium hover:underline hover:underline-offset-4"
-          >
+          <div className="flex shrink-0 items-center gap-2 text-sm font-medium">
             {profile !== undefined && <Buddy {...profile.buddy} size={20} animated={false} />}
             <span>{profile?.name ?? session.profileId}</span>
-          </Link>
+          </div>
           <h1 className="truncate text-sm text-muted-foreground">{session.title}</h1>
           {session.triggerKind !== "user" && (
             <Badge variant="outline" className="shrink-0">

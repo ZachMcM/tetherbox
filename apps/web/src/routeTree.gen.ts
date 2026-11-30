@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
-import { Route as ProfilesProfileIdRouteImport } from './routes/profiles/$profileId'
 import { Route as SessionsSessionIdRouteImport } from './routes/sessions/$sessionId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -24,11 +23,6 @@ const OnboardingRoute = OnboardingRouteImport.update({
   path: '/onboarding',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ProfilesProfileIdRoute = ProfilesProfileIdRouteImport.update({
-  id: '/profiles/$profileId',
-  path: '/profiles/$profileId',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SessionsSessionIdRoute = SessionsSessionIdRouteImport.update({
   id: '/sessions/$sessionId',
   path: '/sessions/$sessionId',
@@ -38,40 +32,30 @@ const SessionsSessionIdRoute = SessionsSessionIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
-  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
-  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/onboarding': typeof OnboardingRoute
-  '/profiles/$profileId': typeof ProfilesProfileIdRoute
   '/sessions/$sessionId': typeof SessionsSessionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    '/' | '/onboarding' | '/profiles/$profileId' | '/sessions/$sessionId'
+  fullPaths: '/' | '/onboarding' | '/sessions/$sessionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/onboarding' | '/profiles/$profileId' | '/sessions/$sessionId'
-  id:
-    | '__root__'
-    | '/'
-    | '/onboarding'
-    | '/profiles/$profileId'
-    | '/sessions/$sessionId'
+  to: '/' | '/onboarding' | '/sessions/$sessionId'
+  id: '__root__' | '/' | '/onboarding' | '/sessions/$sessionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   OnboardingRoute: typeof OnboardingRoute
-  ProfilesProfileIdRoute: typeof ProfilesProfileIdRoute
   SessionsSessionIdRoute: typeof SessionsSessionIdRoute
 }
 
@@ -91,13 +75,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/profiles/$profileId': {
-      id: '/profiles/$profileId'
-      path: '/profiles/$profileId'
-      fullPath: '/profiles/$profileId'
-      preLoaderRoute: typeof ProfilesProfileIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/sessions/$sessionId': {
       id: '/sessions/$sessionId'
       path: '/sessions/$sessionId'
@@ -111,7 +88,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   OnboardingRoute: OnboardingRoute,
-  ProfilesProfileIdRoute: ProfilesProfileIdRoute,
   SessionsSessionIdRoute: SessionsSessionIdRoute,
 }
 export const routeTree = rootRouteImport
