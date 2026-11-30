@@ -55,11 +55,6 @@ export function McpServerWizard({
         icon={<McpServerIcon starter={undefined} />}
         title="MCP server not found"
         onBack={onBack}
-        footer={
-          <Button type="button" variant="outline" onClick={onBack}>
-            Back
-          </Button>
-        }
       >
         <p className="text-sm text-muted-foreground">
           This profile has no MCP server named {name}, and no starter has that name.
@@ -99,6 +94,7 @@ export function McpServerWizard({
         onSelect: stepPillSelect({
           key: step.key,
           isCurrent: step.key === currentKey,
+          isPinned: step.key === selectedKey,
           done: step.done,
           setSelected: setSelectedKey,
         }),

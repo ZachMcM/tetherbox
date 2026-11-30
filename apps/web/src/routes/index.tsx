@@ -31,6 +31,7 @@ import { ComposerEditor } from "../components/composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
 import { useProfileDialog } from "../components/profile-manager/use-profile-dialog.ts";
+import { withoutProfileDialog } from "../components/profile-manager/views.ts";
 import { ProfileSelect } from "../components/profile-select.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../lib/api.ts";
 import { usePreferences } from "../lib/preferences.ts";
@@ -236,7 +237,10 @@ function HomePage() {
                     onConfigureProviders={() =>
                       void navigate({
                         to: ".",
-                        search: (prev) => ({ ...prev, settings: "providers" }),
+                        search: (prev) => ({
+                          ...withoutProfileDialog(prev),
+                          settings: "providers",
+                        }),
                       })
                     }
                   />

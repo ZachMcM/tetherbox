@@ -13,12 +13,12 @@ export type IntegrationSetupStep =
   | { kind: "cli-install"; binary: string }
   | { kind: "cli-auth" };
 
-export interface IntegrationSetupStepStatus {
+interface IntegrationSetupStepStatus {
   readonly step: IntegrationSetupStep;
   readonly done: boolean;
 }
 
-export type IntegrationSetupState =
+type IntegrationSetupState =
   | { kind: "loading" }
   | {
       kind: "in-progress";

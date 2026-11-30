@@ -230,7 +230,6 @@ export function OnboardingScreen() {
               disabled={effectiveDefaultModel === null || saveModelMutation.isPending}
               onClick={() => {
                 if (effectiveDefaultModel !== null) {
-                  setSelectedModel(effectiveDefaultModel);
                   saveModelMutation.mutate(effectiveDefaultModel);
                 }
               }}

@@ -22,9 +22,7 @@ import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import { HOME_VIEW, type ManagerView } from "./views.ts";
 import { CenteredSpinner } from "./wizard-shell.tsx";
 
-export type ProfileManagerVariant =
-  | { kind: "dialog"; onDeleted: () => void }
-  | { kind: "onboarding" };
+type ProfileManagerVariant = { kind: "dialog"; onDeleted: () => void } | { kind: "onboarding" };
 
 export function ProfileManager({
   profileId,

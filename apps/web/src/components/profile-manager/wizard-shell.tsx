@@ -4,7 +4,7 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { cn } from "@tetherbox/ui/lib/utils";
 
-export interface WizardStepPill {
+interface WizardStepPill {
   readonly key: string;
   readonly label: string;
   readonly done: boolean;
@@ -15,15 +15,17 @@ export interface WizardStepPill {
 export function stepPillSelect<K>({
   key,
   isCurrent,
+  isPinned,
   done,
   setSelected,
 }: {
   key: K;
   isCurrent: boolean;
+  isPinned: boolean;
   done: boolean;
   setSelected: (key: K | null) => void;
 }): (() => void) | undefined {
-  if (isCurrent) {
+  if (isCurrent || isPinned) {
     return () => setSelected(null);
   }
 

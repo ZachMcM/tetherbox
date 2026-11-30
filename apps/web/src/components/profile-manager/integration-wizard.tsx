@@ -97,16 +97,7 @@ export function IntegrationWizard({
 
   if (integration === undefined) {
     return (
-      <WizardShell
-        icon={null}
-        title="Integration not found"
-        onBack={onBack}
-        footer={
-          <Button type="button" variant="outline" onClick={onBack}>
-            Back
-          </Button>
-        }
-      >
+      <WizardShell icon={null} title="Integration not found" onBack={onBack}>
         {startersQuery.isPending ? (
           <Spinner className="size-4 text-muted-foreground" />
         ) : (
@@ -149,6 +140,7 @@ export function IntegrationWizard({
           onSelect: stepPillSelect({
             key,
             isCurrent: key === currentKey,
+            isPinned: key === selectedKey,
             done: entry.done,
             setSelected: setSelectedKey,
           }),
