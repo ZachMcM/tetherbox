@@ -1,21 +1,14 @@
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PlusIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { profilesQueryOptions } from "../../lib/queries.ts";
-import { CreateProfileDialog } from "../create-profile-dialog.tsx";
+import { useProfileDialog } from "../profile-manager/use-profile-dialog.ts";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
-export function ProfilesSection({
-  onOpenProfile,
-  onProfileCreated,
-}: {
-  onOpenProfile: (profileId: string) => void;
-  onProfileCreated: (profileId: string) => void;
-}) {
-  const [createOpen, setCreateOpen] = useState(false);
+export function ProfilesSection() {
+  const profileDialog = useProfileDialog();
   const profilesQuery = useQuery(profilesQueryOptions);
   const profiles = profilesQuery.data?.profiles ?? [];
 
@@ -28,7 +21,7 @@ export function ProfilesSection({
           title={profile.name}
           description={`${profile.id} · ${profile.integrationCount} integrations`}
           control={
-            <Button variant="ghost" size="xs" onClick={() => onOpenProfile(profile.id)}>
+            <Button variant="ghost" size="xs" onClick={() => profileDialog.openManager(profile.id)}>
               Manage
             </Button>
           }
@@ -60,7 +53,7 @@ export function ProfilesSection({
       <SettingGroup
         title="All profiles"
         action={
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
+          <Button size="sm" onClick={profileDialog.openCreate}>
             <PlusIcon data-icon="inline-start" />
             <span>New profile</span>
           </Button>
@@ -68,11 +61,6 @@ export function ProfilesSection({
       >
         {content}
       </SettingGroup>
-      <CreateProfileDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={onProfileCreated}
-      />
     </div>
   );
 }

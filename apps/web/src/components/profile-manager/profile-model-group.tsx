@@ -1,8 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import type { ProfileDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
-import { appClient, unwrapJson } from "../../../lib/api.ts";
-import { SettingGroup, SettingRow } from "../shared.tsx";
+import { appClient, unwrapJson } from "../../lib/api.ts";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { ProfileIdentityRow } from "./profile-identity-row.tsx";
 
 export function ProfileModelGroup({

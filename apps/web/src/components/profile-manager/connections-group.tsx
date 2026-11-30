@@ -12,23 +12,23 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, expectOk, queryKeys, unwrapJson } from "../../../lib/api.ts";
-import { openAuthWindow } from "../../../lib/auth-window.ts";
-import { parseDomainsList, splitList } from "../../../lib/lists.ts";
+import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
+import { openAuthWindow } from "../../lib/auth-window.ts";
+import { parseDomainsList, splitList } from "../../lib/lists.ts";
 import {
   invalidateSecretQueries,
   oauthPresetsQueryOptions,
   profileOAuthLoginsQueryOptions,
   putSecret,
-} from "../../../lib/queries.ts";
-import { describePresetLogin, findPresetLogin } from "../../../lib/auth-status.ts";
-import { AuthorizationPendingAlert } from "../../auth-setup/authorization-pending-alert.tsx";
-import { SameAccountShortcut } from "../../auth-setup/same-account-shortcut.tsx";
+} from "../../lib/queries.ts";
+import { describePresetLogin, findPresetLogin } from "../../lib/auth-status.ts";
+import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
+import { SameAccountShortcut } from "../auth-setup/same-account-shortcut.tsx";
 import {
   OAuthPresetConnectForm,
   OAuthRedirectUriField,
-} from "../../auth-setup/oauth-preset-forms.tsx";
-import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
+} from "../auth-setup/oauth-preset-forms.tsx";
+import { SectionHeader, SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 export function CustomOAuthView({
   profileId,

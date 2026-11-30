@@ -12,6 +12,8 @@ import {
   CommandItem,
   CommandList,
 } from "@tetherbox/ui/components/command";
+import { useProfileDialog } from "./profile-manager/use-profile-dialog.ts";
+import { withoutProfileDialog } from "./profile-manager/views.ts";
 import { SETTINGS_NAV, type SettingsTab } from "./settings/types.ts";
 import { useTheme } from "./theme-provider.tsx";
 
@@ -22,15 +24,14 @@ export function CommandPalette({
   onOpenChange,
   profiles,
   sessions,
-  onNewProfile,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   profiles: readonly ProfileSummary[];
   sessions: readonly SessionRecord[];
-  onNewProfile: () => void;
 }) {
   const navigate = useNavigate();
+  const profileDialog = useProfileDialog();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -47,7 +48,10 @@ export function CommandPalette({
   };
 
   const openSettings = (tab: SettingsTab) =>
-    void navigate({ to: ".", search: (prev) => ({ ...prev, settings: tab }) });
+    void navigate({
+      to: ".",
+      search: (prev) => ({ ...withoutProfileDialog(prev), settings: tab }),
+    });
 
   return (
     <CommandDialog
@@ -118,11 +122,11 @@ export function CommandPalette({
               </CommandItem>,
               <CommandItem
                 key={`${profile.id}-settings`}
-                value={`${profile.name} ${profile.id} profile settings`}
-                onSelect={() => run(() => openSettings(`profile:${profile.id}`))}
+                value={`manage ${profile.name} ${profile.id} profile settings`}
+                onSelect={() => run(() => profileDialog.openManager(profile.id))}
               >
                 <Buddy {...profile.buddy} size={20} />
-                <span>{profile.name} settings</span>
+                <span>Manage {profile.name}</span>
               </CommandItem>,
             ])}
           </CommandGroup>
@@ -135,7 +139,7 @@ export function CommandPalette({
               <MessageSquarePlusIcon />
               <span>New conversation</span>
             </CommandItem>
-            <CommandItem value="new profile create" onSelect={() => run(onNewProfile)}>
+            <CommandItem value="new profile create" onSelect={() => run(profileDialog.openCreate)}>
               <PlusIcon />
               <span>New profile</span>
             </CommandItem>

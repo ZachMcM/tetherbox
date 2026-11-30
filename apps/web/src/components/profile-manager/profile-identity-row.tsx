@@ -5,8 +5,8 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { toast } from "@tetherbox/ui/components/toast";
-import { appClient, unwrapJson } from "../../../lib/api.ts";
-import { BuddyPicker, BuddyTile } from "../../buddy-picker.tsx";
+import { appClient, unwrapJson } from "../../lib/api.ts";
+import { BuddyPicker, BuddyTile } from "../buddy-picker.tsx";
 
 export function ProfileIdentityRow({
   profile,

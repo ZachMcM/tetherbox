@@ -2,8 +2,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { webhookPath, type ProfileDetail } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
-import { appClient, queryKeys, unwrapJson } from "../../../lib/api.ts";
-import { SettingGroup, SettingRow } from "../shared.tsx";
+import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
   const queryClient = useQueryClient();

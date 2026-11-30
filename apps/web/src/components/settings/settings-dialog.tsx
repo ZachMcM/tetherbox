@@ -7,7 +7,6 @@ import { ArchivedSection } from "./archived-section.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { CliToolsSection } from "./cli-tools-section.tsx";
 import { GeneralSection } from "./general-section.tsx";
-import { ProfileSettingsSection } from "./profile/profile-section.tsx";
 import { ProfilesSection } from "./profiles-section.tsx";
 import { ProvidersSection } from "./providers-section.tsx";
 import { SecretsSection } from "./secrets-section.tsx";
@@ -39,10 +38,6 @@ export function SettingsDialog({ activeTab }: { activeTab: SettingsTab | undefin
     },
   });
 
-  const profileId = activeTab?.startsWith("profile:")
-    ? activeTab.slice("profile:".length)
-    : undefined;
-
   return (
     <Dialog
       open={open}
@@ -58,8 +53,7 @@ export function SettingsDialog({ activeTab }: { activeTab: SettingsTab | undefin
         <aside className="w-52 shrink-0 space-y-0.5 overflow-y-auto border-r border-border bg-sidebar p-3 text-sidebar-foreground">
           <div className="px-2.5 pb-1.5 text-xs font-medium text-muted-foreground">Settings</div>
           {SETTINGS_NAV.map((item) => {
-            const active =
-              activeTab === item.tab || (item.tab === "profiles" && profileId !== undefined);
+            const active = activeTab === item.tab;
 
             return (
               <button
@@ -90,21 +84,8 @@ export function SettingsDialog({ activeTab }: { activeTab: SettingsTab | undefin
           {activeTab === "providers" && <ProvidersSection />}
           {activeTab === "secrets" && <SecretsSection />}
           {activeTab === "tools" && <CliToolsSection />}
-          {activeTab === "profiles" && (
-            <ProfilesSection
-              onOpenProfile={(id) => setTab(`profile:${id}`)}
-              onProfileCreated={(id) => void navigate({ to: "/", search: { profile: id } })}
-            />
-          )}
+          {activeTab === "profiles" && <ProfilesSection />}
           {activeTab === "archived" && <ArchivedSection />}
-          {profileId !== undefined && (
-            <ProfileSettingsSection
-              key={profileId}
-              profileId={profileId}
-              onBack={() => setTab("profiles")}
-              onDeleted={() => setTab("profiles")}
-            />
-          )}
         </div>
       </DialogContent>
     </Dialog>

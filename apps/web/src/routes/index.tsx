@@ -29,8 +29,9 @@ import {
 } from "../components/composer-attachments.tsx";
 import { ComposerEditor } from "../components/composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
-import { CreateProfileDialog } from "../components/create-profile-dialog.tsx";
 import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
+import { useProfileDialog } from "../components/profile-manager/use-profile-dialog.ts";
+import { withoutProfileDialog } from "../components/profile-manager/views.ts";
 import { ProfileSelect } from "../components/profile-select.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../lib/api.ts";
 import { usePreferences } from "../lib/preferences.ts";
@@ -50,7 +51,7 @@ function HomePage() {
   const requestedProfile = Route.useSearch({ select: (search) => search.profile });
   const { preferences } = usePreferences();
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const profileDialog = useProfileDialog();
   const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const attachments = useComposerAttachments();
@@ -179,7 +180,7 @@ function HomePage() {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button onClick={() => setCreateOpen(true)}>
+              <Button onClick={profileDialog.openCreate}>
                 <PlusIcon data-icon="inline-start" />
                 <span>New profile</span>
               </Button>
@@ -222,7 +223,7 @@ function HomePage() {
                         replace: true,
                       })
                     }
-                    onCreateProfile={() => setCreateOpen(true)}
+                    onCreateProfile={profileDialog.openCreate}
                   />
                 </PromptInputTools>
                 <PromptInputActions>
@@ -236,7 +237,10 @@ function HomePage() {
                     onConfigureProviders={() =>
                       void navigate({
                         to: ".",
-                        search: (prev) => ({ ...prev, settings: "providers" }),
+                        search: (prev) => ({
+                          ...withoutProfileDialog(prev),
+                          settings: "providers",
+                        }),
                       })
                     }
                   />
@@ -257,14 +261,6 @@ function HomePage() {
           </div>
         )}
       </div>
-
-      <CreateProfileDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={(profileId) => {
-          void navigate({ to: "/", search: (prev) => ({ ...prev, profile: profileId }) });
-        }}
-      />
     </div>
   );
 }

@@ -14,8 +14,8 @@ import {
 } from "@tetherbox/ui/components/alert-dialog";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
-import { appClient, expectOk, queryKeys } from "../../../lib/api.ts";
-import { SettingGroup, SettingRow } from "../shared.tsx";
+import { appClient, expectOk, queryKeys } from "../../lib/api.ts";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 export function DangerZone({
   profile,

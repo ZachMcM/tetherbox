@@ -1,5 +1,6 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import type {
+  ProfileDetail,
   ProfileId,
   ProfileSecretBinding,
   ProfileSummary,
@@ -108,6 +109,19 @@ export function secretListQueryOptions(scope: SecretScope) {
             }),
           ),
   });
+}
+
+export async function addStarter(input: {
+  profileId: string;
+  starterId: string;
+  config: Record<string, string>;
+}): Promise<{ profile: ProfileDetail }> {
+  return unwrapJson(
+    await appClient.profiles[":profileId"].starters[":starterId"].$post({
+      param: { profileId: input.profileId, starterId: input.starterId },
+      json: { config: input.config },
+    }),
+  );
 }
 
 export async function putSecret(
