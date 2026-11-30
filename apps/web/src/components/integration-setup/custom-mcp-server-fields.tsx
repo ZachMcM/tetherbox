@@ -5,11 +5,12 @@ import {
   type EntryName,
   type McpServer,
 } from "@tetherbox/core/app";
-import { PlusIcon, ServerIcon, XIcon } from "lucide-react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
+import { McpIcon } from "../integration-icons.tsx";
 
 export interface CustomMcpServer {
   name: EntryName;
@@ -74,15 +75,16 @@ function CustomMcpServerTile({
 }) {
   return (
     <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5 dark:border-primary/20 dark:bg-primary/10">
-      <ServerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-medium">{entry.name}</div>
-        <div className="truncate text-xs text-muted-foreground">{entry.server.url}</div>
-      </div>
+      <McpIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate text-sm" title={entry.server.url}>
+        <span className="font-medium">{entry.name}</span>
+        <span className="ml-1.5 text-muted-foreground">{new URL(entry.server.url).host}</span>
+      </span>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
+        className="-my-1"
         aria-label={`Remove ${entry.name}`}
         onClick={onRemove}
       >

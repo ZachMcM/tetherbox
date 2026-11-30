@@ -6,7 +6,6 @@ import type {
   IntegrationConfig,
   IntegrationSummary,
 } from "@tetherbox/core/app";
-import { ChevronDownIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { isCliInstalling, type CliInstallRunner } from "../../cli-setup/use-cli-install-runner.ts";
 import { IntegrationBadges } from "../../integration-setup/integration-badges.tsx";
@@ -14,10 +13,12 @@ import { IntegrationConfigFields } from "../../integration-setup/integration-con
 import { IntegrationVmSetupPanels } from "../../integration-setup/integration-vm-setup-panels.tsx";
 import {
   integrationFieldKey,
+  integrationHasSetup,
   validateIntegrationFields,
   type IntegrationReadiness,
 } from "../../../lib/integration-readiness.ts";
 import { IntegrationIcon } from "../../integration-icons.tsx";
+import { ExpandableRow, RemoveRowButton } from "../shared.tsx";
 import { integrationStatusBadge } from "./integration-status-badge.tsx";
 
 export function IntegrationRow({
@@ -45,9 +46,9 @@ export function IntegrationRow({
   pendingAdd: boolean;
   busy: boolean;
   onToggleExpand: () => void;
-  onRemove: () => void;
+  onRemove?: (() => void) | undefined;
   onSaveConfig: (values: Record<string, string>) => Promise<void>;
-  onCancelPending: () => void;
+  onCancelPending?: (() => void) | undefined;
 }) {
   const savedFields = profile.config.integrationConfig[integration.id] ?? {};
   const savedSignature = JSON.stringify(savedFields);
@@ -85,12 +86,7 @@ export function IntegrationRow({
     integration.configFields.some(
       (field) => (draftFields[field.key] ?? "").trim() !== (savedFields[field.key] ?? ""),
     );
-  const hasDetailContent =
-    hasConfigFields ||
-    integration.secrets.length > 0 ||
-    integration.oauthPreset !== undefined ||
-    integration.cli !== undefined ||
-    integration.setupNote !== undefined;
+  const hasDetailContent = integrationHasSetup(integration);
 
   const handleConfigSubmit = async (event: FormEvent) => {
     event.preventDefault();
@@ -120,32 +116,14 @@ export function IntegrationRow({
   };
 
   return (
-    <div>
-      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-        <button
-          type="button"
-          onClick={() => {
-            if (hasDetailContent) {
-              onToggleExpand();
-            }
-          }}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
-        >
-          {hasDetailContent ? (
-            expanded ? (
-              <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            ) : (
-              <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            )
-          ) : (
-            <span className="size-3.5 shrink-0" />
-          )}
-          <IntegrationIcon integration={integration} />
-          <span className="truncate text-sm font-medium">{integration.name}</span>
-          <IntegrationBadges integration={integration} />
-        </button>
-
-        <div className="flex shrink-0 items-center gap-2.5">
+    <ExpandableRow
+      icon={<IntegrationIcon integration={integration} />}
+      title={integration.name}
+      badges={<IntegrationBadges integration={integration} />}
+      expanded={expanded}
+      onToggle={hasDetailContent ? onToggleExpand : undefined}
+      actions={
+        <>
           {integrationStatusBadge(
             integration,
             !pendingAdd,
@@ -153,90 +131,80 @@ export function IntegrationRow({
             profile.config.integrationConfig,
             installStatus,
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            disabled={busy}
-            aria-label={`Remove ${integration.name} from profile`}
-            title="Remove from profile"
-            onClick={() => {
-              resetDraft();
-              onRemove();
-            }}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      </div>
-
-      {expanded && hasDetailContent && (
-        <div className="space-y-4 border-t border-border/60 bg-muted/20 px-4 py-3.5">
-          {hasConfigFields && (
-            <form onSubmit={(event) => void handleConfigSubmit(event)} className="space-y-2.5">
-              <IntegrationConfigFields
-                idPrefix={`profile-${profile.id}`}
-                checkTarget={
-                  pendingAdd ? { kind: "starter" } : { kind: "profile", profileId: profile.id }
-                }
-                integration={integration}
-                values={draftFields}
-                fieldErrors={fieldErrors}
-                canTestConnection={!readiness?.needsBinaryInstall}
-                onChange={(fieldKey, value) => {
-                  const key = integrationFieldKey(integration.id, fieldKey);
-                  const nextErrors = { ...fieldErrors };
-
-                  delete nextErrors[key];
-                  setDraftState({
-                    signature: savedSignature,
-                    values: { ...draftFields, [fieldKey]: value },
-                    errors: nextErrors,
-                  });
-                }}
-              />
-
-              {configDirty && (
-                <div className="flex justify-end gap-2 pt-1">
-                  {pendingAdd && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="xs"
-                      disabled={savingConfig}
-                      onClick={() => {
-                        resetDraft();
-                        onCancelPending();
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  )}
-                  <Button type="submit" size="xs" disabled={savingConfig || busy}>
-                    {savingConfig
-                      ? "Saving…"
-                      : pendingAdd
-                        ? `Add ${integration.name}`
-                        : "Save settings"}
-                  </Button>
-                </div>
-              )}
-            </form>
+          {onRemove !== undefined && (
+            <RemoveRowButton
+              label={`Remove ${integration.name} from profile`}
+              disabled={busy}
+              onClick={() => {
+                resetDraft();
+                onRemove();
+              }}
+            />
           )}
-
-          <IntegrationVmSetupPanels
-            profileId={profile.id}
+        </>
+      }
+    >
+      {hasConfigFields && (
+        <form onSubmit={(event) => void handleConfigSubmit(event)} className="space-y-2.5">
+          <IntegrationConfigFields
+            idPrefix={`profile-${profile.id}`}
+            checkTarget={
+              pendingAdd ? { kind: "starter" } : { kind: "profile", profileId: profile.id }
+            }
             integration={integration}
-            readiness={readiness}
-            integrationConfig={effectiveIntegrationConfig}
-            oauthPresets={oauthPresets}
-            oauthLogins={oauthLogins}
-            installRunner={installRunner}
-            showAllClis
-            showStatusBadges={false}
+            values={draftFields}
+            fieldErrors={fieldErrors}
+            canTestConnection={!readiness?.needsBinaryInstall}
+            onChange={(fieldKey, value) => {
+              const key = integrationFieldKey(integration.id, fieldKey);
+              const nextErrors = { ...fieldErrors };
+
+              delete nextErrors[key];
+              setDraftState({
+                signature: savedSignature,
+                values: { ...draftFields, [fieldKey]: value },
+                errors: nextErrors,
+              });
+            }}
           />
-        </div>
+
+          {configDirty && (
+            <div className="flex justify-end gap-2 pt-1">
+              {pendingAdd && onCancelPending !== undefined && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={savingConfig}
+                  onClick={() => {
+                    resetDraft();
+                    onCancelPending();
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+              <Button type="submit" size="xs" disabled={savingConfig || busy}>
+                {savingConfig
+                  ? "Saving…"
+                  : pendingAdd
+                    ? `Add ${integration.name}`
+                    : "Save settings"}
+              </Button>
+            </div>
+          )}
+        </form>
       )}
-    </div>
+
+      <IntegrationVmSetupPanels
+        profileId={profile.id}
+        integration={integration}
+        readiness={readiness}
+        integrationConfig={effectiveIntegrationConfig}
+        oauthPresets={oauthPresets}
+        oauthLogins={oauthLogins}
+        installRunner={installRunner}
+      />
+    </ExpandableRow>
   );
 }

@@ -1,8 +1,5 @@
 import {
-  MCP_STARTER_URL_KEY,
   parseIntegrationConfig,
-  resolveMcpStarterServer,
-  type McpStarter,
   type OAuthPresetId,
   type OAuthStatusEntry,
   type SecretListEntry,
@@ -11,7 +8,6 @@ import {
   type IntegrationSecret,
   type IntegrationSummary,
   type StarterSummary,
-  type CliInstallJobState,
 } from "@tetherbox/core/app";
 
 export type IntegrationGroup = "cli" | "module" | "skill";
@@ -67,6 +63,20 @@ export function starterGroup(starter: StarterSummary): StarterGroup {
   return starter.kind === "mcp" ? "mcp" : integrationGroup(starter);
 }
 
+export function integrationHasSetup(integration: IntegrationSummary): boolean {
+  return (
+    integration.configFields.length > 0 ||
+    integration.secrets.length > 0 ||
+    integration.oauthPreset !== undefined ||
+    integration.cli !== undefined ||
+    integration.setupNote !== undefined
+  );
+}
+
+export function starterNeedsConfigToAdd(starter: StarterSummary): boolean {
+  return starter.kind === "mcp" ? starter.url.kind === "prompt" : starter.configFields.length > 0;
+}
+
 export function integrationFieldKey(integrationId: string, fieldKey: string): string {
   return `${integrationId}.${fieldKey}`;
 }
@@ -83,7 +93,6 @@ export interface IntegrationReadiness {
   readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
-  readonly hasUnverifiedCliAuth: boolean;
   readonly hasVmRequirements: boolean;
   readonly isStatusLoaded: boolean;
   readonly isVmReady: boolean;
@@ -119,10 +128,6 @@ export function getIntegrationReadiness(
     cliEntry !== undefined &&
     (cliEntry.status.kind === "missing" ||
       (cliEntry.status.kind === "installed" && cliEntry.status.auth === "unauthenticated"));
-  const hasUnverifiedCliAuth =
-    integration.cli?.hasAuth === true &&
-    cliEntry?.status.kind === "installed" &&
-    cliEntry.status.auth === "unknown";
   const hasVmRequirements =
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
@@ -141,29 +146,10 @@ export function getIntegrationReadiness(
     cliEntry,
     needsBinaryInstall,
     needsCliAuth,
-    hasUnverifiedCliAuth,
     hasVmRequirements,
     isStatusLoaded,
     isVmReady,
   };
-}
-
-export function selectInstallEntries(
-  integrations: readonly IntegrationSummary[],
-  readinessByKey: ReadonlyMap<string, IntegrationReadiness>,
-  installRunner: { readonly jobs: Readonly<Record<string, CliInstallJobState>> },
-): IntegrationCliStatusEntry[] {
-  return integrations.flatMap((integration) => {
-    const entry = readinessByKey.get(integrationKey(integration))?.cliEntry;
-
-    if (entry === undefined) {
-      return [];
-    }
-
-    const job = installRunner.jobs[integration.id];
-
-    return entry.status.kind === "missing" || job !== undefined ? [entry] : [];
-  });
 }
 
 export function isIntegrationConfigValid(
@@ -198,144 +184,4 @@ export function validateIntegrationFields(
       ]),
     ),
   };
-}
-
-function validateMcpStarterUrl(
-  starter: McpStarter,
-  draftConfig: IntegrationConfig,
-):
-  | { ok: true; values: Record<string, string> | undefined }
-  | { ok: false; errors: Record<string, string> } {
-  if (starter.url.kind === "fixed") {
-    return { ok: true, values: undefined };
-  }
-
-  const resolved = resolveMcpStarterServer(starter, draftConfig[starter.id] ?? {});
-
-  if (resolved.ok) {
-    return { ok: true, values: { [MCP_STARTER_URL_KEY]: resolved.server.url } };
-  }
-
-  return {
-    ok: false,
-    errors: Object.fromEntries(
-      Object.entries(resolved.errors).map(([fieldKey, message]) => [
-        integrationFieldKey(starter.id, fieldKey),
-        message,
-      ]),
-    ),
-  };
-}
-
-export function validateSelectedStarterConfig(
-  starters: readonly StarterSummary[],
-  selectedIds: readonly string[],
-  draftConfig: IntegrationConfig,
-): { ok: true; config: IntegrationConfig } | { ok: false; errors: Record<string, string> } {
-  const selectedSet = new Set(selectedIds);
-  const errors: Record<string, string> = {};
-  const cleaned: Record<string, Record<string, string>> = {};
-
-  for (const starter of starters) {
-    if (!selectedSet.has(starter.id)) {
-      continue;
-    }
-
-    const validation =
-      starter.kind === "mcp"
-        ? validateMcpStarterUrl(starter, draftConfig)
-        : validateIntegrationFields(starter, draftConfig);
-
-    if (!validation.ok) {
-      Object.assign(errors, validation.errors);
-      continue;
-    }
-
-    if (validation.values !== undefined) {
-      cleaned[starter.id] = validation.values;
-    }
-  }
-
-  if (Object.keys(errors).length > 0) {
-    return { ok: false, errors };
-  }
-
-  return { ok: true, config: cleaned };
-}
-
-export function integrationNeedsSetupStep(
-  integration: IntegrationSummary,
-  readiness: IntegrationReadiness,
-): boolean {
-  return (
-    !readiness.isVmReady ||
-    integration.configFields.length > 0 ||
-    readiness.hasUnverifiedCliAuth ||
-    integration.setupNote !== undefined
-  );
-}
-
-export function countIncompleteVmItems(
-  integrations: readonly IntegrationSummary[],
-  readinessByKey: ReadonlyMap<string, IntegrationReadiness>,
-): number {
-  let count = 0;
-
-  for (const integration of integrations) {
-    const readiness = readinessByKey.get(integrationKey(integration));
-
-    if (readiness === undefined) {
-      continue;
-    }
-
-    if (
-      (readiness.needsBinaryInstall && readiness.cliEntry?.hasInstall === false) ||
-      readiness.cliEntry?.status.kind === "error"
-    ) {
-      count += 1;
-    }
-
-    if (readiness.needsCliAuth) {
-      count += 1;
-    }
-
-    count += readiness.missingSecrets.length;
-
-    if (readiness.missingOAuthPreset !== undefined) {
-      count += 1;
-    }
-  }
-
-  return count;
-}
-
-export function describeIntegrationAdditions(
-  integrations: readonly IntegrationSummary[],
-): string | null {
-  if (integrations.length === 0) {
-    return null;
-  }
-
-  let modules = 0;
-  let skills = 0;
-
-  for (const integration of integrations) {
-    if (integration.kind === "module") {
-      modules += 1;
-    } else {
-      skills += 1;
-    }
-  }
-
-  const parts: string[] = [];
-
-  if (modules > 0) {
-    parts.push(`${modules} ${modules === 1 ? "module" : "modules"}`);
-  }
-
-  if (skills > 0) {
-    parts.push(`${skills} ${skills === 1 ? "skill" : "skills"}`);
-  }
-
-  return `Adds ${parts.join(" and ")} to this profile.`;
 }

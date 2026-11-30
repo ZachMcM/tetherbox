@@ -6,7 +6,6 @@ import {
   type IntegrationConfig,
   type IntegrationSecret,
 } from "@tetherbox/core/app";
-import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import {
@@ -73,13 +72,11 @@ export function IntegrationSecretInlineCard({
   secret,
   integrationConfig,
   isConfigured,
-  showStatusBadge = true,
 }: {
   profileId: string;
   secret: IntegrationSecret;
   integrationConfig: IntegrationConfig;
   isConfigured: boolean;
-  showStatusBadge?: boolean;
 }) {
   const derivedDomain =
     secret.kind === "prompt-domain"
@@ -90,19 +87,11 @@ export function IntegrationSecretInlineCard({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="font-mono text-xs font-semibold">{secret.key}</span>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {describeIntegrationSecretBinding(secret, domain)}
-          </div>
+      <div>
+        <span className="font-mono text-xs font-semibold">{secret.key}</span>
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          {describeIntegrationSecretBinding(secret, domain)}
         </div>
-        {showStatusBadge &&
-          (isConfigured ? (
-            <StatusBadge status="success">Saved</StatusBadge>
-          ) : (
-            <StatusBadge status="attention">Missing</StatusBadge>
-          ))}
       </div>
 
       {!isConfigured && (
@@ -145,34 +134,20 @@ export function OAuthPresetInlineCard({
   profileId,
   preset,
   activeLogin,
-  credentialsHandledExternally = false,
-  showStatusBadge = true,
 }: {
   profileId: string;
   preset: OAuthPresetSummary;
   activeLogin?: PresetLogin | undefined;
-  credentialsHandledExternally?: boolean;
-  showStatusBadge?: boolean;
 }) {
   const connected = activeLogin !== undefined;
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <span className="text-xs font-semibold">{preset.label} OAuth</span>
-          <div className="mt-0.5 text-xs text-muted-foreground">
-            {describePresetLogin(preset, activeLogin)}
-          </div>
+      <div>
+        <span className="text-xs font-semibold">{preset.label} OAuth</span>
+        <div className="mt-0.5 text-xs text-muted-foreground">
+          {describePresetLogin(preset, activeLogin)}
         </div>
-        {showStatusBadge &&
-          (connected ? (
-            <StatusBadge status="success">Connected</StatusBadge>
-          ) : (
-            <StatusBadge status="attention">
-              {preset.hasClientCredentials ? "Not connected" : "Needs client secret"}
-            </StatusBadge>
-          ))}
       </div>
 
       {!connected && (
@@ -185,10 +160,6 @@ export function OAuthPresetInlineCard({
       {!connected &&
         (preset.hasClientCredentials ? (
           <OAuthPresetConnectForm profileId={profileId} preset={preset} />
-        ) : credentialsHandledExternally ? (
-          <p className="text-xs text-muted-foreground">
-            Save the shared OAuth client credentials above to authorize.
-          </p>
         ) : (
           <OAuthPresetCredentialsForm preset={preset} />
         ))}

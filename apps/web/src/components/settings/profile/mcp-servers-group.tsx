@@ -14,7 +14,7 @@ import {
   type ProfileDetail,
   type ProfileMcpServerSummary,
 } from "@tetherbox/core/app";
-import { LinkIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
@@ -30,20 +30,27 @@ import { McpAuthKindSelect } from "../../auth-setup/mcp-auth-kind-select.tsx";
 import { McpConnectForm, useMcpConnection } from "../../auth-setup/mcp-connect-form.tsx";
 import { McpStarterUrlField } from "../../integration-setup/mcp-starter-url-field.tsx";
 import { AddStarterDialog } from "./add-starter-dialog.tsx";
-import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
+import { IntegrationIcon, McpIcon } from "../../integration-icons.tsx";
+import { ExpandableRow, RemoveRowButton, SectionHeader, SettingGroup } from "../shared.tsx";
 
-function McpServerRow({
+export function McpServerRow({
   profileId,
   entry,
+  defaultExpanded = false,
   onRemoved,
 }: {
   profileId: string;
   entry: ProfileMcpServerSummary;
-  onRemoved: (data: { profile: ProfileDetail }) => void;
+  defaultExpanded?: boolean;
+  onRemoved?: ((data: { profile: ProfileDetail }) => void) | undefined;
 }) {
   const queryClient = useQueryClient();
-  const { connected, secretKey } = useMcpConnection(profileId, entry.name, entry.server);
-  const [connecting, setConnecting] = useState(false);
+  const startersQuery = useQuery(startersQueryOptions);
+  const { loaded, connected, secretKey } = useMcpConnection(profileId, entry.name, entry.server);
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const starter = startersQuery.data?.starters.find(
+    (candidate) => candidate.kind === "mcp" && candidate.id === entry.name,
+  );
 
   const disconnectMutation = useMutation({
     mutationFn: async () =>
@@ -66,60 +73,61 @@ function McpServerRow({
       ),
     onSuccess: (data) => {
       invalidateSecretQueries(queryClient, { kind: "profile", profileId });
-      onRemoved(data);
+      onRemoved?.(data);
     },
   });
 
   const error = disconnectMutation.error ?? removeMutation.error;
 
   return (
-    <div>
-      <SettingRow
-        title={entry.name}
-        description={entry.server.description ?? entry.server.url}
-        control={
-          <div className="flex items-center gap-2">
-            {connected ? (
-              <>
-                <StatusBadge status="success">Connected</StatusBadge>
-                <Button
-                  variant="destructive-outline"
-                  size="xs"
-                  disabled={disconnectMutation.isPending}
-                  onClick={() => disconnectMutation.mutate()}
-                >
-                  Disconnect
-                </Button>
-              </>
-            ) : (
-              <Button variant="outline" size="xs" onClick={() => setConnecting(!connecting)}>
-                <LinkIcon data-icon="inline-start" />
-                <span>Connect</span>
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`Remove ${entry.name}`}
+    <ExpandableRow
+      icon={
+        starter !== undefined ? (
+          <IntegrationIcon integration={starter} />
+        ) : (
+          <McpIcon className="size-4 shrink-0 text-muted-foreground" />
+        )
+      }
+      title={entry.name}
+      detail={entry.server.description ?? new URL(entry.server.url).host}
+      expanded={expanded}
+      onToggle={() => setExpanded(!expanded)}
+      actions={
+        <>
+          {connected ? (
+            <StatusBadge status="success">Connected</StatusBadge>
+          ) : (
+            loaded && <StatusBadge status="attention">Not connected</StatusBadge>
+          )}
+          {onRemoved !== undefined && (
+            <RemoveRowButton
+              label={`Remove ${entry.name}`}
               disabled={removeMutation.isPending}
               onClick={() => removeMutation.mutate()}
-            >
-              <Trash2Icon className="size-3.5 text-muted-foreground" />
-            </Button>
-          </div>
-        }
-      />
-      {connecting && !connected && (
-        <div className="px-4 pb-3.5">
-          <McpConnectForm profileId={profileId} name={entry.name} server={entry.server} />
+            />
+          )}
+        </>
+      }
+    >
+      {connected ? (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-xs text-muted-foreground">
+            Agent runs in this profile can use {entry.name}.
+          </p>
+          <Button
+            variant="destructive-outline"
+            size="xs"
+            disabled={disconnectMutation.isPending}
+            onClick={() => disconnectMutation.mutate()}
+          >
+            Disconnect
+          </Button>
         </div>
+      ) : (
+        loaded && <McpConnectForm profileId={profileId} name={entry.name} server={entry.server} />
       )}
-      {error !== null && (
-        <div className="px-4 pb-3.5">
-          <FieldError>{error.message}</FieldError>
-        </div>
-      )}
-    </div>
+      {error !== null && <FieldError>{error.message}</FieldError>}
+    </ExpandableRow>
   );
 }
 

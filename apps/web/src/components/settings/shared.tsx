@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeftIcon } from "lucide-react";
+import { ArrowLeftIcon, ChevronDownIcon, ChevronRightIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 
 export function SectionHeader({
@@ -77,5 +77,83 @@ export function SettingRow({
       </div>
       <div className="shrink-0">{control}</div>
     </div>
+  );
+}
+
+export function ExpandableRow({
+  icon,
+  title,
+  badges,
+  detail,
+  expanded,
+  onToggle,
+  actions,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  badges?: ReactNode;
+  detail?: string | undefined;
+  expanded: boolean;
+  onToggle?: (() => void) | undefined;
+  actions: ReactNode;
+  children: ReactNode;
+}) {
+  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+        <button
+          type="button"
+          disabled={onToggle === undefined}
+          aria-expanded={onToggle === undefined ? undefined : expanded}
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-2.5 text-left enabled:cursor-pointer"
+        >
+          {onToggle === undefined ? (
+            <span className="size-3.5 shrink-0" />
+          ) : (
+            <Chevron className="size-3.5 shrink-0 text-muted-foreground" />
+          )}
+          {icon}
+          <span className="shrink-0 text-sm font-medium">{title}</span>
+          {badges}
+          {detail !== undefined && (
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{detail}</span>
+          )}
+        </button>
+        <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      </div>
+      {expanded && onToggle !== undefined && (
+        <div className="space-y-4 border-t border-border/60 bg-muted/20 px-4 py-3.5">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function RemoveRowButton({
+  label,
+  disabled,
+  onClick,
+}: {
+  label: string;
+  disabled?: boolean | undefined;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="destructive"
+      size="icon-xs"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <Trash2Icon />
+    </Button>
   );
 }

@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { IntegrationSummary } from "@tetherbox/core/app";
-import { clearSettledCliInstallJobs } from "../../lib/live/cli-store.ts";
 import {
   cliStatusQueryOptions,
   oauthPresetsQueryOptions,
@@ -83,22 +82,11 @@ export function useIntegrationSetupState({
     ...(hasProfile ? [secretsQuery, oauthLoginsQuery] : []),
   ];
 
-  const refreshStatus = () => {
-    clearSettledCliInstallJobs();
-
-    for (const query of statusQueries) {
-      void query.refetch();
-    }
-  };
-
   return {
     oauthPresets,
     oauthLogins: oauthLogins ?? [],
     readinessByKey,
     installRunner,
-    isRefreshing: statusQueries.some((query) => query.isFetching),
-    statusPending: statusQueries.some((query) => query.isPending),
     statusError: statusQueries.find((query) => query.error !== null)?.error ?? null,
-    refreshStatus,
   };
 }

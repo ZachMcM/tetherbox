@@ -325,9 +325,7 @@ const mcpStarterInputs = [
     },
     server: {
       description: "Tools from a T3 Code environment's /mcp endpoint",
-      auth: { kind: "api-key" },
     },
-    setupNote: "Paste the token T3 Code issues for its /mcp endpoint as the API key.",
   },
 ] satisfies McpStarterInput[];
 

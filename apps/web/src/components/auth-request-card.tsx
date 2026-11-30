@@ -217,12 +217,7 @@ function OAuthCard({
   return (
     <CardShell title={`Connect ${label}`} reason={reason} done={done}>
       {preset !== undefined ? (
-        <OAuthPresetInlineCard
-          profileId={profileId}
-          preset={preset}
-          activeLogin={login}
-          showStatusBadge={false}
-        />
+        <OAuthPresetInlineCard profileId={profileId} preset={preset} activeLogin={login} />
       ) : (
         <p className="text-xs text-muted-foreground">Unknown OAuth preset {request.preset}.</p>
       )}

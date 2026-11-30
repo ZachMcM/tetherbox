@@ -1,12 +1,10 @@
 import {
   type OAuthPresetSummary,
-  type OAuthProviderId,
   type OAuthStatusEntry,
   type IntegrationConfig,
   type IntegrationSummary,
 } from "@tetherbox/core/app";
 import { OAuthPresetInlineCard, IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
-import { OAuthPresetCredentialsForm } from "../auth-setup/oauth-preset-forms.tsx";
 import { findPresetLogin } from "../../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import { type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
@@ -20,20 +18,14 @@ export function IntegrationVmSetupPanels({
   oauthPresets,
   oauthLogins,
   installRunner,
-  sharedOAuthProviders,
-  showAllClis = false,
-  showStatusBadges = true,
 }: {
-  profileId: string | undefined;
+  profileId: string;
   integration: IntegrationSummary;
   readiness: IntegrationReadiness | undefined;
   integrationConfig: IntegrationConfig;
   oauthPresets: readonly OAuthPresetSummary[];
   oauthLogins: readonly OAuthStatusEntry[];
   installRunner: CliInstallRunner;
-  sharedOAuthProviders?: ReadonlySet<OAuthProviderId> | undefined;
-  showAllClis?: boolean;
-  showStatusBadges?: boolean;
 }) {
   const missingSecretKeys = new Set(readiness?.missingSecrets.map((secret) => secret.key));
   const oauthPreset =
@@ -44,49 +36,33 @@ export function IntegrationVmSetupPanels({
     integration.oauthPreset !== undefined
       ? findPresetLogin(oauthLogins, integration.oauthPreset)
       : undefined;
-  const showCliPanel =
-    readiness?.cliEntry !== undefined &&
-    (showAllClis ||
-      integration.cli?.hasAuth === true ||
-      readiness.cliEntry.status.kind === "error");
 
   return (
     <>
-      {profileId !== undefined &&
-        integration.secrets.map((secret) => (
-          <IntegrationSecretInlineCard
-            key={secret.key}
-            profileId={profileId}
-            secret={secret}
-            integrationConfig={integrationConfig}
-            isConfigured={readiness?.isStatusLoaded === true && !missingSecretKeys.has(secret.key)}
-            showStatusBadge={showStatusBadges}
-          />
-        ))}
+      {integration.secrets.map((secret) => (
+        <IntegrationSecretInlineCard
+          key={secret.key}
+          profileId={profileId}
+          secret={secret}
+          integrationConfig={integrationConfig}
+          isConfigured={readiness?.isStatusLoaded === true && !missingSecretKeys.has(secret.key)}
+        />
+      ))}
 
-      {oauthPreset !== undefined &&
-        profileId === undefined &&
-        !oauthPreset.hasClientCredentials &&
-        sharedOAuthProviders?.has(oauthPreset.provider) !== true && (
-          <OAuthPresetCredentialsForm preset={oauthPreset} />
-        )}
-
-      {oauthPreset !== undefined && profileId !== undefined && (
+      {oauthPreset !== undefined && (
         <OAuthPresetInlineCard
           profileId={profileId}
           preset={oauthPreset}
           activeLogin={oauthLogin}
-          credentialsHandledExternally={sharedOAuthProviders?.has(oauthPreset.provider) === true}
-          showStatusBadge={showStatusBadges}
         />
       )}
 
-      {showCliPanel && readiness?.cliEntry !== undefined && (
+      {readiness?.cliEntry !== undefined && (
         <CliAuthFlowPanel
           profileId={profileId}
           entry={readiness.cliEntry}
           installRunner={installRunner}
-          showStatusBadge={showStatusBadges}
+          showStatusBadge={false}
         />
       )}
 
