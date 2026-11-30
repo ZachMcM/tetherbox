@@ -18,13 +18,11 @@ import type { Scheduler } from "../../../jobs/scheduler.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
-import type { VapidKeys } from "../../../credentials/vapid.ts";
 import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
 import { createProfileHandlers } from "./profiles.ts";
-import { createPushHandlers } from "./push.ts";
 import { createSecretHandlers } from "./secrets.ts";
 import { createSessionHandlers } from "./sessions.ts";
 import { createSettingsHandlers } from "./settings.ts";
@@ -32,7 +30,6 @@ import { createIntegrationHandlers } from "./integrations.ts";
 
 export interface AppHandlerDeps {
   config: DaemonConfig;
-  vapidKeys: VapidKeys;
   db: DaemonDb;
   events: DaemonEventBus;
   registry: ProfileRegistry;
@@ -71,6 +68,5 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     secrets: createSecretHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),
     oauth: createOAuthHandlers(deps),
-    push: createPushHandlers({ ...deps, pushSubscriptions: db.pushSubscriptions }),
   };
 }

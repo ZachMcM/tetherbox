@@ -8,7 +8,6 @@ import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createRunIntegrationHandlers } from "./integrations.ts";
-import { createNotifyHandlers } from "./notify.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationHandlers } from "./profile.ts";
 import { createProxyHandlers } from "./proxy.ts";
@@ -30,7 +29,6 @@ export interface InternalHandlerDeps {
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {
   return {
     resolveRun: (token) => deps.turns.resolveRun(token),
-    notify: createNotifyHandlers(deps),
     secrets: createSecretCheckHandlers(deps),
     profile: createProfileValidationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),

@@ -1,13 +1,6 @@
-import { z } from "zod";
 import type { IntegrationKind, IntegrationSecret } from "../../integration.ts";
 import type { OAuthPresetId } from "../../oauth.ts";
 import type { JobKind } from "../../profile.ts";
-
-export const notifyInputSchema = z.object({
-  title: z.string().trim().min(1).max(120).optional(),
-  body: z.string().trim().min(1).max(1000),
-});
-export type NotifyInput = z.infer<typeof notifyInputSchema>;
 
 export type RunIntegrationSummary =
   | {

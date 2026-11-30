@@ -15,7 +15,7 @@ File names are lowercase slugs (`daily-digest.json`), and the name becomes the j
 {
   "schedule": "0 9 * * 1-5",
   "timezone": "America/New_York",
-  "prompt": "Summarize yesterday's merged PRs and call notify if anything needs attention."
+  "prompt": "Summarize yesterday's merged PRs and flag anything that needs my attention."
 }
 ```
 
@@ -25,7 +25,7 @@ File names are lowercase slugs (`daily-digest.json`), and the name becomes the j
 
 ```json
 {
-  "prompt": "A GitHub event arrived. Summarize anything that needs my attention and call notify if urgent.",
+  "prompt": "A GitHub event arrived. Summarize anything that needs my attention.",
   "verify": {
     "kind": "hmac-sha256",
     "secretKey": "GITHUB_WEBHOOK_SECRET",

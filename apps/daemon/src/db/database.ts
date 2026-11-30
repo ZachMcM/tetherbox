@@ -5,7 +5,6 @@ import { FavoriteModelTable } from "./favorite-models.ts";
 import { IntegrationCopyTable } from "./integration-copies.ts";
 import { PollJobTable } from "./poll-jobs.ts";
 import { ProfileTable } from "./profiles.ts";
-import { PushSubscriptionTable } from "./push-subscriptions.ts";
 import { ReminderTable } from "./reminders.ts";
 import { migrateSchema } from "./schema.ts";
 import { SessionTable } from "./sessions.ts";
@@ -17,7 +16,6 @@ export interface DaemonDb {
   readonly reminders: ReminderTable;
   readonly settings: AppSettingsTable;
   readonly favoriteModels: FavoriteModelTable;
-  readonly pushSubscriptions: PushSubscriptionTable;
   readonly profiles: ProfileTable;
   readonly integrationCopies: IntegrationCopyTable;
   close(): void;
@@ -40,7 +38,6 @@ export function openDaemonDb(dataDir: string): DaemonDb {
     reminders: new ReminderTable(db),
     settings: new AppSettingsTable(db),
     favoriteModels: new FavoriteModelTable(db),
-    pushSubscriptions: new PushSubscriptionTable(db),
     profiles: new ProfileTable(db),
     integrationCopies: new IntegrationCopyTable(db),
     close: () => db.close(),

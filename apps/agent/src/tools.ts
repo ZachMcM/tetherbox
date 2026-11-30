@@ -42,35 +42,6 @@ function json(value: unknown) {
   return text(JSON.stringify(value, null, 2));
 }
 
-function createNotificationTools(client: InternalClient): ToolDefinition[] {
-  const notify = defineTool({
-    name: "notify",
-    label: "Notify user",
-    description:
-      "Send an alert for this session so the user is notified when something needs attention during a background run (cron, webhook, poll, or reminder). Do not call this for routine interactive replies.",
-    parameters: Type.Object({
-      title: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
-      body: Type.String({ minLength: 1, maxLength: 1000 }),
-    }),
-    async execute(_toolCallId, params) {
-      const response = await client.rpc.notify.$post({
-        json: {
-          body: params.body,
-          ...(params.title !== undefined ? { title: params.title } : {}),
-        },
-      });
-
-      if (!response.ok) {
-        throw await failure(response, "notify");
-      }
-
-      return text("Notification recorded.");
-    },
-  });
-
-  return [notify];
-}
-
 function createProfileTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
@@ -773,7 +744,6 @@ export function createBuiltinTools(
   profileDir: string,
 ): ToolDefinition[] {
   return [
-    ...createNotificationTools(client),
     ...createWebTools(),
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),

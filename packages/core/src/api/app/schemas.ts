@@ -107,11 +107,6 @@ export const startPresetOAuthInputSchema = z.object({
 });
 export type StartPresetOAuthInput = z.infer<typeof startPresetOAuthInputSchema>;
 
-export const deletePushSubscriptionInputSchema = z.object({
-  endpoint: z.url(),
-});
-export type DeletePushSubscriptionInput = z.infer<typeof deletePushSubscriptionInputSchema>;
-
 export const llmOAuthRespondInputSchema = z.object({
   value: z.string(),
 });

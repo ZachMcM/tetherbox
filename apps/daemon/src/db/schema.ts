@@ -42,13 +42,6 @@ const SCHEMA = `
   );
   CREATE INDEX idx_reminders_session ON reminders (session_id);
 
-  CREATE TABLE push_subscriptions (
-    endpoint TEXT PRIMARY KEY,
-    p256dh TEXT NOT NULL,
-    auth TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-
   CREATE TABLE app_settings (
     key TEXT PRIMARY KEY,
     value_json TEXT NOT NULL,
@@ -82,7 +75,11 @@ const SCHEMA = `
   );
 `;
 
-const MIGRATIONS: readonly string[] = [SCHEMA, "ALTER TABLE sessions ADD COLUMN archived_at TEXT;"];
+const MIGRATIONS: readonly string[] = [
+  SCHEMA,
+  "ALTER TABLE sessions ADD COLUMN archived_at TEXT;",
+  "DROP TABLE IF EXISTS push_subscriptions;",
+];
 
 /** `SCHEMA` already includes every later migration, so a new database runs only `SCHEMA`. */
 export function migrateSchema(db: DatabaseSync): void {
