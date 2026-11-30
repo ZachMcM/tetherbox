@@ -50,7 +50,6 @@ const LLM_UPSTREAMS: Readonly<Record<LlmProvider, LlmUpstream>> = {
   openrouter: { origin: "https://openrouter.ai", pathPrefix: "/api", auth: "match-request" },
   opencode: { origin: "https://opencode.ai", pathPrefix: "/inference", auth: "match-request" },
   xai: { origin: "https://api.x.ai", auth: "bearer" },
-  meta: { origin: "https://api.meta.ai", auth: "bearer" },
   "github-copilot": {
     origin: "https://api.individual.githubcopilot.com",
     auth: "match-request",

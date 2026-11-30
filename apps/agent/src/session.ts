@@ -31,7 +31,7 @@ import {
   readProfileConfig,
 } from "./prompt.ts";
 import { createBuiltinTools } from "./tools.ts";
-import { createWebSearchExtension } from "./web-search.ts";
+import { createWebSearchTool } from "./web-search.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
@@ -178,11 +178,7 @@ export async function runTurn(
       cwd: profileDir,
       agentDir,
       settingsManager,
-      extensionFactories: [
-        createCodemodeExtension({ mode: "on" }),
-        createWebSearchExtension(webSearchMode),
-        createSystemPromptExtension(),
-      ],
+      extensionFactories: [createCodemodeExtension({ mode: "on" }), createSystemPromptExtension()],
       additionalSkillPaths: [builtinSkillsDir, join(profileDir, profileLayout.skillsDir)],
       appendSystemPrompt: await loadSystemPromptAppendix(
         profileDir,
@@ -229,7 +225,11 @@ export async function runTurn(
       settingsManager,
       resourceLoader,
       sessionManager,
-      customTools: [...createBuiltinTools(client, fetchWithSecret, profileDir), ...moduleTools],
+      customTools: [
+        ...createBuiltinTools(client, fetchWithSecret, profileDir),
+        createWebSearchTool(webSearchMode),
+        ...moduleTools,
+      ],
     });
     const unsubscribe = session.subscribe((event) => {
       const mapped = mapSessionEvent(event);

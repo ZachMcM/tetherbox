@@ -7,7 +7,6 @@ import {
 import { anthropicProvider } from "@earendil-works/pi-ai/providers/anthropic";
 import { githubCopilotProvider } from "@earendil-works/pi-ai/providers/github-copilot";
 import { googleProvider } from "@earendil-works/pi-ai/providers/google";
-import { metaProvider } from "@earendil-works/pi-ai/providers/meta";
 import { openaiCodexProvider } from "@earendil-works/pi-ai/providers/openai-codex";
 import { openaiProvider } from "@earendil-works/pi-ai/providers/openai";
 import { opencodeProvider } from "@earendil-works/pi-ai/providers/opencode";
@@ -34,7 +33,6 @@ const PROVIDER_FACTORIES: Readonly<Record<LlmProvider, () => Provider>> = {
   openrouter: openrouterProvider,
   opencode: opencodeProvider,
   xai: xaiProvider,
-  meta: metaProvider,
   "github-copilot": githubCopilotProvider,
 };
 

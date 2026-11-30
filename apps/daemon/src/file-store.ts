@@ -96,7 +96,15 @@ export function createKeyedJsonStore<K extends string, V>({
 
       return files
         .filter((file) => file.endsWith(".json"))
-        .map((file) => keySchema.parse(file.slice(0, -".json".length)))
+        .flatMap((file) => {
+          try {
+            return [keySchema.parse(file.slice(0, -".json".length))];
+          } catch {
+            console.error(`skipping unrecognized entry ${file} in ${dir}`);
+
+            return [];
+          }
+        })
         .toSorted((a, b) => a.localeCompare(b));
     } catch (error) {
       if (isMissing(error)) {
