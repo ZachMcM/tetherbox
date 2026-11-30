@@ -23,11 +23,13 @@ import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
 import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
+import { McpConnectForm, useMcpLogin } from "./auth-setup/mcp-connect-form.tsx";
 
 type ValueRequest = Extract<AuthRequest, { kind: "value" }>;
 type OAuthRequest = Extract<AuthRequest, { kind: "oauth" }>;
 type CliLoginRequest = Extract<AuthRequest, { kind: "cli-login" }>;
 type BrowserLoginRequest = Extract<AuthRequest, { kind: "browser-login" }>;
+type McpRequest = Extract<AuthRequest, { kind: "mcp" }>;
 export type AuthCompletionHandler = (message: string) => void;
 
 function injectionMatches(stored: SecretInjection, wanted: SecretInjection): boolean {
@@ -227,6 +229,29 @@ function OAuthCard({
   );
 }
 
+function McpLoginCard({
+  request,
+  reason,
+  profileId,
+  onComplete,
+}: {
+  request: McpRequest;
+  reason: string;
+  profileId: ProfileId;
+  onComplete: AuthCompletionHandler;
+}) {
+  const { loaded, login } = useMcpLogin(profileId, request.server);
+  const done = loaded ? login !== undefined : undefined;
+
+  useNotifyWhenCompleted(done, `Connected ${request.server}.`, onComplete);
+
+  return (
+    <CardShell title={`Connect ${request.server}`} reason={reason} done={done}>
+      <McpConnectForm profileId={profileId} name={request.server} />
+    </CardShell>
+  );
+}
+
 function CliLoginCard({
   request,
   reason,
@@ -341,6 +366,15 @@ export function AuthRequestCard({
     case "oauth":
       return (
         <OAuthCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
+    case "mcp":
+      return (
+        <McpLoginCard
           request={request}
           reason={reason}
           profileId={profileId}

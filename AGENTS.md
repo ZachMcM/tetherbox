@@ -42,6 +42,7 @@ modules/<name>/index.ts
 modules/<name>/integration.json  secrets, OAuth preset, and config the module needs
 cron/<name>.json                 schedule and prompt
 webhooks/<name>.json             prompt and verification, served at /hooks/<profileId>/<name>
+mcp/<name>.json                  remote MCP server: URL, description, exposure, toolExposure
 artifacts/<name>.html|.tsx|.jsx  standalone pages and React components shown in the web app's side panel
 ```
 
@@ -67,7 +68,7 @@ The user signs in to sites through `request_auth` with kind `browser-login`. The
 
 ## Built-in tools vs integrations
 
-Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts, using the profile browser). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts, using the profile browser, connecting remote MCP servers). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
 `packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
 
@@ -75,7 +76,8 @@ The integration catalog is the built-in integrations plus every agent-written in
 
 - A user enables a built-in from profile settings. The daemon copies the template, validates its config fields, and records the id in `integrations`. Whenever the daemon copies an integration into a profile, it starts installing that integration's CLI if the CLI is missing and has an install command.
 - The agent enables a built-in in a turn with `enable_integration`. It calls the same daemon operation as settings and returns missing config fields or the integration's setup requirements for `request_auth`.
-- The agent follows `write-skill` for reusable workflows, `write-module` for modules, `wrap-cli` for CLI skills, and `profile-jobs` for cron jobs and webhooks.
+- The agent follows `mcp-servers` for a vendor's hosted MCP server, `write-skill` for reusable workflows, `write-module` for modules, `wrap-cli` for CLI skills, and `profile-jobs` for cron jobs and webhooks.
+- A user adds a remote MCP server from profile settings, and the agent adds one by writing `mcp/<name>.json` and calling `request_auth` with kind `mcp`. Either way the user signs in from a card. The daemon runs the MCP OAuth flow (discovery, dynamic client registration, PKCE, refresh) and stores the token as the profile's `MCP_<NAME>` OAuth login. Agent runs load the profile's servers into Pi's MCP extension with `codemode` exposure by default and connect through the secret proxy, which injects the token. Only remote (streamable HTTP) servers are supported.
 - The agent copies a skill, module, cron job, or webhook from another profile with `copy_integration`. Credentials stay behind. Skill and module copies are exact, and the `integration_copies` table in SQLite records each one's source and the copy's hash, so a profile whose copy is unchanged while its source has changed shows an update in its settings. Job copies are file copies; a cron job drops its `sessionId`, and a webhook gets the target profile's URL.
 
 A user removes a skill or module from profile settings, and the agent removes one with `disable_integration`. Both call the same daemon operation, which deletes the folder, drops the id from `integrations`, and clears its config.

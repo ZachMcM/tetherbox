@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
-const OAUTH_LOGIN_TIMEOUT_MS = 5 * 60_000;
+export const OAUTH_LOGIN_TIMEOUT_MS = 5 * 60_000;
 const TOKEN_TIMEOUT_MS = 30_000;
 
 const tokenResponseSchema = z.object({
@@ -30,6 +30,7 @@ export interface OAuthFlowConfig {
 
 export interface WebOAuthCallbackInput {
   readonly state: string | null;
+  readonly iss: string | null;
   readonly code: string | null;
   readonly error: string | null;
   readonly errorDescription: string | null;

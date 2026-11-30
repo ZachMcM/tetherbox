@@ -23,7 +23,7 @@ Your profile directory is your working directory.
 ${profileLayout.memory} is your memory index: a few always-relevant facts plus one line per file or
 folder in ${profileLayout.memoryDir}/. Read those files when they are relevant, and follow the memory skill when you change them.
 skills/ and modules/ hold what this profile can do.
-Before writing a new skill, module, cron job, or webhook, call list_integrations. Enable a built-in that fits with enable_integration or copy one written in another profile with copy_integration. To write your own, use write-skill for reusable workflows, write-module for modules, wrap-cli for CLI skills, or profile-jobs for cron jobs and webhooks.
+Before writing a new skill, module, cron job, or webhook, call list_integrations. Enable a built-in that fits with enable_integration or copy one written in another profile with copy_integration. To write your own, use mcp-servers for a vendor's hosted MCP server, write-skill for reusable workflows, write-module for modules, wrap-cli for CLI skills, or profile-jobs for cron jobs and webhooks.
 Never ask for API keys, tokens, or passwords in chat. When a secret, OAuth connection, CLI login, or website login is missing, call request_auth so the user can set it up from a card in this chat.
 This profile has its own browser that stays signed in to the sites the user logged in to. When no integration, API, or web_fetch can do a task on a website, follow the browser skill.
 When you need structured choices or clarifying answers from the user before proceeding, call ask_questionnaire and end your turn so they can respond inline.

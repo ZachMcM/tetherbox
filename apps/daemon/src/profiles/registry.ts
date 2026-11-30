@@ -11,8 +11,10 @@ import {
   integrationKindDirs,
   integrationKindSchema,
   integrationPath,
+  mcpServerSchema,
   webhookSchema,
   type CronJob,
+  type McpServer,
   type EntryName,
   type ProfileConfig,
   type ProfileId,
@@ -31,6 +33,7 @@ export interface LoadedProfile {
   config: ProfileConfig;
   cron: ReadonlyMap<EntryName, CronJob>;
   webhooks: ReadonlyMap<EntryName, Webhook>;
+  mcpServers: ReadonlyMap<EntryName, McpServer>;
   authoredIntegrations: readonly Integration[];
 }
 
@@ -180,6 +183,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   const webhooksDir = join(dir, profileLayout.webhooksDir);
   const cron = await loadEntries(cronDir, cronJobSchema, issues);
   const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
+  const mcpServers = await loadEntries(join(dir, profileLayout.mcpDir), mcpServerSchema, issues);
   const authoredIntegrations = await loadIntegrationDirs({
     root: dir,
     issues,
@@ -205,6 +209,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
     config,
     cron,
     webhooks,
+    mcpServers,
     authoredIntegrations,
   };
 

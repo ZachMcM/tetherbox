@@ -1,7 +1,7 @@
-import { getOAuthProvider, oauthPresets, type OAuthHandlers } from "@tetherbox/core";
+import { getOAuthProvider, oauthPresets, RpcError, type OAuthHandlers } from "@tetherbox/core";
 import { toOAuthStatusEntry, type OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import { loadProfile, type ProfileRegistry } from "../../../profiles/registry.ts";
 import { requireProfile } from "./require-profile.ts";
 
 export function createOAuthHandlers({
@@ -52,6 +52,21 @@ export function createOAuthHandlers({
       requireProfile(registry, profileId);
 
       return oauth.startWebCustomLogin(profileId, input, `${origin}/api/oauth/callback`);
+    },
+    async startMcp(profileId, name, origin) {
+      const profile = requireProfile(registry, profileId);
+      const load = await loadProfile(profile.id, profile.dir);
+      const server = load.kind === "loaded" ? load.profile.mcpServers.get(name) : undefined;
+
+      if (server === undefined) {
+        throw new RpcError(404, `profile "${profileId}" has no MCP server "${name}"`);
+      }
+
+      return oauth.startWebMcpLogin(
+        profileId,
+        { name, url: server.url },
+        `${origin}/api/oauth/callback`,
+      );
     },
     async logout(profileId, target) {
       requireProfile(registry, profileId);

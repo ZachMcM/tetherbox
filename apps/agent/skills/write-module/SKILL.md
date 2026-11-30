@@ -5,7 +5,7 @@ description: Write a TypeScript module for this profile against the Tetherbox mo
 
 # Writing a TypeScript module
 
-Write a module at `modules/<name>/index.ts` when integrating an HTTP API, when credentials must stay hidden from the agent behind the daemon's domain-pinned secret proxy, or when you need typed tools instead of shell commands.
+Write a module at `modules/<name>/index.ts` when integrating an HTTP API, when credentials must stay hidden from the agent behind the daemon's domain-pinned secret proxy, or when you need typed tools instead of shell commands. If the vendor runs a hosted MCP server with OAuth, connect it with the `mcp-servers` skill instead.
 
 ## Runtime rules
 

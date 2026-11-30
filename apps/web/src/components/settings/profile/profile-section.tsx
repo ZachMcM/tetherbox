@@ -11,6 +11,7 @@ import { SecretFormView, SecretsGroup, type SecretViewMode } from "../secrets-se
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { ConnectionsGroup, ConnectPresetView, CustomOAuthView } from "./connections-group.tsx";
+import { AddMcpServerView, McpServersGroup } from "./mcp-servers-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { IntegrationsGroup } from "./integrations-group.tsx";
@@ -18,7 +19,8 @@ import { IntegrationsGroup } from "./integrations-group.tsx";
 type ProfileSubView =
   | { kind: "secret"; mode: SecretViewMode }
   | { kind: "connect-preset"; preset: OAuthPresetSummary }
-  | { kind: "custom-oauth" };
+  | { kind: "custom-oauth" }
+  | { kind: "add-mcp" };
 
 export function ProfileSettingsSection({
   profileId,
@@ -61,6 +63,10 @@ export function ProfileSettingsSection({
         return <ConnectPresetView profileId={profileId} preset={subView.preset} onClose={close} />;
       case "custom-oauth":
         return <CustomOAuthView profileId={profileId} onClose={close} />;
+      case "add-mcp":
+        return (
+          <AddMcpServerView profileId={profileId} onClose={close} onSaved={applyProfileUpdate} />
+        );
       default: {
         const exhaustive: never = subView;
 
@@ -126,6 +132,11 @@ export function ProfileSettingsSection({
         profileId={profile.id}
         onConnectPreset={(preset) => setSubView({ kind: "connect-preset", preset })}
         onAddCustom={() => setSubView({ kind: "custom-oauth" })}
+      />
+      <McpServersGroup
+        profile={profile}
+        onAdd={() => setSubView({ kind: "add-mcp" })}
+        onUpdated={applyProfileUpdate}
       />
       <SecretsGroup
         scope={{ kind: "profile", profileId: profile.id }}

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { secretKeySchema, type SecretKey } from "./ids.ts";
 import { hostnameSchema } from "./secrets.ts";
 
-const httpsUrlSchema = z
+export const httpsUrlSchema = z
   .string()
   .url()
   .refine((value) => URL.parse(value)?.protocol === "https:", "expected an https:// URL");
@@ -147,6 +147,13 @@ export const oauthStatusEntrySchema = z.discriminatedUnion("kind", [
     secretKey: secretKeySchema,
     tokenUrl: httpsUrlSchema,
     scopes: nonEmptyStringsSchema,
+    domains: nonEmptyHostnamesSchema,
+    expires: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("mcp"),
+    secretKey: secretKeySchema,
+    serverUrl: httpsUrlSchema,
     domains: nonEmptyHostnamesSchema,
     expires: z.string().min(1),
   }),

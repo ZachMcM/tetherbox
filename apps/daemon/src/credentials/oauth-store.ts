@@ -1,15 +1,19 @@
+import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import type { OAuthClientInformationMixed, OAuthTokens } from "@earendil-works/pi-mcp/oauth";
 import {
   customOAuthLoginSchema,
   getOAuthPreset,
   getOAuthProvider,
   hostnameSchema,
+  mcpSecretKey,
   oauthPresetSchema,
   oauthProviderSchema,
   oauthScopeModeSchema,
   RpcError,
   secretKeySchema,
   type CustomOAuthLoginInput,
+  type EntryName,
   type OAuthPresetId,
   type OAuthProviderId,
   type OAuthScopeMode,
@@ -21,11 +25,18 @@ import { z } from "zod";
 import { createKeyedJsonStore, createKeyedLock } from "../file-store.ts";
 import {
   createWebOAuthFlowStore,
+  OAUTH_LOGIN_TIMEOUT_MS,
   postTokenForm,
   type OAuthFlowConfig,
   type OAuthTokenBundle,
   type WebOAuthCallbackInput,
 } from "./oauth-flow.ts";
+import {
+  completeMcpAuthorization,
+  refreshMcpAuthorization,
+  startMcpAuthorization,
+  type McpAuthState,
+} from "./mcp-oauth.ts";
 import { profileCredentialsDir } from "./profile-credentials.ts";
 import type { SecretStore } from "./secret-store.ts";
 
@@ -56,9 +67,84 @@ const storedOAuthCredentialSchema = z.discriminatedUnion("kind", [
     clientSecretSecretKey: secretKeySchema.optional(),
     ...storedOAuthCredentialBase,
   }),
+  z.object({
+    kind: z.literal("mcp"),
+    secretKey: secretKeySchema,
+    serverUrl: z.url(),
+    redirectUri: z.url(),
+    domains: z.tuple([hostnameSchema], hostnameSchema),
+    clientId: z.string().min(1),
+    clientSecret: z.string().min(1).optional(),
+    accessToken: z.string().min(1),
+    refreshToken: z.string().min(1).optional(),
+    scope: z.string().optional(),
+    expiresAt: z.number(),
+  }),
 ]);
 
 type StoredOAuthCredential = z.infer<typeof storedOAuthCredentialSchema>;
+type McpOAuthCredential = Extract<StoredOAuthCredential, { kind: "mcp" }>;
+type AppOAuthCredential = Exclude<StoredOAuthCredential, McpOAuthCredential>;
+
+const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
+
+interface PendingMcpLogin {
+  readonly profileId: ProfileId;
+  readonly secretKey: SecretKey;
+  readonly serverUrl: string;
+  readonly redirectUri: string;
+  readonly auth: McpAuthState;
+  readonly expiresAt: number;
+}
+
+function expiresAtFor(tokens: OAuthTokens): number {
+  return tokens.expires_in !== undefined ? Date.now() + tokens.expires_in * 1000 : NO_EXPIRY;
+}
+
+function mcpCredential(
+  base: Pick<McpOAuthCredential, "secretKey" | "serverUrl" | "redirectUri" | "domains">,
+  client: OAuthClientInformationMixed,
+  tokens: OAuthTokens,
+): McpOAuthCredential {
+  return {
+    kind: "mcp",
+    ...base,
+    clientId: client.client_id,
+    ...(client.client_secret !== undefined && { clientSecret: client.client_secret }),
+    accessToken: tokens.access_token,
+    ...(tokens.refresh_token !== undefined && { refreshToken: tokens.refresh_token }),
+    ...(tokens.scope !== undefined && { scope: tokens.scope }),
+    expiresAt: expiresAtFor(tokens),
+  };
+}
+
+function mcpClient(credential: McpOAuthCredential): OAuthClientInformationMixed {
+  return {
+    client_id: credential.clientId,
+    ...(credential.clientSecret !== undefined && { client_secret: credential.clientSecret }),
+  };
+}
+
+async function refreshMcpCredential(
+  credential: McpOAuthCredential,
+): Promise<McpOAuthCredential | "signed-out" | "unavailable"> {
+  const client = mcpClient(credential);
+  const result = await refreshMcpAuthorization({
+    serverUrl: credential.serverUrl,
+    redirectUrl: credential.redirectUri,
+    client,
+    tokens: {
+      access_token: credential.accessToken,
+      token_type: "Bearer",
+      ...(credential.refreshToken !== undefined && { refresh_token: credential.refreshToken }),
+      ...(credential.scope !== undefined && { scope: credential.scope }),
+    },
+  });
+
+  return result.kind === "refreshed"
+    ? mcpCredential(credential, client, result.tokens)
+    : result.kind;
+}
 
 export function createOAuthFileStore(dir: string) {
   return createKeyedJsonStore({
@@ -84,6 +170,13 @@ export type OAuthLoginSummary =
       readonly secretKey: SecretKey;
       readonly tokenUrl: string;
       readonly scopes: readonly [string, ...string[]];
+      readonly domains: readonly [string, ...string[]];
+      readonly expiresAt: number;
+    }
+  | {
+      readonly kind: "mcp";
+      readonly secretKey: SecretKey;
+      readonly serverUrl: string;
       readonly domains: readonly [string, ...string[]];
       readonly expiresAt: number;
     };
@@ -120,6 +213,11 @@ export interface OAuthStore {
     input: CustomOAuthLoginInput,
     redirectUri: string,
   ): Promise<{ authorizationUrl: string }>;
+  startWebMcpLogin(
+    profileId: ProfileId,
+    server: { name: EntryName; url: string },
+    redirectUri: string,
+  ): Promise<{ authorizationUrl: string }>;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
   logout(profileId: ProfileId, target: string): Promise<SecretKey>;
   list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
@@ -144,7 +242,6 @@ export function formatExpiry(expires: number): string {
 }
 
 export function toOAuthStatusEntry(entry: OAuthLoginSummary): OAuthStatusEntry {
-  const scopes: [string, ...string[]] = [...entry.scopes];
   const domains: [string, ...string[]] = [...entry.domains];
 
   switch (entry.kind) {
@@ -155,7 +252,7 @@ export function toOAuthStatusEntry(entry: OAuthLoginSummary): OAuthStatusEntry {
         provider: entry.provider,
         secretKey: entry.secretKey,
         scopeMode: entry.scopeMode,
-        scopes,
+        scopes: [...entry.scopes],
         domains,
         expires: formatExpiry(entry.expiresAt),
       };
@@ -164,9 +261,17 @@ export function toOAuthStatusEntry(entry: OAuthLoginSummary): OAuthStatusEntry {
         kind: "custom",
         secretKey: entry.secretKey,
         tokenUrl: entry.tokenUrl,
-        scopes,
+        scopes: [...entry.scopes],
         domains,
         expires: formatExpiry(entry.expiresAt),
+      };
+    case "mcp":
+      return {
+        kind: "mcp",
+        secretKey: entry.secretKey,
+        serverUrl: entry.serverUrl,
+        domains,
+        expires: entry.expiresAt === NO_EXPIRY ? "never" : formatExpiry(entry.expiresAt),
       };
     default: {
       const exhaustive: never = entry;
@@ -199,6 +304,14 @@ function toSummary(credential: StoredOAuthCredential): OAuthLoginSummary {
         secretKey: credential.secretKey,
         tokenUrl: credential.tokenUrl,
         scopes: credential.scopes,
+        domains: credential.domains,
+        expiresAt: credential.expiresAt,
+      };
+    case "mcp":
+      return {
+        kind: "mcp",
+        secretKey: credential.secretKey,
+        serverUrl: credential.serverUrl,
         domains: credential.domains,
         expiresAt: credential.expiresAt,
       };
@@ -243,7 +356,7 @@ async function readClientCredentials(
   return { clientId: clientId.value, clientSecret: clientSecret.value };
 }
 
-function refreshTargetFor(credential: StoredOAuthCredential) {
+function refreshTargetFor(credential: AppOAuthCredential) {
   switch (credential.kind) {
     case "preset": {
       const provider = getOAuthProvider(credential.provider);
@@ -386,6 +499,48 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
     createOAuthFileStore(join(profileCredentialsDir(dataDir, profileId), "oauth"));
   const { withLock } = createKeyedLock<string>();
   const webFlows = createWebOAuthFlowStore<PendingOAuthLogin>();
+  const mcpFlows = new Map<string, PendingMcpLogin>();
+
+  const completeMcpLogin = async (
+    pending: PendingMcpLogin,
+    callback: WebOAuthCallbackInput,
+  ): Promise<CompletedOAuthLogin> => {
+    if (pending.expiresAt < Date.now()) {
+      throw new Error("The sign-in expired. Start it again from Tetherbox.");
+    }
+
+    if (callback.error !== null) {
+      throw new Error(callback.errorDescription ?? callback.error);
+    }
+
+    if (callback.code === null) {
+      throw new Error("The authorization server returned no code.");
+    }
+
+    const { client, tokens } = await completeMcpAuthorization({
+      serverUrl: pending.serverUrl,
+      redirectUrl: pending.redirectUri,
+      auth: pending.auth,
+      code: callback.code,
+      iss: callback.iss ?? undefined,
+    });
+    const credential = mcpCredential(
+      {
+        secretKey: pending.secretKey,
+        serverUrl: pending.serverUrl,
+        redirectUri: pending.redirectUri,
+        domains: [hostnameSchema.parse(new URL(pending.serverUrl).hostname)],
+      },
+      client,
+      tokens,
+    );
+
+    await withLock(lockKey(pending.profileId, credential.secretKey), () =>
+      filesFor(pending.profileId).write(credential.secretKey, credential),
+    );
+
+    return { profileId: pending.profileId, summary: toSummary(credential) };
+  };
 
   const refresh = (profileId: ProfileId, key: SecretKey, staleToken?: string) =>
     withLock(lockKey(profileId, key), async (): Promise<StoredOAuthCredential | undefined> => {
@@ -398,6 +553,24 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
 
       if (isFresh(stored) && (staleToken === undefined || stored.accessToken !== staleToken)) {
         return stored;
+      }
+
+      if (stored.kind === "mcp") {
+        const updated = await refreshMcpCredential(stored);
+
+        if (updated === "signed-out") {
+          await files.delete(key);
+
+          return undefined;
+        }
+
+        if (updated === "unavailable") {
+          return stored;
+        }
+
+        await files.write(key, updated);
+
+        return updated;
       }
 
       const target = refreshTargetFor(stored);
@@ -437,7 +610,40 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
         buildCredential: prepared.buildCredential,
       });
     },
+    async startWebMcpLogin(profileId, server, redirectUri) {
+      for (const [state, pending] of mcpFlows) {
+        if (pending.expiresAt < Date.now()) {
+          mcpFlows.delete(state);
+        }
+      }
+
+      const state = randomBytes(24).toString("base64url");
+      const { authorizationUrl, auth } = await startMcpAuthorization({
+        serverUrl: server.url,
+        redirectUrl: redirectUri,
+        state,
+      });
+
+      mcpFlows.set(state, {
+        profileId,
+        secretKey: mcpSecretKey(server.name),
+        serverUrl: server.url,
+        redirectUri,
+        auth,
+        expiresAt: Date.now() + OAUTH_LOGIN_TIMEOUT_MS,
+      });
+
+      return { authorizationUrl };
+    },
     async completeWebLogin(callback) {
+      const mcpLogin = callback.state !== null ? mcpFlows.get(callback.state) : undefined;
+
+      if (callback.state !== null && mcpLogin !== undefined) {
+        mcpFlows.delete(callback.state);
+
+        return completeMcpLogin(mcpLogin, callback);
+      }
+
       const { tokens, payload } = await webFlows.complete(callback);
       const credential = payload.buildCredential(tokens);
 

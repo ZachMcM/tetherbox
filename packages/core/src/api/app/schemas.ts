@@ -29,6 +29,7 @@ import {
   type Webhook,
 } from "../../profile.ts";
 import type { Integration, IntegrationSource } from "../../integration.ts";
+import type { McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { profileSecretBindingSchema, vmSecretBindingSchema } from "../../secrets.ts";
 
@@ -179,6 +180,12 @@ export interface ProfileDetail extends ProfileRecord {
   reminders: ScheduledReminder[];
   issues: ProfileIssue[];
   integrationUpdates: string[];
+  mcpServers: ProfileMcpServerSummary[];
+}
+
+export interface ProfileMcpServerSummary {
+  name: EntryName;
+  server: McpServer;
 }
 
 export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {

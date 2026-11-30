@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { ProfileId } from "../../../ids.ts";
+import type { EntryName, ProfileId } from "../../../ids.ts";
 import {
   customOAuthLoginSchema,
   type CustomOAuthLoginInput,
@@ -9,7 +9,7 @@ import {
   type OAuthStatusEntry,
 } from "../../../oauth.ts";
 import { requestOrigin } from "../origin.ts";
-import { profileIdParam, profileOAuthPresetParam } from "../../params.ts";
+import { profileEntryParam, profileIdParam, profileOAuthPresetParam } from "../../params.ts";
 import {
   startPresetOAuthInputSchema,
   type OAuthPresetSummary,
@@ -28,6 +28,11 @@ export interface OAuthHandlers {
   startCustom(
     profileId: ProfileId,
     input: CustomOAuthLoginInput,
+    origin: string,
+  ): Promise<{ authorizationUrl: string }>;
+  startMcp(
+    profileId: ProfileId,
+    name: EntryName,
     origin: string,
   ): Promise<{ authorizationUrl: string }>;
   logout(profileId: ProfileId, target: string): Promise<void>;
@@ -70,6 +75,18 @@ export function createOAuthRoutes(handlers: OAuthHandlers) {
           ),
           200,
         ),
+    )
+    .post(
+      "/profiles/:profileId/mcp/:name/oauth/start",
+      zValidator("param", profileEntryParam),
+      async (c) => {
+        const { profileId, name } = c.req.valid("param");
+
+        return c.json(
+          await handlers.startMcp(profileId, name, requestOrigin(c.req.url, c.req.raw.headers)),
+          200,
+        );
+      },
     )
     .delete(
       "/profiles/:profileId/oauth/:target",

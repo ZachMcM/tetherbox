@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { browserLoginUrlSchema } from "./browser.ts";
-import { secretKeySchema } from "./ids.ts";
+import { entryNameSchema, secretKeySchema } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileSecretBindingSchema } from "./secrets.ts";
 import { integrationIdSchema } from "./integration.ts";
@@ -14,6 +14,7 @@ export const authRequestSchema = z.discriminatedUnion("kind", [
     binding: profileSecretBindingSchema,
   }),
   z.object({ kind: z.literal("oauth"), preset: oauthPresetSchema }),
+  z.object({ kind: z.literal("mcp"), server: entryNameSchema }),
   z.object({ kind: z.literal("cli-login"), integration: integrationIdSchema }),
   z.object({ kind: z.literal("browser-login"), url: browserLoginUrlSchema }),
 ]);

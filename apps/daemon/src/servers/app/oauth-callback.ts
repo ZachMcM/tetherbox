@@ -8,6 +8,7 @@ export function createOAuthCallbackHandler(oauth: OAuthStore, registry: ProfileR
     try {
       const { profileId, summary } = await oauth.completeWebLogin({
         state: c.req.query("state") ?? null,
+        iss: c.req.query("iss") ?? null,
         code: c.req.query("code") ?? null,
         error: c.req.query("error") ?? null,
         errorDescription: c.req.query("error_description") ?? null,
