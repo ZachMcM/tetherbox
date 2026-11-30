@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { EntryName, ProfileId } from "../../../ids.ts";
+import type { McpOAuthStartResult } from "../../../mcp.ts";
 import {
   customOAuthLoginSchema,
   type CustomOAuthLoginInput,
@@ -34,7 +35,8 @@ export interface OAuthHandlers {
     profileId: ProfileId,
     name: EntryName,
     origin: string,
-  ): Promise<{ authorizationUrl: string }>;
+    useExistingClient: boolean,
+  ): Promise<McpOAuthStartResult>;
   logout(profileId: ProfileId, target: string): Promise<void>;
 }
 
@@ -79,11 +81,17 @@ export function createOAuthRoutes(handlers: OAuthHandlers) {
     .post(
       "/profiles/:profileId/mcp/:name/oauth/start",
       zValidator("param", profileEntryParam),
+      zValidator("query", z.object({ client: z.literal("existing").optional() })),
       async (c) => {
         const { profileId, name } = c.req.valid("param");
 
         return c.json(
-          await handlers.startMcp(profileId, name, requestOrigin(c.req.url, c.req.raw.headers)),
+          await handlers.startMcp(
+            profileId,
+            name,
+            requestOrigin(c.req.url, c.req.raw.headers),
+            c.req.valid("query").client === "existing",
+          ),
           200,
         );
       },

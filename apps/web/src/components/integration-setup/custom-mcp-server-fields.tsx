@@ -1,14 +1,13 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import {
   entryNameSchema,
   mcpServerSchema,
   type EntryName,
-  type McpAuthKind,
   type McpServer,
 } from "@tetherbox/core/app";
 import { PlusIcon, ServerIcon, XIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
-import { FieldError } from "@tetherbox/ui/components/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 
@@ -28,9 +27,85 @@ export function CustomMcpServerFields({
   takenNames: ReadonlySet<string>;
   onChange: (servers: CustomMcpServer[]) => void;
 }) {
+  const [isAdding, setIsAdding] = useState(false);
+
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {servers.map((entry) => (
+          <CustomMcpServerTile
+            key={entry.name}
+            entry={entry}
+            onRemove={() => onChange(servers.filter((server) => server.name !== entry.name))}
+          />
+        ))}
+        {!isAdding && (
+          <button
+            type="button"
+            onClick={() => setIsAdding(true)}
+            className="flex items-center gap-2 rounded-lg border border-border p-2.5 text-left text-sm font-medium transition-colors outline-none hover:bg-muted/50 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <PlusIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+            Custom MCP server
+          </button>
+        )}
+      </div>
+      {isAdding && (
+        <AddCustomMcpServerPanel
+          idPrefix={idPrefix}
+          takenNames={takenNames}
+          onAdd={(entry) => {
+            onChange([...servers, entry]);
+            setIsAdding(false);
+          }}
+          onCancel={() => setIsAdding(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function CustomMcpServerTile({
+  entry,
+  onRemove,
+}: {
+  entry: CustomMcpServer;
+  onRemove: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/5 p-2.5 dark:border-primary/20 dark:bg-primary/10">
+      <ServerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium">{entry.name}</div>
+        <div className="truncate text-xs text-muted-foreground">{entry.server.url}</div>
+      </div>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label={`Remove ${entry.name}`}
+        onClick={onRemove}
+      >
+        <XIcon />
+      </Button>
+    </div>
+  );
+}
+
+function AddCustomMcpServerPanel({
+  idPrefix,
+  takenNames,
+  onAdd,
+  onCancel,
+}: {
+  idPrefix: string;
+  takenNames: ReadonlySet<string>;
+  onAdd: (entry: CustomMcpServer) => void;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  const [authKind, setAuthKind] = useState<McpAuthKind>("oauth");
+  const [authKind, setAuthKind] = useState<"oauth" | "api-key">("oauth");
   const [error, setError] = useState<string | null>(null);
 
   const add = () => {
@@ -55,61 +130,58 @@ export function CustomMcpServerFields({
       return;
     }
 
-    setError(null);
-    setName("");
-    setUrl("");
-    setAuthKind("oauth");
-    onChange([...servers, { name: parsedName.data, server: parsedServer.data }]);
+    onAdd({ name: parsedName.data, server: parsedServer.data });
+  };
+
+  const addOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      add();
+    }
   };
 
   return (
-    <div className="space-y-2">
-      {servers.map((entry) => (
-        <div
-          key={entry.name}
-          className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm"
-        >
-          <ServerIcon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-          <span className="font-medium">{entry.name}</span>
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-            {entry.server.url}
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={`Remove ${entry.name}`}
-            onClick={() => onChange(servers.filter((server) => server.name !== entry.name))}
-          >
-            <XIcon />
-          </Button>
-        </div>
-      ))}
-      <div className="flex items-center gap-2">
-        <Input
-          id={`${idPrefix}-mcp-name`}
-          aria-label="MCP server name"
-          placeholder="name"
-          className="w-32"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-        <Input
-          id={`${idPrefix}-mcp-url`}
-          aria-label="MCP server URL"
-          placeholder="https://mcp.example.com/mcp"
-          value={url}
-          onChange={(event) => setUrl(event.target.value)}
-        />
-        <div className="w-56 shrink-0">
-          <McpAuthKindSelect id={`${idPrefix}-mcp-auth`} value={authKind} onChange={setAuthKind} />
-        </div>
-        <Button type="button" variant="outline" size="sm" onClick={add}>
-          <PlusIcon data-icon="inline-start" />
-          <span>Any MCP server</span>
+    <div className="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
+      <div className="text-sm font-medium">Custom MCP server</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-mcp-name`}>Name</FieldLabel>
+          <Input
+            id={`${idPrefix}-mcp-name`}
+            placeholder="my-server"
+            autoFocus
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={addOnEnter}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${idPrefix}-mcp-url`}>Server URL</FieldLabel>
+          <Input
+            id={`${idPrefix}-mcp-url`}
+            placeholder="https://mcp.example.com/mcp"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            onKeyDown={addOnEnter}
+          />
+        </Field>
+        <FieldDescription className="sm:col-span-2">
+          Streamable HTTP only. SSE-only and stdio servers are not supported.
+        </FieldDescription>
+      </div>
+      <Field>
+        <FieldLabel htmlFor={`${idPrefix}-mcp-auth`}>Authentication</FieldLabel>
+        <McpAuthKindSelect id={`${idPrefix}-mcp-auth`} value={authKind} onChange={setAuthKind} />
+      </Field>
+      {error !== null && <FieldError>{error}</FieldError>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="button" size="sm" onClick={add}>
+          Add server
         </Button>
       </div>
-      {error !== null && <FieldError>{error}</FieldError>}
     </div>
   );
 }

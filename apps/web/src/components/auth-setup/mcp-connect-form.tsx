@@ -80,20 +80,37 @@ export function useMcpConnection(
   };
 }
 
-function McpSignInButton({ profileId, name }: { profileId: string; name: EntryName }) {
+function McpSignInButton(
+  props: { profileId: string; name: EntryName } & (
+    | { useExistingClient: true }
+    | { useExistingClient: false; onClientRequired: () => void }
+  ),
+) {
+  const { profileId, name, useExistingClient } = props;
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
         await appClient.profiles[":profileId"].mcp[":name"].oauth.start.$post({
           param: { profileId, name },
+          query: useExistingClient ? { client: "existing" } : {},
         }),
       ),
     onSuccess: (data) => {
+      if (data.kind === "client-required") {
+        if (!props.useExistingClient) {
+          props.onClientRequired();
+        }
+
+        return;
+      }
+
       setAuthUrl(data.authorizationUrl);
       openAuthWindow(data.authorizationUrl);
     },
   });
+
+  const signInLabel = useExistingClient ? "Sign in with this OAuth app" : "Sign in";
 
   return (
     <div className="space-y-2.5">
@@ -105,7 +122,7 @@ function McpSignInButton({ profileId, name }: { profileId: string; name: EntryNa
       >
         <LinkIcon data-icon="inline-start" />
         <span>
-          {mutation.isPending ? "Starting…" : authUrl !== null ? "Reopen sign-in" : "Sign in"}
+          {mutation.isPending ? "Starting…" : authUrl !== null ? "Reopen sign-in" : signInLabel}
         </span>
       </Button>
       {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
@@ -153,9 +170,8 @@ function McpAppCredentialsForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-2.5">
       <p className="text-xs text-muted-foreground">
-        This server at <code className="font-mono">{host}</code> needs an OAuth app you register
-        with the vendor. Add the redirect URI below to the app, then save its credentials. They are
-        stored VM-wide and are only ever sent to {host}.
+        Add this redirect URI to your OAuth app, then save the app's credentials. Tetherbox stores
+        them VM-wide and binds them to {host}.
       </p>
       <OAuthRedirectUriField />
       <Field>
@@ -208,8 +224,12 @@ function McpAppSignIn({
       entry.binding.host === host,
   );
 
+  if (vmSecretsQuery.isError) {
+    return <FieldError>{vmSecretsQuery.error.message}</FieldError>;
+  }
+
   if (saved === undefined) {
-    return null;
+    return <p className="text-xs text-muted-foreground">Loading OAuth app credentials…</p>;
   }
 
   if (!saved || editing) {
@@ -218,10 +238,52 @@ function McpAppSignIn({
 
   return (
     <div className="space-y-2.5">
-      <McpSignInButton profileId={profileId} name={name} />
+      <McpSignInButton profileId={profileId} name={name} useExistingClient />
       <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
         Change OAuth app credentials
       </Button>
+    </div>
+  );
+}
+
+function McpOAuthSignIn({
+  profileId,
+  name,
+  server,
+}: {
+  profileId: string;
+  name: EntryName;
+  server: McpServer;
+}) {
+  const [clientRequired, setClientRequired] = useState(false);
+  const [showExistingClient, setShowExistingClient] = useState(false);
+  const appSignIn = <McpAppSignIn profileId={profileId} name={name} server={server} />;
+
+  if (clientRequired || server.auth.kind === "oauth-client") {
+    return (
+      <div className="space-y-2.5">
+        <p className="text-xs text-muted-foreground">
+          This server requires a pre-registered OAuth app.
+        </p>
+        {appSignIn}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <McpSignInButton
+        profileId={profileId}
+        name={name}
+        useExistingClient={false}
+        onClientRequired={() => setClientRequired(true)}
+      />
+      <details onToggle={(event) => setShowExistingClient(event.currentTarget.open)}>
+        <summary className="cursor-pointer text-xs text-muted-foreground">
+          Use an existing OAuth client ID
+        </summary>
+        {showExistingClient && <div className="pt-2.5">{appSignIn}</div>}
+      </details>
     </div>
   );
 }
@@ -288,11 +350,7 @@ function McpCredentialForm({
   return (
     <div className="space-y-2.5">
       <SameAccountShortcut profileId={profileId} credential={{ kind: "oauth", key: secretKey }} />
-      {server.auth.kind === "oauth-client" ? (
-        <McpAppSignIn profileId={profileId} name={name} server={server} />
-      ) : (
-        <McpSignInButton profileId={profileId} name={name} />
-      )}
+      <McpOAuthSignIn profileId={profileId} name={name} server={server} />
     </div>
   );
 }

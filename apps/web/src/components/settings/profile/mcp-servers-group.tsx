@@ -5,7 +5,6 @@ import {
   mcpExposureSchema,
   mcpServerSchema,
   type EntryName,
-  type McpAuthKind,
   type McpExposure,
   type McpServer,
   type ProfileDetail,
@@ -203,7 +202,7 @@ export function AddMcpServerView({
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [exposure, setExposure] = useState<McpExposure>("codemode");
-  const [authKind, setAuthKind] = useState<McpAuthKind>("oauth");
+  const [authKind, setAuthKind] = useState<"oauth" | "api-key">("oauth");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({

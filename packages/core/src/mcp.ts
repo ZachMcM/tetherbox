@@ -13,6 +13,10 @@ export const mcpAuthSchema = z.discriminatedUnion("kind", [
 export type McpAuth = z.infer<typeof mcpAuthSchema>;
 export type McpAuthKind = McpAuth["kind"];
 
+export type McpOAuthStartResult =
+  | { kind: "redirect"; authorizationUrl: string }
+  | { kind: "client-required" };
+
 export const mcpServerSchema = z.strictObject({
   url: httpsUrlSchema.refine(
     (value) => URL.parse(value)?.port === "",

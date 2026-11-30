@@ -1,13 +1,7 @@
-import { mcpAuthSchema, type McpAuthKind } from "@tetherbox/core/app";
+import type { McpAuthKind } from "@tetherbox/core/app";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
 
-const MCP_AUTH_KINDS = mcpAuthSchema.options.map((option) => option.shape.kind.value);
-
-const MCP_AUTH_LABELS: Readonly<Record<McpAuthKind, string>> = {
-  oauth: "Sign in (the server registers Tetherbox)",
-  "oauth-client": "Sign in with my own OAuth app",
-  "api-key": "API key",
-};
+type AuthKind = Exclude<McpAuthKind, "oauth-client">;
 
 export function McpAuthKindSelect({
   id,
@@ -15,8 +9,8 @@ export function McpAuthKindSelect({
   onChange,
 }: {
   id: string;
-  value: McpAuthKind;
-  onChange: (kind: McpAuthKind) => void;
+  value: AuthKind;
+  onChange: (kind: AuthKind) => void;
 }) {
   return (
     <NativeSelect
@@ -24,18 +18,15 @@ export function McpAuthKindSelect({
       className="w-full"
       value={value}
       onChange={(event) => {
-        const kind = MCP_AUTH_KINDS.find((entry) => entry === event.target.value);
+        const kind = event.target.value;
 
-        if (kind !== undefined) {
+        if (kind === "oauth" || kind === "api-key") {
           onChange(kind);
         }
       }}
     >
-      {MCP_AUTH_KINDS.map((kind) => (
-        <NativeSelectOption key={kind} value={kind}>
-          {MCP_AUTH_LABELS[kind]}
-        </NativeSelectOption>
-      ))}
+      <NativeSelectOption value="oauth">Sign in</NativeSelectOption>
+      <NativeSelectOption value="api-key">API key</NativeSelectOption>
     </NativeSelect>
   );
 }

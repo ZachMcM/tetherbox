@@ -53,7 +53,7 @@ export function createOAuthHandlers({
 
       return oauth.startWebCustomLogin(profileId, input, `${origin}/api/oauth/callback`);
     },
-    async startMcp(profileId, name, origin) {
+    async startMcp(profileId, name, origin, useExistingClient) {
       const profile = requireProfile(registry, profileId);
       const load = await loadProfile(profile.id, profile.dir);
       const server = load.kind === "loaded" ? load.profile.mcpServers.get(name) : undefined;
@@ -64,7 +64,14 @@ export function createOAuthHandlers({
 
       return oauth.startWebMcpLogin(
         profileId,
-        { name, url: server.url, auth: server.auth },
+        {
+          name,
+          url: server.url,
+          auth:
+            useExistingClient && server.auth.kind === "oauth"
+              ? { kind: "oauth-client" }
+              : server.auth,
+        },
         `${origin}/api/oauth/callback`,
       );
     },

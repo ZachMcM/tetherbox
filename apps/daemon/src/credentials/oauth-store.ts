@@ -16,6 +16,7 @@ import {
   type CustomOAuthLoginInput,
   type EntryName,
   type McpAuth,
+  type McpOAuthStartResult,
   type OAuthPresetId,
   type OAuthProviderId,
   type OAuthScopeMode,
@@ -35,6 +36,7 @@ import {
 } from "./oauth-flow.ts";
 import {
   completeMcpAuthorization,
+  McpOAuthClientRequired,
   refreshMcpAuthorization,
   startMcpAuthorization,
   type McpAuthState,
@@ -254,7 +256,7 @@ export interface OAuthStore {
     profileId: ProfileId,
     server: { name: EntryName; url: string; auth: McpAuth },
     redirectUri: string,
-  ): Promise<{ authorizationUrl: string }>;
+  ): Promise<McpOAuthStartResult>;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
   logout(profileId: ProfileId, target: string): Promise<SecretKey>;
   list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
@@ -664,24 +666,33 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
       }
 
       const state = randomBytes(24).toString("base64url");
-      const { authorizationUrl, auth } = await startMcpAuthorization({
-        serverUrl: server.url,
-        redirectUrl: redirectUri,
-        state,
-        client: await registeredMcpClient(vmSecrets, server),
-      });
 
-      mcpFlows.set(state, {
-        profileId,
-        secretKey: mcpSecretKey(server.name),
-        serverUrl: server.url,
-        redirectUri,
-        auth,
-        usesAppClient: server.auth.kind === "oauth-client",
-        expiresAt: Date.now() + OAUTH_LOGIN_TIMEOUT_MS,
-      });
+      try {
+        const { authorizationUrl, auth } = await startMcpAuthorization({
+          serverUrl: server.url,
+          redirectUrl: redirectUri,
+          state,
+          client: await registeredMcpClient(vmSecrets, server),
+        });
 
-      return { authorizationUrl };
+        mcpFlows.set(state, {
+          profileId,
+          secretKey: mcpSecretKey(server.name),
+          serverUrl: server.url,
+          redirectUri,
+          auth,
+          usesAppClient: server.auth.kind === "oauth-client",
+          expiresAt: Date.now() + OAUTH_LOGIN_TIMEOUT_MS,
+        });
+
+        return { kind: "redirect", authorizationUrl };
+      } catch (error) {
+        if (error instanceof McpOAuthClientRequired) {
+          return { kind: "client-required" };
+        }
+
+        throw error;
+      }
     },
     async completeWebLogin(callback) {
       const mcpLogin = callback.state !== null ? mcpFlows.get(callback.state) : undefined;

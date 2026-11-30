@@ -1,9 +1,12 @@
 import {
   authorizeMcp,
+  selectResource,
   type OAuthClientInformationMixed,
   type OAuthClientProvider,
   type OAuthTokens,
 } from "@earendil-works/pi-mcp/oauth";
+
+export class McpOAuthClientRequired extends Error {}
 
 export interface McpAuthState {
   client?: OAuthClientInformationMixed;
@@ -14,8 +17,13 @@ export interface McpAuthState {
 function createProvider(
   auth: McpAuthState,
   redirectUrl: string,
-  { state, onRedirect }: { state?: string; onRedirect?: (url: URL) => void } = {},
+  options: Pick<OAuthClientProvider, "saveDiscoveryState"> & {
+    state?: string;
+    onRedirect?: (url: URL) => void;
+  } = {},
 ): OAuthClientProvider {
+  const { state, onRedirect, saveDiscoveryState } = options;
+
   return {
     redirectUrl,
     clientMetadata: {
@@ -26,6 +34,7 @@ function createProvider(
       token_endpoint_auth_method: "none",
     },
     ...(state !== undefined && { state: () => state }),
+    ...(saveDiscoveryState !== undefined && { saveDiscoveryState }),
     clientInformation: () => auth.client,
     saveClientInformation(client) {
       auth.client = client;
@@ -75,6 +84,16 @@ export async function startMcpAuthorization({
   const result = await authorizeMcp(
     createProvider(auth, redirectUrl, {
       state,
+      saveDiscoveryState({ authorizationServerMetadata, resourceMetadata }) {
+        if (
+          client === undefined &&
+          authorizationServerMetadata !== undefined &&
+          !authorizationServerMetadata.registration_endpoint
+        ) {
+          selectResource(serverUrl, resourceMetadata);
+          throw new McpOAuthClientRequired();
+        }
+      },
       onRedirect(url) {
         authorizationUrl = url.href;
       },
