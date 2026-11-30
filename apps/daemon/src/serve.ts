@@ -23,7 +23,6 @@ import { Scheduler } from "./jobs/scheduler.ts";
 import { IntegrationCatalog } from "./profiles/integration-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
-import { loadOrCreateVapidKeys } from "./credentials/vapid.ts";
 
 export interface DaemonStores {
   secrets: SecretStore;
@@ -36,7 +35,6 @@ export async function serveDaemon(
   { secrets, llmOAuth, oauth }: DaemonStores,
 ): Promise<void> {
   const appToken = loadOrCreateAppToken(config.dataDir);
-  const vapidKeys = loadOrCreateVapidKeys(config.dataDir);
   const db = openDaemonDb(config.dataDir);
   const resetCount = db.sessions.resetRunning();
 
@@ -147,7 +145,6 @@ export async function serveDaemon(
   const { app, injectWebSocket } = createAppServer({
     config,
     appToken,
-    vapidKeys,
     db,
     events,
     registry,

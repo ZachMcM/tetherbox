@@ -5,7 +5,6 @@ import { createCliRoutes, type CliHandlers } from "./clis.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
 import { createOAuthRoutes, type OAuthHandlers } from "./oauth.ts";
 import { createProfileRoutes, type ProfileHandlers } from "./profiles.ts";
-import { createPushRoutes, type PushHandlers } from "./push.ts";
 import { createSecretRoutes, type SecretHandlers } from "./secrets.ts";
 import { createSessionRoutes, type SessionHandlers } from "./sessions.ts";
 import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
@@ -17,7 +16,6 @@ export type {
   LlmHandlers,
   OAuthHandlers,
   ProfileHandlers,
-  PushHandlers,
   SecretHandlers,
   SessionHandlers,
   SettingsHandlers,
@@ -34,7 +32,6 @@ export interface AppApiHandlers {
   secrets: SecretHandlers;
   llm: LlmHandlers;
   oauth: OAuthHandlers;
-  push: PushHandlers;
 }
 
 /**
@@ -63,8 +60,7 @@ export function createAppApi(handlers: AppApiHandlers) {
     .route("/", createSessionRoutes(handlers.sessions))
     .route("/", createSecretRoutes(handlers.secrets))
     .route("/", createLlmRoutes(handlers.llm))
-    .route("/", createOAuthRoutes(handlers.oauth))
-    .route("/", createPushRoutes(handlers.push));
+    .route("/", createOAuthRoutes(handlers.oauth));
 }
 
 export type AppApi = ReturnType<typeof createAppApi>;

@@ -27,18 +27,6 @@ export const sessionRecordSchema = z.object({
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
 
-export const pushSubscriptionInputSchema = z.object({
-  endpoint: z.url(),
-  p256dh: z.string().min(1),
-  auth: z.string().min(1),
-});
-export type PushSubscriptionInput = z.infer<typeof pushSubscriptionInputSchema>;
-
-export const pushSubscriptionSchema = pushSubscriptionInputSchema.extend({
-  createdAt: z.iso.datetime(),
-});
-export type PushSubscriptionRecord = z.infer<typeof pushSubscriptionSchema>;
-
 export const transcriptEntrySchema = z.looseObject({
   type: z.string(),
   id: z.string().optional(),
@@ -80,13 +68,6 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
     runId: runIdSchema,
     status: z.enum(["idle", "error"]),
     errorMessage: z.string().nullable(),
-  }),
-  z.object({
-    kind: z.literal("notification"),
-    profileId: profileIdSchema,
-    sessionId: sessionIdSchema,
-    title: z.string().optional(),
-    body: z.string(),
   }),
   z.object({
     kind: z.literal("cli_install_updated"),

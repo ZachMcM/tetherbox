@@ -71,9 +71,6 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
       void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
       break;
-    case "notification":
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      break;
     case "cli_install_updated":
       upsertCliInstallJob(event.job, queryClient);
       break;
@@ -94,7 +91,6 @@ const SSE_EVENT_NAMES: readonly DaemonEvent["kind"][] = [
   "turn_started",
   "turn_event",
   "turn_finished",
-  "notification",
   "cli_install_updated",
   "cli_auth_updated",
 ];

@@ -7,7 +7,6 @@ import {
   runIdSchema,
   sessionIdSchema,
   type ModelSelection,
-  type NotifyInput,
   type ProfileId,
   type ProfileIssue,
   type RunContext,
@@ -284,28 +283,6 @@ export class TurnRunner {
     return this.#runsById.get(runId)?.model;
   }
 
-  notify(context: RunContext, input: NotifyInput): void {
-    const run = this.#active(context);
-
-    if (this.#isCancelled(run.context.profileId, run.context.sessionId)) {
-      return;
-    }
-
-    const updated = this.#deps.sessions.markUnreadAlert(run.context.sessionId);
-
-    if (updated !== undefined) {
-      this.#deps.events.emit({ kind: "session_updated", session: updated });
-    }
-
-    this.#deps.events.emit({
-      kind: "notification",
-      profileId: run.context.profileId,
-      sessionId: run.context.sessionId,
-      ...(input.title !== undefined ? { title: input.title } : {}),
-      body: input.body,
-    });
-  }
-
   #isCancelled(profileId: ProfileId, sessionId: SessionId): boolean {
     return (
       this.#closing || this.#deletedSessions.has(sessionId) || this.#deletingProfiles.has(profileId)
@@ -315,16 +292,6 @@ export class TurnRunner {
   #revokeRun(run: ActiveRun): void {
     this.#runsByToken.delete(run.runToken);
     this.#runsById.delete(run.context.runId);
-  }
-
-  #active(context: RunContext): ActiveRun {
-    const run = this.#runsById.get(context.runId);
-
-    if (run === undefined) {
-      throw new RpcError(409, `run ${context.runId} is no longer active`);
-    }
-
-    return run;
   }
 
   async #modelAuth(model: ModelSelection): Promise<TurnModelAuth | undefined> {
@@ -351,6 +318,18 @@ export class TurnRunner {
     }
 
     const updated = this.#deps.sessions.updateStatus(sessionId, { status, errorMessage });
+
+    if (updated !== undefined) {
+      this.#deps.events.emit({ kind: "session_updated", session: updated });
+    }
+  }
+
+  #markUnreadAlert(sessionId: SessionId): void {
+    if (this.#deletedSessions.has(sessionId)) {
+      return;
+    }
+
+    const updated = this.#deps.sessions.markUnreadAlert(sessionId);
 
     if (updated !== undefined) {
       this.#deps.events.emit({ kind: "session_updated", session: updated });
@@ -420,6 +399,7 @@ export class TurnRunner {
     this.#activeBySession.set(sessionId, run);
 
     let started = false;
+    let producedText = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
     let baselineEntryCount = 0;
@@ -502,6 +482,10 @@ export class TurnRunner {
         {
           signal: controller.signal,
           onEvent: (event) => {
+            if (event.kind === "text_delta" && event.delta.trim() !== "") {
+              producedText = true;
+            }
+
             if (!this.#deletedSessions.has(sessionId)) {
               this.#emitTurnEvent({ kind: "turn_event", profileId, sessionId, runId, event });
             }
@@ -548,6 +532,10 @@ export class TurnRunner {
 
       if (started || finishStatus === "error") {
         this.#setSessionStatus(sessionId, finishStatus, finishError);
+      }
+
+      if (producedText && trigger.kind !== "user" && !controller.signal.aborted) {
+        this.#markUnreadAlert(sessionId);
       }
 
       if (started && !this.#deletedSessions.has(sessionId)) {
