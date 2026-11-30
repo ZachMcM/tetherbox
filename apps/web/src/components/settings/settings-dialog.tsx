@@ -7,7 +7,6 @@ import { ArchivedSection } from "./archived-section.tsx";
 import { AppearanceSection } from "./appearance-section.tsx";
 import { CliToolsSection } from "./cli-tools-section.tsx";
 import { GeneralSection } from "./general-section.tsx";
-import { IntegrationsSection } from "./integrations-section.tsx";
 import { ProfileSettingsSection } from "./profile/profile-section.tsx";
 import { ProfilesSection } from "./profiles-section.tsx";
 import { ProvidersSection } from "./providers-section.tsx";
@@ -90,7 +89,6 @@ export function SettingsDialog({ activeTab }: { activeTab: SettingsTab | undefin
           {activeTab === "appearance" && <AppearanceSection />}
           {activeTab === "providers" && <ProvidersSection />}
           {activeTab === "secrets" && <SecretsSection />}
-          {activeTab === "integrations" && <IntegrationsSection />}
           {activeTab === "tools" && <CliToolsSection />}
           {activeTab === "profiles" && (
             <ProfilesSection

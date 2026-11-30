@@ -241,6 +241,7 @@ export function IntegrationCatalogRow({
           )}
 
           <IntegrationVmSetupPanels
+            profileId={profile.id}
             integration={integration}
             readiness={readiness}
             integrationConfig={effectiveIntegrationConfig}

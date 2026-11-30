@@ -14,6 +14,7 @@ import {
   type OAuthProviderId,
   type OAuthScopeMode,
   type OAuthStatusEntry,
+  type ProfileId,
   type SecretKey,
 } from "@tetherbox/core";
 import { z } from "zod";
@@ -25,6 +26,7 @@ import {
   type OAuthTokenBundle,
   type WebOAuthCallbackInput,
 } from "./oauth-flow.ts";
+import { profileCredentialsDir } from "./profile-credentials.ts";
 import type { SecretStore } from "./secret-store.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
@@ -57,6 +59,14 @@ const storedOAuthCredentialSchema = z.discriminatedUnion("kind", [
 ]);
 
 type StoredOAuthCredential = z.infer<typeof storedOAuthCredentialSchema>;
+
+export function createOAuthFileStore(dir: string) {
+  return createKeyedJsonStore({
+    dir,
+    keySchema: secretKeySchema,
+    valueSchema: storedOAuthCredentialSchema,
+  });
+}
 
 export type OAuthLoginSummary =
   | {
@@ -94,20 +104,31 @@ export interface WebOAuthPresetOptions {
 
 export type { WebOAuthCallbackInput };
 
+export interface CompletedOAuthLogin {
+  readonly profileId: ProfileId;
+  readonly summary: OAuthLoginSummary;
+}
+
 export interface OAuthStore {
   startWebPresetLogin(
+    profileId: ProfileId,
     presetId: OAuthPresetId,
     options: WebOAuthPresetOptions,
   ): Promise<{ authorizationUrl: string }>;
   startWebCustomLogin(
+    profileId: ProfileId,
     input: CustomOAuthLoginInput,
     redirectUri: string,
   ): Promise<{ authorizationUrl: string }>;
-  completeWebLogin(callback: WebOAuthCallbackInput): Promise<OAuthLoginSummary>;
-  logout(target: string): Promise<SecretKey>;
-  list(): Promise<OAuthLoginSummary[]>;
-  has(secretKey: SecretKey): Promise<boolean>;
-  access(secretKey: SecretKey, options?: OAuthAccessOptions): Promise<OAuthAccess | undefined>;
+  completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
+  logout(profileId: ProfileId, target: string): Promise<SecretKey>;
+  list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
+  has(profileId: ProfileId, secretKey: SecretKey): Promise<boolean>;
+  access(
+    profileId: ProfileId,
+    secretKey: SecretKey,
+    options?: OAuthAccessOptions,
+  ): Promise<OAuthAccess | undefined>;
 }
 
 interface PreparedOAuthFlow {
@@ -328,28 +349,46 @@ async function prepareCustomFlow(
   };
 }
 
+interface PendingOAuthLogin {
+  readonly profileId: ProfileId;
+  readonly buildCredential: (tokens: OAuthTokenBundle) => StoredOAuthCredential;
+}
+
+function lockKey(profileId: ProfileId, key: SecretKey): string {
+  return `${profileId}/${key}`;
+}
+
+function resolveLogoutKey(target: string): SecretKey {
+  const preset = getOAuthPreset(target);
+
+  if (preset !== undefined) {
+    return preset.secretKey;
+  }
+
+  const parsed = secretKeySchema.safeParse(target);
+
+  if (!parsed.success) {
+    throw new RpcError(400, `invalid OAuth target "${target}"`);
+  }
+
+  return parsed.data;
+}
+
 /**
- * Generic OAuth2 authorization-code + PKCE store for daemon-held integration tokens. One JSON file
- * per secret key, readable only by the daemon's OS user. Writes and refreshes per key are
+ * Generic OAuth2 authorization-code + PKCE store for daemon-held integration tokens, kept per
+ * profile. OAuth app client credentials come from the VM-wide secret store. One JSON file per
+ * profile and secret key, readable only by the daemon's OS user. Writes and refreshes per key are
  * serialized so a rotated refresh token is never raced.
  */
-export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthStore {
-  const files = createKeyedJsonStore({
-    dir: join(dataDir, "oauth"),
-    keySchema: secretKeySchema,
-    valueSchema: storedOAuthCredentialSchema,
-  });
-  const { withLock } = createKeyedLock<SecretKey>();
-  const webFlows = createWebOAuthFlowStore<(tokens: OAuthTokenBundle) => StoredOAuthCredential>();
+export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuthStore {
+  const filesFor = (profileId: ProfileId) =>
+    createOAuthFileStore(join(profileCredentialsDir(dataDir, profileId), "oauth"));
+  const { withLock } = createKeyedLock<string>();
+  const webFlows = createWebOAuthFlowStore<PendingOAuthLogin>();
 
-  const saveCredential = async (credential: StoredOAuthCredential): Promise<OAuthLoginSummary> => {
-    await withLock(credential.secretKey, () => files.write(credential.secretKey, credential));
-
-    return toSummary(credential);
-  };
-
-  const refresh = (key: SecretKey, staleToken?: string) =>
-    withLock(key, async (): Promise<StoredOAuthCredential | undefined> => {
+  const refresh = (profileId: ProfileId, key: SecretKey, staleToken?: string) =>
+    withLock(lockKey(profileId, key), async (): Promise<StoredOAuthCredential | undefined> => {
+      const files = filesFor(profileId);
       const stored = await files.read(key);
 
       if (stored === undefined) {
@@ -361,7 +400,7 @@ export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthSt
       }
 
       const target = refreshTargetFor(stored);
-      const { clientId, clientSecret } = await readClientCredentials(secrets, target);
+      const { clientId, clientSecret } = await readClientCredentials(vmSecrets, target);
       const token = await postTokenForm(target.tokenUrl, {
         grant_type: "refresh_token",
         refresh_token: stored.refreshToken,
@@ -381,47 +420,45 @@ export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthSt
     });
 
   return {
-    async startWebPresetLogin(presetId, options) {
-      const prepared = await preparePresetFlow(secrets, presetId, options.scopeMode);
+    async startWebPresetLogin(profileId, presetId, options) {
+      const prepared = await preparePresetFlow(vmSecrets, presetId, options.scopeMode);
 
-      return webFlows.start(prepared.config, options.redirectUri, prepared.buildCredential);
+      return webFlows.start(prepared.config, options.redirectUri, {
+        profileId,
+        buildCredential: prepared.buildCredential,
+      });
     },
-    async startWebCustomLogin(rawInput, redirectUri) {
-      const prepared = await prepareCustomFlow(secrets, rawInput);
+    async startWebCustomLogin(profileId, rawInput, redirectUri) {
+      const prepared = await prepareCustomFlow(vmSecrets, rawInput);
 
-      return webFlows.start(prepared.config, redirectUri, prepared.buildCredential);
+      return webFlows.start(prepared.config, redirectUri, {
+        profileId,
+        buildCredential: prepared.buildCredential,
+      });
     },
     async completeWebLogin(callback) {
-      const { tokens, payload: buildCredential } = await webFlows.complete(callback);
+      const { tokens, payload } = await webFlows.complete(callback);
+      const credential = payload.buildCredential(tokens);
 
-      return saveCredential(buildCredential(tokens));
+      await withLock(lockKey(payload.profileId, credential.secretKey), () =>
+        filesFor(payload.profileId).write(credential.secretKey, credential),
+      );
+
+      return { profileId: payload.profileId, summary: toSummary(credential) };
     },
-    async logout(target) {
-      const preset = getOAuthPreset(target);
-      let key: SecretKey;
+    async logout(profileId, target) {
+      const key = resolveLogoutKey(target);
 
-      if (preset !== undefined) {
-        key = preset.secretKey;
-      } else {
-        const parsed = secretKeySchema.safeParse(target);
-
-        if (!parsed.success) {
-          throw new RpcError(400, `invalid OAuth target "${target}"`);
-        }
-
-        key = parsed.data;
-      }
-
-      await withLock(key, () => files.delete(key));
+      await withLock(lockKey(profileId, key), () => filesFor(profileId).delete(key));
 
       return key;
     },
-    async list() {
-      return (await files.entries()).map(({ value }) => toSummary(value));
+    async list(profileId) {
+      return (await filesFor(profileId).entries()).map(({ value }) => toSummary(value));
     },
-    has: async (key) => (await files.read(key)) !== undefined,
-    async access(key, options) {
-      const stored = await files.read(key);
+    has: async (profileId, key) => (await filesFor(profileId).read(key)) !== undefined,
+    async access(profileId, key, options) {
+      const stored = await filesFor(profileId).read(key);
 
       if (stored === undefined) {
         return undefined;
@@ -430,7 +467,7 @@ export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthSt
       const credential =
         options?.staleToken === undefined && isFresh(stored)
           ? stored
-          : await refresh(key, options?.staleToken);
+          : await refresh(profileId, key, options?.staleToken);
 
       if (credential === undefined) {
         return undefined;

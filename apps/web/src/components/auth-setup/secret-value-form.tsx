@@ -1,19 +1,20 @@
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type SecretBinding, type SecretKey } from "@tetherbox/core/app";
+import { type ProfileSecretBinding, type SecretKey } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { appClient, unwrapJson } from "../../lib/api.ts";
-import { invalidateSecretQueries } from "../../lib/queries.ts";
+import { invalidateSecretQueries, putSecret } from "../../lib/queries.ts";
 
-export type SecretValueBinding = SecretBinding | { kind: "invalid"; message: string };
+export type SecretValueBinding = ProfileSecretBinding | { kind: "invalid"; message: string };
 
 export function SecretValueForm({
+  profileId,
   secretKey,
   binding,
   children,
 }: {
+  profileId: string;
   secretKey: SecretKey;
   binding: SecretValueBinding;
   children?: ReactNode;
@@ -24,16 +25,14 @@ export function SecretValueForm({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async (nextBinding: SecretBinding) =>
-      unwrapJson(
-        await appClient.secrets[":key"].$put({
-          param: { key: secretKey },
-          json: { value: value.trim(), binding: nextBinding },
-        }),
+    mutationFn: (nextBinding: ProfileSecretBinding) =>
+      putSecret(
+        { kind: "profile", profileId },
+        { key: secretKey, value: value.trim(), binding: nextBinding },
       ),
     onSuccess: () => {
       setValue("");
-      invalidateSecretQueries(queryClient);
+      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
     },
   });
 

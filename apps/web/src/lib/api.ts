@@ -29,7 +29,9 @@ export const queryKeys = {
   secrets: ["secrets"] as const,
   llmStatus: ["llm", "status"] as const,
   llmModels: ["llm", "models"] as const,
-  oauthStatus: ["oauth", "status"] as const,
+  oauthPresets: ["oauth", "presets"] as const,
+  profileSecrets: (profileId: string) => ["profiles", profileId, "secrets"] as const,
+  profileOAuthLogins: (profileId: string) => ["profiles", profileId, "oauth-logins"] as const,
 };
 
 let onUnauthorized: (() => void) | undefined;

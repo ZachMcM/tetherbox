@@ -12,7 +12,8 @@ import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
-import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
+import { appClient, unwrapJson } from "../../lib/api.ts";
+import { invalidateSecretQueries } from "../../lib/queries.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
 import { ExternalLink } from "./external-link.tsx";
@@ -83,8 +84,7 @@ export function OAuthPresetCredentialsForm({
     onSuccess: () => {
       setClientId("");
       setClientSecret("");
-      void queryClient.invalidateQueries({ queryKey: queryKeys.oauthStatus });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.secrets });
+      invalidateSecretQueries(queryClient, { kind: "vm" });
       onSaved?.();
     },
   });
@@ -150,15 +150,21 @@ export function OAuthPresetCredentialsForm({
   );
 }
 
-export function OAuthPresetConnectForm({ preset }: { preset: OAuthPresetSummary }) {
+export function OAuthPresetConnectForm({
+  profileId,
+  preset,
+}: {
+  profileId: string;
+  preset: OAuthPresetSummary;
+}) {
   const [scopeMode, setScopeMode] = useState<OAuthScopeMode>(preset.defaultScopeMode);
   const [authUrl, setAuthUrl] = useState<string | null>(null);
 
   const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.oauth.presets[":preset"].start.$post({
-          param: { preset: preset.id },
+        await appClient.profiles[":profileId"].oauth.presets[":preset"].start.$post({
+          param: { profileId, preset: preset.id },
           json: { scopeMode },
         }),
       ),

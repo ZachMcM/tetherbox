@@ -6,12 +6,14 @@ import {
   type IntegrationSummary,
 } from "@tetherbox/core/app";
 import { OAuthPresetInlineCard, IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
+import { OAuthPresetCredentialsForm } from "../auth-setup/oauth-preset-forms.tsx";
 import { findPresetLogin } from "../../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import { type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { type IntegrationReadiness } from "../../lib/integration-readiness.ts";
 
 export function IntegrationVmSetupPanels({
+  profileId,
   integration,
   readiness,
   integrationConfig,
@@ -22,6 +24,7 @@ export function IntegrationVmSetupPanels({
   showAllClis = false,
   showStatusBadges = true,
 }: {
+  profileId: string | undefined;
   integration: IntegrationSummary;
   readiness: IntegrationReadiness | undefined;
   integrationConfig: IntegrationConfig;
@@ -49,18 +52,28 @@ export function IntegrationVmSetupPanels({
 
   return (
     <>
-      {integration.secrets.map((secret) => (
-        <IntegrationSecretInlineCard
-          key={secret.key}
-          secret={secret}
-          integrationConfig={integrationConfig}
-          isConfigured={readiness?.isStatusLoaded === true && !missingSecretKeys.has(secret.key)}
-          showStatusBadge={showStatusBadges}
-        />
-      ))}
+      {profileId !== undefined &&
+        integration.secrets.map((secret) => (
+          <IntegrationSecretInlineCard
+            key={secret.key}
+            profileId={profileId}
+            secret={secret}
+            integrationConfig={integrationConfig}
+            isConfigured={readiness?.isStatusLoaded === true && !missingSecretKeys.has(secret.key)}
+            showStatusBadge={showStatusBadges}
+          />
+        ))}
 
-      {oauthPreset !== undefined && (
+      {oauthPreset !== undefined &&
+        profileId === undefined &&
+        !oauthPreset.hasClientCredentials &&
+        sharedOAuthProviders?.has(oauthPreset.provider) !== true && (
+          <OAuthPresetCredentialsForm preset={oauthPreset} />
+        )}
+
+      {oauthPreset !== undefined && profileId !== undefined && (
         <OAuthPresetInlineCard
+          profileId={profileId}
           preset={oauthPreset}
           activeLogin={oauthLogin}
           credentialsHandledExternally={sharedOAuthProviders?.has(oauthPreset.provider) === true}

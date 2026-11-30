@@ -1,16 +1,24 @@
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ProfileDetail } from "@tetherbox/core/app";
+import type { OAuthPresetSummary, ProfileDetail } from "@tetherbox/core/app";
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../../lib/api.ts";
 import { useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
+import { SecretFormView, SecretsGroup, type SecretViewMode } from "../secrets-section.tsx";
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
+import { ConnectionsGroup, ConnectPresetView, CustomOAuthView } from "./connections-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { IntegrationsGroup } from "./integrations-group.tsx";
+
+type ProfileSubView =
+  | { kind: "secret"; mode: SecretViewMode }
+  | { kind: "connect-preset"; preset: OAuthPresetSummary }
+  | { kind: "custom-oauth" };
 
 export function ProfileSettingsSection({
   profileId,
@@ -22,7 +30,8 @@ export function ProfileSettingsSection({
   onBack: () => void;
 }) {
   const queryClient = useQueryClient();
-  const integrationSetup = useIntegrationSetupState();
+  const integrationSetup = useIntegrationSetupState(profileId);
+  const [subView, setSubView] = useState<ProfileSubView | null>(null);
 
   const profileQuery = useQuery({
     queryKey: queryKeys.profile(profileId),
@@ -35,6 +44,30 @@ export function ProfileSettingsSection({
     void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
     void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
   };
+
+  if (subView !== null) {
+    const close = () => setSubView(null);
+
+    switch (subView.kind) {
+      case "secret":
+        return (
+          <SecretFormView
+            scope={{ kind: "profile", profileId }}
+            mode={subView.mode}
+            onClose={close}
+          />
+        );
+      case "connect-preset":
+        return <ConnectPresetView profileId={profileId} preset={subView.preset} onClose={close} />;
+      case "custom-oauth":
+        return <CustomOAuthView profileId={profileId} onClose={close} />;
+      default: {
+        const exhaustive: never = subView;
+
+        return exhaustive;
+      }
+    }
+  }
 
   if (profileQuery.isPending) {
     return (
@@ -88,6 +121,17 @@ export function ProfileSettingsSection({
         profile={profile}
         setup={integrationSetup}
         onUpdated={applyProfileUpdate}
+      />
+      <ConnectionsGroup
+        profileId={profile.id}
+        onConnectPreset={(preset) => setSubView({ kind: "connect-preset", preset })}
+        onAddCustom={() => setSubView({ kind: "custom-oauth" })}
+      />
+      <SecretsGroup
+        scope={{ kind: "profile", profileId: profile.id }}
+        title="Secrets"
+        onAdd={() => setSubView({ kind: "secret", mode: { kind: "create" } })}
+        onEdit={(entry) => setSubView({ kind: "secret", mode: { kind: "edit", entry } })}
       />
       <AutomationGroup profile={profile} />
       <DangerZone profile={profile} onDeleted={onDeleted} />

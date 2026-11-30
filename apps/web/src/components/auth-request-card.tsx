@@ -12,8 +12,9 @@ import { KeyRoundIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   cliStatusQueryOptions,
-  oauthStatusQueryOptions,
-  secretsQueryOptions,
+  oauthPresetsQueryOptions,
+  profileOAuthLoginsQueryOptions,
+  secretListQueryOptions,
 } from "../lib/queries.ts";
 import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
@@ -147,13 +148,15 @@ function CardShell({
 function SecretValueCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: ValueRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const secretsQuery = useQuery(secretsQueryOptions);
+  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
   const stored = secretsQuery.data?.secrets.find((entry) => entry.key === request.key);
   const done =
     secretsQuery.data === undefined
@@ -170,7 +173,7 @@ function SecretValueCard({
       reason={reason}
       done={done}
     >
-      <SecretValueForm secretKey={request.key} binding={binding}>
+      <SecretValueForm profileId={profileId} secretKey={request.key} binding={binding}>
         <p className="text-xs text-muted-foreground">{describeSecretBinding(binding)}</p>
       </SecretValueForm>
     </CardShell>
@@ -180,19 +183,25 @@ function SecretValueCard({
 function OAuthCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: OAuthRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const oauthQuery = useQuery({ ...oauthStatusQueryOptions, refetchOnWindowFocus: "always" });
-  const preset = oauthQuery.data?.presets.find((entry) => entry.id === request.preset);
+  const presetsQuery = useQuery({ ...oauthPresetsQueryOptions, refetchOnWindowFocus: "always" });
+  const loginsQuery = useQuery({
+    ...profileOAuthLoginsQueryOptions(profileId),
+    refetchOnWindowFocus: "always",
+  });
+  const preset = presetsQuery.data?.presets.find((entry) => entry.id === request.preset);
   const login =
-    oauthQuery.data !== undefined
-      ? findPresetLogin(oauthQuery.data.logins, request.preset)
+    loginsQuery.data !== undefined
+      ? findPresetLogin(loginsQuery.data.logins, request.preset)
       : undefined;
-  const done = oauthQuery.data === undefined ? undefined : login !== undefined;
+  const done = loginsQuery.data === undefined ? undefined : login !== undefined;
   const label = preset?.label ?? request.preset;
 
   useNotifyWhenCompleted(done, `Connected ${label}.`, onComplete);
@@ -200,7 +209,12 @@ function OAuthCard({
   return (
     <CardShell title={`Connect ${label}`} reason={reason} done={done}>
       {preset !== undefined ? (
-        <OAuthPresetInlineCard preset={preset} activeLogin={login} showStatusBadge={false} />
+        <OAuthPresetInlineCard
+          profileId={profileId}
+          preset={preset}
+          activeLogin={login}
+          showStatusBadge={false}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">Unknown OAuth preset {request.preset}.</p>
       )}
@@ -301,9 +315,23 @@ export function AuthRequestCard({
 
   switch (request.kind) {
     case "value":
-      return <SecretValueCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <SecretValueCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "oauth":
-      return <OAuthCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <OAuthCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "cli-login":
       return <CliLoginCard request={request} reason={reason} onComplete={onComplete} />;
     case "browser-login":

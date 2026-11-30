@@ -6,31 +6,36 @@ import {
   type CustomOAuthLoginInput,
   type OAuthPresetSummary,
 } from "@tetherbox/core/app";
-import { KeyRoundIcon, LinkIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
+import { LinkIcon, PlusIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
-import { openAuthWindow } from "../../lib/auth-window.ts";
-import { parseDomainsList, splitList } from "../../lib/lists.ts";
-import { oauthStatusQueryOptions } from "../../lib/queries.ts";
-import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
+import { appClient, expectOk, queryKeys, unwrapJson } from "../../../lib/api.ts";
+import { openAuthWindow } from "../../../lib/auth-window.ts";
+import { parseDomainsList, splitList } from "../../../lib/lists.ts";
+import {
+  invalidateSecretQueries,
+  oauthPresetsQueryOptions,
+  profileOAuthLoginsQueryOptions,
+  putSecret,
+} from "../../../lib/queries.ts";
+import { describePresetLogin, findPresetLogin } from "../../../lib/auth-status.ts";
+import { AuthorizationPendingAlert } from "../../auth-setup/authorization-pending-alert.tsx";
 import {
   OAuthPresetConnectForm,
-  OAuthPresetCredentialsForm,
   OAuthRedirectUriField,
-} from "../auth-setup/oauth-preset-forms.tsx";
-import { describePresetLogin, findPresetLogin } from "../../lib/auth-status.ts";
-import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
+} from "../../auth-setup/oauth-preset-forms.tsx";
+import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
 
-type IntegrationSubView =
-  | { kind: "credentials"; preset: OAuthPresetSummary }
-  | { kind: "connect"; preset: OAuthPresetSummary }
-  | { kind: "custom" };
-
-function CustomOAuthView({ onClose }: { onClose: () => void }) {
+export function CustomOAuthView({
+  profileId,
+  onClose,
+}: {
+  profileId: string;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const [secretKey, setSecretKey] = useState("");
   const [authorizationUrl, setAuthorizationUrl] = useState("");
@@ -50,28 +55,21 @@ function CustomOAuthView({ onClose }: { onClose: () => void }) {
       clientIdSecret?: { key: string; value: string };
       clientSecret?: { key: string; value: string };
     }) => {
-      if (input.clientIdSecret !== undefined) {
-        await unwrapJson(
-          await appClient.secrets[":key"].$put({
-            param: { key: input.clientIdSecret.key },
-            json: { value: input.clientIdSecret.value, binding: { kind: "daemon" } },
-          }),
-        );
+      for (const entry of [input.clientIdSecret, input.clientSecret]) {
+        if (entry !== undefined) {
+          await putSecret({ kind: "vm" }, { ...entry, binding: { kind: "daemon" } });
+        }
       }
 
-      if (input.clientSecret !== undefined) {
-        await unwrapJson(
-          await appClient.secrets[":key"].$put({
-            param: { key: input.clientSecret.key },
-            json: { value: input.clientSecret.value, binding: { kind: "daemon" } },
-          }),
-        );
-      }
-
-      return unwrapJson(await appClient.oauth.custom.start.$post({ json: input.payload }));
+      return unwrapJson(
+        await appClient.profiles[":profileId"].oauth.custom.start.$post({
+          param: { profileId },
+          json: input.payload,
+        }),
+      );
     },
     onSuccess: (data) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.secrets });
+      invalidateSecretQueries(queryClient, { kind: "vm" });
       setAuthUrl(data.authorizationUrl);
       openAuthWindow(data.authorizationUrl);
     },
@@ -169,7 +167,7 @@ function CustomOAuthView({ onClose }: { onClose: () => void }) {
       <SectionHeader
         onBack={onClose}
         title="Add custom OAuth2 integration"
-        description="Register the redirect URI below with your provider before authorizing."
+        description="Register the redirect URI below with your provider before authorizing. The client ID and secret are stored VM-wide; the token belongs to this profile."
       />
 
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -268,7 +266,7 @@ function CustomOAuthView({ onClose }: { onClose: () => void }) {
           </Field>
         </div>
         <FieldDescription>
-          Provide values above to store them as daemon secrets before redirecting.
+          Provide values above to store them as VM-wide daemon secrets before redirecting.
         </FieldDescription>
 
         {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
@@ -289,191 +287,147 @@ function CustomOAuthView({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function IntegrationsSection() {
-  const queryClient = useQueryClient();
-  const [subView, setSubView] = useState<IntegrationSubView | null>(null);
+export function ConnectPresetView({
+  profileId,
+  preset,
+  onClose,
+}: {
+  profileId: string;
+  preset: OAuthPresetSummary;
+  onClose: () => void;
+}) {
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        onBack={onClose}
+        title={`Connect ${preset.label}`}
+        description={`Stores a refreshing token for this profile under ${preset.secretKey}, pinned to ${preset.domains.join(", ")}.`}
+      />
+      <OAuthPresetConnectForm profileId={profileId} preset={preset} />
+    </div>
+  );
+}
 
-  const oauthQuery = useQuery({
-    ...oauthStatusQueryOptions,
+export function ConnectionsGroup({
+  profileId,
+  onConnectPreset,
+  onAddCustom,
+}: {
+  profileId: string;
+  onConnectPreset: (preset: OAuthPresetSummary) => void;
+  onAddCustom: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const presetsQuery = useQuery(oauthPresetsQueryOptions);
+  const loginsQuery = useQuery({
+    ...profileOAuthLoginsQueryOptions(profileId),
     refetchOnWindowFocus: "always",
   });
 
   const logoutMutation = useMutation({
     mutationFn: async (target: string) => {
-      await expectOk(await appClient.oauth[":target"].$delete({ param: { target } }));
+      await expectOk(
+        await appClient.profiles[":profileId"].oauth[":target"].$delete({
+          param: { profileId, target },
+        }),
+      );
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.oauthStatus });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
     },
   });
 
-  const closeSubView = () => {
-    setSubView(null);
-    void queryClient.invalidateQueries({ queryKey: queryKeys.oauthStatus });
-  };
+  const error = presetsQuery.error ?? loginsQuery.error;
 
-  if (subView !== null) {
-    if (subView.kind === "custom") {
-      return <CustomOAuthView onClose={closeSubView} />;
-    }
-
-    const { preset } = subView;
-
+  if (presetsQuery.data === undefined || loginsQuery.data === undefined) {
     return (
-      <div className="space-y-6">
-        <SectionHeader
-          onBack={closeSubView}
-          title={
-            subView.kind === "credentials"
-              ? `${preset.label} OAuth client credentials`
-              : `Connect ${preset.label}`
-          }
-          description={
-            subView.kind === "credentials"
-              ? "Store the OAuth app client ID and secret in the daemon before connecting."
-              : `Stores a refreshing token under ${preset.secretKey} pinned to ${preset.domains.join(", ")}.`
-          }
-        />
-
-        {subView.kind === "credentials" ? (
-          <OAuthPresetCredentialsForm
-            preset={preset}
-            onSaved={() => setSubView({ kind: "connect", preset })}
-          />
+      <SettingGroup title="Connected accounts">
+        {error !== null ? (
+          <div className="px-4 py-4 text-xs text-destructive">{error.message}</div>
         ) : (
-          <OAuthPresetConnectForm preset={preset} />
+          <div className="flex justify-center p-6">
+            <Spinner className="size-4 text-muted-foreground" />
+          </div>
         )}
-      </div>
+      </SettingGroup>
     );
   }
 
-  const presets = oauthQuery.data?.presets ?? [];
-  const logins = oauthQuery.data?.logins ?? [];
+  const presets = presetsQuery.data.presets;
+  const logins = loginsQuery.data.logins;
   const customLogins = logins.filter((entry) => entry.kind === "custom");
 
-  let presetContent = (
-    <>
-      {presets.map((preset) => {
-        const activeLogin = findPresetLogin(logins, preset.id);
-
-        return (
-          <SettingRow
-            key={preset.id}
-            title={preset.label}
-            description={describePresetLogin(preset, activeLogin)}
-            control={
-              <div className="flex items-center gap-2">
-                {activeLogin !== undefined && <StatusBadge status="success">Connected</StatusBadge>}
-                {!preset.hasClientCredentials ? (
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    onClick={() => setSubView({ kind: "credentials", preset })}
-                  >
-                    <KeyRoundIcon data-icon="inline-start" />
-                    <span>Set credentials</span>
-                  </Button>
-                ) : (
-                  <>
-                    <Button
-                      variant={activeLogin !== undefined ? "ghost" : "outline"}
-                      size="xs"
-                      onClick={() => setSubView({ kind: "connect", preset })}
-                    >
-                      {activeLogin === undefined && <LinkIcon data-icon="inline-start" />}
-                      <span>{activeLogin !== undefined ? "Reconnect" : "Connect"}</span>
-                    </Button>
-                    {activeLogin !== undefined && (
-                      <Button
-                        variant="destructive-outline"
-                        size="xs"
-                        disabled={logoutMutation.isPending}
-                        onClick={() => logoutMutation.mutate(preset.id)}
-                      >
-                        Disconnect
-                      </Button>
-                    )}
-                  </>
-                )}
-              </div>
-            }
-          />
-        );
-      })}
-    </>
-  );
-
-  if (oauthQuery.isPending) {
-    presetContent = (
-      <div className="flex justify-center p-6">
-        <Spinner className="size-4 text-muted-foreground" />
-      </div>
-    );
-  } else if (oauthQuery.error !== null) {
-    presetContent = (
-      <div className="px-4 py-4 text-xs text-destructive">{oauthQuery.error.message}</div>
-    );
-  }
-
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        title="Integrations"
-        description={`Connected OAuth tokens managed by the daemon (${logins.length} active).`}
-      />
-
+    <>
       <SettingGroup
-        title="OAuth presets"
+        title="Connected accounts"
         action={
-          <Button
-            variant="ghost"
-            size="xs"
-            onClick={() => void oauthQuery.refetch()}
-            disabled={oauthQuery.isFetching}
-          >
-            <RefreshCwIcon className="size-3.5" />
-            <span>Refresh</span>
-          </Button>
-        }
-      >
-        {presetContent}
-      </SettingGroup>
-
-      <SettingGroup
-        title="Custom OAuth2"
-        action={
-          <Button size="sm" onClick={() => setSubView({ kind: "custom" })}>
+          <Button size="sm" variant="ghost" onClick={onAddCustom}>
             <PlusIcon data-icon="inline-start" />
-            <span>Add custom</span>
+            <span>Add custom OAuth2</span>
           </Button>
         }
       >
-        {customLogins.length === 0 ? (
-          <div className="px-4 py-4 text-xs text-muted-foreground">
-            No custom OAuth2 integrations connected
-          </div>
-        ) : (
-          customLogins.map((entry) => (
+        {presets.map((preset) => {
+          const activeLogin = findPresetLogin(logins, preset.id);
+
+          return (
             <SettingRow
-              key={entry.secretKey}
-              title={entry.secretKey}
-              description={`${entry.domains.join(", ")} · expires ${entry.expires}`}
+              key={preset.id}
+              title={preset.label}
+              description={
+                preset.hasClientCredentials
+                  ? describePresetLogin(preset, activeLogin)
+                  : "Set the OAuth app credentials in Settings › Secrets first."
+              }
               control={
-                <Button
-                  variant="destructive-outline"
-                  size="xs"
-                  disabled={logoutMutation.isPending}
-                  onClick={() => logoutMutation.mutate(entry.secretKey)}
-                >
-                  Disconnect
-                </Button>
+                <div className="flex items-center gap-2">
+                  {activeLogin !== undefined && (
+                    <StatusBadge status="success">Connected</StatusBadge>
+                  )}
+                  <Button
+                    variant={activeLogin !== undefined ? "ghost" : "outline"}
+                    size="xs"
+                    disabled={!preset.hasClientCredentials}
+                    onClick={() => onConnectPreset(preset)}
+                  >
+                    {activeLogin === undefined && <LinkIcon data-icon="inline-start" />}
+                    <span>{activeLogin !== undefined ? "Reconnect" : "Connect"}</span>
+                  </Button>
+                  {activeLogin !== undefined && (
+                    <Button
+                      variant="destructive-outline"
+                      size="xs"
+                      disabled={logoutMutation.isPending}
+                      onClick={() => logoutMutation.mutate(preset.id)}
+                    >
+                      Disconnect
+                    </Button>
+                  )}
+                </div>
               }
             />
-          ))
-        )}
+          );
+        })}
+        {customLogins.map((entry) => (
+          <SettingRow
+            key={entry.secretKey}
+            title={entry.secretKey}
+            description={`${entry.domains.join(", ")} · expires ${entry.expires}`}
+            control={
+              <Button
+                variant="destructive-outline"
+                size="xs"
+                disabled={logoutMutation.isPending}
+                onClick={() => logoutMutation.mutate(entry.secretKey)}
+              >
+                Disconnect
+              </Button>
+            }
+          />
+        ))}
       </SettingGroup>
-
       {logoutMutation.error !== null && <FieldError>{logoutMutation.error.message}</FieldError>}
-    </div>
+    </>
   );
 }

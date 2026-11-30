@@ -1,17 +1,14 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  llmProviderIds,
-  llmProviderSchema,
   secretInjectionSchema,
   secretKeySchema,
-  type LlmProvider,
-  type SecretBinding,
+  type OAuthPresetSummary,
+  type ProfileSecretBinding,
   type SecretInjection,
-  type SecretKind,
   type SecretListEntry,
 } from "@tetherbox/core/app";
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,22 +25,45 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
 import { parseDomainsList } from "../../lib/lists.ts";
-import { invalidateSecretQueries, secretsQueryOptions } from "../../lib/queries.ts";
+import {
+  deleteSecret,
+  invalidateSecretQueries,
+  oauthPresetsQueryOptions,
+  putSecret,
+  secretListQueryOptions,
+  type SecretScope,
+} from "../../lib/queries.ts";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
+import {
+  OAUTH_PROVIDER_LABELS,
+  OAuthPresetCredentialsForm,
+} from "../auth-setup/oauth-preset-forms.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
-type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
+export type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
-function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () => void }) {
+type FormBindingKind = ProfileSecretBinding["kind"];
+
+export function SecretFormView({
+  scope,
+  mode,
+  onClose,
+}: {
+  scope: SecretScope;
+  mode: SecretViewMode;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
   const existingBinding = mode.kind === "edit" ? mode.entry.binding : null;
   const existingProxy = existingBinding?.kind === "proxy" ? existingBinding : null;
   const [rawKey, setRawKey] = useState(mode.kind === "edit" ? mode.entry.key : "");
   const [value, setValue] = useState("");
-  const [bindingKind, setBindingKind] = useState<SecretKind>(existingBinding?.kind ?? "proxy");
+  const [bindingKind, setBindingKind] = useState<FormBindingKind>(
+    scope.kind === "vm" || existingBinding?.kind === "daemon" ? "daemon" : "proxy",
+  );
   const [domainsText, setDomainsText] = useState(existingProxy?.domains.join(", ") ?? "");
   const [injectKind, setInjectKind] = useState<SecretInjection["kind"]>(
     existingProxy?.inject.kind ?? "bearer",
@@ -53,21 +73,13 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
       ? existingProxy.inject.name
       : "",
   );
-  const [provider, setProvider] = useState<LlmProvider>(
-    existingBinding?.kind === "llm" ? existingBinding.provider : llmProviderIds[0],
-  );
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: async (input: { key: string; value: string; binding: SecretBinding }) =>
-      unwrapJson(
-        await appClient.secrets[":key"].$put({
-          param: { key: input.key },
-          json: { value: input.value, binding: input.binding },
-        }),
-      ),
+    mutationFn: (input: { key: string; value: string; binding: ProfileSecretBinding }) =>
+      putSecret(scope, input),
     onSuccess: () => {
-      invalidateSecretQueries(queryClient);
+      invalidateSecretQueries(queryClient, scope);
       onClose();
     },
   });
@@ -93,14 +105,11 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
       return;
     }
 
-    let binding: SecretBinding;
+    let binding: ProfileSecretBinding;
 
     switch (bindingKind) {
       case "daemon":
         binding = { kind: "daemon" };
-        break;
-      case "llm":
-        binding = { kind: "llm", provider };
         break;
       case "proxy": {
         const parsedDomains = parseDomainsList(domainsText);
@@ -146,7 +155,11 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
       <SectionHeader
         onBack={onClose}
         title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
-        description="Secrets are write-only. Saving replaces the stored credential."
+        description={
+          scope.kind === "vm"
+            ? "VM-wide secrets are daemon-only, such as OAuth app client credentials. Saving replaces the stored value."
+            : "Secrets are write-only and belong to this profile. Saving replaces the stored credential."
+        }
       />
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -174,26 +187,27 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
           />
         </Field>
 
-        <Field>
-          <FieldLabel htmlFor="secret-binding-kind">Binding</FieldLabel>
-          <NativeSelect
-            id="secret-binding-kind"
-            className="w-full"
-            value={bindingKind}
-            onChange={(event) => {
-              const next = event.target.value;
+        {scope.kind === "profile" && (
+          <Field>
+            <FieldLabel htmlFor="secret-binding-kind">Binding</FieldLabel>
+            <NativeSelect
+              id="secret-binding-kind"
+              className="w-full"
+              value={bindingKind}
+              onChange={(event) => {
+                const next = event.target.value;
 
-              if (next === "daemon" || next === "proxy" || next === "llm") {
-                setBindingKind(next);
-                setValidationError(null);
-              }
-            }}
-          >
-            <NativeSelectOption value="proxy">Proxy (domain-pinned HTTP)</NativeSelectOption>
-            <NativeSelectOption value="daemon">Daemon-only (webhooks, OAuth)</NativeSelectOption>
-            <NativeSelectOption value="llm">LLM provider API key</NativeSelectOption>
-          </NativeSelect>
-        </Field>
+                if (next === "daemon" || next === "proxy") {
+                  setBindingKind(next);
+                  setValidationError(null);
+                }
+              }}
+            >
+              <NativeSelectOption value="proxy">Proxy (domain-pinned HTTP)</NativeSelectOption>
+              <NativeSelectOption value="daemon">Daemon-only (webhook signing)</NativeSelectOption>
+            </NativeSelect>
+          </Field>
+        )}
 
         {bindingKind === "proxy" && (
           <>
@@ -250,30 +264,6 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
           </>
         )}
 
-        {bindingKind === "llm" && (
-          <Field>
-            <FieldLabel htmlFor="secret-llm-provider">LLM provider</FieldLabel>
-            <NativeSelect
-              id="secret-llm-provider"
-              className="w-full"
-              value={provider}
-              onChange={(event) => {
-                const parsed = llmProviderSchema.safeParse(event.target.value);
-
-                if (parsed.success) {
-                  setProvider(parsed.data);
-                }
-              }}
-            >
-              {llmProviderIds.map((entry) => (
-                <NativeSelectOption key={entry} value={entry}>
-                  {entry}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </Field>
-        )}
-
         {validationError !== null && <FieldError>{validationError}</FieldError>}
         {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
 
@@ -290,31 +280,30 @@ function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () =
   );
 }
 
-export function SecretsSection() {
+export function SecretsGroup({
+  scope,
+  title,
+  onAdd,
+  onEdit,
+}: {
+  scope: SecretScope;
+  title: string;
+  onAdd: () => void;
+  onEdit: (entry: SecretListEntry) => void;
+}) {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<SecretViewMode | null>(null);
-  const secretsQuery = useQuery(secretsQueryOptions);
+  const secretsQuery = useQuery(secretListQueryOptions(scope));
 
   const deleteMutation = useMutation({
-    mutationFn: async (key: string) => {
-      await expectOk(await appClient.secrets[":key"].$delete({ param: { key } }));
-    },
+    mutationFn: (key: SecretListEntry["key"]) => deleteSecret(scope, key),
     onSuccess: () => {
-      invalidateSecretQueries(queryClient);
+      invalidateSecretQueries(queryClient, scope);
     },
   });
 
-  if (viewMode !== null) {
-    return (
-      <SecretFormView
-        key={viewMode.kind === "edit" ? viewMode.entry.key : "create"}
-        mode={viewMode}
-        onClose={() => setViewMode(null)}
-      />
-    );
-  }
-
-  const secrets = secretsQuery.data?.secrets ?? [];
+  const secrets = (secretsQuery.data?.secrets ?? []).filter(
+    (entry) => entry.binding.kind !== "llm",
+  );
 
   let content =
     secrets.length === 0 ? (
@@ -329,11 +318,7 @@ export function SecretsSection() {
             control={
               <div className="flex items-center gap-2">
                 <Badge variant="attribute">{entry.binding.kind}</Badge>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setViewMode({ kind: "edit", entry })}
-                >
+                <Button variant="ghost" size="xs" onClick={() => onEdit(entry)}>
                   Edit
                 </Button>
                 <AlertDialog>
@@ -389,16 +374,11 @@ export function SecretsSection() {
   }
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        title="Secrets"
-        description="Write-only keys held by the daemon and injected only on pinned hosts."
-      />
-
+    <>
       <SettingGroup
-        title="Stored keys"
+        title={title}
         action={
-          <Button size="sm" onClick={() => setViewMode({ kind: "create" })}>
+          <Button size="sm" onClick={onAdd}>
             <PlusIcon data-icon="inline-start" />
             <span>Add secret</span>
           </Button>
@@ -406,8 +386,103 @@ export function SecretsSection() {
       >
         {content}
       </SettingGroup>
-
       {deleteMutation.error !== null && <FieldError>{deleteMutation.error.message}</FieldError>}
+    </>
+  );
+}
+
+function uniqueProviderPresets(presets: readonly OAuthPresetSummary[]): OAuthPresetSummary[] {
+  const seen = new Set<OAuthPresetSummary["provider"]>();
+
+  return presets.filter((preset) => {
+    if (seen.has(preset.provider)) {
+      return false;
+    }
+
+    seen.add(preset.provider);
+
+    return true;
+  });
+}
+
+type VmSecretsView =
+  | { kind: "secret"; mode: SecretViewMode }
+  | { kind: "oauth-app"; preset: OAuthPresetSummary };
+
+const VM_SCOPE: SecretScope = { kind: "vm" };
+
+export function SecretsSection() {
+  const [view, setView] = useState<VmSecretsView | null>(null);
+  const presetsQuery = useQuery(oauthPresetsQueryOptions);
+
+  if (view?.kind === "secret") {
+    return (
+      <SecretFormView
+        key={view.mode.kind === "edit" ? view.mode.entry.key : "create"}
+        scope={VM_SCOPE}
+        mode={view.mode}
+        onClose={() => setView(null)}
+      />
+    );
+  }
+
+  if (view?.kind === "oauth-app") {
+    const label = OAUTH_PROVIDER_LABELS[view.preset.provider];
+
+    return (
+      <div className="space-y-6">
+        <SectionHeader
+          onBack={() => setView(null)}
+          title={`${label} OAuth app credentials`}
+          description="Register the OAuth app once for the VM. Each profile then connects its own account."
+        />
+        <OAuthPresetCredentialsForm preset={view.preset} onSaved={() => setView(null)} />
+      </div>
+    );
+  }
+
+  const providerPresets = uniqueProviderPresets(presetsQuery.data?.presets ?? []);
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        title="Secrets"
+        description="VM-wide keys held by the daemon. Integration secrets and account connections live in each profile's settings, and LLM keys under Models & Providers."
+      />
+
+      <SettingGroup title="OAuth apps">
+        {presetsQuery.error !== null ? (
+          <div className="px-4 py-4 text-xs text-destructive">{presetsQuery.error.message}</div>
+        ) : (
+          providerPresets.map((preset) => (
+            <SettingRow
+              key={preset.provider}
+              title={OAUTH_PROVIDER_LABELS[preset.provider]}
+              description={`${preset.clientIdSecretKey}, ${preset.clientSecretSecretKey}`}
+              control={
+                <div className="flex items-center gap-2">
+                  {preset.hasClientCredentials && <StatusBadge status="success">Saved</StatusBadge>}
+                  <Button
+                    variant="outline"
+                    size="xs"
+                    onClick={() => setView({ kind: "oauth-app", preset })}
+                  >
+                    <KeyRoundIcon data-icon="inline-start" />
+                    <span>{preset.hasClientCredentials ? "Replace" : "Set credentials"}</span>
+                  </Button>
+                </div>
+              }
+            />
+          ))
+        )}
+      </SettingGroup>
+
+      <SecretsGroup
+        scope={VM_SCOPE}
+        title="Stored keys"
+        onAdd={() => setView({ kind: "secret", mode: { kind: "create" } })}
+        onEdit={(entry) => setView({ kind: "secret", mode: { kind: "edit", entry } })}
+      />
     </div>
   );
 }

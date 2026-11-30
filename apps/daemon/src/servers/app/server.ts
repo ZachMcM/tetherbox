@@ -29,7 +29,7 @@ export function createAppServer(deps: AppServerDeps) {
   const { upgradeWebSocket, injectWebSocket } = createNodeWebSocket({ app });
 
   app.route("/api/auth", createAuthRoutes(appToken));
-  app.get("/api/oauth/callback", createOAuthCallbackHandler(oauth));
+  app.get("/api/oauth/callback", createOAuthCallbackHandler(oauth, deps.registry));
   app.use("/api/*", requireAppToken(appToken));
   app.get(
     "/api/events",

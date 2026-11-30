@@ -23,6 +23,7 @@ import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
 import { CliInstallCard } from "./cli-setup/cli-install-card.tsx";
 import { IntegrationSelectionFields } from "./integration-setup/integration-selection-fields.tsx";
 import { IntegrationSetupCard } from "./integration-setup/integration-setup-card.tsx";
+import { IntegrationVmSetupPanels } from "./integration-setup/integration-vm-setup-panels.tsx";
 import { useIntegrationSetupState } from "./integration-setup/use-integration-setup-state.ts";
 import {
   countIncompleteVmItems,
@@ -55,7 +56,8 @@ export function CreateProfileForm({
   const [selectedIntegrations, setSelectedIntegrations] = useState<string[]>([]);
   const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [step, setStep] = useState<"select" | "prepare">("select");
+  const [step, setStep] = useState<"select" | "prepare" | "connect">("select");
+  const [createdProfileId, setCreatedProfileId] = useState<string | undefined>(undefined);
   const [prepareIntegrationIds, setPrepareIntegrationIds] = useState<string[]>([]);
   const [refreshNonce, setRefreshNonce] = useState(0);
   const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "profile");
@@ -71,7 +73,7 @@ export function CreateProfileForm({
     statusPending,
     statusError,
     refreshStatus,
-  } = useIntegrationSetupState();
+  } = useIntegrationSetupState(createdProfileId);
 
   const selectedSet = new Set(selectedIntegrations);
   const selectedSummaries = integrations.filter((integration) =>
@@ -82,6 +84,9 @@ export function CreateProfileForm({
 
     return readiness !== undefined && integrationNeedsSetupStep(integration, readiness);
   });
+  const integrationsNeedingCredentials = selectedSummaries.filter(
+    (integration) => integration.secrets.length > 0 || integration.oauthPreset !== undefined,
+  );
 
   const mutation = useMutation({
     mutationFn: async (validatedConfig: IntegrationConfig) => {
@@ -101,7 +106,15 @@ export function CreateProfileForm({
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
       void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
-      onCreated(data.profile.id);
+
+      if (integrationsNeedingCredentials.length === 0) {
+        onCreated(data.profile.id);
+
+        return;
+      }
+
+      setCreatedProfileId(data.profile.id);
+      setStep("connect");
     },
   });
 
@@ -225,8 +238,52 @@ export function CreateProfileForm({
       ? `Continue to setup (${integrationsNeedingSetup.length})`
       : "Create profile";
   const prepareSubmitLabel =
-    incompleteVmCount === 0 ? "Create profile" : `Create profile (${incompleteVmCount} skipped)`;
+    integrationsNeedingCredentials.length > 0
+      ? "Create and connect accounts"
+      : incompleteVmCount === 0
+        ? "Create profile"
+        : `Create profile (${incompleteVmCount} skipped)`;
   const displayName = name.trim() || id.trim();
+
+  if (step === "connect" && createdProfileId !== undefined) {
+    return (
+      <>
+        {renderHeader({
+          title: `Connect accounts for ${displayName}`,
+          description:
+            "These secrets and logins belong to this profile. Skip any you want to set up later from profile settings or chat.",
+        })}
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 pb-4">
+            {statusError !== null && <FieldError>{statusError.message}</FieldError>}
+            {integrationsNeedingCredentials.map((integration) => (
+              <div
+                key={integration.catalogId}
+                className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3"
+              >
+                <div className="text-sm font-semibold">{integration.name}</div>
+                <IntegrationVmSetupPanels
+                  profileId={createdProfileId}
+                  integration={integration}
+                  readiness={readinessById.get(integration.catalogId)}
+                  integrationConfig={integrationConfig}
+                  oauthPresets={oauthPresets}
+                  oauthLogins={oauthLogins}
+                  installRunner={installRunner}
+                />
+              </div>
+            ))}
+          </div>
+          {renderFooter(
+            <Button type="button" onClick={() => onCreated(createdProfileId)}>
+              Finish
+            </Button>,
+          )}
+        </div>
+      </>
+    );
+  }
 
   if (step === "select") {
     return (
@@ -315,7 +372,7 @@ export function CreateProfileForm({
       {renderHeader({
         title: `Set up ${displayName}`,
         description:
-          "Binaries, secrets, and logins persist across the VM once configured. Profile settings apply only to this profile.",
+          "CLI binaries and OAuth app credentials are shared across the VM. Secrets and account connections belong to this profile and are set up after it is created.",
       })}
 
       <div className="flex min-h-0 flex-1 flex-col">

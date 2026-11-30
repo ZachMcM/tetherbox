@@ -1,19 +1,23 @@
 import { getOAuthProvider, oauthPresets, type OAuthHandlers } from "@tetherbox/core";
 import { toOAuthStatusEntry, type OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import { requireProfile } from "./require-profile.ts";
 
 export function createOAuthHandlers({
   oauth,
   secrets,
+  registry,
 }: {
   oauth: OAuthStore;
   secrets: SecretStore;
+  registry: ProfileRegistry;
 }): OAuthHandlers {
   return {
-    async getStatus() {
-      const [loginsRaw, storedSecrets] = await Promise.all([oauth.list(), secrets.list()]);
-      const secretKeys = new Set(storedSecrets.map((entry) => entry.key));
-      const presets = oauthPresets.map((preset) => {
+    async listPresets() {
+      const secretKeys = new Set((await secrets.list()).map((entry) => entry.key));
+
+      return oauthPresets.map((preset) => {
         const provider = getOAuthProvider(preset.provider);
 
         return {
@@ -30,20 +34,28 @@ export function createOAuthHandlers({
             secretKeys.has(provider.clientSecretSecretKey),
         };
       });
-
-      return { presets, logins: loginsRaw.map(toOAuthStatusEntry) };
     },
-    startPreset(preset, input, origin) {
-      return oauth.startWebPresetLogin(preset, {
+    async listLogins(profileId) {
+      requireProfile(registry, profileId);
+
+      return (await oauth.list(profileId)).map(toOAuthStatusEntry);
+    },
+    startPreset(profileId, preset, input, origin) {
+      requireProfile(registry, profileId);
+
+      return oauth.startWebPresetLogin(profileId, preset, {
         redirectUri: `${origin}/api/oauth/callback`,
         scopeMode: input.scopeMode,
       });
     },
-    startCustom(input, origin) {
-      return oauth.startWebCustomLogin(input, `${origin}/api/oauth/callback`);
+    startCustom(profileId, input, origin) {
+      requireProfile(registry, profileId);
+
+      return oauth.startWebCustomLogin(profileId, input, `${origin}/api/oauth/callback`);
     },
-    async logout(target) {
-      await oauth.logout(target);
+    async logout(profileId, target) {
+      requireProfile(registry, profileId);
+      await oauth.logout(profileId, target);
     },
   };
 }

@@ -13,6 +13,7 @@ import { DaemonEventBus } from "./events.ts";
 import { startInternalServer } from "./servers/internal/server.ts";
 import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
+import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
@@ -21,19 +22,22 @@ import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
 import { IntegrationCatalog } from "./profiles/integration-catalog.ts";
-import type { SecretStore } from "./credentials/secret-store.ts";
+import type { ProfileSecretStores, SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 
 export interface DaemonStores {
   secrets: SecretStore;
+  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
 }
 
 export async function serveDaemon(
   config: DaemonConfig,
-  { secrets, llmOAuth, oauth }: DaemonStores,
+  { secrets, profileSecrets, llmOAuth, oauth }: DaemonStores,
 ): Promise<void> {
+  await migrateVmCredentialsToProfiles(config);
+
   const appToken = loadOrCreateAppToken(config.dataDir);
   const db = openDaemonDb(config.dataDir);
   const resetCount = db.sessions.resetRunning();
@@ -111,6 +115,7 @@ export async function serveDaemon(
     const issues = await registry.loadAll();
 
     await reconcileProfileRecords({
+      dataDir: config.dataDir,
       profilesDir: config.profilesDir,
       registry,
       table: db.profiles,
@@ -134,6 +139,7 @@ export async function serveDaemon(
     profilesDir: config.profilesDir,
     registry,
     secrets,
+    profileSecrets,
     llmOAuth,
     oauth,
     turns,
@@ -143,7 +149,7 @@ export async function serveDaemon(
     cliInstalls,
   });
   const publicServer = serve({
-    fetch: createPublicServer({ registry, secrets, turns }).fetch,
+    fetch: createPublicServer({ registry, profileSecrets, turns }).fetch,
     hostname: config.publicHost,
     port: config.publicPort,
   });
@@ -158,6 +164,7 @@ export async function serveDaemon(
     reminders,
     turns,
     secrets,
+    profileSecrets,
     llmOAuth,
     llmWebAuth,
     oauth,

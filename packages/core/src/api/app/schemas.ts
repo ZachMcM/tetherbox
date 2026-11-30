@@ -29,7 +29,7 @@ import {
 } from "../../profile.ts";
 import type { Integration, IntegrationSource } from "../../integration.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
-import { secretBindingSchema } from "../../secrets.ts";
+import { profileSecretBindingSchema, vmSecretBindingSchema } from "../../secrets.ts";
 
 export const createProfileInputSchema = profileConfigSchema.extend({
   id: profileIdSchema,
@@ -100,11 +100,17 @@ export const updateAppSettingsInputSchema = z.object({
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;
 
-export const setSecretInputSchema = z.object({
+export const setVmSecretInputSchema = z.object({
   value: z.string().trim().min(1),
-  binding: secretBindingSchema,
+  binding: vmSecretBindingSchema,
 });
-export type SetSecretInput = z.infer<typeof setSecretInputSchema>;
+export type SetVmSecretInput = z.infer<typeof setVmSecretInputSchema>;
+
+export const setProfileSecretInputSchema = z.object({
+  value: z.string().trim().min(1),
+  binding: profileSecretBindingSchema,
+});
+export type SetProfileSecretInput = z.infer<typeof setProfileSecretInputSchema>;
 
 export const startPresetOAuthInputSchema = z.object({
   scopeMode: oauthScopeModeSchema.optional(),
