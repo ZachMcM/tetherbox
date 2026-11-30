@@ -65,14 +65,9 @@ const SCHEMA = `
   );
 `;
 
-const MIGRATIONS: readonly string[] = [
-  SCHEMA,
-  "ALTER TABLE sessions ADD COLUMN archived_at TEXT;",
-  "DROP TABLE IF EXISTS push_subscriptions;",
-  "DROP TABLE IF EXISTS integration_copies;",
-];
+const MIGRATIONS: readonly string[] = [SCHEMA];
 
-/** `SCHEMA` already includes every later migration, so a new database runs only `SCHEMA`. */
+/** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */
 export function migrateSchema(db: DatabaseSync): void {
   const { user_version: version } = userVersionRowSchema.parse(
     db.prepare("PRAGMA user_version").get(),

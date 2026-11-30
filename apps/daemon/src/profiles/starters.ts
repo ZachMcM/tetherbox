@@ -55,7 +55,7 @@ function toStarterSummary(starter: Starter): StarterSummary {
   return starter.kind === "mcp" ? starter : toIntegrationSummary(starter);
 }
 
-export function manifestOf({ id: _id, kind: _kind, ...manifest }: Integration): string {
+function manifestOf({ id: _id, kind: _kind, ...manifest }: Integration): string {
   return jsonFileContent(manifest);
 }
 

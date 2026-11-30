@@ -6,12 +6,8 @@ export function vmSecretsDir(dataDir: string): string {
   return join(dataDir, "secrets");
 }
 
-export function profileCredentialsRoot(dataDir: string): string {
-  return join(dataDir, "profile-credentials");
-}
-
 export function profileCredentialsDir(dataDir: string, profileId: ProfileId): string {
-  return join(profileCredentialsRoot(dataDir), profileId);
+  return join(dataDir, "profile-credentials", profileId);
 }
 
 export async function deleteProfileCredentials(

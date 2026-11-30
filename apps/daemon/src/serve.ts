@@ -6,7 +6,6 @@ import { BrowserSignIns } from "./browser/sign-ins.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
 import { CliInstallJobs } from "./clis/install-jobs.ts";
-import { seedProfileHomes } from "./clis/profile-homes.ts";
 import { CliStatusProbe } from "./clis/status.ts";
 import type { DaemonConfig } from "./config.ts";
 import { openDaemonDb } from "./db/database.ts";
@@ -15,10 +14,8 @@ import { startInternalServer } from "./servers/internal/server.ts";
 import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
 import { dropStaleMcpCredentials } from "./credentials/mcp-logins.ts";
-import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
-import { migrateProfilesToStarters } from "./profiles/migrate-starters.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
@@ -40,8 +37,6 @@ export async function serveDaemon(
   config: DaemonConfig,
   { secrets, profileSecrets, llmOAuth, oauth }: DaemonStores,
 ): Promise<void> {
-  await migrateVmCredentialsToProfiles(config);
-
   const appToken = loadOrCreateAppToken(config.dataDir);
   const db = openDaemonDb(config.dataDir);
   const resetCount = db.sessions.resetRunning();
@@ -140,12 +135,7 @@ export async function serveDaemon(
     }
   };
 
-  await migrateProfilesToStarters(config.profilesDir);
   await reloadAll();
-  await seedProfileHomes(
-    agentRunner,
-    registry.all().map((profile) => profile.id),
-  );
   poller.loadAll();
   reminders.loadAll();
 

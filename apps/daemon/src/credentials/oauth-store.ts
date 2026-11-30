@@ -183,7 +183,7 @@ async function refreshMcpCredential(
     : result.kind;
 }
 
-export function createOAuthFileStore(dir: string) {
+function createOAuthFileStore(dir: string) {
   return createKeyedJsonStore({
     dir,
     keySchema: secretKeySchema,
