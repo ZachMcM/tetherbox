@@ -6,6 +6,7 @@ import {
   RpcError,
   integrationKindDirs,
   mcpServerPath,
+  parseIntegrationConfig,
   type CreateProfileInput,
   type EntryName,
   type Integration,
@@ -114,6 +115,20 @@ export async function createProfileOnDisk({
 
   if (clash !== undefined) {
     throw new RpcError(400, `the MCP server "${clash.name}" is also picked as a starter`);
+  }
+
+  for (const starterId of new Set(input.starters)) {
+    const starter = starters.get(starterId);
+
+    if (starter.kind === "mcp") {
+      continue;
+    }
+
+    const parsed = parseIntegrationConfig(starter, input.integrationConfig[starterId] ?? {});
+
+    if (!parsed.ok) {
+      throw new RpcError(400, describeConfigErrors(starterId, parsed.errors));
+    }
   }
 
   const profileDir = join(profilesDir, input.id);

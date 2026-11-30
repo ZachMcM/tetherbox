@@ -63,12 +63,14 @@ export async function startMcpAuthorization({
   serverUrl,
   redirectUrl,
   state,
+  client,
 }: {
   serverUrl: string;
   redirectUrl: string;
   state: string;
+  client: OAuthClientInformationMixed | undefined;
 }): Promise<{ authorizationUrl: string; auth: McpAuthState }> {
-  const auth: McpAuthState = {};
+  const auth: McpAuthState = client !== undefined ? { client } : {};
   let authorizationUrl: string | undefined;
   const result = await authorizeMcp(
     createProvider(auth, redirectUrl, {

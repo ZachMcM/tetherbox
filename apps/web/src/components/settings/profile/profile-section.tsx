@@ -5,7 +5,8 @@ import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, queryKeys, unwrapJson } from "../../../lib/api.ts";
+import { queryKeys } from "../../../lib/api.ts";
+import { profileDetailQueryOptions } from "../../../lib/queries.ts";
 import { SecretFormView, SecretsGroup, type SecretViewMode } from "../secrets-section.tsx";
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
@@ -33,11 +34,7 @@ export function ProfileSettingsSection({
   const queryClient = useQueryClient();
   const [subView, setSubView] = useState<ProfileSubView | null>(null);
 
-  const profileQuery = useQuery({
-    queryKey: queryKeys.profile(profileId),
-    queryFn: async () =>
-      unwrapJson(await appClient.profiles[":profileId"].$get({ param: { profileId } })),
-  });
+  const profileQuery = useQuery(profileDetailQueryOptions(profileId));
 
   const applyProfileUpdate = (data: { profile: ProfileDetail }) => {
     queryClient.setQueryData(queryKeys.profile(profileId), data);

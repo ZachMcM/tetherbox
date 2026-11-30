@@ -1,18 +1,36 @@
 import { mcpSecretKey } from "@tetherbox/core";
 import type { LoadedProfile } from "../profiles/registry.ts";
 import type { OAuthStore } from "./oauth-store.ts";
+import type { SecretStore } from "./secret-store.ts";
 
-/** Drops MCP logins whose server file now points at another host than the login was made for. */
-export async function dropMovedMcpLogins(oauth: OAuthStore, profile: LoadedProfile): Promise<void> {
-  const hostByKey = new Map(
-    [...profile.mcpServers].map(([name, server]) => [mcpSecretKey(name), new URL(server.url).host]),
-  );
+/** Drops MCP credentials that no longer match the server's host or auth kind. */
+export async function dropStaleMcpCredentials({
+  oauth,
+  secrets,
+  profile,
+}: {
+  oauth: OAuthStore;
+  secrets: SecretStore;
+  profile: LoadedProfile;
+}): Promise<void> {
+  const logins = await oauth.list(profile.id);
 
-  for (const login of await oauth.list(profile.id)) {
-    const host = hostByKey.get(login.secretKey);
+  for (const [name, server] of profile.mcpServers) {
+    const key = mcpSecretKey(name);
+    const host = new URL(server.url).hostname;
+    const usesApiKey = server.auth.kind === "api-key";
+    const login = logins.find((entry) => entry.kind === "mcp" && entry.secretKey === key);
+    const secret = await secrets.get(key);
 
-    if (login.kind === "mcp" && host !== undefined && host !== new URL(login.serverUrl).host) {
-      await oauth.logout(profile.id, login.secretKey);
+    if (login?.kind === "mcp" && (usesApiKey || new URL(login.serverUrl).hostname !== host)) {
+      await oauth.logout(profile.id, key);
+    }
+
+    if (
+      secret !== undefined &&
+      (!usesApiKey || secret.binding.kind !== "proxy" || !secret.binding.domains.includes(host))
+    ) {
+      await secrets.delete(key);
     }
   }
 }

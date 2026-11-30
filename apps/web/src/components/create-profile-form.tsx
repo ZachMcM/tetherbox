@@ -5,7 +5,6 @@ import {
   type Buddy as BuddyValue,
   type OAuthPresetSummary,
   type OAuthProviderId,
-  type EntryName,
   type IntegrationConfig,
   type IntegrationSummary,
 } from "@tetherbox/core/app";
@@ -92,11 +91,13 @@ export function CreateProfileForm({
 
   const selectedSet = new Set(selectedStarters);
   const selectedSummaries = integrationStarters.filter((starter) => selectedSet.has(starter.id));
-  const mcpServerNames: EntryName[] = [
+  const mcpServersToConnect: CustomMcpServer[] = [
     ...starters.flatMap((starter) =>
-      starter.kind === "mcp" && selectedSet.has(starter.id) ? [starter.id] : [],
+      starter.kind === "mcp" && selectedSet.has(starter.id)
+        ? [{ name: starter.id, server: starter.server }]
+        : [],
     ),
-    ...customMcpServers.map((entry) => entry.name),
+    ...customMcpServers,
   ];
   const integrationsNeedingSetup = selectedSummaries.filter((integration) => {
     const readiness = readinessByKey.get(integrationKey(integration));
@@ -109,7 +110,8 @@ export function CreateProfileForm({
       integration.oauthPreset !== undefined ||
       integration.cli?.hasAuth === true,
   );
-  const needsConnectStep = integrationsNeedingCredentials.length > 0 || mcpServerNames.length > 0;
+  const needsConnectStep =
+    integrationsNeedingCredentials.length > 0 || mcpServersToConnect.length > 0;
 
   const mutation = useMutation({
     mutationFn: async (validatedConfig: IntegrationConfig) => {
@@ -277,13 +279,13 @@ export function CreateProfileForm({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 pb-4">
             {statusError !== null && <FieldError>{statusError.message}</FieldError>}
-            {mcpServerNames.map((serverName) => (
+            {mcpServersToConnect.map(({ name: serverName, server }) => (
               <div
                 key={`mcp-${serverName}`}
                 className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3"
               >
                 <div className="text-sm font-semibold">{serverName} MCP server</div>
-                <McpConnectForm profileId={createdProfileId} name={serverName} />
+                <McpConnectForm profileId={createdProfileId} name={serverName} server={server} />
               </div>
             ))}
             {integrationsNeedingCredentials.map((integration) => (

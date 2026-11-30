@@ -66,6 +66,8 @@ export function describeSecretBinding(binding: SecretBinding): string {
       return `LLM provider: ${binding.provider}`;
     case "proxy":
       return `${binding.domains.join(", ")} (${formatSecretInjection(binding.inject)})`;
+    case "mcp-client":
+      return `OAuth app for the MCP server at ${binding.host}`;
     default: {
       const exhaustive: never = binding;
 

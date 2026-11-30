@@ -15,6 +15,7 @@ import {
   oauthPresetsQueryOptions,
   profileOAuthLoginsQueryOptions,
   secretListQueryOptions,
+  profileDetailQueryOptions,
 } from "../lib/queries.ts";
 import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
@@ -23,7 +24,7 @@ import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
 import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
-import { McpConnectForm, useMcpLogin } from "./auth-setup/mcp-connect-form.tsx";
+import { McpConnectForm, useMcpConnection } from "./auth-setup/mcp-connect-form.tsx";
 
 type ValueRequest = Extract<AuthRequest, { kind: "value" }>;
 type OAuthRequest = Extract<AuthRequest, { kind: "oauth" }>;
@@ -240,14 +241,26 @@ function McpLoginCard({
   profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const { loaded, login } = useMcpLogin(profileId, request.server);
-  const done = loaded ? login !== undefined : undefined;
+  const profileQuery = useQuery(profileDetailQueryOptions(profileId));
+  const server = profileQuery.data?.profile.mcpServers.find(
+    (entry) => entry.name === request.server,
+  )?.server;
+  const { loaded, connected } = useMcpConnection(profileId, request.server, server);
+  const done = server !== undefined && loaded ? connected : undefined;
 
   useNotifyWhenCompleted(done, `Connected ${request.server}.`, onComplete);
 
   return (
     <CardShell title={`Connect ${request.server}`} reason={reason} done={done}>
-      <McpConnectForm profileId={profileId} name={request.server} />
+      {server !== undefined ? (
+        <McpConnectForm profileId={profileId} name={request.server} server={server} />
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {profileQuery.data === undefined
+            ? "Loading…"
+            : `This profile has no MCP server named ${request.server} yet.`}
+        </p>
+      )}
     </CardShell>
   );
 }

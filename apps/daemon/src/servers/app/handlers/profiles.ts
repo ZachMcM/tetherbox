@@ -33,8 +33,9 @@ import {
   writeMcpServerFile,
 } from "../../../profiles/files.ts";
 import { toIntegrationSummary, type Starters } from "../../../profiles/starters.ts";
-import { dropMovedMcpLogins } from "../../../credentials/mcp-logins.ts";
+import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
+import type { ProfileSecretStores } from "../../../credentials/secret-store.ts";
 import {
   loadProfile,
   type LoadedProfile,
@@ -61,8 +62,10 @@ export function createProfileHandlers({
   agentRunner,
   cliAuthFlows,
   oauth,
+  profileSecrets,
 }: {
   oauth: OAuthStore;
+  profileSecrets: ProfileSecretStores;
   config: DaemonConfig;
   agentRunner: AgentProcessRunner;
   cliAuthFlows: CliAuthFlows;
@@ -218,7 +221,7 @@ export function createProfileHandlers({
 
       const reloaded = await reloadOrThrow(id);
 
-      await dropMovedMcpLogins(oauth, reloaded);
+      await dropStaleMcpCredentials({ oauth, secrets: profileSecrets(id), profile: reloaded });
 
       return toDetail(reloaded);
     },
@@ -233,6 +236,7 @@ export function createProfileHandlers({
         force: true,
       });
       await oauth.logout(id, mcpSecretKey(name));
+      await profileSecrets(id).delete(mcpSecretKey(name));
 
       return toDetail(await reloadOrThrow(id));
     },

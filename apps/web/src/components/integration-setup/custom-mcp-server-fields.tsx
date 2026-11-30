@@ -3,12 +3,14 @@ import {
   entryNameSchema,
   mcpServerSchema,
   type EntryName,
+  type McpAuthKind,
   type McpServer,
 } from "@tetherbox/core/app";
 import { PlusIcon, ServerIcon, XIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
+import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 
 export interface CustomMcpServer {
   name: EntryName;
@@ -28,11 +30,12 @@ export function CustomMcpServerFields({
 }) {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
+  const [authKind, setAuthKind] = useState<McpAuthKind>("oauth");
   const [error, setError] = useState<string | null>(null);
 
   const add = () => {
     const parsedName = entryNameSchema.safeParse(name.trim().toLowerCase());
-    const parsedServer = mcpServerSchema.safeParse({ url: url.trim() });
+    const parsedServer = mcpServerSchema.safeParse({ url: url.trim(), auth: { kind: authKind } });
 
     if (!parsedName.success) {
       setError("Name it with lowercase letters, numbers, and hyphens.");
@@ -55,6 +58,7 @@ export function CustomMcpServerFields({
     setError(null);
     setName("");
     setUrl("");
+    setAuthKind("oauth");
     onChange([...servers, { name: parsedName.data, server: parsedServer.data }]);
   };
 
@@ -97,6 +101,9 @@ export function CustomMcpServerFields({
           value={url}
           onChange={(event) => setUrl(event.target.value)}
         />
+        <div className="w-56 shrink-0">
+          <McpAuthKindSelect id={`${idPrefix}-mcp-auth`} value={authKind} onChange={setAuthKind} />
+        </div>
         <Button type="button" variant="outline" size="sm" onClick={add}>
           <PlusIcon data-icon="inline-start" />
           <span>Any MCP server</span>

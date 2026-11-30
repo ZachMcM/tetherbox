@@ -5,6 +5,7 @@ import {
   mcpExposureSchema,
   mcpServerSchema,
   type EntryName,
+  type McpAuthKind,
   type McpExposure,
   type McpServer,
   type ProfileDetail,
@@ -16,9 +17,14 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/c
 import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
-import { appClient, expectOk, queryKeys, unwrapJson } from "../../../lib/api.ts";
-import { startersQueryOptions } from "../../../lib/queries.ts";
-import { McpConnectForm, useMcpLogin } from "../../auth-setup/mcp-connect-form.tsx";
+import { appClient, expectOk, unwrapJson } from "../../../lib/api.ts";
+import {
+  deleteSecret,
+  invalidateSecretQueries,
+  startersQueryOptions,
+} from "../../../lib/queries.ts";
+import { McpAuthKindSelect } from "../../auth-setup/mcp-auth-kind-select.tsx";
+import { McpConnectForm, useMcpConnection } from "../../auth-setup/mcp-connect-form.tsx";
 import { AddStarterDialog } from "./add-starter-dialog.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
 
@@ -32,19 +38,19 @@ function McpServerRow({
   onRemoved: (data: { profile: ProfileDetail }) => void;
 }) {
   const queryClient = useQueryClient();
-  const { login, secretKey } = useMcpLogin(profileId, entry.name);
+  const { connected, secretKey } = useMcpConnection(profileId, entry.name, entry.server);
   const [connecting, setConnecting] = useState(false);
 
   const disconnectMutation = useMutation({
     mutationFn: async () =>
-      expectOk(
-        await appClient.profiles[":profileId"].oauth[":target"].$delete({
-          param: { profileId, target: secretKey },
-        }),
-      ),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
-    },
+      entry.server.auth.kind === "api-key"
+        ? deleteSecret({ kind: "profile", profileId }, secretKey)
+        : expectOk(
+            await appClient.profiles[":profileId"].oauth[":target"].$delete({
+              param: { profileId, target: secretKey },
+            }),
+          ),
+    onSuccess: () => invalidateSecretQueries(queryClient, { kind: "profile", profileId }),
   });
 
   const removeMutation = useMutation({
@@ -55,7 +61,7 @@ function McpServerRow({
         }),
       ),
     onSuccess: (data) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
+      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
       onRemoved(data);
     },
   });
@@ -69,7 +75,7 @@ function McpServerRow({
         description={entry.server.description ?? entry.server.url}
         control={
           <div className="flex items-center gap-2">
-            {login !== undefined ? (
+            {connected ? (
               <>
                 <StatusBadge status="success">Connected</StatusBadge>
                 <Button
@@ -99,9 +105,9 @@ function McpServerRow({
           </div>
         }
       />
-      {connecting && login === undefined && (
+      {connecting && !connected && (
         <div className="px-4 pb-3.5">
-          <McpConnectForm profileId={profileId} name={entry.name} />
+          <McpConnectForm profileId={profileId} name={entry.name} server={entry.server} />
         </div>
       )}
       {error !== null && (
@@ -197,6 +203,7 @@ export function AddMcpServerView({
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
   const [exposure, setExposure] = useState<McpExposure>("codemode");
+  const [authKind, setAuthKind] = useState<McpAuthKind>("oauth");
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
@@ -219,6 +226,7 @@ export function AddMcpServerView({
     const parsedName = entryNameSchema.safeParse(name.trim().toLowerCase());
     const parsedServer = mcpServerSchema.safeParse({
       url: url.trim(),
+      auth: { kind: authKind },
       exposure,
       ...(description.trim() !== "" && { description: description.trim() }),
     });
@@ -244,7 +252,7 @@ export function AddMcpServerView({
       <SectionHeader
         onBack={onClose}
         title="Add remote MCP server"
-        description="Tetherbox signs in with OAuth and keeps the token in the daemon. Agent runs reach the server through the secret proxy."
+        description="The daemon keeps the server's token or API key, and agent runs reach the server through the secret proxy, so the credential never reaches the agent."
       />
       <form onSubmit={handleSubmit} className="space-y-3">
         <Field>
@@ -278,6 +286,10 @@ export function AddMcpServerView({
             value={description}
             onChange={(event) => setDescription(event.target.value)}
           />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="mcp-auth">Authentication</FieldLabel>
+          <McpAuthKindSelect id="mcp-auth" value={authKind} onChange={setAuthKind} />
         </Field>
         <Field>
           <FieldLabel htmlFor="mcp-exposure">Tool exposure</FieldLabel>

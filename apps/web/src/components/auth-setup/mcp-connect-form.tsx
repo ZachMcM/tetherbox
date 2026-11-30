@@ -1,31 +1,85 @@
-import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { mcpSecretKey, type EntryName } from "@tetherbox/core/app";
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  mcpClientSecretKeys,
+  mcpSecretKey,
+  type EntryName,
+  type McpServer,
+  type SecretListEntry,
+  type VmSecretBinding,
+} from "@tetherbox/core/app";
 import { LinkIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
-import { FieldError } from "@tetherbox/ui/components/field";
+import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
+import { Input } from "@tetherbox/ui/components/input";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
-import { profileOAuthLoginsQueryOptions } from "../../lib/queries.ts";
+import {
+  deleteSecret,
+  invalidateSecretQueries,
+  profileOAuthLoginsQueryOptions,
+  putVmSecret,
+  secretListQueryOptions,
+  secretsQueryOptions,
+} from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
+import { OAuthRedirectUriField } from "./oauth-preset-forms.tsx";
 import { SameAccountShortcut } from "./same-account-shortcut.tsx";
+import { SecretValueForm } from "./secret-value-form.tsx";
 
-export function useMcpLogin(profileId: string, name: EntryName) {
+function serverHost(server: McpServer): string {
+  return new URL(server.url).hostname;
+}
+
+function isPinnedTo(entry: SecretListEntry | undefined, host: string): boolean {
+  return entry?.binding.kind === "proxy" && entry.binding.domains.includes(host);
+}
+
+export function useMcpConnection(
+  profileId: string,
+  name: EntryName,
+  server: McpServer | undefined,
+) {
+  const isApiKey = server?.auth.kind === "api-key";
   const loginsQuery = useQuery({
     ...profileOAuthLoginsQueryOptions(profileId),
+    enabled: server !== undefined && !isApiKey,
     refetchOnWindowFocus: "always",
   });
+  const secretsQuery = useQuery({
+    ...secretListQueryOptions({ kind: "profile", profileId }),
+    enabled: isApiKey,
+  });
+  const secretKey = mcpSecretKey(name);
+
+  if (server === undefined) {
+    return { loaded: false, connected: false, secretKey };
+  }
+
+  if (isApiKey) {
+    const secrets = secretsQuery.data?.secrets;
+
+    return {
+      loaded: secrets !== undefined,
+      connected: isPinnedTo(
+        secrets?.find((entry) => entry.key === secretKey),
+        serverHost(server),
+      ),
+      secretKey,
+    };
+  }
+
   const logins = loginsQuery.data?.logins;
 
   return {
     loaded: logins !== undefined,
-    login: logins !== undefined ? findMcpLogin(logins, name) : undefined,
-    secretKey: mcpSecretKey(name),
+    connected: logins !== undefined && findMcpLogin(logins, name) !== undefined,
+    secretKey,
   };
 }
 
-export function McpConnectForm({ profileId, name }: { profileId: string; name: EntryName }) {
+function McpSignInButton({ profileId, name }: { profileId: string; name: EntryName }) {
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: async () =>
@@ -42,10 +96,6 @@ export function McpConnectForm({ profileId, name }: { profileId: string; name: E
 
   return (
     <div className="space-y-2.5">
-      <SameAccountShortcut
-        profileId={profileId}
-        credential={{ kind: "oauth", key: mcpSecretKey(name) }}
-      />
       <Button
         type="button"
         size="sm"
@@ -59,6 +109,157 @@ export function McpConnectForm({ profileId, name }: { profileId: string; name: E
       </Button>
       {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
       {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
+    </div>
+  );
+}
+
+function McpAppCredentialsForm({
+  name,
+  host,
+  onSaved,
+}: {
+  name: EntryName;
+  host: string;
+  onSaved: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const keys = mcpClientSecretKeys(name);
+  const [clientId, setClientId] = useState("");
+  const [clientSecret, setClientSecret] = useState("");
+  const binding: VmSecretBinding = { kind: "mcp-client", host };
+
+  const mutation = useMutation({
+    mutationFn: async ({ id, secret }: { id: string; secret: string }) => {
+      await putVmSecret({ key: keys.clientId, value: id, binding });
+
+      if (secret !== "") {
+        await putVmSecret({ key: keys.clientSecret, value: secret, binding });
+      } else {
+        await deleteSecret({ kind: "vm" }, keys.clientSecret);
+      }
+    },
+    onSuccess: () => {
+      invalidateSecretQueries(queryClient, { kind: "vm" });
+      onSaved();
+    },
+  });
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    mutation.mutate({ id: clientId.trim(), secret: clientSecret.trim() });
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-2.5">
+      <p className="text-xs text-muted-foreground">
+        This server at <code className="font-mono">{host}</code> needs an OAuth app you register
+        with the vendor. Add the redirect URI below to the app, then save its credentials. They are
+        stored VM-wide and are only ever sent to {host}.
+      </p>
+      <OAuthRedirectUriField />
+      <Field>
+        <FieldLabel htmlFor={`${name}-client-id`} className="text-xs font-normal">
+          Client ID
+        </FieldLabel>
+        <Input
+          id={`${name}-client-id`}
+          value={clientId}
+          onChange={(event) => setClientId(event.target.value)}
+          required
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor={`${name}-client-secret`} className="text-xs font-normal">
+          Client secret (if the app has one)
+        </FieldLabel>
+        <Input
+          id={`${name}-client-secret`}
+          type="password"
+          value={clientSecret}
+          onChange={(event) => setClientSecret(event.target.value)}
+        />
+      </Field>
+      {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
+      <Button type="submit" size="sm" disabled={mutation.isPending || clientId.trim() === ""}>
+        {mutation.isPending ? "Saving…" : "Save app credentials"}
+      </Button>
+    </form>
+  );
+}
+
+function McpAppSignIn({
+  profileId,
+  name,
+  server,
+}: {
+  profileId: string;
+  name: EntryName;
+  server: McpServer;
+}) {
+  const host = serverHost(server);
+  const keys = mcpClientSecretKeys(name);
+  const vmSecretsQuery = useQuery(secretsQueryOptions);
+  const [editing, setEditing] = useState(false);
+  const saved = vmSecretsQuery.data?.secrets.some(
+    (entry) =>
+      entry.key === keys.clientId &&
+      entry.binding.kind === "mcp-client" &&
+      entry.binding.host === host,
+  );
+
+  if (saved === undefined) {
+    return null;
+  }
+
+  if (!saved || editing) {
+    return <McpAppCredentialsForm name={name} host={host} onSaved={() => setEditing(false)} />;
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <McpSignInButton profileId={profileId} name={name} />
+      <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
+        Change OAuth app credentials
+      </Button>
+    </div>
+  );
+}
+
+export function McpConnectForm({
+  profileId,
+  name,
+  server,
+}: {
+  profileId: string;
+  name: EntryName;
+  server: McpServer;
+}) {
+  const secretKey = mcpSecretKey(name);
+
+  if (server.auth.kind === "api-key") {
+    return (
+      <div className="space-y-2.5">
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "secret", key: secretKey }}
+        />
+        <SecretValueForm
+          profileId={profileId}
+          secretKey={secretKey}
+          binding={{ kind: "proxy", domains: [serverHost(server)], inject: { kind: "bearer" } }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      <SameAccountShortcut profileId={profileId} credential={{ kind: "oauth", key: secretKey }} />
+      {server.auth.kind === "oauth-client" ? (
+        <McpAppSignIn profileId={profileId} name={name} server={server} />
+      ) : (
+        <McpSignInButton profileId={profileId} name={name} />
+      )}
     </div>
   );
 }

@@ -64,7 +64,7 @@ export function createOAuthHandlers({
 
       return oauth.startWebMcpLogin(
         profileId,
-        { name, url: server.url },
+        { name, url: server.url, auth: server.auth },
         `${origin}/api/oauth/callback`,
       );
     },

@@ -14,7 +14,7 @@ import { DaemonEventBus } from "./events.ts";
 import { startInternalServer } from "./servers/internal/server.ts";
 import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
-import { dropMovedMcpLogins } from "./credentials/mcp-logins.ts";
+import { dropStaleMcpCredentials } from "./credentials/mcp-logins.ts";
 import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
@@ -113,9 +113,11 @@ export async function serveDaemon(
     async onProfileReloaded(profile) {
       const issues = scheduler.sync(profile);
 
-      await dropMovedMcpLogins(oauth, profile).catch((error: unknown) => {
-        console.warn(`could not check MCP logins for profile ${profile.id}`, error);
-      });
+      await dropStaleMcpCredentials({ oauth, secrets: profileSecrets(profile.id), profile }).catch(
+        (error: unknown) => {
+          console.warn(`could not check MCP credentials for profile ${profile.id}`, error);
+        },
+      );
 
       return issues;
     },

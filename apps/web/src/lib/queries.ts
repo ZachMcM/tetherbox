@@ -5,6 +5,7 @@ import type {
   ProfileSummary,
   SecretKey,
   SecretListEntry,
+  VmSecretBinding,
 } from "@tetherbox/core/app";
 import { appClient, expectOk, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
 import { seedCliInstallJobs } from "./live/cli-store.ts";
@@ -26,6 +27,14 @@ export const profilesQueryOptions = queryOptions({
 
 export function useProfileSummary(profileId: ProfileId): ProfileSummary | undefined {
   return useQuery(profilesQueryOptions).data?.profiles.find((profile) => profile.id === profileId);
+}
+
+export function profileDetailQueryOptions(profileId: string) {
+  return queryOptions({
+    queryKey: queryKeys.profile(profileId),
+    queryFn: async () =>
+      unwrapJson(await appClient.profiles[":profileId"].$get({ param: { profileId } })),
+  });
 }
 
 export const startersQueryOptions = queryOptions({
@@ -122,8 +131,19 @@ export async function putSecret(
     throw new Error("VM-wide secrets are daemon-only. Add proxy secrets to a profile.");
   }
 
+  await putVmSecret({ key, value, binding });
+}
+
+export async function putVmSecret(input: {
+  key: string;
+  value: string;
+  binding: VmSecretBinding;
+}): Promise<void> {
   await unwrapJson(
-    await appClient.secrets[":key"].$put({ param: { key }, json: { value, binding } }),
+    await appClient.secrets[":key"].$put({
+      param: { key: input.key },
+      json: { value: input.value, binding: input.binding },
+    }),
   );
 }
 

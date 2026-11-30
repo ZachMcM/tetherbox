@@ -22,6 +22,12 @@ export const proxySecretBindingSchema = z.object({
   inject: secretInjectionSchema,
 });
 
+/** An OAuth app's client credentials, which the daemon sends only to this MCP server host. */
+export const mcpClientSecretBindingSchema = z.object({
+  kind: z.literal("mcp-client"),
+  host: hostnameSchema,
+});
+
 export const secretBindingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("daemon") }),
   proxySecretBindingSchema,
@@ -29,6 +35,7 @@ export const secretBindingSchema = z.discriminatedUnion("kind", [
     kind: z.literal("llm"),
     provider: llmProviderSchema,
   }),
+  mcpClientSecretBindingSchema,
 ]);
 export type SecretBinding = z.infer<typeof secretBindingSchema>;
 export type SecretKind = SecretBinding["kind"];
@@ -42,6 +49,7 @@ export type ProfileSecretBinding = z.infer<typeof profileSecretBindingSchema>;
 export const vmSecretBindingSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("daemon") }),
   z.object({ kind: z.literal("llm"), provider: llmProviderSchema }),
+  mcpClientSecretBindingSchema,
 ]);
 export type VmSecretBinding = z.infer<typeof vmSecretBindingSchema>;
 

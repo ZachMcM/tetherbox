@@ -25,6 +25,7 @@ Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or serve
    - `description` is one sentence. It lists the server in the system prompt and ranks its tools in `searchTools()`.
    - `exposure` is `codemode` (the default), `deferred`, `direct`, or `hidden`. Keep `codemode` unless the user asks otherwise.
    - `toolExposure` optionally overrides single tools by name or `*` pattern, for example `{ "delete_*": "hidden" }`.
+   - `auth` says how the server authenticates. Leave it out (or use `{ "kind": "oauth" }`) when the server lets clients register themselves; check its `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` when it only accepts an OAuth app the user registers with the vendor, such as Slack; the sign-in card collects the app's client ID and secret. Use `{ "kind": "api-key" }` when it takes a token as a bearer header; the card collects the key.
 
 2. Call `validate_profile`.
 3. Call `request_auth` with kind `mcp` and `server` set to `<name>`, then end your turn. The user signs in from the card, and the daemon stores the token for this profile.
@@ -34,6 +35,6 @@ The server's tools load at the start of the next turn as `mcp__<name>__<tool>`. 
 ## When calls fail
 
 - If a server's tools fail with 401 or the server shows as needing sign-in, call `request_auth` with kind `mcp` for it again.
-- If the vendor's authorization server rejects dynamic client registration, the server cannot be used yet. Tell the user and fall back to a module or CLI skill.
+- If sign-in fails because the server rejects client registration, switch `auth` to `oauth-client` and call `request_auth` again.
 
 Remove a server by deleting `mcp/<name>.json`. The user can disconnect it or remove it from profile settings.

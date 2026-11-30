@@ -6,6 +6,7 @@ import {
   getOAuthPreset,
   getOAuthProvider,
   hostnameSchema,
+  mcpClientSecretKeys,
   mcpSecretKey,
   oauthPresetSchema,
   oauthProviderSchema,
@@ -14,6 +15,7 @@ import {
   secretKeySchema,
   type CustomOAuthLoginInput,
   type EntryName,
+  type McpAuth,
   type OAuthPresetId,
   type OAuthProviderId,
   type OAuthScopeMode,
@@ -38,7 +40,7 @@ import {
   type McpAuthState,
 } from "./mcp-oauth.ts";
 import { profileCredentialsDir } from "./profile-credentials.ts";
-import type { SecretStore } from "./secret-store.ts";
+import type { SecretStore, StoredSecret } from "./secret-store.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 
@@ -94,6 +96,7 @@ interface PendingMcpLogin {
   readonly serverUrl: string;
   readonly redirectUri: string;
   readonly auth: McpAuthState;
+  readonly usesAppClient: boolean;
   readonly expiresAt: number;
 }
 
@@ -116,6 +119,40 @@ function mcpCredential(
     ...(tokens.scope !== undefined && { scope: tokens.scope }),
     expiresAt: expiresAtFor(tokens),
   };
+}
+
+async function registeredMcpClient(
+  vmSecrets: SecretStore,
+  server: { name: EntryName; url: string; auth: McpAuth },
+): Promise<OAuthClientInformationMixed | undefined> {
+  switch (server.auth.kind) {
+    case "oauth":
+      return undefined;
+    case "api-key":
+      throw new RpcError(400, `MCP server "${server.name}" uses an API key, not a sign-in`);
+    case "oauth-client": {
+      const host = new URL(server.url).hostname;
+      const keys = mcpClientSecretKeys(server.name);
+      const forThisHost = (secret: StoredSecret | undefined) =>
+        secret?.binding.kind === "mcp-client" && secret.binding.host === host ? secret : undefined;
+      const clientId = forThisHost(await vmSecrets.get(keys.clientId));
+      const clientSecret = forThisHost(await vmSecrets.get(keys.clientSecret));
+
+      if (clientId === undefined) {
+        throw new RpcError(400, `Save the OAuth app's client ID for ${host} first.`);
+      }
+
+      return {
+        client_id: clientId.value,
+        ...(clientSecret !== undefined && { client_secret: clientSecret.value }),
+      };
+    }
+    default: {
+      const exhaustive: never = server.auth;
+
+      return exhaustive;
+    }
+  }
 }
 
 function mcpClient(credential: McpOAuthCredential): OAuthClientInformationMixed {
@@ -215,7 +252,7 @@ export interface OAuthStore {
   ): Promise<{ authorizationUrl: string }>;
   startWebMcpLogin(
     profileId: ProfileId,
-    server: { name: EntryName; url: string },
+    server: { name: EntryName; url: string; auth: McpAuth },
     redirectUri: string,
   ): Promise<{ authorizationUrl: string }>;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
@@ -523,6 +560,15 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
       auth: pending.auth,
       code: callback.code,
       iss: callback.iss ?? undefined,
+    }).catch((error: unknown) => {
+      if (!pending.usesAppClient) {
+        throw error;
+      }
+
+      throw new Error(
+        `The server refused the sign-in. Check the OAuth app's client ID and secret in Tetherbox, then sign in again. (${error instanceof Error ? error.message : String(error)})`,
+        { cause: error },
+      );
     });
     const credential = mcpCredential(
       {
@@ -622,6 +668,7 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
         serverUrl: server.url,
         redirectUrl: redirectUri,
         state,
+        client: await registeredMcpClient(vmSecrets, server),
       });
 
       mcpFlows.set(state, {
@@ -630,6 +677,7 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
         serverUrl: server.url,
         redirectUri,
         auth,
+        usesAppClient: server.auth.kind === "oauth-client",
         expiresAt: Date.now() + OAUTH_LOGIN_TIMEOUT_MS,
       });
 
