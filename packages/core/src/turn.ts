@@ -3,7 +3,7 @@ import { MAX_ATTACHMENTS_PER_MESSAGE, turnAttachmentSchema } from "./attachments
 import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { turnModelAuthSchema } from "./llm-auth.ts";
 import { pollOutcomeStatusSchema } from "./poll.ts";
-import { modelSelectionSchema } from "./profile.ts";
+import { modelSelectionSchema, timezoneSchema } from "./profile.ts";
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -37,6 +37,22 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
 ]);
 export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
 
+const CURRENT_TIME_LINE = /^Current time: [^\n]*\n\n/;
+
+export function formatCurrentTime(now: Date, timeZone: string): string {
+  const formatted = new Intl.DateTimeFormat("en-US", {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone,
+  }).format(now);
+
+  return `Current time: ${formatted} (${timeZone})`;
+}
+
+export function stripCurrentTime(prompt: string): string {
+  return prompt.replace(CURRENT_TIME_LINE, "");
+}
+
 export const sessionLeafSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("root") }),
   z.object({ kind: z.literal("entry"), entryId: z.string().min(1) }),
@@ -55,6 +71,7 @@ export const turnInputSchema = z.object({
   modelAuth: turnModelAuthSchema,
   trigger: turnTriggerSchema,
   leaf: sessionLeafSchema.nullable(),
+  timezone: timezoneSchema,
 });
 export type TurnInput = z.infer<typeof turnInputSchema>;
 

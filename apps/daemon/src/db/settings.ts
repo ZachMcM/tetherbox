@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
   modelSelectionSchema,
+  timezoneSchema,
   type AppSettings,
   type UpdateAppSettingsInput,
 } from "@tetherbox/core";
@@ -39,7 +40,18 @@ export class AppSettingsTable {
       fallback: false,
     });
 
-    return { defaultModel, onboardingCompleted };
+    const timezone = parseJsonColumn({
+      column: "app_settings.timezone",
+      schema: timezoneSchema.nullable(),
+      raw: map.get("timezone"),
+      fallback: null,
+    });
+
+    return { defaultModel, onboardingCompleted, timezone };
+  }
+
+  userTimezone(): string {
+    return this.get().timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   update(input: UpdateAppSettingsInput): AppSettings {
@@ -58,6 +70,10 @@ export class AppSettingsTable {
 
     if (input.onboardingCompleted !== undefined) {
       upsert.run("onboarding_completed", JSON.stringify(input.onboardingCompleted), now);
+    }
+
+    if (input.timezone !== undefined) {
+      upsert.run("timezone", JSON.stringify(input.timezone), now);
     }
 
     return this.get();

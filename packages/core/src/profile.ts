@@ -94,6 +94,16 @@ export function jobPath(job: { kind: JobKind; name: string }) {
   return `${jobKindDirs[job.kind]}/${job.name}.json` as const;
 }
 
+function isTimeZone(value: string): boolean {
+  try {
+    return new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone !== "";
+  } catch {
+    return false;
+  }
+}
+
+export const timezoneSchema = z.string().refine(isTimeZone, "Unknown IANA time zone");
+
 export const cronJobSchema = z.object({
   schedule: z.string().min(1),
   timezone: z.string().min(1).optional(),

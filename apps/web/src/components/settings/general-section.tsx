@@ -1,9 +1,10 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { EyeIcon, LayersIcon, LogOutIcon, Minimize2Icon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Tabs, TabsList, TabsTrigger } from "@tetherbox/ui/components/tabs";
 import { FieldError } from "@tetherbox/ui/components/field";
+import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
 import { ToggleGroup, ToggleGroupItem } from "@tetherbox/ui/components/toggle-group";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
@@ -11,6 +12,8 @@ import {
   type SendShortcut,
   type TranscriptVerbosity,
 } from "../../lib/preferences.ts";
+import { appSettingsQueryOptions } from "../../lib/queries.ts";
+import { browserTimezone, useUpdateTimezone } from "../../lib/timezone.ts";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
 const VERBOSITY_OPTIONS = [
@@ -44,6 +47,33 @@ const SHORTCUT_OPTIONS = [
   { value: "mod-enter", label: "Cmd+Enter" },
 ] as const satisfies readonly { value: SendShortcut; label: string }[];
 
+function TimezoneSelect() {
+  const settingsQuery = useQuery(appSettingsQueryOptions);
+  const updateTimezone = useUpdateTimezone();
+  const timezone = settingsQuery.data?.timezone ?? browserTimezone();
+  const timezones = Intl.supportedValuesOf("timeZone");
+  const options = timezones.includes(timezone) ? timezones : [timezone, ...timezones];
+
+  return (
+    <div className="space-y-1">
+      <NativeSelect
+        size="sm"
+        aria-label="Timezone"
+        value={timezone}
+        disabled={updateTimezone.isPending}
+        onChange={(event) => updateTimezone.mutate(event.target.value)}
+      >
+        {options.map((option) => (
+          <NativeSelectOption key={option} value={option}>
+            {option}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      {updateTimezone.error !== null && <FieldError>{updateTimezone.error.message}</FieldError>}
+    </div>
+  );
+}
+
 export function GeneralSection({
   onLogout,
   loggingOut,
@@ -71,8 +101,16 @@ export function GeneralSection({
     <div className="space-y-6">
       <SectionHeader
         title="General"
-        description="Configure transcript verbosity, composer shortcuts, guided setup, and browser session."
+        description="Configure your timezone, transcript verbosity, composer shortcuts, guided setup, and browser session."
       />
+
+      <SettingGroup title="Time">
+        <SettingRow
+          title="Timezone"
+          description="The assistant and cron jobs without their own timezone use this."
+          control={<TimezoneSelect />}
+        />
+      </SettingGroup>
 
       <section className="space-y-2.5">
         <h3 className="text-sm font-medium">Transcript verbosity</h3>

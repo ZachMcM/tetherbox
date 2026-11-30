@@ -478,6 +478,7 @@ export class TurnRunner {
           modelAuth,
           trigger,
           leaf,
+          timezone: this.#deps.settings.userTimezone(),
         },
         {
           signal: controller.signal,
