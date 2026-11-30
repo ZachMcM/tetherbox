@@ -49,7 +49,7 @@ function LlmApiKeyForm({
   const [apiKeyValue, setApiKeyValue] = useState("");
   const targetApiKeyName = boundApiKey ?? defaultLlmKey(provider);
 
-  const invalidate = () => invalidateSecretQueries(queryClient);
+  const invalidate = () => invalidateSecretQueries(queryClient, { kind: "vm" });
 
   const saveMutation = useMutation({
     mutationFn: async () =>

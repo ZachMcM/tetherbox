@@ -9,10 +9,10 @@ Use `gh` through bash for GitHub repositories, issues, pull requests, and CI che
 
 ## Auth
 
-`gh` stores its own credentials in the `tetherbox-agent` user's home directory, not in the daemon's secret store.
+`gh` stores its own credentials in this profile's home directory, not in the daemon's secret store. Each profile signs in separately.
 
 - Check auth with `gh auth status`.
-- If `gh` is not installed, not logged in, or scopes are missing, never ask for a GitHub token in chat. Tell the user to install or sign in to GitHub CLI in Tetherbox Settings -> CLI tools.
+- If `gh` is not installed, not logged in, or scopes are missing, never ask for a GitHub token in chat. Call `request_auth` with kind `cli-login` for `gh` instead.
 
 ## Common commands
 

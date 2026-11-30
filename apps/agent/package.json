@@ -18,6 +18,7 @@
   "dependencies": {
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-coding-agent": "catalog:",
+    "@earendil-works/pi-mcp": "catalog:",
     "@mozilla/readability": "catalog:",
     "@tetherbox/core": "workspace:*",
     "agent-browser": "catalog:",

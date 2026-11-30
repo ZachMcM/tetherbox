@@ -3,6 +3,7 @@ import { browserLoginUrlSchema, browserViewportSchema } from "../../browser.ts";
 import {
   attachmentIdSchema,
   profileIdSchema,
+  secretKeySchema,
   type BrowserSignInId,
   type EntryName,
   type ProfileId,
@@ -28,8 +29,9 @@ import {
   type Webhook,
 } from "../../profile.ts";
 import type { Integration, IntegrationSource } from "../../integration.ts";
+import type { McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
-import { secretBindingSchema } from "../../secrets.ts";
+import { profileSecretBindingSchema, vmSecretBindingSchema } from "../../secrets.ts";
 
 export const createProfileInputSchema = profileConfigSchema.extend({
   id: profileIdSchema,
@@ -100,11 +102,17 @@ export const updateAppSettingsInputSchema = z.object({
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;
 
-export const setSecretInputSchema = z.object({
+export const setVmSecretInputSchema = z.object({
   value: z.string().trim().min(1),
-  binding: secretBindingSchema,
+  binding: vmSecretBindingSchema,
 });
-export type SetSecretInput = z.infer<typeof setSecretInputSchema>;
+export type SetVmSecretInput = z.infer<typeof setVmSecretInputSchema>;
+
+export const setProfileSecretInputSchema = z.object({
+  value: z.string().trim().min(1),
+  binding: profileSecretBindingSchema,
+});
+export type SetProfileSecretInput = z.infer<typeof setProfileSecretInputSchema>;
 
 export const startPresetOAuthInputSchema = z.object({
   scopeMode: oauthScopeModeSchema.optional(),
@@ -172,6 +180,12 @@ export interface ProfileDetail extends ProfileRecord {
   reminders: ScheduledReminder[];
   issues: ProfileIssue[];
   integrationUpdates: string[];
+  mcpServers: ProfileMcpServerSummary[];
+}
+
+export interface ProfileMcpServerSummary {
+  name: EntryName;
+  server: McpServer;
 }
 
 export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {
@@ -261,3 +275,16 @@ export type LlmOAuthFlowState =
   | (LlmOAuthFlowBase & { status: "pending" | "completed"; prompt: null; error: null })
   | (LlmOAuthFlowBase & { status: "waiting_input"; prompt: LlmOAuthFlowPrompt; error: null })
   | (LlmOAuthFlowBase & { status: "failed" | "cancelled"; prompt: null; error: string });
+
+export const credentialRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("secret"), key: secretKeySchema }),
+  z.object({ kind: z.literal("oauth"), key: secretKeySchema }),
+  z.object({ kind: z.literal("cli"), integrationId: z.string().min(1) }),
+]);
+export type CredentialRef = z.infer<typeof credentialRefSchema>;
+
+export const copyCredentialInputSchema = z.object({
+  from: profileIdSchema,
+  credential: credentialRefSchema,
+});
+export type CopyCredentialInput = z.infer<typeof copyCredentialInputSchema>;

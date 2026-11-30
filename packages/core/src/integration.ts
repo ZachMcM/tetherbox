@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mcpServerSchema } from "./mcp.ts";
 import { secretKeySchema, type ProfileId } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
@@ -66,6 +67,18 @@ export type IntegrationSecret = z.infer<typeof integrationSecretSchema>;
 
 const commandSchema = z.tuple([z.string().min(1)], z.string());
 
+const homeRelativePathSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
+  .refine(
+    (path) => !path.split("/").some((segment) => segment === ".." || segment === "."),
+    "must name a path inside HOME",
+  )
+  .refine(
+    (path) => path !== ".ssh" && !path.startsWith(".ssh/"),
+    "~/.ssh is shared by every profile",
+  );
+
 export const integrationConnectionCheckSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("command"),
@@ -93,6 +106,7 @@ export const integrationCliSchema = z.object({
     .object({
       checkCommand: commandSchema.optional(),
       loginCommand: commandSchema,
+      configPaths: z.array(homeRelativePathSchema).nonempty().optional(),
     })
     .optional(),
 });
@@ -112,6 +126,7 @@ export const integrationSchema = z
     secrets: z.array(integrationSecretSchema).default([]),
     oauthPreset: oauthPresetSchema.optional(),
     cli: integrationCliSchema.optional(),
+    mcpServer: mcpServerSchema.optional(),
     configFields: z.array(integrationConfigFieldSchema).default([]),
     connectionCheck: integrationConnectionCheckSchema.optional(),
     setupNote: z.string().min(1).optional(),

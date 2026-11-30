@@ -1,5 +1,7 @@
 import {
   formatSecretInjection,
+  mcpSecretKey,
+  type EntryName,
   type LlmProvider,
   type LlmProviderStatus,
   type OAuthPresetId,
@@ -31,6 +33,19 @@ export function findPresetLogin(
 ): PresetLogin | undefined {
   return logins.find(
     (entry): entry is PresetLogin => entry.kind === "preset" && entry.preset === presetId,
+  );
+}
+
+export type McpLogin = Extract<OAuthStatusEntry, { kind: "mcp" }>;
+
+export function findMcpLogin(
+  logins: readonly OAuthStatusEntry[],
+  name: EntryName,
+): McpLogin | undefined {
+  const secretKey = mcpSecretKey(name);
+
+  return logins.find(
+    (entry): entry is McpLogin => entry.kind === "mcp" && entry.secretKey === secretKey,
   );
 }
 

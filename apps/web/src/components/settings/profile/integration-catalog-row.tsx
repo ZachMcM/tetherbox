@@ -97,6 +97,7 @@ export function IntegrationCatalogRow({
     hasConfigFields ||
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
+    integration.mcpServer !== undefined ||
     integration.cli !== undefined ||
     integration.setupNote !== undefined;
 
@@ -241,6 +242,7 @@ export function IntegrationCatalogRow({
           )}
 
           <IntegrationVmSetupPanels
+            profileId={profile.id}
             integration={integration}
             readiness={readiness}
             integrationConfig={effectiveIntegrationConfig}

@@ -131,6 +131,7 @@ export function IntegrationSetupCard({
         )}
 
         <IntegrationVmSetupPanels
+          profileId={undefined}
           integration={integration}
           readiness={readiness}
           integrationConfig={integrationConfig}

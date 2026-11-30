@@ -6,7 +6,6 @@ import {
   type IntegrationConfig,
   type IntegrationSecret,
 } from "@tetherbox/core/app";
-import { Badge } from "@tetherbox/ui/components/badge";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
@@ -16,6 +15,7 @@ import {
   type PresetLogin,
 } from "../../lib/auth-status.ts";
 import { OAuthPresetConnectForm, OAuthPresetCredentialsForm } from "./oauth-preset-forms.tsx";
+import { SameAccountShortcut } from "./same-account-shortcut.tsx";
 import { SecretValueForm, type SecretValueBinding } from "./secret-value-form.tsx";
 
 function domainFromIntegrationConfig(
@@ -69,11 +69,13 @@ function integrationSecretBinding(secret: IntegrationSecret, domain: string): Se
 }
 
 export function IntegrationSecretInlineCard({
+  profileId,
   secret,
   integrationConfig,
   isConfigured,
   showStatusBadge = true,
 }: {
+  profileId: string;
   secret: IntegrationSecret;
   integrationConfig: IntegrationConfig;
   isConfigured: boolean;
@@ -90,10 +92,7 @@ export function IntegrationSecretInlineCard({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-semibold">{secret.key}</span>
-            <Badge variant="attribute">VM-wide</Badge>
-          </div>
+          <span className="font-mono text-xs font-semibold">{secret.key}</span>
           <div className="mt-0.5 text-xs text-muted-foreground">
             {describeIntegrationSecretBinding(secret, domain)}
           </div>
@@ -107,7 +106,18 @@ export function IntegrationSecretInlineCard({
       </div>
 
       {!isConfigured && (
-        <SecretValueForm secretKey={secret.key} binding={integrationSecretBinding(secret, domain)}>
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "secret", key: secret.key }}
+        />
+      )}
+
+      {!isConfigured && (
+        <SecretValueForm
+          profileId={profileId}
+          secretKey={secret.key}
+          binding={integrationSecretBinding(secret, domain)}
+        >
           {secret.kind === "prompt-domain" && (
             <Field>
               <FieldLabel
@@ -132,11 +142,13 @@ export function IntegrationSecretInlineCard({
 }
 
 export function OAuthPresetInlineCard({
+  profileId,
   preset,
   activeLogin,
   credentialsHandledExternally = false,
   showStatusBadge = true,
 }: {
+  profileId: string;
   preset: OAuthPresetSummary;
   activeLogin?: PresetLogin | undefined;
   credentialsHandledExternally?: boolean;
@@ -148,10 +160,7 @@ export function OAuthPresetInlineCard({
     <div className="space-y-2.5">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold">{preset.label} OAuth</span>
-            <Badge variant="attribute">VM-wide</Badge>
-          </div>
+          <span className="text-xs font-semibold">{preset.label} OAuth</span>
           <div className="mt-0.5 text-xs text-muted-foreground">
             {describePresetLogin(preset, activeLogin)}
           </div>
@@ -166,9 +175,16 @@ export function OAuthPresetInlineCard({
           ))}
       </div>
 
+      {!connected && (
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "oauth", key: preset.secretKey }}
+        />
+      )}
+
       {!connected &&
         (preset.hasClientCredentials ? (
-          <OAuthPresetConnectForm preset={preset} />
+          <OAuthPresetConnectForm profileId={profileId} preset={preset} />
         ) : credentialsHandledExternally ? (
           <p className="text-xs text-muted-foreground">
             Save the shared OAuth client credentials above to authorize.

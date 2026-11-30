@@ -3,7 +3,7 @@ import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import type { LlmOAuth } from "../../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
-import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { ProfileSecretStores, SecretStore } from "../../../credentials/secret-store.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
@@ -19,6 +19,7 @@ export interface InternalHandlerDeps {
   profilesDir: string;
   registry: ProfileRegistry;
   secrets: SecretStore;
+  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
   turns: TurnRunner;

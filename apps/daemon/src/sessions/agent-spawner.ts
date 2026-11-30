@@ -1,8 +1,7 @@
 import { spawn } from "node:child_process";
 import {
   AGENT_SYSTEM_PATH,
-  buildAgentSudoCommand,
-  localAgentPath,
+  buildAgentCommand,
   turnStreamEventSchema,
   type TurnInput,
   type TurnStreamEvent,
@@ -12,20 +11,6 @@ import type { DaemonConfig } from "../config.ts";
 export interface RunAgentOptions {
   onEvent?(event: TurnStreamEvent): void;
   signal?: AbortSignal;
-}
-
-function agentCommand(agent: DaemonConfig["agent"]): readonly [string, string[]] {
-  if (agent.user === undefined) {
-    return [process.execPath, [agent.entry]];
-  }
-
-  // TODO: Install a sudoers rule letting the daemon user run only this command as the agent user,
-  // or switch to `systemd-run --uid` so a run gets its own cgroup with memory and CPU limits.
-  return buildAgentSudoCommand({
-    user: agent.user,
-    command: [process.execPath, agent.entry],
-    nonInteractive: true,
-  });
 }
 
 function isBrokenPipeError(error: unknown): boolean {
@@ -45,10 +30,16 @@ export function runAgent(
   input: TurnInput,
   options?: RunAgentOptions,
 ): Promise<void> {
-  const [command, args] = agentCommand(agent);
+  // TODO: Install a sudoers rule letting the daemon user run only this command as the agent user,
+  // or switch to `systemd-run --uid` so a run gets its own cgroup with memory and CPU limits.
+  const [command, args] = buildAgentCommand({
+    user: agent.user,
+    profileId: input.profileId,
+    command: [process.execPath, agent.entry],
+  });
   const child = spawn(command, args, {
     env: {
-      PATH: agent.user === undefined ? localAgentPath(process.env.HOME) : AGENT_SYSTEM_PATH,
+      PATH: AGENT_SYSTEM_PATH,
       LANG: "C.UTF-8",
       ...(agent.user === undefined && { HOME: process.env.HOME }),
     },

@@ -2,6 +2,7 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
 import { profileEntryParam, profileIdParam, profileIntegrationParam } from "../../params.ts";
+import { mcpServerSchema, type McpServer } from "../../../mcp.ts";
 import {
   copyIntegrationInputSchema,
   enableIntegrationInputSchema,
@@ -27,6 +28,8 @@ export interface ProfileHandlers {
   enableIntegration(id: ProfileId, input: EnableIntegrationInput): Promise<ProfileDetail>;
   updateIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
   removeIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
+  saveMcpServer(id: ProfileId, name: EntryName, server: McpServer): Promise<ProfileDetail>;
+  removeMcpServer(id: ProfileId, name: EntryName): Promise<ProfileDetail>;
   cancelPollJob(id: ProfileId, name: EntryName): { cancelled: boolean };
   cancelReminder(id: ProfileId, name: EntryName): { cancelled: boolean };
 }
@@ -54,6 +57,24 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
       await handlers.delete(c.req.valid("param").profileId);
 
       return c.body(null, 204);
+    })
+    .put(
+      "/profiles/:profileId/mcp/:name",
+      zValidator("param", profileEntryParam),
+      zValidator("json", mcpServerSchema),
+      async (c) => {
+        const { profileId, name } = c.req.valid("param");
+
+        return c.json(
+          { profile: await handlers.saveMcpServer(profileId, name, c.req.valid("json")) },
+          200,
+        );
+      },
+    )
+    .delete("/profiles/:profileId/mcp/:name", zValidator("param", profileEntryParam), async (c) => {
+      const { profileId, name } = c.req.valid("param");
+
+      return c.json({ profile: await handlers.removeMcpServer(profileId, name) }, 200);
     })
     .delete("/profiles/:profileId/poll-jobs/:name", zValidator("param", profileEntryParam), (c) => {
       const { profileId, name } = c.req.valid("param");

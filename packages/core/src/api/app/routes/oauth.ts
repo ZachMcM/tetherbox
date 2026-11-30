@@ -1,5 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
+import { z } from "zod";
+import type { EntryName, ProfileId } from "../../../ids.ts";
 import {
   customOAuthLoginSchema,
   type CustomOAuthLoginInput,
@@ -7,7 +9,7 @@ import {
   type OAuthStatusEntry,
 } from "../../../oauth.ts";
 import { requestOrigin } from "../origin.ts";
-import { oauthPresetParam } from "../../params.ts";
+import { profileEntryParam, profileIdParam, profileOAuthPresetParam } from "../../params.ts";
 import {
   startPresetOAuthInputSchema,
   type OAuthPresetSummary,
@@ -15,45 +17,86 @@ import {
 } from "../schemas.ts";
 
 export interface OAuthHandlers {
-  getStatus(): Promise<{ presets: OAuthPresetSummary[]; logins: OAuthStatusEntry[] }>;
+  listPresets(): Promise<OAuthPresetSummary[]>;
+  listLogins(profileId: ProfileId): Promise<OAuthStatusEntry[]>;
   startPreset(
+    profileId: ProfileId,
     preset: OAuthPresetId,
     input: StartPresetOAuthInput,
     origin: string,
   ): Promise<{ authorizationUrl: string }>;
-  startCustom(input: CustomOAuthLoginInput, origin: string): Promise<{ authorizationUrl: string }>;
-  logout(target: string): Promise<void>;
+  startCustom(
+    profileId: ProfileId,
+    input: CustomOAuthLoginInput,
+    origin: string,
+  ): Promise<{ authorizationUrl: string }>;
+  startMcp(
+    profileId: ProfileId,
+    name: EntryName,
+    origin: string,
+  ): Promise<{ authorizationUrl: string }>;
+  logout(profileId: ProfileId, target: string): Promise<void>;
 }
 
 export function createOAuthRoutes(handlers: OAuthHandlers) {
   return new Hono()
-    .get("/oauth/status", async (c) => c.json(await handlers.getStatus(), 200))
+    .get("/oauth/presets", async (c) => c.json({ presets: await handlers.listPresets() }, 200))
+    .get("/profiles/:profileId/oauth/logins", zValidator("param", profileIdParam), async (c) =>
+      c.json({ logins: await handlers.listLogins(c.req.valid("param").profileId) }, 200),
+    )
     .post(
-      "/oauth/presets/:preset/start",
-      zValidator("param", oauthPresetParam),
+      "/profiles/:profileId/oauth/presets/:preset/start",
+      zValidator("param", profileOAuthPresetParam),
       zValidator("json", startPresetOAuthInputSchema),
+      async (c) => {
+        const { profileId, preset } = c.req.valid("param");
+
+        return c.json(
+          await handlers.startPreset(
+            profileId,
+            preset,
+            c.req.valid("json"),
+            requestOrigin(c.req.url, c.req.raw.headers),
+          ),
+          200,
+        );
+      },
+    )
+    .post(
+      "/profiles/:profileId/oauth/custom/start",
+      zValidator("param", profileIdParam),
+      zValidator("json", customOAuthLoginSchema),
       async (c) =>
         c.json(
-          await handlers.startPreset(
-            c.req.valid("param").preset,
+          await handlers.startCustom(
+            c.req.valid("param").profileId,
             c.req.valid("json"),
             requestOrigin(c.req.url, c.req.raw.headers),
           ),
           200,
         ),
     )
-    .post("/oauth/custom/start", zValidator("json", customOAuthLoginSchema), async (c) =>
-      c.json(
-        await handlers.startCustom(
-          c.req.valid("json"),
-          requestOrigin(c.req.url, c.req.raw.headers),
-        ),
-        200,
-      ),
-    )
-    .delete("/oauth/:target", async (c) => {
-      await handlers.logout(c.req.param("target"));
+    .post(
+      "/profiles/:profileId/mcp/:name/oauth/start",
+      zValidator("param", profileEntryParam),
+      async (c) => {
+        const { profileId, name } = c.req.valid("param");
 
-      return c.body(null, 204);
-    });
+        return c.json(
+          await handlers.startMcp(profileId, name, requestOrigin(c.req.url, c.req.raw.headers)),
+          200,
+        );
+      },
+    )
+    .delete(
+      "/profiles/:profileId/oauth/:target",
+      zValidator("param", profileIdParam.extend({ target: z.string().min(1) })),
+      async (c) => {
+        const { profileId, target } = c.req.valid("param");
+
+        await handlers.logout(profileId, target);
+
+        return c.body(null, 204);
+      },
+    );
 }

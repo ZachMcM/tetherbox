@@ -2,6 +2,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   defaultBuddy,
+  mcpSecretKey,
+  profileLayout,
   RpcError,
   type ProfileDetail,
   type ProfileHandlers,
@@ -10,7 +12,11 @@ import {
 } from "@tetherbox/core";
 import type { BrowserSessions } from "../../../browser/sessions.ts";
 import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
+import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
+import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
+import { deleteProfileHome } from "../../../clis/profile-homes.ts";
 import type { DaemonConfig } from "../../../config.ts";
+import { deleteProfileCredentials } from "../../../credentials/profile-credentials.ts";
 import type { IntegrationCopyTable } from "../../../db/integration-copies.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
@@ -19,8 +25,12 @@ import type { Poller } from "../../../jobs/poller.ts";
 import {
   createProfileOnDisk,
   deleteProfileOnDisk,
+  profileSubdir,
   updateProfileOnDisk,
 } from "../../../profiles/files.ts";
+import { writeFileAtomically } from "../../../file-store.ts";
+import { dropMovedMcpLogins } from "../../../credentials/mcp-logins.ts";
+import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import {
   loadProfile,
   type LoadedProfile,
@@ -46,8 +56,14 @@ export function createProfileHandlers({
   browserSessions,
   browserSignIns,
   catalog,
+  agentRunner,
+  cliAuthFlows,
+  oauth,
 }: {
+  oauth: OAuthStore;
   config: DaemonConfig;
+  agentRunner: AgentProcessRunner;
+  cliAuthFlows: CliAuthFlows;
   browserSessions: BrowserSessions;
   browserSignIns: BrowserSignIns;
   sessions: SessionTable;
@@ -84,6 +100,7 @@ export function createProfileHandlers({
       reminders: reminders.list(profile.id),
       issues: load.issues,
       integrationUpdates: await catalog.updatesFor(profile),
+      mcpServers: [...profile.mcpServers.entries()].map(([name, server]) => ({ name, server })),
     };
   };
 
@@ -149,10 +166,13 @@ export function createProfileHandlers({
         await turns.cancelProfile(id, existingIds);
         poller.cancelByProfile(id);
         reminders.cancelByProfile(id);
+        cliAuthFlows.cancelProfile(id);
 
         const deletedIds = sessions.deleteByProfile(id);
 
         await rm(join(config.sessionsDir, id), { recursive: true, force: true });
+        await deleteProfileCredentials(config.dataDir, id);
+        await deleteProfileHome(agentRunner, id);
         await deleteProfileOnDisk(config.profilesDir, id);
         await registry.remove(id);
         records.delete(id);
@@ -197,6 +217,32 @@ export function createProfileHandlers({
         id,
         input: { kind: "remove", integrationId },
       });
+
+      return toDetail(await reloadOrThrow(id));
+    },
+    async saveMcpServer(id, name, server) {
+      const profile = requireProfile(registry, id);
+      const dir = await profileSubdir(profile.dir, profileLayout.mcpDir);
+
+      await writeFileAtomically(join(dir, `${name}.json`), `${JSON.stringify(server, null, 2)}\n`);
+
+      const reloaded = await reloadOrThrow(id);
+
+      await dropMovedMcpLogins(oauth, reloaded);
+
+      return toDetail(reloaded);
+    },
+    async removeMcpServer(id, name) {
+      const profile = requireProfile(registry, id);
+
+      if (!profile.mcpServers.has(name)) {
+        throw new RpcError(404, `profile "${id}" has no MCP server "${name}"`);
+      }
+
+      await rm(join(await profileSubdir(profile.dir, profileLayout.mcpDir), `${name}.json`), {
+        force: true,
+      });
+      await oauth.logout(id, mcpSecretKey(name));
 
       return toDetail(await reloadOrThrow(id));
     },

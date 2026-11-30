@@ -1,13 +1,13 @@
 import { entryNameSchema, profileIdSchema, webhookPath } from "@tetherbox/core";
 import { Hono } from "hono";
 import type { ProfileRegistry } from "../../profiles/registry.ts";
-import type { SecretStore } from "../../credentials/secret-store.ts";
+import type { ProfileSecretStores } from "../../credentials/secret-store.ts";
 import type { TurnRunner } from "../../sessions/turns.ts";
 import { verifyWebhook } from "./webhook-verify.ts";
 
 export interface PublicServerDeps {
   registry: ProfileRegistry;
-  secrets: SecretStore;
+  profileSecrets: ProfileSecretStores;
   turns: TurnRunner;
 }
 
@@ -23,7 +23,7 @@ function parseBody(body: string): unknown {
  * Served on localhost and exposed through Tailscale Funnel. Everything here is reachable from the
  * internet, so routes only accept input that can be verified.
  */
-export function createPublicServer({ registry, secrets, turns }: PublicServerDeps) {
+export function createPublicServer({ registry, profileSecrets, turns }: PublicServerDeps) {
   return new Hono()
     .get("/health", (c) => c.json({ ok: true }))
     .post(webhookPath(":profileId", ":name"), async (c) => {
@@ -38,7 +38,9 @@ export function createPublicServer({ registry, secrets, turns }: PublicServerDep
 
       const body = await c.req.text();
 
-      if (!(await verifyWebhook(hook.verify, c.req.raw.headers, body, secrets))) {
+      if (
+        !(await verifyWebhook(hook.verify, c.req.raw.headers, body, profileSecrets(profile.id)))
+      ) {
         return c.json({ error: "signature mismatch" }, 401);
       }
 

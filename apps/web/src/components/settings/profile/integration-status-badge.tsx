@@ -58,6 +58,10 @@ export function integrationStatusBadge(
     return <StatusBadge status="attention">Needs OAuth</StatusBadge>;
   }
 
+  if (readiness.missingMcpLogin) {
+    return <StatusBadge status="attention">Needs sign-in</StatusBadge>;
+  }
+
   if (!isIntegrationConfigValid(integration, integrationConfig)) {
     return <StatusBadge status="attention">Needs config</StatusBadge>;
   }

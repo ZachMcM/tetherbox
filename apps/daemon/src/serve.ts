@@ -6,6 +6,7 @@ import { BrowserSignIns } from "./browser/sign-ins.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
 import { CliInstallJobs } from "./clis/install-jobs.ts";
+import { seedProfileHomes } from "./clis/profile-homes.ts";
 import { CliStatusProbe } from "./clis/status.ts";
 import type { DaemonConfig } from "./config.ts";
 import { openDaemonDb } from "./db/database.ts";
@@ -13,27 +14,33 @@ import { DaemonEventBus } from "./events.ts";
 import { startInternalServer } from "./servers/internal/server.ts";
 import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
+import { dropMovedMcpLogins } from "./credentials/mcp-logins.ts";
+import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
+import { replaceModuleStartersWithMcp } from "./profiles/mcp-starters.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
 import { IntegrationCatalog } from "./profiles/integration-catalog.ts";
-import type { SecretStore } from "./credentials/secret-store.ts";
+import type { ProfileSecretStores, SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 
 export interface DaemonStores {
   secrets: SecretStore;
+  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
 }
 
 export async function serveDaemon(
   config: DaemonConfig,
-  { secrets, llmOAuth, oauth }: DaemonStores,
+  { secrets, profileSecrets, llmOAuth, oauth }: DaemonStores,
 ): Promise<void> {
+  await migrateVmCredentialsToProfiles(config);
+
   const appToken = loadOrCreateAppToken(config.dataDir);
   const db = openDaemonDb(config.dataDir);
   const resetCount = db.sessions.resetRunning();
@@ -104,13 +111,22 @@ export async function serveDaemon(
     profiles: db.profiles,
     settings: db.settings,
     events,
-    onProfileReloaded: async (profile) => scheduler.sync(profile),
+    async onProfileReloaded(profile) {
+      const issues = scheduler.sync(profile);
+
+      await dropMovedMcpLogins(oauth, profile).catch((error: unknown) => {
+        console.warn(`could not check MCP logins for profile ${profile.id}`, error);
+      });
+
+      return issues;
+    },
   });
 
   const reloadAll = async () => {
     const issues = await registry.loadAll();
 
     await reconcileProfileRecords({
+      dataDir: config.dataDir,
       profilesDir: config.profilesDir,
       registry,
       table: db.profiles,
@@ -125,6 +141,11 @@ export async function serveDaemon(
   };
 
   await reloadAll();
+  await replaceModuleStartersWithMcp({ registry, catalog });
+  await seedProfileHomes(
+    agentRunner,
+    registry.all().map((profile) => profile.id),
+  );
   poller.loadAll();
   reminders.loadAll();
 
@@ -134,6 +155,7 @@ export async function serveDaemon(
     profilesDir: config.profilesDir,
     registry,
     secrets,
+    profileSecrets,
     llmOAuth,
     oauth,
     turns,
@@ -143,7 +165,7 @@ export async function serveDaemon(
     cliInstalls,
   });
   const publicServer = serve({
-    fetch: createPublicServer({ registry, secrets, turns }).fetch,
+    fetch: createPublicServer({ registry, profileSecrets, turns }).fetch,
     hostname: config.publicHost,
     port: config.publicPort,
   });
@@ -158,6 +180,7 @@ export async function serveDaemon(
     reminders,
     turns,
     secrets,
+    profileSecrets,
     llmOAuth,
     llmWebAuth,
     oauth,

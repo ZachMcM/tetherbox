@@ -66,6 +66,7 @@ const builtinIntegrationInputs = [
       },
       auth: {
         checkCommand: ["gh", "auth", "status"],
+        configPaths: [".config/gh"],
         loginCommand: [
           "gh",
           "auth",
@@ -195,6 +196,7 @@ const builtinIntegrationInputs = [
       auth: {
         checkCommand: ["claude", "auth", "status"],
         loginCommand: ["claude", "auth", "login"],
+        configPaths: [".claude.json", ".claude/.credentials.json"],
       },
     },
   },
@@ -275,85 +277,44 @@ const builtinIntegrationInputs = [
     oauthPreset: "gmail",
   },
   {
-    kind: "module",
+    kind: "skill",
     id: "sentry",
     name: "Sentry",
     category: "integration",
-    configFields: [
-      {
-        key: "apiBaseUrl",
-        kind: "url",
-        prompt:
-          "Sentry base URL (https://sentry.io, https://de.sentry.io, or your self-hosted URL)",
-        placeholder: "https://sentry.io",
-      },
-      {
-        key: "orgSlug",
-        kind: "string",
-        prompt: "Sentry organization slug",
-        placeholder: "my-org",
-      },
-    ],
-    connectionCheck: {
-      kind: "http",
-      urlField: "apiBaseUrl",
+    mcpServer: {
+      url: "https://mcp.sentry.dev/mcp",
+      description: "Sentry issues, events, traces, releases, and Seer analysis",
     },
-    secrets: [
-      promptDomainProxySecret({
-        key: "SENTRY_AUTH_TOKEN",
-        domainPrompt: "Hostname for your Sentry instance",
-        domainPlaceholder: "sentry.io",
-        fromConfigUrl: { integrationId: "sentry", key: "apiBaseUrl" },
-      }),
-    ],
   },
   {
-    kind: "module",
+    kind: "skill",
     id: "jira",
     name: "Jira",
     category: "integration",
-    configFields: [
-      {
-        key: "siteUrl",
-        kind: "url",
-        prompt: "Jira site URL",
-        placeholder: "https://your-site.atlassian.net",
-      },
-    ],
-    connectionCheck: {
-      kind: "http",
-      urlField: "siteUrl",
+    mcpServer: {
+      url: "https://mcp.atlassian.com/v1/mcp",
+      description: "Jira issues and Confluence pages through Atlassian Rovo",
     },
-    secrets: [
-      promptDomainProxySecret({
-        key: "JIRA_AUTH",
-        inject: { kind: "header", name: "Authorization" },
-        domainPrompt: "Hostname for your Jira site",
-        domainPlaceholder: "your-site.atlassian.net",
-        fromConfigUrl: { integrationId: "jira", key: "siteUrl" },
-      }),
-    ],
-    setupNote:
-      "Store `JIRA_AUTH` as the full Authorization header value, such as `Basic <base64(email:api_token)>` for Jira Cloud or `Bearer <token>` for Data Center.",
   },
   {
-    kind: "module",
+    kind: "skill",
     id: "linear",
     name: "Linear",
     category: "integration",
-    secrets: [
-      proxySecret("LINEAR_API_KEY", ["api.linear.app"], {
-        kind: "header",
-        name: "Authorization",
-      }),
-    ],
+    mcpServer: {
+      url: "https://mcp.linear.app/mcp",
+      description: "Linear issues, projects, cycles, and comments",
+    },
   },
   {
-    kind: "module",
+    kind: "skill",
     id: "notion",
     name: "Notion",
     category: "integration",
-    secrets: [proxySecret("NOTION_API_KEY", ["api.notion.com"])],
+    mcpServer: {
+      url: "https://mcp.notion.com/mcp",
+      description: "Search, read, create, and update Notion pages and databases",
+    },
   },
 ] satisfies IntegrationInput[];
 

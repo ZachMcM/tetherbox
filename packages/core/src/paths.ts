@@ -8,6 +8,7 @@ export const profileLayout = {
   integrationManifest: "integration.json",
   cronDir: "cron",
   webhooksDir: "webhooks",
+  mcpDir: "mcp",
   artifactsDir: "artifacts",
 } as const;
 

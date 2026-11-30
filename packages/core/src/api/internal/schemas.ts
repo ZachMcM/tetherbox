@@ -25,6 +25,7 @@ export type CopiedIntegration =
 export interface IntegrationSetup {
   secrets: IntegrationSecret[];
   oauthPreset: OAuthPresetId | null;
+  mcpServer: string | null;
   cli: { install: boolean; installing: boolean; login: boolean } | null;
   setupNote: string | null;
 }

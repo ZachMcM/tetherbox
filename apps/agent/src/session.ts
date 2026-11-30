@@ -23,6 +23,7 @@ import {
 } from "@tetherbox/core";
 import { exposeBrowser } from "./browser.ts";
 import { startLlmForwarder } from "./llm-forwarder.ts";
+import { createProfileMcpExtensions } from "./mcp.ts";
 import { loadProfileModules } from "./modules.ts";
 import {
   createSystemPromptExtension,
@@ -172,13 +173,18 @@ export async function runTurn(
     // The daemon's LLM proxy relays HTTP only, so Pi must not open WebSocket streams.
     settingsManager.applyOverrides({ defaultTools: ["+codemode"], transport: "sse" });
 
+    const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const profileConfig = await readProfileConfig(profileDir);
     const integrationConfig = profileConfig?.integrationConfig ?? {};
     const resourceLoader = new DefaultResourceLoader({
       cwd: profileDir,
       agentDir,
       settingsManager,
-      extensionFactories: [createCodemodeExtension({ mode: "on" }), createSystemPromptExtension()],
+      extensionFactories: [
+        createCodemodeExtension({ mode: "on" }),
+        createSystemPromptExtension(),
+        ...(await createProfileMcpExtensions(profileDir, fetchWithSecret)),
+      ],
       additionalSkillPaths: [builtinSkillsDir, join(profileDir, profileLayout.skillsDir)],
       appendSystemPrompt: await loadSystemPromptAppendix(
         profileDir,
@@ -190,7 +196,6 @@ export async function runTurn(
 
     await resourceLoader.reload();
 
-    const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const moduleTools = await loadProfileModules(
       profileDir,
       {

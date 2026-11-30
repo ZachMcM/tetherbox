@@ -15,6 +15,7 @@ export * from "./browser.ts";
 export * from "./cli.ts";
 export * from "./ids.ts";
 export * from "./llm-auth.ts";
+export * from "./mcp.ts";
 export * from "./module.ts";
 export * from "./oauth.ts";
 export * from "./paths.ts";

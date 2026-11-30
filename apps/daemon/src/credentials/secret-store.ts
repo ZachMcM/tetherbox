@@ -4,11 +4,13 @@ import {
   secretBindingSchema,
   secretKeySchema,
   type LlmProvider,
+  type ProfileId,
   type SecretBinding,
   type SecretKey,
 } from "@tetherbox/core";
 import { z } from "zod";
 import { createKeyedJsonStore } from "../file-store.ts";
+import { profileCredentialsDir } from "./profile-credentials.ts";
 
 const storedSecretSchema = z.object({
   value: z.string().min(1),
@@ -36,13 +38,20 @@ export interface SecretStore {
   list(): Promise<SecretSummary[]>;
 }
 
+export type ProfileSecretStores = (profileId: ProfileId) => SecretStore;
+
+export function createProfileSecretStores(dataDir: string): ProfileSecretStores {
+  return (profileId) =>
+    createFileSecretStore(join(profileCredentialsDir(dataDir, profileId), "secrets"));
+}
+
 /**
  * One JSON file per secret, readable only by the daemon's OS user.
  * TODO: Encrypt values at rest with a key outside the data dir (systemd-creds or a TPM-backed key).
  */
-export function createFileSecretStore(dataDir: string): SecretStore {
+export function createFileSecretStore(dir: string): SecretStore {
   const files = createKeyedJsonStore<SecretKey, StoredSecret>({
-    dir: join(dataDir, "secrets"),
+    dir,
     keySchema: secretKeySchema,
     valueSchema: storedSecretSchema,
   });

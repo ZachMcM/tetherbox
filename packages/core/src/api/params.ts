@@ -16,8 +16,13 @@ export const profileEntryParam = z.object({ profileId: profileIdSchema, name: en
 export const browserSignInIdParam = z.object({ signInId: browserSignInIdSchema });
 export const secretKeyParam = z.object({ key: secretKeySchema });
 export const llmProviderParam = z.object({ provider: llmProviderSchema });
-export const oauthPresetParam = z.object({ preset: oauthPresetSchema });
+export const profileSecretKeyParam = z.object({ profileId: profileIdSchema, key: secretKeySchema });
+export const profileOAuthPresetParam = z.object({
+  profileId: profileIdSchema,
+  preset: oauthPresetSchema,
+});
 export const integrationIdParam = z.object({ integrationId: z.string().min(1) });
+export const cliStatusQuery = z.object({ profileId: profileIdSchema.optional() });
 export const profileIntegrationParam = z.object({
   profileId: profileIdSchema,
   integrationId: z.string().min(1),

@@ -138,6 +138,8 @@ function describeAuthRequest(request: AuthRequest): string {
       return `the ${request.preset} OAuth connection`;
     case "cli-login":
       return `the ${request.integration} CLI setup`;
+    case "mcp":
+      return `the ${request.server} MCP server sign-in`;
     case "browser-login":
       return `signing in at ${new URL(request.url).host} in this profile's browser`;
     default: {
@@ -153,7 +155,7 @@ function createAuthTools(): ToolDefinition[] {
     name: REQUEST_AUTH_TOOL_NAME,
     label: "Request auth",
     description:
-      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, `mcp` to sign in to a remote MCP server in this profile's `mcp/<server>.json`, or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({
@@ -181,6 +183,10 @@ function createAuthTools(): ToolDefinition[] {
         Type.Object({
           kind: Type.Literal("oauth"),
           preset: Type.Union(oauthPresetIds.map((id) => Type.Literal(id))),
+        }),
+        Type.Object({
+          kind: Type.Literal("mcp"),
+          server: Type.String({ pattern: SLUG_PATTERN }),
         }),
         Type.Object({
           kind: Type.Literal("cli-login"),
@@ -412,7 +418,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "enable_integration",
     label: "Enable integration",
     description:
-      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
+      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, MCP server (sign in with request_auth kind `mcp`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
     parameters: Type.Object({
       integrationId: Type.String({ pattern: SLUG_PATTERN }),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),

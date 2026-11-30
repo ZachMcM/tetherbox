@@ -15,11 +15,12 @@ import type { Poller } from "../../../jobs/poller.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
-import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { ProfileSecretStores, SecretStore } from "../../../credentials/secret-store.ts";
 import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
+import { createCredentialHandlers } from "./credentials.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
 import { createProfileHandlers } from "./profiles.ts";
@@ -38,6 +39,7 @@ export interface AppHandlerDeps {
   reminders: ReminderStore;
   turns: TurnRunner;
   secrets: SecretStore;
+  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   llmWebAuth: LlmWebAuthManager;
   oauth: OAuthStore;
@@ -66,6 +68,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     browser: createBrowserHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),
     secrets: createSecretHandlers(deps),
+    credentials: createCredentialHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),
     oauth: createOAuthHandlers(deps),
   };

@@ -6,6 +6,7 @@ import {
   integrationKindDirs,
   parseIntegrationConfig,
   integrationPath,
+  profileLayout,
   type Integration,
   type IntegrationCli,
   type IntegrationCliAuth,
@@ -16,7 +17,7 @@ import {
 import { builtinIntegrations, getBuiltinIntegration, templatesDir } from "@tetherbox/starters";
 import type { IntegrationCopyTable } from "../db/integration-copies.ts";
 import type { ProfileTable } from "../db/profiles.ts";
-import { isMissing, pathExists } from "../file-store.ts";
+import { isMissing, pathExists, writeFileAtomically } from "../file-store.ts";
 import { profileConfigLock, profileSubdir, writeProfileConfigFile } from "./files.ts";
 import {
   describe,
@@ -97,6 +98,10 @@ async function profileDestination(
     await profileSubdir(profileDir, integrationKindDirs[integration.kind]),
     integration.id,
   );
+}
+
+async function mcpServerFile(profileDir: string, name: string): Promise<string> {
+  return join(await profileSubdir(profileDir, profileLayout.mcpDir), `${name}.json`);
 }
 
 function agentCatalogId(profileId: ProfileId, name: string): string {
@@ -295,6 +300,17 @@ export class IntegrationCatalog {
       await rename(staged, destination);
     } finally {
       await rm(staging, { recursive: true, force: true });
+    }
+
+    if (integration.mcpServer !== undefined) {
+      const serverFile = await mcpServerFile(profileDir, integration.id);
+
+      if (!(await pathExists(serverFile))) {
+        await writeFileAtomically(
+          serverFile,
+          `${JSON.stringify(integration.mcpServer, null, 2)}\n`,
+        );
+      }
     }
 
     if (integration.source.kind === "agent") {
@@ -496,6 +512,11 @@ export class IntegrationCatalog {
         recursive: true,
         force: true,
       });
+
+      if (integration.mcpServer !== undefined) {
+        await rm(await mcpServerFile(profile.dir, integration.id), { force: true });
+      }
+
       this.#copies.delete({ profileId: profile.id, kind: integration.kind, name: integration.id });
     });
   }

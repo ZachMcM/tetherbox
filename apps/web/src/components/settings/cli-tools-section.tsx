@@ -11,7 +11,7 @@ import { SectionHeader } from "./shared.tsx";
 
 export function CliToolsSection() {
   const cliStatusQuery = useQuery({
-    ...cliStatusQueryOptions,
+    ...cliStatusQueryOptions(undefined),
     refetchOnWindowFocus: "always",
   });
   const installRunner = useCliInstallRunner();
@@ -25,7 +25,7 @@ export function CliToolsSection() {
     <div className="space-y-6">
       <SectionHeader
         title="CLI tools"
-        description={`User-space CLIs installed for the agent user (${installedCount}/${clis.length} installed). Enabling an integration installs its CLI. Binaries and logins are shared across all profiles.`}
+        description={`User-space CLIs installed for the agent user (${installedCount}/${clis.length} installed). Enabling an integration installs its CLI. Binaries are shared across profiles; sign in to a CLI from each profile's settings.`}
       />
 
       <div className="flex justify-end">
@@ -57,7 +57,7 @@ export function CliToolsSection() {
               key={entry.integrationId}
               className="rounded-xl border border-border bg-card p-3.5"
             >
-              <CliAuthFlowPanel entry={entry} installRunner={installRunner} />
+              <CliAuthFlowPanel profileId={undefined} entry={entry} installRunner={installRunner} />
             </div>
           ))}
         </div>

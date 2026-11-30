@@ -12,20 +12,24 @@ import { KeyRoundIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   cliStatusQueryOptions,
-  oauthStatusQueryOptions,
-  secretsQueryOptions,
+  oauthPresetsQueryOptions,
+  profileOAuthLoginsQueryOptions,
+  secretListQueryOptions,
 } from "../lib/queries.ts";
 import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
+import { SameAccountShortcut } from "./auth-setup/same-account-shortcut.tsx";
 import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
 import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
+import { McpConnectForm, useMcpLogin } from "./auth-setup/mcp-connect-form.tsx";
 
 type ValueRequest = Extract<AuthRequest, { kind: "value" }>;
 type OAuthRequest = Extract<AuthRequest, { kind: "oauth" }>;
 type CliLoginRequest = Extract<AuthRequest, { kind: "cli-login" }>;
 type BrowserLoginRequest = Extract<AuthRequest, { kind: "browser-login" }>;
+type McpRequest = Extract<AuthRequest, { kind: "mcp" }>;
 export type AuthCompletionHandler = (message: string) => void;
 
 function injectionMatches(stored: SecretInjection, wanted: SecretInjection): boolean {
@@ -147,13 +151,15 @@ function CardShell({
 function SecretValueCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: ValueRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const secretsQuery = useQuery(secretsQueryOptions);
+  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
   const stored = secretsQuery.data?.secrets.find((entry) => entry.key === request.key);
   const done =
     secretsQuery.data === undefined
@@ -170,7 +176,11 @@ function SecretValueCard({
       reason={reason}
       done={done}
     >
-      <SecretValueForm secretKey={request.key} binding={binding}>
+      <SameAccountShortcut
+        profileId={profileId}
+        credential={{ kind: "secret", key: request.key }}
+      />
+      <SecretValueForm profileId={profileId} secretKey={request.key} binding={binding}>
         <p className="text-xs text-muted-foreground">{describeSecretBinding(binding)}</p>
       </SecretValueForm>
     </CardShell>
@@ -180,19 +190,25 @@ function SecretValueCard({
 function OAuthCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: OAuthRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const oauthQuery = useQuery({ ...oauthStatusQueryOptions, refetchOnWindowFocus: "always" });
-  const preset = oauthQuery.data?.presets.find((entry) => entry.id === request.preset);
+  const presetsQuery = useQuery({ ...oauthPresetsQueryOptions, refetchOnWindowFocus: "always" });
+  const loginsQuery = useQuery({
+    ...profileOAuthLoginsQueryOptions(profileId),
+    refetchOnWindowFocus: "always",
+  });
+  const preset = presetsQuery.data?.presets.find((entry) => entry.id === request.preset);
   const login =
-    oauthQuery.data !== undefined
-      ? findPresetLogin(oauthQuery.data.logins, request.preset)
+    loginsQuery.data !== undefined
+      ? findPresetLogin(loginsQuery.data.logins, request.preset)
       : undefined;
-  const done = oauthQuery.data === undefined ? undefined : login !== undefined;
+  const done = loginsQuery.data === undefined ? undefined : login !== undefined;
   const label = preset?.label ?? request.preset;
 
   useNotifyWhenCompleted(done, `Connected ${label}.`, onComplete);
@@ -200,7 +216,12 @@ function OAuthCard({
   return (
     <CardShell title={`Connect ${label}`} reason={reason} done={done}>
       {preset !== undefined ? (
-        <OAuthPresetInlineCard preset={preset} activeLogin={login} showStatusBadge={false} />
+        <OAuthPresetInlineCard
+          profileId={profileId}
+          preset={preset}
+          activeLogin={login}
+          showStatusBadge={false}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">Unknown OAuth preset {request.preset}.</p>
       )}
@@ -208,16 +229,44 @@ function OAuthCard({
   );
 }
 
+function McpLoginCard({
+  request,
+  reason,
+  profileId,
+  onComplete,
+}: {
+  request: McpRequest;
+  reason: string;
+  profileId: ProfileId;
+  onComplete: AuthCompletionHandler;
+}) {
+  const { loaded, login } = useMcpLogin(profileId, request.server);
+  const done = loaded ? login !== undefined : undefined;
+
+  useNotifyWhenCompleted(done, `Connected ${request.server}.`, onComplete);
+
+  return (
+    <CardShell title={`Connect ${request.server}`} reason={reason} done={done}>
+      <McpConnectForm profileId={profileId} name={request.server} />
+    </CardShell>
+  );
+}
+
 function CliLoginCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: CliLoginRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const cliQuery = useQuery({ ...cliStatusQueryOptions, refetchOnWindowFocus: "always" });
+  const cliQuery = useQuery({
+    ...cliStatusQueryOptions(profileId),
+    refetchOnWindowFocus: "always",
+  });
   const installRunner = useCliInstallRunner();
   const entry = cliQuery.data?.clis.find((cli) => cli.integrationId === request.integration);
   const done =
@@ -241,7 +290,12 @@ function CliLoginCard({
       done={done}
     >
       {entry !== undefined ? (
-        <CliAuthFlowPanel entry={entry} installRunner={installRunner} showStatusBadge={false} />
+        <CliAuthFlowPanel
+          profileId={profileId}
+          entry={entry}
+          installRunner={installRunner}
+          showStatusBadge={false}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">
           No integration named {request.integration} has a CLI.
@@ -301,11 +355,41 @@ export function AuthRequestCard({
 
   switch (request.kind) {
     case "value":
-      return <SecretValueCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <SecretValueCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "oauth":
-      return <OAuthCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <OAuthCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
+    case "mcp":
+      return (
+        <McpLoginCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "cli-login":
-      return <CliLoginCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <CliLoginCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "browser-login":
       return (
         <BrowserLoginCard

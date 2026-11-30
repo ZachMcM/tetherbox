@@ -33,6 +33,18 @@ export const secretBindingSchema = z.discriminatedUnion("kind", [
 export type SecretBinding = z.infer<typeof secretBindingSchema>;
 export type SecretKind = SecretBinding["kind"];
 
+export const profileSecretBindingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("daemon") }),
+  proxySecretBindingSchema,
+]);
+export type ProfileSecretBinding = z.infer<typeof profileSecretBindingSchema>;
+
+export const vmSecretBindingSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("daemon") }),
+  z.object({ kind: z.literal("llm"), provider: llmProviderSchema }),
+]);
+export type VmSecretBinding = z.infer<typeof vmSecretBindingSchema>;
+
 export const secretListEntrySchema = z.object({
   key: secretKeySchema,
   binding: secretBindingSchema,
