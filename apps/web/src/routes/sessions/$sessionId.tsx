@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
 import { LayersIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
@@ -30,10 +30,8 @@ import {
 import { buildDisplayItems, leafBefore } from "../../lib/transcript.ts";
 
 function SessionView({ sessionId }: { sessionId: string }) {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
-  const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
@@ -58,22 +56,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
           json: { markRead: true },
         }),
       ),
-  });
-
-  const updateModelMutation = useMutation({
-    mutationFn: async (model: ModelSelection) =>
-      unwrapJson(
-        await appClient.sessions[":sessionId"].$patch({
-          param: { sessionId },
-          json: { model },
-        }),
-      ),
-    onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.session(sessionId), (previous: typeof sessionQuery.data) =>
-        previous === undefined ? previous : { ...previous, session: data.session },
-      );
-      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-    },
   });
 
   const sendMutation = useMutation({
@@ -207,7 +189,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const profile = profilesQuery.data?.profiles.find((entry) => entry.id === session.profileId);
   const models = modelsQuery.data?.models ?? [];
   const activeModel = resolveAvailableModel(models, [
-    chosenModel,
     session.model,
     profile?.model,
     settingsQuery.data?.defaultModel,
@@ -218,7 +199,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
     sendMutation.error?.message ??
     rewindMutation.error?.message ??
     abortMutation.error?.message ??
-    updateModelMutation.error?.message ??
     null;
 
   const activeArtifact =
@@ -278,18 +258,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         disabled={sendMutation.isPending || rewindMutation.isPending}
         aborting={abortMutation.isPending}
         error={composerError}
-        models={models}
         model={activeModel}
-        onModelChange={(model) => {
-          setChosenModel(model);
-          updateModelMutation.mutate(model);
-        }}
-        onConfigureProviders={() =>
-          void navigate({
-            to: ".",
-            search: (prev) => ({ ...prev, settings: "providers" }),
-          })
-        }
         editing={
           editingMessage === null
             ? null

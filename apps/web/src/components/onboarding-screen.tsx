@@ -183,7 +183,7 @@ export function OnboardingScreen() {
             <CardTitle>2. Choose a default model</CardTitle>
             <CardDescription>
               Used for new conversations, cron jobs, webhooks, reminders, and poll jobs. You can
-              switch models and reasoning effort in the composer anytime.
+              pick a different model and reasoning effort when you start a conversation.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">

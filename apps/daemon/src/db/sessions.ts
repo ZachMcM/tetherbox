@@ -158,11 +158,13 @@ export class SessionTable {
     );
   }
 
-  updateModel(id: SessionId, model: ModelSelection | null): SessionRecord | undefined {
+  setModelIfUnset(id: SessionId, model: ModelSelection): SessionRecord | undefined {
     return mapOptionalRow(
       this.#db
-        .prepare("UPDATE sessions SET model_json = ? WHERE id = ? RETURNING *")
-        .get(model === null ? null : JSON.stringify(model), id),
+        .prepare(
+          "UPDATE sessions SET model_json = ? WHERE id = ? AND model_json IS NULL RETURNING *",
+        )
+        .get(JSON.stringify(model), id),
     );
   }
 

@@ -182,7 +182,7 @@ export class TurnRunner {
 
       this.#deps.events.emit({ kind: "session_updated", session: created });
     } else if (model !== undefined) {
-      const updated = this.#deps.sessions.updateModel(sessionId, model);
+      const updated = this.#deps.sessions.setModelIfUnset(sessionId, model);
 
       if (updated !== undefined) {
         this.#deps.events.emit({ kind: "session_updated", session: updated });
