@@ -13,6 +13,7 @@ import {
   CommandList,
 } from "@tetherbox/ui/components/command";
 import { useProfileDialog } from "./profile-manager/use-profile-dialog.ts";
+import { withoutProfileDialog } from "./profile-manager/views.ts";
 import { SETTINGS_NAV, type SettingsTab } from "./settings/types.ts";
 import { useTheme } from "./theme-provider.tsx";
 
@@ -23,13 +24,11 @@ export function CommandPalette({
   onOpenChange,
   profiles,
   sessions,
-  onNewProfile,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   profiles: readonly ProfileSummary[];
   sessions: readonly SessionRecord[];
-  onNewProfile: () => void;
 }) {
   const navigate = useNavigate();
   const profileDialog = useProfileDialog();
@@ -49,7 +48,10 @@ export function CommandPalette({
   };
 
   const openSettings = (tab: SettingsTab) =>
-    void navigate({ to: ".", search: (prev) => ({ ...prev, settings: tab }) });
+    void navigate({
+      to: ".",
+      search: (prev) => ({ ...withoutProfileDialog(prev), settings: tab }),
+    });
 
   return (
     <CommandDialog
@@ -137,7 +139,7 @@ export function CommandPalette({
               <MessageSquarePlusIcon />
               <span>New conversation</span>
             </CommandItem>
-            <CommandItem value="new profile create" onSelect={() => run(onNewProfile)}>
+            <CommandItem value="new profile create" onSelect={() => run(profileDialog.openCreate)}>
               <PlusIcon />
               <span>New profile</span>
             </CommandItem>

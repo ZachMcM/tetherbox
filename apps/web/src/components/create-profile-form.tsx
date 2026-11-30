@@ -1,11 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { defaultBuddy, type Buddy as BuddyValue, type ProfileId } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { appClient, queryKeys, unwrapJson } from "../lib/api.ts";
+import { appClient, unwrapJson } from "../lib/api.ts";
 import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
+import { useApplyProfileUpdate } from "./profile-manager/use-profile-update.ts";
 
 export function CreateProfileForm({
   idPrefix,
@@ -22,7 +23,7 @@ export function CreateProfileForm({
   renderFooter: (actions: ReactNode) => ReactNode;
   onCreated: (profileId: ProfileId) => void;
 }) {
-  const queryClient = useQueryClient();
+  const applyUpdate = useApplyProfileUpdate();
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(null);
@@ -39,8 +40,7 @@ export function CreateProfileForm({
       );
     },
     onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.profile(data.profile.id), data);
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      applyUpdate(data);
       onCreated(data.profile.id);
     },
   });
@@ -69,7 +69,7 @@ export function CreateProfileForm({
                   placeholder="work"
                   value={id}
                   onChange={(event) => setId(event.target.value)}
-                  pattern="[A-Za-z0-9][A-Za-z0-9-]{0,62}"
+                  pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"
                   title="Letters, numbers, and hyphens"
                   autoFocus
                   required

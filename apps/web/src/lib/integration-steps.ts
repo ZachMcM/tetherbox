@@ -10,7 +10,7 @@ export type IntegrationSetupStep =
   | { kind: "config" }
   | { kind: "secret"; secret: IntegrationSecret }
   | { kind: "oauth"; preset: OAuthPresetId }
-  | { kind: "cli-install" }
+  | { kind: "cli-install"; binary: string }
   | { kind: "cli-auth" };
 
 export interface IntegrationSetupStepStatus {
@@ -69,7 +69,7 @@ export function getIntegrationSetupState({
 
   if (integration.cli !== undefined) {
     steps.push({
-      step: { kind: "cli-install" },
+      step: { kind: "cli-install", binary: integration.cli.binary },
       done: added && !readiness.needsBinaryInstall && readiness.cliEntry?.status.kind !== "error",
     });
 

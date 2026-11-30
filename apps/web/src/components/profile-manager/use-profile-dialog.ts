@@ -3,6 +3,7 @@ import type { ProfileId } from "@tetherbox/core/app";
 import {
   HOME_VIEW,
   profileDialogSearch,
+  withoutProfileDialog,
   type ManagerView,
   type ProfileDialogTarget,
 } from "./views.ts";
@@ -14,7 +15,7 @@ export function useProfileDialog() {
     void navigate({
       to: ".",
       search: (prev) => {
-        const { settings: _settings, manage: _manage, newProfile: _newProfile, ...rest } = prev;
+        const { settings: _settings, ...rest } = withoutProfileDialog(prev);
 
         return { ...rest, ...profileDialogSearch(target) };
       },
@@ -23,8 +24,8 @@ export function useProfileDialog() {
 
   return {
     openCreate: () => show({ kind: "create" }, false),
-    openManager: (profileId: ProfileId, view: ManagerView = HOME_VIEW) =>
-      show({ kind: "manage", profileId, view }, false),
+    openManager: (profileId: ProfileId) =>
+      show({ kind: "manage", profileId, view: HOME_VIEW }, false),
     showView: (profileId: ProfileId, view: ManagerView) =>
       show({ kind: "manage", profileId, view }, true),
     showCreatedProfile: (profileId: ProfileId) =>

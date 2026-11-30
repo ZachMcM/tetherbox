@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeftIcon, CheckIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import { Spinner } from "@tetherbox/ui/components/spinner";
 import { cn } from "@tetherbox/ui/lib/utils";
 
 export interface WizardStepPill {
@@ -9,6 +10,24 @@ export interface WizardStepPill {
   readonly done: boolean;
   readonly active: boolean;
   readonly onSelect: (() => void) | undefined;
+}
+
+export function stepPillSelect<K>({
+  key,
+  isCurrent,
+  done,
+  setSelected,
+}: {
+  key: K;
+  isCurrent: boolean;
+  done: boolean;
+  setSelected: (key: K | null) => void;
+}): (() => void) | undefined {
+  if (isCurrent) {
+    return () => setSelected(null);
+  }
+
+  return done ? () => setSelected(key) : undefined;
 }
 
 export function WizardShell({
@@ -25,7 +44,7 @@ export function WizardShell({
   description?: string | undefined;
   steps?: readonly WizardStepPill[];
   onBack: () => void;
-  footer: ReactNode;
+  footer?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -50,7 +69,7 @@ export function WizardShell({
         )}
       </div>
 
-      {steps.length > 1 && (
+      {steps.length > 0 && (
         <ol className="flex flex-wrap gap-1.5">
           {steps.map((step, index) => (
             <li key={step.key}>
@@ -80,13 +99,17 @@ export function WizardShell({
 
       <div className="space-y-4">{children}</div>
 
-      <div className="flex justify-end gap-2 border-t border-border pt-4">{footer}</div>
+      {footer !== undefined && (
+        <div className="flex justify-end gap-2 border-t border-border pt-4">{footer}</div>
+      )}
     </div>
   );
 }
 
-export function SetupNote({ note }: { note: string | undefined }) {
-  return note === undefined ? null : (
-    <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
+export function CenteredSpinner() {
+  return (
+    <div className="flex justify-center py-6">
+      <Spinner className="size-4 text-muted-foreground" />
+    </div>
   );
 }

@@ -4,7 +4,6 @@ import { AlertCircleIcon, PlusIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import {
   oauthPresetsQueryOptions,
   profileDetailQueryOptions,
@@ -21,18 +20,11 @@ import { CustomMcpWizard, McpServerWizard } from "./mcp-wizard.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import { HOME_VIEW, type ManagerView } from "./views.ts";
+import { CenteredSpinner } from "./wizard-shell.tsx";
 
 export type ProfileManagerVariant =
   | { kind: "dialog"; onDeleted: () => void }
   | { kind: "onboarding" };
-
-function CenteredSpinner() {
-  return (
-    <div className="flex flex-1 items-center justify-center py-12">
-      <Spinner className="size-5 text-muted-foreground" />
-    </div>
-  );
-}
 
 export function ProfileManager({
   profileId,
@@ -110,11 +102,11 @@ export function ProfileManager({
         />
       );
     case "edit-secret":
-      return <EditSecretView profileId={profileId} secretKey={view.key} onClose={goHome} />;
+      return <EditSecretLoader profileId={profileId} secretKey={view.key} onClose={goHome} />;
     case "custom-oauth":
       return <CustomOAuthView profileId={profileId} onClose={goHome} />;
     case "connect-preset":
-      return <ConnectPresetStep profileId={profileId} presetId={view.preset} onClose={goHome} />;
+      return <ConnectPresetLoader profileId={profileId} presetId={view.preset} onClose={goHome} />;
     default: {
       const exhaustive: never = view;
 
@@ -132,7 +124,7 @@ function ManagerHome({
   onOpen: (view: ManagerView) => void;
   onDeleted: () => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate(profile.id);
+  const applyUpdate = useApplyProfileUpdate();
 
   return (
     <div className="space-y-6">
@@ -208,7 +200,7 @@ function IntegrationsSection({
   );
 }
 
-function EditSecretView({
+function EditSecretLoader({
   profileId,
   secretKey,
   onClose,
@@ -237,7 +229,7 @@ function EditSecretView({
   );
 }
 
-function ConnectPresetStep({
+function ConnectPresetLoader({
   profileId,
   presetId,
   onClose,

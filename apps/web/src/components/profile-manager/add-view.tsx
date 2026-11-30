@@ -1,7 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProfileDetail, StarterSummary } from "@tetherbox/core/app";
 import { CheckCircle2Icon, PlusIcon } from "lucide-react";
-import { Button } from "@tetherbox/ui/components/button";
 import {
   Command,
   CommandEmpty,
@@ -13,7 +12,6 @@ import {
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { toast } from "@tetherbox/ui/components/toast";
-import { appClient, unwrapJson } from "../../lib/api.ts";
 import {
   INTEGRATION_GROUPS,
   integrationHasSetup,
@@ -22,12 +20,12 @@ import {
   starterNeedsConfigToAdd,
   type StarterGroup,
 } from "../../lib/integration-readiness.ts";
-import { startersQueryOptions } from "../../lib/queries.ts";
+import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { ManagerView } from "./views.ts";
-import { WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner, WizardShell } from "./wizard-shell.tsx";
 
 const STARTER_GROUPS: readonly { group: StarterGroup; label: string }[] = [
   { group: "mcp", label: "MCP servers" },
@@ -53,7 +51,7 @@ export function AddView({
   onOpen: (view: ManagerView) => void;
   onBack: () => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate(profile.id);
+  const applyUpdate = useApplyProfileUpdate();
   const startersQuery = useQuery(startersQueryOptions);
   const ownedKeys = new Set([
     ...profile.integrations.map(integrationKey),
@@ -68,13 +66,8 @@ export function AddView({
   });
 
   const addMutation = useMutation({
-    mutationFn: async (starter: StarterSummary) =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].starters[":starterId"].$post({
-          param: { profileId: profile.id, starterId: starter.id },
-          json: { config: {} },
-        }),
-      ),
+    mutationFn: (starter: StarterSummary) =>
+      addStarter({ profileId: profile.id, starterId: starter.id, config: {} }),
     onSuccess: (data, starter) => {
       applyUpdate(data);
 
@@ -107,19 +100,12 @@ export function AddView({
       title="Add to profile"
       description="Pick a starter to set it up. This profile owns its copy, so the agent can change it."
       onBack={onBack}
-      footer={
-        <Button type="button" variant="ghost" onClick={onBack}>
-          Done
-        </Button>
-      }
     >
       <Command className="rounded-xl border border-border bg-card">
         <CommandInput placeholder="Search MCP servers, CLIs, modules, and skills…" autoFocus />
-        <CommandList className="max-h-[min(50vh,420px)]">
+        <CommandList className="max-h-[min(40vh,360px)]">
           {startersQuery.isPending ? (
-            <div className="flex justify-center py-6">
-              <Spinner className="size-4 text-muted-foreground" />
-            </div>
+            <CenteredSpinner />
           ) : (
             <CommandEmpty>Nothing matches.</CommandEmpty>
           )}

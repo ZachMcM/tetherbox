@@ -64,7 +64,7 @@ function parseView(segments: readonly string[]): ManagerView | undefined {
 
   switch (kind) {
     case undefined:
-      return segments.length === 0 ? HOME_VIEW : undefined;
+      return HOME_VIEW;
     case "add":
     case "custom-mcp":
     case "new-secret":
@@ -123,6 +123,14 @@ export function validateProfileDialogSearch(search: Record<string, unknown>): Pr
   };
 
   return parseProfileDialog(candidate) !== undefined ? candidate : {};
+}
+
+export function withoutProfileDialog<T extends ProfileDialogSearch>(
+  search: T,
+): Omit<T, keyof ProfileDialogSearch> {
+  const { manage: _manage, newProfile: _newProfile, ...rest } = search;
+
+  return rest;
 }
 
 export function profileDialogSearch(target: ProfileDialogTarget | null): ProfileDialogSearch {

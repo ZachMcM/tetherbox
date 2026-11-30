@@ -12,22 +12,10 @@ import {
 
 export type IntegrationGroup = "cli" | "module" | "skill";
 
-export const INTEGRATION_GROUPS: readonly {
-  group: IntegrationGroup;
-  label: string;
-  empty: string;
-}[] = [
-  { group: "cli", label: "CLIs", empty: "No CLIs yet" },
-  {
-    group: "module",
-    label: "Modules",
-    empty: "No modules yet. Ask the agent to write one for an API.",
-  },
-  {
-    group: "skill",
-    label: "Skills",
-    empty: "No skills yet. Ask the agent to save a workflow as one.",
-  },
+export const INTEGRATION_GROUPS: readonly { group: IntegrationGroup; label: string }[] = [
+  { group: "cli", label: "CLIs" },
+  { group: "module", label: "Modules" },
+  { group: "skill", label: "Skills" },
 ];
 
 export function integrationGroup(

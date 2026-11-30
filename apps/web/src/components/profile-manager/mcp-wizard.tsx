@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   entryNameSchema,
   MCP_STARTER_URL_KEY,
@@ -10,38 +10,27 @@ import {
   type McpStarter,
   type ProfileDetail,
   type ProfileMcpServerSummary,
+  type SecretKey,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
-import { deleteSecret, invalidateSecretQueries, startersQueryOptions } from "../../lib/queries.ts";
+import { addStarter, deleteSecret, invalidateSecretQueries } from "../../lib/queries.ts";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 import { McpConnectForm, useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
-import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
 import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.tsx";
+import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { WizardShell } from "./wizard-shell.tsx";
+import { stepPillSelect, WizardShell } from "./wizard-shell.tsx";
 
-export function useMcpStarters(): readonly McpStarter[] {
-  const startersQuery = useQuery(startersQueryOptions);
+type McpWizardStep = "add" | "connect";
 
-  return (startersQuery.data?.starters ?? []).flatMap((starter) =>
-    starter.kind === "mcp" ? [starter] : [],
-  );
-}
-
-export function McpServerIcon({ starter }: { starter: McpStarter | undefined }) {
-  return starter !== undefined ? (
-    <IntegrationIcon integration={starter} />
-  ) : (
-    <McpIcon className="size-4 shrink-0 text-muted-foreground" />
-  );
-}
-
-export function mcpServerDetail(server: McpServer): string {
-  return server.description ?? new URL(server.url).host;
+interface McpWizardPill {
+  key: McpWizardStep;
+  label: string;
+  done: boolean;
 }
 
 export function McpServerWizard({
@@ -58,7 +47,7 @@ export function McpServerWizard({
   const starter = useMcpStarters().find((entry) => entry.id === name);
   const entry = profile.mcpServers.find((server) => server.name === name);
   const connection = useMcpConnection(profile.id, name, entry?.server);
-  const [selectedKey, setSelectedKey] = useState<"add" | "connect" | null>(null);
+  const [selectedKey, setSelectedKey] = useState<McpWizardStep | null>(null);
 
   if (entry === undefined && starter === undefined) {
     return (
@@ -79,19 +68,22 @@ export function McpServerWizard({
     );
   }
 
-  const hasAddStep = entry === undefined || starter?.url.kind === "prompt";
-  const steps = [
-    ...(hasAddStep
+  const connectStep: McpWizardPill = {
+    key: "connect",
+    label: "Connect",
+    done: connection.connected,
+  };
+  const steps: McpWizardPill[] =
+    entry === undefined || starter?.url.kind === "prompt"
       ? [
           {
-            key: "add" as const,
+            key: "add",
             label: starter?.url.kind === "prompt" ? "Server URL" : "Add",
             done: entry !== undefined,
           },
+          connectStep,
         ]
-      : []),
-    { key: "connect" as const, label: "Connect", done: connection.connected },
-  ];
+      : [connectStep];
   const currentKey = steps.find((step) => !step.done)?.key;
   const shownKey = selectedKey ?? currentKey;
 
@@ -104,7 +96,12 @@ export function McpServerWizard({
       steps={steps.map((step) => ({
         ...step,
         active: step.key === shownKey,
-        onSelect: step.done || step.key === currentKey ? () => setSelectedKey(step.key) : undefined,
+        onSelect: stepPillSelect({
+          key: step.key,
+          isCurrent: step.key === currentKey,
+          done: step.done,
+          setSelected: setSelectedKey,
+        }),
       }))}
       footer={
         currentKey === undefined ? (
@@ -143,7 +140,8 @@ export function McpServerWizard({
         ))}
       {shownKey === undefined && (
         <p className="text-sm text-muted-foreground">
-          {name} is connected. Agent runs in this profile can use it.
+          {starter?.name ?? name} is connected. Agent runs in this profile can use it. Pick a step
+          above to review it or disconnect.
         </p>
       )}
     </WizardShell>
@@ -161,18 +159,13 @@ function McpStarterAddStep({
   added: ProfileMcpServerSummary | undefined;
   onAdded: () => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate(profileId);
+  const applyUpdate = useApplyProfileUpdate();
   const [value, setValue] = useState(added?.server.url ?? "");
   const [error, setError] = useState<string | undefined>(undefined);
 
   const addMutation = useMutation({
-    mutationFn: async (config: Record<string, string>) =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].starters[":starterId"].$post({
-          param: { profileId, starterId: starter.id },
-          json: { config },
-        }),
-      ),
+    mutationFn: (config: Record<string, string>) =>
+      addStarter({ profileId, starterId: starter.id, config }),
     onSuccess: (data) => {
       applyUpdate(data);
       onAdded();
@@ -241,7 +234,7 @@ function McpConnectedStep({
 }: {
   profileId: string;
   entry: ProfileMcpServerSummary;
-  secretKey: ReturnType<typeof useMcpConnection>["secretKey"];
+  secretKey: SecretKey;
 }) {
   const queryClient = useQueryClient();
   const disconnectMutation = useMutation({
@@ -289,7 +282,7 @@ export function CustomMcpWizard({
   onBack: () => void;
   onCreated: (name: EntryName) => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate(profile.id);
+  const applyUpdate = useApplyProfileUpdate();
   const starters = useMcpStarters();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");

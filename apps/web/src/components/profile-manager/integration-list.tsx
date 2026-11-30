@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
+  IntegrationConfig,
   IntegrationSummary,
   ProfileDetail,
   ProfileMcpServerSummary,
@@ -24,7 +25,7 @@ import { IntegrationBadges } from "../integration-setup/integration-badges.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { RemoveRowButton, SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { integrationStatusBadge } from "./integration-status-badge.tsx";
-import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-wizard.tsx";
+import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { ManagerView } from "./views.ts";
 
@@ -37,7 +38,7 @@ export function IntegrationList({
 }) {
   const queryClient = useQueryClient();
   const profileId = profile.id;
-  const applyUpdate = useApplyProfileUpdate(profileId);
+  const applyUpdate = useApplyProfileUpdate();
   const { readinessByKey, installRunner, statusError } = useIntegrationSetupState({
     profileId,
     integrations: profile.integrations,
@@ -105,7 +106,7 @@ export function IntegrationList({
               {rows.map((integration) => (
                 <IntegrationListRow
                   key={integrationKey(integration)}
-                  profile={profile}
+                  integrationConfig={profile.config.integrationConfig}
                   integration={integration}
                   readiness={readinessByKey.get(integrationKey(integration))}
                   installRunner={installRunner}
@@ -131,7 +132,7 @@ export function IntegrationList({
 }
 
 function IntegrationListRow({
-  profile,
+  integrationConfig,
   integration,
   readiness,
   installRunner,
@@ -139,7 +140,7 @@ function IntegrationListRow({
   onOpen,
   onRemove,
 }: {
-  profile: ProfileDetail;
+  integrationConfig: IntegrationConfig;
   integration: IntegrationSummary;
   readiness: IntegrationReadiness | undefined;
   installRunner: CliInstallRunner;
@@ -147,7 +148,6 @@ function IntegrationListRow({
   onOpen: () => void;
   onRemove: () => void;
 }) {
-  const integrationConfig = profile.config.integrationConfig;
   const cliId = readiness?.cliEntry?.integrationId;
   const installStatus =
     cliId === undefined
@@ -214,7 +214,7 @@ function McpServerListRow({
   return (
     <SettingRow
       leading={<McpServerIcon starter={starter} />}
-      title={entry.name}
+      title={starter?.name ?? entry.name}
       description={mcpServerDetail(entry.server)}
       control={
         <div className="flex items-center gap-2">

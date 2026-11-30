@@ -24,7 +24,7 @@ import {
   setupStepKey,
   type IntegrationSetupStep,
 } from "../../lib/integration-steps.ts";
-import { startersQueryOptions } from "../../lib/queries.ts";
+import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationSecretInlineCard, OAuthPresetInlineCard } from "../auth-setup/inline-cards.tsx";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import type { CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
@@ -32,7 +32,7 @@ import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { SetupNote, WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner, stepPillSelect, WizardShell } from "./wizard-shell.tsx";
 
 function findIntegration(
   integrations: readonly IntegrationSummary[],
@@ -57,7 +57,7 @@ function stepLabel(
     case "oauth":
       return oauthPresets.find((preset) => preset.id === step.preset)?.label ?? step.preset;
     case "cli-install":
-      return `Install ${integration.cli?.binary ?? "CLI"}`;
+      return `Install ${step.binary}`;
     case "cli-auth":
       return "Sign in";
     default: {
@@ -146,7 +146,12 @@ export function IntegrationWizard({
           label: stepLabel(entry.step, integration, setup.oauthPresets),
           done: entry.done,
           active: key === shownKey,
-          onSelect: entry.done || key === currentKey ? () => setSelectedKey(key) : undefined,
+          onSelect: stepPillSelect({
+            key,
+            isCurrent: key === currentKey,
+            done: entry.done,
+            setSelected: setSelectedKey,
+          }),
         };
       })}
       footer={
@@ -166,15 +171,18 @@ export function IntegrationWizard({
         )
       }
     >
-      <SetupNote note={integration.setupNote} />
+      {integration.setupNote !== undefined && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          {integration.setupNote}
+        </p>
+      )}
       {setup.statusError !== null && <FieldError>{setup.statusError.message}</FieldError>}
       {state.kind === "loading" ? (
-        <div className="flex justify-center py-6">
-          <Spinner className="size-4 text-muted-foreground" />
-        </div>
+        <CenteredSpinner />
       ) : shown === undefined ? (
         <p className="text-sm text-muted-foreground">
           {integration.name} is ready. Agent runs in this profile can use it.
+          {steps.length > 0 && " Pick a step above to review or change it."}
         </p>
       ) : (
         <IntegrationStepBody
@@ -290,7 +298,7 @@ function IntegrationConfigStep({
   canTestConnection: boolean;
   onSaved: () => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate(profile.id);
+  const applyUpdate = useApplyProfileUpdate();
   const integrationConfig = profile.config.integrationConfig;
   const [values, setValues] = useState<Record<string, string>>(
     () => integrationConfig[integration.id] ?? {},
@@ -306,12 +314,7 @@ function IntegrationConfigStep({
               json: { integrationConfig: { [integration.id]: config } },
             }),
           )
-        : unwrapJson(
-            await appClient.profiles[":profileId"].starters[":starterId"].$post({
-              param: { profileId: profile.id, starterId: integration.id },
-              json: { config },
-            }),
-          ),
+        : addStarter({ profileId: profile.id, starterId: integration.id, config }),
     onSuccess: (data) => {
       applyUpdate(data);
       toast.add({
