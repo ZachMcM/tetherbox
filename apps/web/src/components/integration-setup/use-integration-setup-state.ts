@@ -1,12 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { IntegrationSummary } from "@tetherbox/core/app";
-import {
-  cliStatusQueryOptions,
-  oauthPresetsQueryOptions,
-  profileOAuthLoginsQueryOptions,
-  secretListQueryOptions,
-} from "../../lib/queries.ts";
+import { cliStatusQueryOptions, secretListQueryOptions } from "../../lib/queries.ts";
 import { useCliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import {
   getIntegrationReadiness,
@@ -22,23 +17,13 @@ export function useIntegrationSetupState({
   integrations: readonly IntegrationSummary[];
 }) {
   const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
-  const oauthPresetsQuery = useQuery({
-    ...oauthPresetsQueryOptions,
-    refetchOnWindowFocus: "always",
-  });
-  const oauthLoginsQuery = useQuery({
-    ...profileOAuthLoginsQueryOptions(profileId),
-    refetchOnWindowFocus: "always",
-  });
   const cliStatusQuery = useQuery({
     ...cliStatusQueryOptions(profileId),
     refetchOnWindowFocus: "always",
   });
   const installRunner = useCliInstallRunner();
 
-  const oauthPresets = oauthPresetsQuery.data?.presets ?? [];
   const secrets = secretsQuery.data?.secrets;
-  const oauthLogins = oauthLoginsQuery.data?.logins;
   const cliStatuses = cliStatusQuery.data?.clis;
 
   const readinessByKey = useMemo(() => {
@@ -47,22 +32,16 @@ export function useIntegrationSetupState({
     for (const integration of integrations) {
       map.set(
         integrationKey(integration),
-        getIntegrationReadiness(integration, {
-          secrets,
-          oauthLogins,
-          cliStatuses,
-        }),
+        getIntegrationReadiness(integration, { secrets, cliStatuses }),
       );
     }
 
     return map;
-  }, [integrations, secrets, oauthLogins, cliStatuses]);
+  }, [integrations, secrets, cliStatuses]);
 
-  const statusQueries = [cliStatusQuery, oauthPresetsQuery, secretsQuery, oauthLoginsQuery];
+  const statusQueries = [cliStatusQuery, secretsQuery];
 
   return {
-    oauthPresets,
-    oauthLogins: oauthLogins ?? [],
     readinessByKey,
     installRunner,
     statusError: statusQueries.find((query) => query.error !== null)?.error ?? null,

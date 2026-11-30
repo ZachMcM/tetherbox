@@ -2,12 +2,10 @@ import {
   entryNameSchema,
   integrationIdSchema,
   integrationKindSchema,
-  oauthPresetSchema,
   profileIdSchema,
   secretKeySchema,
   type EntryName,
   type IntegrationKind,
-  type OAuthPresetId,
   type ProfileId,
   type SecretKey,
 } from "@tetherbox/core/app";
@@ -28,8 +26,7 @@ export type ManagerView =
   | { kind: "custom-mcp" }
   | { kind: "new-secret" }
   | { kind: "edit-secret"; key: SecretKey }
-  | { kind: "custom-oauth" }
-  | { kind: "connect-preset"; preset: OAuthPresetId };
+  | { kind: "custom-oauth" };
 
 export type ProfileDialogTarget =
   | { kind: "create" }
@@ -59,8 +56,6 @@ function viewSegments(view: ManagerView): string[] {
       return [view.kind, view.name];
     case "edit-secret":
       return [view.kind, view.key];
-    case "connect-preset":
-      return [view.kind, view.preset];
     default: {
       const exhaustive: never = view;
 
@@ -106,11 +101,6 @@ function parseView(segments: readonly string[]): ManagerView | undefined {
       const key = secretKeySchema.safeParse(first);
 
       return key.success && segments.length === 2 ? { kind, key: key.data } : undefined;
-    }
-    case "connect-preset": {
-      const preset = oauthPresetSchema.safeParse(first);
-
-      return preset.success && segments.length === 2 ? { kind, preset: preset.data } : undefined;
     }
     default:
       return undefined;

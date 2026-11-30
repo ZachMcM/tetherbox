@@ -12,22 +12,18 @@ import { KeyRoundIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   cliStatusQueryOptions,
-  oauthPresetsQueryOptions,
-  profileOAuthLoginsQueryOptions,
   secretListQueryOptions,
   profileDetailQueryOptions,
 } from "../lib/queries.ts";
-import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
 import { SameAccountShortcut } from "./auth-setup/same-account-shortcut.tsx";
 import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
-import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
+import { describeSecretBinding } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
 import { McpConnectForm, useMcpConnection } from "./auth-setup/mcp-connect-form.tsx";
 
 type ValueRequest = Extract<AuthRequest, { kind: "value" }>;
-type OAuthRequest = Extract<AuthRequest, { kind: "oauth" }>;
 type CliLoginRequest = Extract<AuthRequest, { kind: "cli-login" }>;
 type BrowserLoginRequest = Extract<AuthRequest, { kind: "browser-login" }>;
 type McpRequest = Extract<AuthRequest, { kind: "mcp" }>;
@@ -188,43 +184,6 @@ function SecretValueCard({
   );
 }
 
-function OAuthCard({
-  request,
-  reason,
-  profileId,
-  onComplete,
-}: {
-  request: OAuthRequest;
-  reason: string;
-  profileId: ProfileId;
-  onComplete: AuthCompletionHandler;
-}) {
-  const presetsQuery = useQuery({ ...oauthPresetsQueryOptions, refetchOnWindowFocus: "always" });
-  const loginsQuery = useQuery({
-    ...profileOAuthLoginsQueryOptions(profileId),
-    refetchOnWindowFocus: "always",
-  });
-  const preset = presetsQuery.data?.presets.find((entry) => entry.id === request.preset);
-  const login =
-    loginsQuery.data !== undefined
-      ? findPresetLogin(loginsQuery.data.logins, request.preset)
-      : undefined;
-  const done = loginsQuery.data === undefined ? undefined : login !== undefined;
-  const label = preset?.label ?? request.preset;
-
-  useNotifyWhenCompleted(done, `Connected ${label}.`, onComplete);
-
-  return (
-    <CardShell title={`Connect ${label}`} reason={reason} done={done}>
-      {preset !== undefined ? (
-        <OAuthPresetInlineCard profileId={profileId} preset={preset} activeLogin={login} />
-      ) : (
-        <p className="text-xs text-muted-foreground">Unknown OAuth preset {request.preset}.</p>
-      )}
-    </CardShell>
-  );
-}
-
 function McpLoginCard({
   request,
   reason,
@@ -365,15 +324,6 @@ export function AuthRequestCard({
     case "value":
       return (
         <SecretValueCard
-          request={request}
-          reason={reason}
-          profileId={profileId}
-          onComplete={onComplete}
-        />
-      );
-    case "oauth":
-      return (
-        <OAuthCard
           request={request}
           reason={reason}
           profileId={profileId}

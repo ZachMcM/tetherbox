@@ -1,12 +1,10 @@
 import type { IntegrationSecret } from "../../integration.ts";
-import type { OAuthPresetId } from "../../oauth.ts";
 
 export type StarterSetup =
   | { kind: "mcp"; server: string; setupNote: string | null }
   | {
       kind: "integration";
       secrets: IntegrationSecret[];
-      oauthPreset: OAuthPresetId | null;
       cli: { install: boolean; installing: boolean; login: boolean } | null;
       setupNote: string | null;
     };

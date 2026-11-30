@@ -95,8 +95,7 @@ Secrets never enter the agent process. The daemon injects them on the Unix socke
 2. Confirm both that the secret exists and that its binding kind is `proxy` or `oauth` (not `daemon` or `llm`).
 3. If it is missing or has the wrong binding kind, never ask for the value in chat. Call `request_auth` and end your turn:
    - API keys or tokens: kind `value` with the exact key name and a `proxy` binding giving the pinned API hostname (`api.host`) and injection mode (`bearer`, `header` `<Header-Name>`, or `query` `<param>`).
-   - Built-in OAuth2 preset (`gcal`, `gdrive`, `gmail`): kind `oauth` with the preset id.
-   - Custom OAuth2 provider: `request_auth` cannot set these up. Tell the user to add it in Tetherbox Settings -> Integrations -> Add custom, with the exact secret key, auth/token URLs, pinned API hostname, and scopes.
+   - Custom OAuth2 provider: `request_auth` cannot set these up. Tell the user to add it in this profile's settings under Connected accounts -> Add custom OAuth2, with the exact secret key, auth/token URLs, pinned API hostname, and scopes.
 4. Pin the narrowest API hostname needed (for example `api.linear.app`, not `linear.app`).
 5. Inside tool handlers, call `ctx.fetchWithSecret(key, "https://<api.host>/...", init)` with an `https://` URL. Do not pass the secret manually in headers or query strings.
 
@@ -122,7 +121,6 @@ Write `modules/<name>/integration.json` next to `index.ts`. It describes what th
 ```
 
 - List every secret the module reads. `inject` is `{ "kind": "bearer" }`, `{ "kind": "header", "name": "<Header-Name>" }`, or `{ "kind": "query", "name": "<param>" }`.
-- Use `"oauthPreset": "gcal" | "gdrive" | "gmail"` instead of a secret for a built-in OAuth preset.
 - When the user picks the API host (a self-hosted instance, for example), declare it as a config field and use a `prompt-domain` secret that reads its domain from that field:
 
 ```json

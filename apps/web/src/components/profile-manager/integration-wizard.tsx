@@ -1,18 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type {
-  IntegrationKind,
-  IntegrationSummary,
-  OAuthPresetSummary,
-  OAuthStatusEntry,
-  ProfileDetail,
-} from "@tetherbox/core/app";
+import type { IntegrationKind, IntegrationSummary, ProfileDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
-import { findPresetLogin } from "../../lib/auth-status.ts";
 import {
   integrationFieldKey,
   integrationKey,
@@ -25,7 +18,7 @@ import {
   type IntegrationSetupStep,
 } from "../../lib/integration-steps.ts";
 import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
-import { IntegrationSecretInlineCard, OAuthPresetInlineCard } from "../auth-setup/inline-cards.tsx";
+import { IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import type { CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationIcon } from "../integration-icons.tsx";
@@ -51,18 +44,12 @@ function findIntegration(
   );
 }
 
-function stepLabel(
-  step: IntegrationSetupStep,
-  integration: IntegrationSummary,
-  oauthPresets: readonly OAuthPresetSummary[],
-): string {
+function stepLabel(step: IntegrationSetupStep, integration: IntegrationSummary): string {
   switch (step.kind) {
     case "config":
       return integration.configFields.length > 0 ? "Settings" : "Add";
     case "secret":
       return step.secret.key;
-    case "oauth":
-      return oauthPresets.find((preset) => preset.id === step.preset)?.label ?? step.preset;
     case "cli-install":
       return `Install ${step.binary}`;
     case "cli-auth":
@@ -171,7 +158,7 @@ export function IntegrationWizard({
 
         return {
           key,
-          label: stepLabel(entry.step, integration, setup.oauthPresets),
+          label: stepLabel(entry.step, integration),
           done: entry.done,
           active: key === shownKey,
           onSelect: stepPillSelect({
@@ -222,8 +209,6 @@ export function IntegrationWizard({
           step={shown.step}
           done={shown.done}
           readiness={readiness}
-          oauthPresets={setup.oauthPresets}
-          oauthLogins={setup.oauthLogins}
           installRunner={setup.installRunner}
           onSaved={() => {
             if (state.kind === "ready") {
@@ -245,8 +230,6 @@ function IntegrationStepBody({
   step,
   done,
   readiness,
-  oauthPresets,
-  oauthLogins,
   installRunner,
   onSaved,
 }: {
@@ -256,8 +239,6 @@ function IntegrationStepBody({
   step: IntegrationSetupStep;
   done: boolean;
   readiness: IntegrationReadiness | undefined;
-  oauthPresets: readonly OAuthPresetSummary[];
-  oauthLogins: readonly OAuthStatusEntry[];
   installRunner: CliInstallRunner;
   onSaved: () => void;
 }) {
@@ -281,19 +262,6 @@ function IntegrationStepBody({
           isConfigured={done}
         />
       );
-    case "oauth": {
-      const preset = oauthPresets.find((entry) => entry.id === step.preset);
-
-      return preset === undefined ? (
-        <Spinner className="size-4 text-muted-foreground" />
-      ) : (
-        <OAuthPresetInlineCard
-          profileId={profile.id}
-          preset={preset}
-          activeLogin={findPresetLogin(oauthLogins, step.preset)}
-        />
-      );
-    }
     case "cli-install":
     case "cli-auth":
       return readiness?.cliEntry === undefined ? (

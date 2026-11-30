@@ -12,7 +12,7 @@ const config = loadConfig();
 const secrets = createFileSecretStore(vmSecretsDir(config.dataDir));
 const profileSecrets = createProfileSecretStores(config.dataDir);
 const llmOAuth = createLlmOAuth(config.dataDir);
-const oauth = createOAuthStore(config.dataDir, secrets);
+const oauth = createOAuthStore(config.dataDir, profileSecrets);
 
 try {
   switch (command) {

@@ -6,7 +6,6 @@ import type {
   ProfileSummary,
   SecretKey,
   SecretListEntry,
-  VmSecretBinding,
 } from "@tetherbox/core/app";
 import { appClient, expectOk, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
 import { seedCliInstallJobs } from "./live/cli-store.ts";
@@ -80,11 +79,6 @@ export const llmModelsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.llm.models.$get()),
 });
 
-export const oauthPresetsQueryOptions = queryOptions({
-  queryKey: queryKeys.oauthPresets,
-  queryFn: async () => unwrapJson(await appClient.oauth.presets.$get()),
-});
-
 export function profileOAuthLoginsQueryOptions(profileId: string) {
   return queryOptions({
     queryKey: queryKeys.profileOAuthLogins(profileId),
@@ -145,19 +139,8 @@ export async function putSecret(
     throw new Error("VM-wide secrets are daemon-only. Add proxy secrets to a profile.");
   }
 
-  await putVmSecret({ key, value, binding });
-}
-
-export async function putVmSecret(input: {
-  key: string;
-  value: string;
-  binding: VmSecretBinding;
-}): Promise<void> {
   await unwrapJson(
-    await appClient.secrets[":key"].$put({
-      param: { key: input.key },
-      json: { value: input.value, binding: input.binding },
-    }),
+    await appClient.secrets[":key"].$put({ param: { key }, json: { value, binding } }),
   );
 }
 
@@ -175,7 +158,7 @@ export function invalidateSecretQueries(queryClient: QueryClient, scope: SecretS
   const queryKeysToRefresh =
     scope.kind === "profile"
       ? [queryKeys.profileSecrets(scope.profileId), queryKeys.profileOAuthLogins(scope.profileId)]
-      : [queryKeys.secrets, queryKeys.llmStatus, queryKeys.oauthPresets, queryKeys.llmModels];
+      : [queryKeys.secrets, queryKeys.llmStatus, queryKeys.llmModels];
 
   for (const queryKey of queryKeysToRefresh) {
     void queryClient.invalidateQueries({ queryKey });

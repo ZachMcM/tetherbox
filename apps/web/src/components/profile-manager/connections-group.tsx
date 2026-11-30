@@ -4,10 +4,9 @@ import {
   customOAuthLoginSchema,
   secretKeySchema,
   type CustomOAuthLoginInput,
-  type OAuthPresetSummary,
+  type SecretKey,
 } from "@tetherbox/core/app";
-import { LinkIcon, PlusIcon } from "lucide-react";
-import { StatusBadge } from "@tetherbox/ui/components/status-badge";
+import { PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
@@ -17,17 +16,12 @@ import { openAuthWindow } from "../../lib/auth-window.ts";
 import { parseDomainsList, splitList } from "../../lib/lists.ts";
 import {
   invalidateSecretQueries,
-  oauthPresetsQueryOptions,
   profileOAuthLoginsQueryOptions,
   putSecret,
+  type SecretScope,
 } from "../../lib/queries.ts";
-import { describePresetLogin, findPresetLogin } from "../../lib/auth-status.ts";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
-import { SameAccountShortcut } from "../auth-setup/same-account-shortcut.tsx";
-import {
-  OAuthPresetConnectForm,
-  OAuthRedirectUriField,
-} from "../auth-setup/oauth-preset-forms.tsx";
+import { OAuthRedirectUriField } from "../auth-setup/oauth-redirect-uri-field.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 export function CustomOAuthView({
@@ -38,6 +32,7 @@ export function CustomOAuthView({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
+  const scope: SecretScope = { kind: "profile", profileId };
   const [secretKey, setSecretKey] = useState("");
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [tokenUrl, setTokenUrl] = useState("");
@@ -58,7 +53,7 @@ export function CustomOAuthView({
     }) => {
       for (const entry of [input.clientIdSecret, input.clientSecret]) {
         if (entry !== undefined) {
-          await putSecret({ kind: "vm" }, { ...entry, binding: { kind: "daemon" } });
+          await putSecret(scope, { ...entry, binding: { kind: "daemon" } });
         }
       }
 
@@ -70,7 +65,7 @@ export function CustomOAuthView({
       );
     },
     onSuccess: (data) => {
-      invalidateSecretQueries(queryClient, { kind: "vm" });
+      invalidateSecretQueries(queryClient, scope);
       setAuthUrl(data.authorizationUrl);
       openAuthWindow(data.authorizationUrl);
     },
@@ -168,7 +163,7 @@ export function CustomOAuthView({
       <SectionHeader
         onBack={onClose}
         title="Add custom OAuth2 integration"
-        description="Register the redirect URI below with your provider before authorizing. The client ID and secret are stored VM-wide; the token belongs to this profile."
+        description="Register the redirect URI below with your provider before authorizing. The client ID, client secret, and token all belong to this profile."
       />
 
       <form onSubmit={handleSubmit} className="space-y-3">
@@ -267,7 +262,8 @@ export function CustomOAuthView({
           </Field>
         </div>
         <FieldDescription>
-          Provide values above to store them as VM-wide daemon secrets before redirecting.
+          Provide values above to store them as daemon-only secrets in this profile before
+          redirecting.
         </FieldDescription>
 
         {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
@@ -288,53 +284,24 @@ export function CustomOAuthView({
   );
 }
 
-export function ConnectPresetView({
-  profileId,
-  preset,
-  onClose,
-}: {
-  profileId: string;
-  preset: OAuthPresetSummary;
-  onClose: () => void;
-}) {
-  return (
-    <div className="space-y-6">
-      <SectionHeader
-        onBack={onClose}
-        title={`Connect ${preset.label}`}
-        description={`Stores a refreshing token for this profile under ${preset.secretKey}, pinned to ${preset.domains.join(", ")}.`}
-      />
-      <SameAccountShortcut
-        profileId={profileId}
-        credential={{ kind: "oauth", key: preset.secretKey }}
-        onCopied={onClose}
-      />
-      <OAuthPresetConnectForm profileId={profileId} preset={preset} />
-    </div>
-  );
-}
-
 export function ConnectionsGroup({
   profileId,
-  onConnectPreset,
   onAddCustom,
 }: {
   profileId: string;
-  onConnectPreset: (preset: OAuthPresetSummary) => void;
   onAddCustom: () => void;
 }) {
   const queryClient = useQueryClient();
-  const presetsQuery = useQuery(oauthPresetsQueryOptions);
   const loginsQuery = useQuery({
     ...profileOAuthLoginsQueryOptions(profileId),
     refetchOnWindowFocus: "always",
   });
 
   const logoutMutation = useMutation({
-    mutationFn: async (target: string) => {
+    mutationFn: async (key: SecretKey) => {
       await expectOk(
-        await appClient.profiles[":profileId"].oauth[":target"].$delete({
-          param: { profileId, target },
+        await appClient.profiles[":profileId"].oauth[":key"].$delete({
+          param: { profileId, key },
         }),
       );
     },
@@ -343,13 +310,11 @@ export function ConnectionsGroup({
     },
   });
 
-  const error = presetsQuery.error ?? loginsQuery.error;
-
-  if (presetsQuery.data === undefined || loginsQuery.data === undefined) {
+  if (loginsQuery.data === undefined) {
     return (
       <SettingGroup title="Connected accounts">
-        {error !== null ? (
-          <div className="px-4 py-4 text-xs text-destructive">{error.message}</div>
+        {loginsQuery.error !== null ? (
+          <div className="px-4 py-4 text-xs text-destructive">{loginsQuery.error.message}</div>
         ) : (
           <div className="flex justify-center p-6">
             <Spinner className="size-4 text-muted-foreground" />
@@ -359,9 +324,7 @@ export function ConnectionsGroup({
     );
   }
 
-  const presets = presetsQuery.data.presets;
-  const logins = loginsQuery.data.logins;
-  const customLogins = logins.filter((entry) => entry.kind === "custom");
+  const customLogins = loginsQuery.data.logins.filter((entry) => entry.kind === "custom");
 
   return (
     <>
@@ -374,47 +337,11 @@ export function ConnectionsGroup({
           </Button>
         }
       >
-        {presets.map((preset) => {
-          const activeLogin = findPresetLogin(logins, preset.id);
-
-          return (
-            <SettingRow
-              key={preset.id}
-              title={preset.label}
-              description={
-                preset.hasClientCredentials
-                  ? describePresetLogin(preset, activeLogin)
-                  : "Set the OAuth app credentials in Settings › Secrets first."
-              }
-              control={
-                <div className="flex items-center gap-2">
-                  {activeLogin !== undefined && (
-                    <StatusBadge status="success">Connected</StatusBadge>
-                  )}
-                  <Button
-                    variant={activeLogin !== undefined ? "ghost" : "outline"}
-                    size="xs"
-                    disabled={!preset.hasClientCredentials}
-                    onClick={() => onConnectPreset(preset)}
-                  >
-                    {activeLogin === undefined && <LinkIcon data-icon="inline-start" />}
-                    <span>{activeLogin !== undefined ? "Reconnect" : "Connect"}</span>
-                  </Button>
-                  {activeLogin !== undefined && (
-                    <Button
-                      variant="destructive-outline"
-                      size="xs"
-                      disabled={logoutMutation.isPending}
-                      onClick={() => logoutMutation.mutate(preset.id)}
-                    >
-                      Disconnect
-                    </Button>
-                  )}
-                </div>
-              }
-            />
-          );
-        })}
+        {customLogins.length === 0 && (
+          <div className="px-4 py-4 text-xs text-muted-foreground">
+            No custom OAuth2 connections
+          </div>
+        )}
         {customLogins.map((entry) => (
           <SettingRow
             key={entry.secretKey}

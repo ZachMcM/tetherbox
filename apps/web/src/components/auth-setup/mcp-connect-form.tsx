@@ -8,7 +8,7 @@ import {
   type ProfileMcpServerSummary,
   type SecretKey,
   type SecretListEntry,
-  type VmSecretBinding,
+  type ProfileSecretBinding,
 } from "@tetherbox/core/app";
 import { LinkIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
@@ -21,13 +21,13 @@ import {
   deleteSecret,
   invalidateSecretQueries,
   profileOAuthLoginsQueryOptions,
-  putVmSecret,
+  putSecret,
   secretListQueryOptions,
-  secretsQueryOptions,
   startersQueryOptions,
+  type SecretScope,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
-import { OAuthRedirectUriField } from "./oauth-preset-forms.tsx";
+import { OAuthRedirectUriField } from "./oauth-redirect-uri-field.tsx";
 import { SameAccountShortcut } from "./same-account-shortcut.tsx";
 import { SecretValueForm } from "./secret-value-form.tsx";
 
@@ -134,10 +134,12 @@ function McpSignInButton(
 }
 
 function McpAppCredentialsForm({
+  profileId,
   name,
   host,
   onSaved,
 }: {
+  profileId: string;
   name: EntryName;
   host: string;
   onSaved: () => void;
@@ -146,20 +148,21 @@ function McpAppCredentialsForm({
   const keys = mcpClientSecretKeys(name);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const binding: VmSecretBinding = { kind: "mcp-client", host };
+  const scope: SecretScope = { kind: "profile", profileId };
+  const binding: ProfileSecretBinding = { kind: "mcp-client", host };
 
   const mutation = useMutation({
     mutationFn: async ({ id, secret }: { id: string; secret: string }) => {
-      await putVmSecret({ key: keys.clientId, value: id, binding });
+      await putSecret(scope, { key: keys.clientId, value: id, binding });
 
       if (secret !== "") {
-        await putVmSecret({ key: keys.clientSecret, value: secret, binding });
+        await putSecret(scope, { key: keys.clientSecret, value: secret, binding });
       } else {
-        await deleteSecret({ kind: "vm" }, keys.clientSecret);
+        await deleteSecret(scope, keys.clientSecret);
       }
     },
     onSuccess: () => {
-      invalidateSecretQueries(queryClient, { kind: "vm" });
+      invalidateSecretQueries(queryClient, scope);
       onSaved();
     },
   });
@@ -172,8 +175,8 @@ function McpAppCredentialsForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-2.5">
       <p className="text-xs text-muted-foreground">
-        Add this redirect URI to your OAuth app, then save the app's credentials. Tetherbox stores
-        them VM-wide and binds them to {host}.
+        Add this redirect URI to your OAuth app, then save the app's credentials. This profile keeps
+        them and sends them only to {host}.
       </p>
       <OAuthRedirectUriField />
       <Field>
@@ -217,17 +220,17 @@ function McpAppSignIn({
 }) {
   const host = serverHost(server);
   const keys = mcpClientSecretKeys(name);
-  const vmSecretsQuery = useQuery(secretsQueryOptions);
+  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
   const [editing, setEditing] = useState(false);
-  const saved = vmSecretsQuery.data?.secrets.some(
+  const saved = secretsQuery.data?.secrets.some(
     (entry) =>
       entry.key === keys.clientId &&
       entry.binding.kind === "mcp-client" &&
       entry.binding.host === host,
   );
 
-  if (vmSecretsQuery.isError) {
-    return <FieldError>{vmSecretsQuery.error.message}</FieldError>;
+  if (secretsQuery.isError) {
+    return <FieldError>{secretsQuery.error.message}</FieldError>;
   }
 
   if (saved === undefined) {
@@ -235,7 +238,14 @@ function McpAppSignIn({
   }
 
   if (!saved || editing) {
-    return <McpAppCredentialsForm name={name} host={host} onSaved={() => setEditing(false)} />;
+    return (
+      <McpAppCredentialsForm
+        profileId={profileId}
+        name={name}
+        host={host}
+        onSaved={() => setEditing(false)}
+      />
+    );
   }
 
   return (
@@ -372,8 +382,8 @@ export function useMcpDisconnect(
       entry.server.auth.kind === "api-key"
         ? deleteSecret({ kind: "profile", profileId }, secretKey)
         : expectOk(
-            await appClient.profiles[":profileId"].oauth[":target"].$delete({
-              param: { profileId, target: secretKey },
+            await appClient.profiles[":profileId"].oauth[":key"].$delete({
+              param: { profileId, key: secretKey },
             }),
           ),
     onSuccess: () => invalidateSecretQueries(queryClient, { kind: "profile", profileId }),

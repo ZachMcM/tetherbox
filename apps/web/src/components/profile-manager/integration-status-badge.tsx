@@ -47,10 +47,6 @@ export function integrationStatusBadge(
     return <StatusBadge status="attention">Needs secret</StatusBadge>;
   }
 
-  if (readiness.missingOAuthPreset !== undefined) {
-    return <StatusBadge status="attention">Needs OAuth</StatusBadge>;
-  }
-
   if (!isIntegrationConfigValid(integration, integrationConfig)) {
     return <StatusBadge status="attention">Needs config</StatusBadge>;
   }

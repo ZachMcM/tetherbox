@@ -12,7 +12,6 @@ import {
 import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
 import type { CliInstallJobState } from "../../cli.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
-import { oauthScopeModeSchema, type OAuthPreset, type OAuthProviderConfig } from "../../oauth.ts";
 import type { RegisteredPollJob } from "../../poll.ts";
 import { sessionLeafSchema } from "../../turn.ts";
 import {
@@ -132,11 +131,6 @@ export const setProfileSecretInputSchema = z.object({
   binding: profileSecretBindingSchema,
 });
 export type SetProfileSecretInput = z.infer<typeof setProfileSecretInputSchema>;
-
-export const startPresetOAuthInputSchema = z.object({
-  scopeMode: oauthScopeModeSchema.optional(),
-});
-export type StartPresetOAuthInput = z.infer<typeof startPresetOAuthInputSchema>;
 
 export const llmOAuthRespondInputSchema = z.object({
   value: z.string(),
@@ -263,14 +257,6 @@ export interface LlmModelOption {
   effortOptions: ModelEffortOption[];
   favorite: boolean;
 }
-
-export type OAuthPresetSummary = Pick<
-  OAuthPreset,
-  "id" | "provider" | "label" | "secretKey" | "domains" | "defaultScopeMode"
-> &
-  Pick<OAuthProviderConfig, "clientIdSecretKey" | "clientSecretSecretKey"> & {
-    hasClientCredentials: boolean;
-  };
 
 export type LlmOAuthFlowEvent =
   | { kind: "auth_url"; url: string; instructions?: string }

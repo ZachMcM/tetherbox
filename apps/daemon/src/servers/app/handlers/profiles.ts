@@ -2,6 +2,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   defaultBuddy,
+  mcpClientSecretKeys,
   mcpSecretKey,
   profileLayout,
   RpcError,
@@ -235,8 +236,17 @@ export function createProfileHandlers({
       await rm(join(await profileSubdir(profile.dir, profileLayout.mcpDir), `${name}.json`), {
         force: true,
       });
+      const secrets = profileSecrets(id);
+      const { clientId, clientSecret } = mcpClientSecretKeys(name);
+
       await oauth.logout(id, mcpSecretKey(name));
-      await profileSecrets(id).delete(mcpSecretKey(name));
+      await secrets.delete(mcpSecretKey(name));
+
+      for (const key of [clientId, clientSecret]) {
+        if ((await secrets.get(key))?.binding.kind === "mcp-client") {
+          await secrets.delete(key);
+        }
+      }
 
       return toDetail(await reloadOrThrow(id));
     },

@@ -3,23 +3,15 @@ import { join } from "node:path";
 import type { OAuthClientInformationMixed, OAuthTokens } from "@earendil-works/pi-mcp/oauth";
 import {
   customOAuthLoginSchema,
-  getOAuthPreset,
-  getOAuthProvider,
   hostnameSchema,
   mcpClientSecretKeys,
   mcpSecretKey,
-  oauthPresetSchema,
-  oauthProviderSchema,
-  oauthScopeModeSchema,
   RpcError,
   secretKeySchema,
   type CustomOAuthLoginInput,
   type EntryName,
   type McpAuth,
   type McpOAuthStartResult,
-  type OAuthPresetId,
-  type OAuthProviderId,
-  type OAuthScopeMode,
   type OAuthStatusEntry,
   type ProfileId,
   type SecretKey,
@@ -42,34 +34,23 @@ import {
   type McpAuthState,
 } from "./mcp-oauth.ts";
 import { profileCredentialsDir } from "./profile-credentials.ts";
-import type { SecretStore, StoredSecret } from "./secret-store.ts";
+import type { ProfileSecretStores, SecretStore, StoredSecret } from "./secret-store.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 
-const storedOAuthCredentialBase = {
-  secretKey: secretKeySchema,
-  scopes: z.tuple([z.string().min(1)], z.string().min(1)),
-  domains: z.tuple([hostnameSchema], hostnameSchema),
-  accessToken: z.string().min(1),
-  refreshToken: z.string().min(1),
-  expiresAt: z.number(),
-};
-
 const storedOAuthCredentialSchema = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.literal("preset"),
-    preset: oauthPresetSchema,
-    provider: oauthProviderSchema,
-    scopeMode: oauthScopeModeSchema,
-    ...storedOAuthCredentialBase,
-  }),
-  z.object({
     kind: z.literal("custom"),
+    secretKey: secretKeySchema,
     authorizationUrl: z.string().url(),
     tokenUrl: z.string().url(),
-    clientIdSecretKey: secretKeySchema,
-    clientSecretSecretKey: secretKeySchema.optional(),
-    ...storedOAuthCredentialBase,
+    clientId: z.string().min(1),
+    clientSecret: z.string().min(1).optional(),
+    scopes: z.tuple([z.string().min(1)], z.string().min(1)),
+    domains: z.tuple([hostnameSchema], hostnameSchema),
+    accessToken: z.string().min(1),
+    refreshToken: z.string().min(1),
+    expiresAt: z.number(),
   }),
   z.object({
     kind: z.literal("mcp"),
@@ -88,7 +69,7 @@ const storedOAuthCredentialSchema = z.discriminatedUnion("kind", [
 
 type StoredOAuthCredential = z.infer<typeof storedOAuthCredentialSchema>;
 type McpOAuthCredential = Extract<StoredOAuthCredential, { kind: "mcp" }>;
-type AppOAuthCredential = Exclude<StoredOAuthCredential, McpOAuthCredential>;
+type CustomOAuthCredential = Extract<StoredOAuthCredential, { kind: "custom" }>;
 
 const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 
@@ -124,7 +105,7 @@ function mcpCredential(
 }
 
 async function registeredMcpClient(
-  vmSecrets: SecretStore,
+  secrets: SecretStore,
   server: { name: EntryName; url: string; auth: McpAuth },
 ): Promise<OAuthClientInformationMixed | undefined> {
   switch (server.auth.kind) {
@@ -137,8 +118,8 @@ async function registeredMcpClient(
       const keys = mcpClientSecretKeys(server.name);
       const forThisHost = (secret: StoredSecret | undefined) =>
         secret?.binding.kind === "mcp-client" && secret.binding.host === host ? secret : undefined;
-      const clientId = forThisHost(await vmSecrets.get(keys.clientId));
-      const clientSecret = forThisHost(await vmSecrets.get(keys.clientSecret));
+      const clientId = forThisHost(await secrets.get(keys.clientId));
+      const clientSecret = forThisHost(await secrets.get(keys.clientSecret));
 
       if (clientId === undefined) {
         throw new RpcError(400, `Save the OAuth app's client ID for ${host} first.`);
@@ -185,6 +166,24 @@ async function refreshMcpCredential(
     : result.kind;
 }
 
+async function refreshCustomCredential(
+  credential: CustomOAuthCredential,
+): Promise<CustomOAuthCredential> {
+  const token = await postTokenForm(credential.tokenUrl, {
+    grant_type: "refresh_token",
+    refresh_token: credential.refreshToken,
+    client_id: credential.clientId,
+    ...(credential.clientSecret !== undefined && { client_secret: credential.clientSecret }),
+  });
+
+  return {
+    ...credential,
+    accessToken: token.access_token,
+    refreshToken: token.refresh_token ?? credential.refreshToken,
+    expiresAt: Date.now() + (token.expires_in ?? 3600) * 1000,
+  };
+}
+
 function createOAuthFileStore(dir: string) {
   return createKeyedJsonStore({
     dir,
@@ -194,16 +193,6 @@ function createOAuthFileStore(dir: string) {
 }
 
 export type OAuthLoginSummary =
-  | {
-      readonly kind: "preset";
-      readonly preset: OAuthPresetId;
-      readonly provider: OAuthProviderId;
-      readonly secretKey: SecretKey;
-      readonly scopeMode: OAuthScopeMode;
-      readonly scopes: readonly [string, ...string[]];
-      readonly domains: readonly [string, ...string[]];
-      readonly expiresAt: number;
-    }
   | {
       readonly kind: "custom";
       readonly secretKey: SecretKey;
@@ -229,11 +218,6 @@ export interface OAuthAccessOptions {
   readonly staleToken?: string;
 }
 
-export interface WebOAuthPresetOptions {
-  readonly redirectUri: string;
-  readonly scopeMode?: OAuthScopeMode | undefined;
-}
-
 export type { WebOAuthCallbackInput };
 
 export interface CompletedOAuthLogin {
@@ -242,11 +226,6 @@ export interface CompletedOAuthLogin {
 }
 
 export interface OAuthStore {
-  startWebPresetLogin(
-    profileId: ProfileId,
-    presetId: OAuthPresetId,
-    options: WebOAuthPresetOptions,
-  ): Promise<{ authorizationUrl: string }>;
   startWebCustomLogin(
     profileId: ProfileId,
     input: CustomOAuthLoginInput,
@@ -258,7 +237,7 @@ export interface OAuthStore {
     redirectUri: string,
   ): Promise<McpOAuthStartResult>;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
-  logout(profileId: ProfileId, target: string): Promise<SecretKey>;
+  logout(profileId: ProfileId, key: SecretKey): Promise<void>;
   list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
   has(profileId: ProfileId, secretKey: SecretKey): Promise<boolean>;
   copy(from: ProfileId, to: ProfileId, secretKey: SecretKey): Promise<boolean>;
@@ -284,17 +263,6 @@ export function toOAuthStatusEntry(entry: OAuthLoginSummary): OAuthStatusEntry {
   const domains: [string, ...string[]] = [...entry.domains];
 
   switch (entry.kind) {
-    case "preset":
-      return {
-        kind: "preset",
-        preset: entry.preset,
-        provider: entry.provider,
-        secretKey: entry.secretKey,
-        scopeMode: entry.scopeMode,
-        scopes: [...entry.scopes],
-        domains,
-        expires: formatExpiry(entry.expiresAt),
-      };
     case "custom":
       return {
         kind: "custom",
@@ -326,17 +294,6 @@ function isFresh(credential: StoredOAuthCredential): boolean {
 
 function toSummary(credential: StoredOAuthCredential): OAuthLoginSummary {
   switch (credential.kind) {
-    case "preset":
-      return {
-        kind: "preset",
-        preset: credential.preset,
-        provider: credential.provider,
-        secretKey: credential.secretKey,
-        scopeMode: credential.scopeMode,
-        scopes: credential.scopes,
-        domains: credential.domains,
-        expiresAt: credential.expiresAt,
-      };
     case "custom":
       return {
         kind: "custom",
@@ -362,107 +319,18 @@ function toSummary(credential: StoredOAuthCredential): OAuthLoginSummary {
   }
 }
 
-async function readClientCredentials(
+async function readSecretValue(
   secrets: SecretStore,
-  options: {
-    label: string;
-    clientIdSecretKey: SecretKey;
-    clientSecretSecretKey?: SecretKey | undefined;
-  },
-): Promise<{ clientId: string; clientSecret?: string }> {
-  const clientId = await secrets.get(options.clientIdSecretKey);
+  key: SecretKey,
+  label: string,
+): Promise<string> {
+  const secret = await secrets.get(key);
 
-  if (clientId === undefined) {
-    throw new RpcError(
-      400,
-      `Missing ${options.label} OAuth client ID (${options.clientIdSecretKey}).`,
-    );
+  if (secret === undefined) {
+    throw new RpcError(400, `Missing ${label} (${key}).`);
   }
 
-  if (options.clientSecretSecretKey === undefined) {
-    return { clientId: clientId.value };
-  }
-
-  const clientSecret = await secrets.get(options.clientSecretSecretKey);
-
-  if (clientSecret === undefined) {
-    throw new RpcError(
-      400,
-      `Missing ${options.label} OAuth client secret (${options.clientSecretSecretKey}).`,
-    );
-  }
-
-  return { clientId: clientId.value, clientSecret: clientSecret.value };
-}
-
-function refreshTargetFor(credential: AppOAuthCredential) {
-  switch (credential.kind) {
-    case "preset": {
-      const provider = getOAuthProvider(credential.provider);
-
-      return {
-        label: provider.label,
-        tokenUrl: provider.tokenUrl,
-        clientIdSecretKey: provider.clientIdSecretKey,
-        clientSecretSecretKey: provider.clientSecretSecretKey,
-      };
-    }
-    case "custom":
-      return {
-        label: credential.secretKey,
-        tokenUrl: credential.tokenUrl,
-        clientIdSecretKey: credential.clientIdSecretKey,
-        clientSecretSecretKey: credential.clientSecretSecretKey,
-      };
-    default: {
-      const exhaustive: never = credential;
-
-      return exhaustive;
-    }
-  }
-}
-
-async function preparePresetFlow(
-  secrets: SecretStore,
-  presetId: OAuthPresetId,
-  requestedScopeMode?: OAuthScopeMode,
-): Promise<PreparedOAuthFlow> {
-  const preset = getOAuthPreset(presetId);
-
-  if (preset === undefined) {
-    throw new RpcError(400, `unknown OAuth preset "${presetId}"`);
-  }
-
-  const provider = getOAuthProvider(preset.provider);
-  const scopeMode = requestedScopeMode ?? preset.defaultScopeMode;
-  const scopes = preset.scopes[scopeMode];
-  const { clientId, clientSecret } = await readClientCredentials(secrets, {
-    label: provider.label,
-    clientIdSecretKey: provider.clientIdSecretKey,
-    clientSecretSecretKey: provider.clientSecretSecretKey,
-  });
-
-  return {
-    config: {
-      label: provider.label,
-      authorizationUrl: provider.authorizationUrl,
-      tokenUrl: provider.tokenUrl,
-      scopes,
-      clientId,
-      clientSecret,
-      extraAuthParams: provider.extraAuthParams,
-    },
-    buildCredential: (tokens) => ({
-      kind: "preset",
-      preset: preset.id,
-      provider: preset.provider,
-      secretKey: preset.secretKey,
-      scopeMode,
-      scopes: [...scopes],
-      domains: [...preset.domains],
-      ...tokens,
-    }),
-  };
+  return secret.value;
 }
 
 async function prepareCustomFlow(
@@ -470,11 +338,19 @@ async function prepareCustomFlow(
   rawInput: CustomOAuthLoginInput,
 ): Promise<PreparedOAuthFlow> {
   const input = customOAuthLoginSchema.parse(rawInput);
-  const { clientId, clientSecret } = await readClientCredentials(secrets, {
-    label: input.secretKey,
-    clientIdSecretKey: input.clientIdSecretKey,
-    clientSecretSecretKey: input.clientSecretSecretKey,
-  });
+  const clientId = await readSecretValue(
+    secrets,
+    input.clientIdSecretKey,
+    `${input.secretKey} OAuth client ID`,
+  );
+  const clientSecret =
+    input.clientSecretSecretKey === undefined
+      ? undefined
+      : await readSecretValue(
+          secrets,
+          input.clientSecretSecretKey,
+          `${input.secretKey} OAuth client secret`,
+        );
 
   return {
     config: {
@@ -491,10 +367,8 @@ async function prepareCustomFlow(
       secretKey: input.secretKey,
       authorizationUrl: input.authorizationUrl,
       tokenUrl: input.tokenUrl,
-      clientIdSecretKey: input.clientIdSecretKey,
-      ...(input.clientSecretSecretKey !== undefined
-        ? { clientSecretSecretKey: input.clientSecretSecretKey }
-        : {}),
+      clientId,
+      ...(clientSecret !== undefined && { clientSecret }),
       scopes: input.scopes,
       domains: input.domains,
       ...tokens,
@@ -511,29 +385,13 @@ function lockKey(profileId: ProfileId, key: SecretKey): string {
   return `${profileId}/${key}`;
 }
 
-function resolveLogoutKey(target: string): SecretKey {
-  const preset = getOAuthPreset(target);
-
-  if (preset !== undefined) {
-    return preset.secretKey;
-  }
-
-  const parsed = secretKeySchema.safeParse(target);
-
-  if (!parsed.success) {
-    throw new RpcError(400, `invalid OAuth target "${target}"`);
-  }
-
-  return parsed.data;
-}
-
 /**
  * Generic OAuth2 authorization-code + PKCE store for daemon-held integration tokens, kept per
- * profile. OAuth app client credentials come from the VM-wide secret store. One JSON file per
- * profile and secret key, readable only by the daemon's OS user. Writes and refreshes per key are
- * serialized so a rotated refresh token is never raced.
+ * profile. OAuth app client credentials are read from the profile's secret store and stored with
+ * each login. One JSON file per profile and secret key, readable only by the daemon's OS user.
+ * Writes and refreshes per key are serialized so a rotated refresh token is never raced.
  */
-export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuthStore {
+export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretStores): OAuthStore {
   const filesFor = (profileId: ProfileId) =>
     createOAuthFileStore(join(profileCredentialsDir(dataDir, profileId), "oauth"));
   const { withLock } = createKeyedLock<string>();
@@ -621,20 +479,7 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
         return updated;
       }
 
-      const target = refreshTargetFor(stored);
-      const { clientId, clientSecret } = await readClientCredentials(vmSecrets, target);
-      const token = await postTokenForm(target.tokenUrl, {
-        grant_type: "refresh_token",
-        refresh_token: stored.refreshToken,
-        client_id: clientId,
-        ...(clientSecret !== undefined ? { client_secret: clientSecret } : {}),
-      });
-      const updated: StoredOAuthCredential = {
-        ...stored,
-        accessToken: token.access_token,
-        refreshToken: token.refresh_token ?? stored.refreshToken,
-        expiresAt: Date.now() + (token.expires_in ?? 3600) * 1000,
-      };
+      const updated = await refreshCustomCredential(stored);
 
       await files.write(key, updated);
 
@@ -642,16 +487,8 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
     });
 
   return {
-    async startWebPresetLogin(profileId, presetId, options) {
-      const prepared = await preparePresetFlow(vmSecrets, presetId, options.scopeMode);
-
-      return webFlows.start(prepared.config, options.redirectUri, {
-        profileId,
-        buildCredential: prepared.buildCredential,
-      });
-    },
     async startWebCustomLogin(profileId, rawInput, redirectUri) {
-      const prepared = await prepareCustomFlow(vmSecrets, rawInput);
+      const prepared = await prepareCustomFlow(profileSecrets(profileId), rawInput);
 
       return webFlows.start(prepared.config, redirectUri, {
         profileId,
@@ -672,7 +509,7 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
           serverUrl: server.url,
           redirectUrl: redirectUri,
           state,
-          client: await registeredMcpClient(vmSecrets, server),
+          client: await registeredMcpClient(profileSecrets(profileId), server),
           ...(server.auth.kind !== "api-key" && {
             scopes: server.auth.scopes,
             authorizationParams: server.auth.authorizationParams,
@@ -716,12 +553,8 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
 
       return { profileId: payload.profileId, summary: toSummary(credential) };
     },
-    async logout(profileId, target) {
-      const key = resolveLogoutKey(target);
-
+    async logout(profileId, key) {
       await withLock(lockKey(profileId, key), () => filesFor(profileId).delete(key));
-
-      return key;
     },
     async list(profileId) {
       return (await filesFor(profileId).entries()).map(({ value }) => toSummary(value));

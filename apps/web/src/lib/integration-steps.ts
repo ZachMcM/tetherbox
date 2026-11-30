@@ -1,15 +1,9 @@
-import type {
-  IntegrationConfig,
-  IntegrationSecret,
-  IntegrationSummary,
-  OAuthPresetId,
-} from "@tetherbox/core/app";
+import type { IntegrationConfig, IntegrationSecret, IntegrationSummary } from "@tetherbox/core/app";
 import { isIntegrationConfigValid, type IntegrationReadiness } from "./integration-readiness.ts";
 
 export type IntegrationSetupStep =
   | { kind: "config" }
   | { kind: "secret"; secret: IntegrationSecret }
-  | { kind: "oauth"; preset: OAuthPresetId }
   | { kind: "cli-install"; binary: string }
   | { kind: "cli-auth" };
 
@@ -58,13 +52,6 @@ export function getIntegrationSetupState({
 
   for (const secret of integration.secrets) {
     steps.push({ step: { kind: "secret", secret }, done: !missingSecretKeys.has(secret.key) });
-  }
-
-  if (integration.oauthPreset !== undefined) {
-    steps.push({
-      step: { kind: "oauth", preset: integration.oauthPreset },
-      done: readiness.missingOAuthPreset === undefined,
-    });
   }
 
   if (integration.cli !== undefined) {

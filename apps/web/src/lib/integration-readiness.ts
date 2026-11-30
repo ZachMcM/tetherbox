@@ -1,7 +1,5 @@
 import {
   parseIntegrationConfig,
-  type OAuthPresetId,
-  type OAuthStatusEntry,
   type SecretListEntry,
   type IntegrationCliStatusEntry,
   type IntegrationConfig,
@@ -55,7 +53,6 @@ export function integrationHasSetup(integration: IntegrationSummary): boolean {
   return (
     integration.configFields.length > 0 ||
     integration.secrets.length > 0 ||
-    integration.oauthPreset !== undefined ||
     integration.cli !== undefined ||
     integration.setupNote !== undefined
   );
@@ -71,13 +68,11 @@ export function integrationFieldKey(integrationId: string, fieldKey: string): st
 
 export interface IntegrationReadinessInput {
   readonly secrets: readonly SecretListEntry[] | undefined;
-  readonly oauthLogins: readonly OAuthStatusEntry[] | undefined;
   readonly cliStatuses: readonly IntegrationCliStatusEntry[] | undefined;
 }
 
 export interface IntegrationReadiness {
   readonly missingSecrets: readonly IntegrationSecret[];
-  readonly missingOAuthPreset: OAuthPresetId | undefined;
   readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
@@ -91,24 +86,14 @@ export function getIntegrationReadiness(
   input: IntegrationReadinessInput,
 ): IntegrationReadiness {
   const secretsLoaded = integration.secrets.length === 0 || input.secrets !== undefined;
-  const oauthLoaded = integration.oauthPreset === undefined || input.oauthLogins !== undefined;
   const cliLoaded = integration.cli === undefined || input.cliStatuses !== undefined;
-  const isStatusLoaded = secretsLoaded && oauthLoaded && cliLoaded;
+  const isStatusLoaded = secretsLoaded && cliLoaded;
 
   const storedSecretKeys = new Set(input.secrets?.map((entry) => entry.key));
-  const connectedPresets = new Set(
-    input.oauthLogins?.flatMap((entry) => (entry.kind === "preset" ? [entry.preset] : [])),
-  );
   const missingSecrets =
     input.secrets === undefined
       ? []
       : integration.secrets.filter((secret) => !storedSecretKeys.has(secret.key));
-  const missingOAuthPreset =
-    input.oauthLogins !== undefined &&
-    integration.oauthPreset !== undefined &&
-    !connectedPresets.has(integration.oauthPreset)
-      ? integration.oauthPreset
-      : undefined;
   const cliEntry = input.cliStatuses?.find((entry) => entry.integrationId === integration.id);
   const needsBinaryInstall = cliEntry?.status.kind === "missing";
   const needsCliAuth =
@@ -116,21 +101,16 @@ export function getIntegrationReadiness(
     cliEntry !== undefined &&
     (cliEntry.status.kind === "missing" ||
       (cliEntry.status.kind === "installed" && cliEntry.status.auth === "unauthenticated"));
-  const hasVmRequirements =
-    integration.secrets.length > 0 ||
-    integration.oauthPreset !== undefined ||
-    integration.cli !== undefined;
+  const hasVmRequirements = integration.secrets.length > 0 || integration.cli !== undefined;
   const isVmReady =
     isStatusLoaded &&
     missingSecrets.length === 0 &&
-    missingOAuthPreset === undefined &&
     !needsBinaryInstall &&
     !needsCliAuth &&
     cliEntry?.status.kind !== "error";
 
   return {
     missingSecrets,
-    missingOAuthPreset,
     cliEntry,
     needsBinaryInstall,
     needsCliAuth,

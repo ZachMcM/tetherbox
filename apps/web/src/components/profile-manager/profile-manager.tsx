@@ -5,15 +5,11 @@ import { AlertCircleIcon, PlusIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
-import {
-  oauthPresetsQueryOptions,
-  profileDetailQueryOptions,
-  secretListQueryOptions,
-} from "../../lib/queries.ts";
+import { profileDetailQueryOptions, secretListQueryOptions } from "../../lib/queries.ts";
 import { SecretFormView, SecretsGroup } from "../settings/secrets-section.tsx";
 import { AddView } from "./add-view.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
-import { ConnectionsGroup, ConnectPresetView, CustomOAuthView } from "./connections-group.tsx";
+import { ConnectionsGroup, CustomOAuthView } from "./connections-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { IntegrationList } from "./integration-list.tsx";
 import { IntegrationWizard } from "./integration-wizard.tsx";
@@ -111,8 +107,6 @@ export function ProfileManager({
       return <EditSecretLoader profileId={profileId} secretKey={view.key} onClose={goHome} />;
     case "custom-oauth":
       return <CustomOAuthView profileId={profileId} onClose={goHome} />;
-    case "connect-preset":
-      return <ConnectPresetLoader profileId={profileId} presetId={view.preset} onClose={goHome} />;
     default: {
       const exhaustive: never = view;
 
@@ -164,7 +158,6 @@ function ManagerHome({
       <IntegrationsSection profile={profile} onOpen={onOpen} />
       <ConnectionsGroup
         profileId={profile.id}
-        onConnectPreset={(preset) => onOpen({ kind: "connect-preset", preset: preset.id })}
         onAddCustom={() => onOpen({ kind: "custom-oauth" })}
       />
       <SecretsGroup
@@ -222,6 +215,14 @@ function EditSecretLoader({
     return <CenteredSpinner />;
   }
 
+  if (entry?.binding.kind === "mcp-client") {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {secretKey} is an OAuth app credential. Change it from the MCP server's sign-in.
+      </p>
+    );
+  }
+
   return entry === undefined ? (
     <p className="text-sm text-muted-foreground">
       {secretsQuery.error?.message ?? `This profile has no secret named ${secretKey}.`}
@@ -232,30 +233,5 @@ function EditSecretLoader({
       mode={{ kind: "edit", entry }}
       onClose={onClose}
     />
-  );
-}
-
-function ConnectPresetLoader({
-  profileId,
-  presetId,
-  onClose,
-}: {
-  profileId: string;
-  presetId: string;
-  onClose: () => void;
-}) {
-  const presetsQuery = useQuery(oauthPresetsQueryOptions);
-  const preset = presetsQuery.data?.presets.find((entry) => entry.id === presetId);
-
-  if (presetsQuery.isPending) {
-    return <CenteredSpinner />;
-  }
-
-  return preset === undefined ? (
-    <p className="text-sm text-muted-foreground">
-      {presetsQuery.error?.message ?? `No OAuth preset named ${presetId}.`}
-    </p>
-  ) : (
-    <ConnectPresetView profileId={profileId} preset={preset} onClose={onClose} />
   );
 }

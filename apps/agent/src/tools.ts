@@ -9,7 +9,6 @@ import {
   inferArtifactKindFromPath,
   inferFileKindFromPath,
   normalizeProfileRelativePath,
-  oauthPresetIds,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
   profileLayout,
@@ -53,7 +52,7 @@ function createProfileTools(
     name: "check_secret",
     label: "Check secret",
     description:
-      "Report whether a secret key (such as LINEAR_API_KEY or GOOGLE_CALENDAR_OAUTH) is stored and its binding kind, without revealing its value. Never ask for a secret value in chat.",
+      "Report whether a secret key (such as LINEAR_API_KEY) is stored and its binding kind, without revealing its value. Never ask for a secret value in chat.",
     parameters: Type.Object({ key: Type.String({ pattern: SECRET_KEY_PATTERN }) }),
     async execute(_toolCallId, params) {
       const response = await client.rpc.secrets[":key"].$get({ param: { key: params.key } });
@@ -136,8 +135,6 @@ function describeAuthRequest(request: AuthRequest): string {
       return request.binding.kind === "proxy"
         ? `${request.key} pinned to ${request.binding.domains.join(", ")}`
         : `${request.key} for the daemon`;
-    case "oauth":
-      return `the ${request.preset} OAuth connection`;
     case "cli-login":
       return `the ${request.integration} CLI setup`;
     case "mcp":
@@ -157,7 +154,7 @@ function createAuthTools(): ToolDefinition[] {
     name: REQUEST_AUTH_TOOL_NAME,
     label: "Request auth",
     description:
-      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `oauth` to connect a built-in OAuth preset, `mcp` to connect a remote MCP server in this profile's `mcp/<server>.json` (sign-in, OAuth app credentials, or API key, as its `auth` says), or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `mcp` to connect a remote MCP server in this profile's `mcp/<server>.json` (sign-in, OAuth app credentials, or API key, as its `auth` says), or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({
@@ -181,10 +178,6 @@ function createAuthTools(): ToolDefinition[] {
             }),
             Type.Object({ kind: Type.Literal("daemon") }),
           ]),
-        }),
-        Type.Object({
-          kind: Type.Literal("oauth"),
-          preset: Type.Union(oauthPresetIds.map((id) => Type.Literal(id))),
         }),
         Type.Object({
           kind: Type.Literal("mcp"),
@@ -372,7 +365,7 @@ function createStarterTools(client: InternalClient): ToolDefinition[] {
   const addStarter = defineTool({
     name: "add_starter",
     label: "Add starter",
-    description: `Add one of Tetherbox's starters to this profile. Starters: ${starters.map(describeStarter).join(", ")}. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once added, the result describes its secret bindings, OAuth preset, MCP server (sign in with request_auth kind \`mcp\`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. It loads at the start of the next turn, and the profile owns its files from then on.`,
+    description: `Add one of Tetherbox's starters to this profile. Starters: ${starters.map(describeStarter).join(", ")}. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once added, the result describes its secret bindings, MCP server (sign in with request_auth kind \`mcp\`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. It loads at the start of the next turn, and the profile owns its files from then on.`,
     parameters: Type.Object({
       starterId: Type.Union(starters.map((starter) => Type.Literal(starter.id))),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),

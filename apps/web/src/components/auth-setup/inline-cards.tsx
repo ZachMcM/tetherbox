@@ -2,18 +2,12 @@ import { useState } from "react";
 import {
   formatSecretInjection,
   hostnameSchema,
-  type OAuthPresetSummary,
   type IntegrationConfig,
   type IntegrationSecret,
 } from "@tetherbox/core/app";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import {
-  describePresetLogin,
-  describeSecretBinding,
-  type PresetLogin,
-} from "../../lib/auth-status.ts";
-import { OAuthPresetConnectForm, OAuthPresetCredentialsForm } from "./oauth-preset-forms.tsx";
+import { describeSecretBinding } from "../../lib/auth-status.ts";
 import { SameAccountShortcut } from "./same-account-shortcut.tsx";
 import { SecretValueForm, type SecretValueBinding } from "./secret-value-form.tsx";
 
@@ -126,43 +120,6 @@ export function IntegrationSecretInlineCard({
           )}
         </SecretValueForm>
       )}
-    </div>
-  );
-}
-
-export function OAuthPresetInlineCard({
-  profileId,
-  preset,
-  activeLogin,
-}: {
-  profileId: string;
-  preset: OAuthPresetSummary;
-  activeLogin?: PresetLogin | undefined;
-}) {
-  const connected = activeLogin !== undefined;
-
-  return (
-    <div className="space-y-2.5">
-      <div>
-        <span className="text-xs font-semibold">{preset.label} OAuth</span>
-        <div className="mt-0.5 text-xs text-muted-foreground">
-          {describePresetLogin(preset, activeLogin)}
-        </div>
-      </div>
-
-      {!connected && (
-        <SameAccountShortcut
-          profileId={profileId}
-          credential={{ kind: "oauth", key: preset.secretKey }}
-        />
-      )}
-
-      {!connected &&
-        (preset.hasClientCredentials ? (
-          <OAuthPresetConnectForm profileId={profileId} preset={preset} />
-        ) : (
-          <OAuthPresetCredentialsForm preset={preset} />
-        ))}
     </div>
   );
 }

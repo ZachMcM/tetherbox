@@ -17,7 +17,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 ## Where things live
 
 - **Profile files:** `profileLayout` in `packages/core/src/paths.ts` names them, and `apps/daemon/src/profiles/registry.ts` loads and validates them. Profiles group sessions and own their integrations (MCP servers, CLIs, modules, skills).
-- **Credentials:** `apps/daemon/src/credentials/` stores secrets and OAuth logins per profile, with LLM keys and OAuth app credentials VM-wide. `apps/daemon/src/proxy/` injects them into outgoing requests.
+- **Credentials:** `apps/daemon/src/credentials/` stores secrets, OAuth app client credentials, and OAuth logins per profile, with LLM keys VM-wide. `apps/daemon/src/proxy/` injects them into outgoing requests.
 - **RPC APIs:** `packages/core/src/api/` defines the internal routes agent runs call and the app routes the web app calls. The daemon's handlers are in `apps/daemon/src/servers/`.
 - **Agent runtime:** `apps/agent/src/session.ts` builds the Pi session, `tools.ts` defines the built-in tools, `mcp.ts` connects a profile's remote MCP servers, and `apps/agent/skills/` holds the built-in skills that explain the profile contract to the agent.
 - **CLIs and the profile browser:** `apps/daemon/src/clis/` (installs, sign-ins, per-profile `HOME`) and `apps/daemon/src/browser/`.

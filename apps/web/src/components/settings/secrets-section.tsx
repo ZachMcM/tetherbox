@@ -3,12 +3,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   secretInjectionSchema,
   secretKeySchema,
-  type OAuthPresetSummary,
   type ProfileSecretBinding,
   type SecretInjection,
   type SecretListEntry,
 } from "@tetherbox/core/app";
-import { KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,27 +24,21 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
-import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { parseDomainsList } from "../../lib/lists.ts";
 import {
   deleteSecret,
   invalidateSecretQueries,
-  oauthPresetsQueryOptions,
   putSecret,
   secretListQueryOptions,
   type SecretScope,
 } from "../../lib/queries.ts";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
-import {
-  OAUTH_PROVIDER_LABELS,
-  OAuthPresetCredentialsForm,
-} from "../auth-setup/oauth-preset-forms.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
 export type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
-type FormBindingKind = ProfileSecretBinding["kind"];
+type FormBindingKind = Extract<ProfileSecretBinding["kind"], "daemon" | "proxy">;
 
 export function SecretFormView({
   scope,
@@ -157,7 +150,7 @@ export function SecretFormView({
         title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
         description={
           scope.kind === "vm"
-            ? "VM-wide secrets are daemon-only, such as OAuth app client credentials. Saving replaces the stored value."
+            ? "VM-wide secrets are daemon-only. Saving replaces the stored value."
             : "Secrets are write-only and belong to this profile. Saving replaces the stored credential."
         }
       />
@@ -318,9 +311,11 @@ export function SecretsGroup({
             control={
               <div className="flex items-center gap-2">
                 <Badge variant="attribute">{entry.binding.kind}</Badge>
-                <Button variant="ghost" size="xs" onClick={() => onEdit(entry)}>
-                  Edit
-                </Button>
+                {entry.binding.kind !== "mcp-client" && (
+                  <Button variant="ghost" size="xs" onClick={() => onEdit(entry)}>
+                    Edit
+                  </Button>
+                )}
                 <AlertDialog>
                   <AlertDialogTrigger
                     render={
@@ -391,97 +386,34 @@ export function SecretsGroup({
   );
 }
 
-function uniqueProviderPresets(presets: readonly OAuthPresetSummary[]): OAuthPresetSummary[] {
-  const seen = new Set<OAuthPresetSummary["provider"]>();
-
-  return presets.filter((preset) => {
-    if (seen.has(preset.provider)) {
-      return false;
-    }
-
-    seen.add(preset.provider);
-
-    return true;
-  });
-}
-
-type VmSecretsView =
-  | { kind: "secret"; mode: SecretViewMode }
-  | { kind: "oauth-app"; preset: OAuthPresetSummary };
-
 const VM_SCOPE: SecretScope = { kind: "vm" };
 
 export function SecretsSection() {
-  const [view, setView] = useState<VmSecretsView | null>(null);
-  const presetsQuery = useQuery(oauthPresetsQueryOptions);
+  const [mode, setMode] = useState<SecretViewMode | null>(null);
 
-  if (view?.kind === "secret") {
+  if (mode !== null) {
     return (
       <SecretFormView
-        key={view.mode.kind === "edit" ? view.mode.entry.key : "create"}
+        key={mode.kind === "edit" ? mode.entry.key : "create"}
         scope={VM_SCOPE}
-        mode={view.mode}
-        onClose={() => setView(null)}
+        mode={mode}
+        onClose={() => setMode(null)}
       />
     );
   }
-
-  if (view?.kind === "oauth-app") {
-    const label = OAUTH_PROVIDER_LABELS[view.preset.provider];
-
-    return (
-      <div className="space-y-6">
-        <SectionHeader
-          onBack={() => setView(null)}
-          title={`${label} OAuth app credentials`}
-          description="Register the OAuth app once for the VM. Each profile then connects its own account."
-        />
-        <OAuthPresetCredentialsForm preset={view.preset} onSaved={() => setView(null)} />
-      </div>
-    );
-  }
-
-  const providerPresets = uniqueProviderPresets(presetsQuery.data?.presets ?? []);
 
   return (
     <div className="space-y-6">
       <SectionHeader
         title="Secrets"
-        description="VM-wide keys held by the daemon. Integration secrets and account connections live in each profile's settings, and LLM keys under Models & Providers."
+        description="VM-wide keys held by the daemon. Integration secrets, OAuth app credentials, and account connections live in each profile's settings, and LLM keys under Models & Providers."
       />
-
-      <SettingGroup title="OAuth apps">
-        {presetsQuery.error !== null ? (
-          <div className="px-4 py-4 text-xs text-destructive">{presetsQuery.error.message}</div>
-        ) : (
-          providerPresets.map((preset) => (
-            <SettingRow
-              key={preset.provider}
-              title={OAUTH_PROVIDER_LABELS[preset.provider]}
-              description={`${preset.clientIdSecretKey}, ${preset.clientSecretSecretKey}`}
-              control={
-                <div className="flex items-center gap-2">
-                  {preset.hasClientCredentials && <StatusBadge status="success">Saved</StatusBadge>}
-                  <Button
-                    variant="outline"
-                    size="xs"
-                    onClick={() => setView({ kind: "oauth-app", preset })}
-                  >
-                    <KeyRoundIcon data-icon="inline-start" />
-                    <span>{preset.hasClientCredentials ? "Replace" : "Set credentials"}</span>
-                  </Button>
-                </div>
-              }
-            />
-          ))
-        )}
-      </SettingGroup>
 
       <SecretsGroup
         scope={VM_SCOPE}
         title="Stored keys"
-        onAdd={() => setView({ kind: "secret", mode: { kind: "create" } })}
-        onEdit={(entry) => setView({ kind: "secret", mode: { kind: "edit", entry } })}
+        onAdd={() => setMode({ kind: "create" })}
+        onEdit={(entry) => setMode({ kind: "edit", entry })}
       />
     </div>
   );

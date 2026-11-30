@@ -20,7 +20,6 @@ function setupFor(starter: Starter, cliInstalls: CliInstallJobs): StarterSetup {
   return {
     kind: "integration",
     secrets: starter.secrets,
-    oauthPreset: starter.oauthPreset ?? null,
     cli:
       starter.cli === undefined
         ? null
