@@ -1,10 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   defaultBuddy,
   type Buddy as BuddyValue,
   type OAuthPresetSummary,
   type OAuthProviderId,
+  type EntryName,
   type IntegrationConfig,
   type IntegrationSummary,
 } from "@tetherbox/core/app";
@@ -15,13 +16,19 @@ import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../lib/api.ts";
+import { startersQueryOptions } from "../lib/queries.ts";
+import { McpConnectForm } from "./auth-setup/mcp-connect-form.tsx";
 import {
   OAUTH_PROVIDER_LABELS,
   OAuthPresetCredentialsForm,
 } from "./auth-setup/oauth-preset-forms.tsx";
 import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
 import { CliInstallCard } from "./cli-setup/cli-install-card.tsx";
-import { IntegrationSelectionFields } from "./integration-setup/integration-selection-fields.tsx";
+import {
+  CustomMcpServerFields,
+  type CustomMcpServer,
+} from "./integration-setup/custom-mcp-server-fields.tsx";
+import { StarterSelectionFields } from "./integration-setup/integration-selection-fields.tsx";
 import { IntegrationSetupCard } from "./integration-setup/integration-setup-card.tsx";
 import { IntegrationVmSetupPanels } from "./integration-setup/integration-vm-setup-panels.tsx";
 import { useIntegrationSetupState } from "./integration-setup/use-integration-setup-state.ts";
@@ -30,6 +37,7 @@ import {
   describeIntegrationAdditions,
   selectInstallEntries,
   integrationFieldKey,
+  integrationKey,
   integrationNeedsSetupStep,
   validateSelectedIntegrationConfig,
 } from "../lib/integration-readiness.ts";
@@ -53,7 +61,8 @@ export function CreateProfileForm({
   const [id, setId] = useState("");
   const [name, setName] = useState("");
   const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(null);
-  const [selectedIntegrations, setSelectedIntegrations] = useState<string[]>([]);
+  const [selectedStarters, setSelectedStarters] = useState<string[]>([]);
+  const [customMcpServers, setCustomMcpServers] = useState<CustomMcpServer[]>([]);
   const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [step, setStep] = useState<"select" | "prepare" | "connect">("select");
@@ -62,25 +71,35 @@ export function CreateProfileForm({
   const [refreshNonce, setRefreshNonce] = useState(0);
   const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "profile");
 
+  const startersQuery = useQuery(startersQueryOptions);
+  const starters = startersQuery.data?.starters ?? [];
+  const integrationStarters = starters.flatMap((starter) =>
+    starter.kind === "mcp" ? [] : [starter],
+  );
   const {
-    integrations,
-    integrationsQuery,
     oauthPresets,
     oauthLogins,
-    readinessById,
+    readinessByKey,
     installRunner,
     isRefreshing,
     statusPending,
     statusError,
     refreshStatus,
-  } = useIntegrationSetupState(createdProfileId);
+  } = useIntegrationSetupState({
+    profileId: createdProfileId,
+    integrations: integrationStarters,
+  });
 
-  const selectedSet = new Set(selectedIntegrations);
-  const selectedSummaries = integrations.filter((integration) =>
-    selectedSet.has(integration.catalogId),
-  );
+  const selectedSet = new Set(selectedStarters);
+  const selectedSummaries = integrationStarters.filter((starter) => selectedSet.has(starter.id));
+  const mcpServerNames: EntryName[] = [
+    ...starters.flatMap((starter) =>
+      starter.kind === "mcp" && selectedSet.has(starter.id) ? [starter.id] : [],
+    ),
+    ...customMcpServers.map((entry) => entry.name),
+  ];
   const integrationsNeedingSetup = selectedSummaries.filter((integration) => {
-    const readiness = readinessById.get(integration.catalogId);
+    const readiness = readinessByKey.get(integrationKey(integration));
 
     return readiness !== undefined && integrationNeedsSetupStep(integration, readiness);
   });
@@ -88,9 +107,9 @@ export function CreateProfileForm({
     (integration) =>
       integration.secrets.length > 0 ||
       integration.oauthPreset !== undefined ||
-      integration.mcpServer !== undefined ||
       integration.cli?.hasAuth === true,
   );
+  const needsConnectStep = integrationsNeedingCredentials.length > 0 || mcpServerNames.length > 0;
 
   const mutation = useMutation({
     mutationFn: async (validatedConfig: IntegrationConfig) => {
@@ -100,7 +119,8 @@ export function CreateProfileForm({
           id: trimmedId.toLowerCase(),
           name: name.trim() || trimmedId,
           buddy,
-          integrations: selectedIntegrations,
+          starters: selectedStarters,
+          mcpServers: customMcpServers,
           integrationConfig: validatedConfig,
         },
       });
@@ -109,9 +129,8 @@ export function CreateProfileForm({
     },
     onSuccess: (data) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
 
-      if (integrationsNeedingCredentials.length === 0) {
+      if (!needsConnectStep) {
         onCreated(data.profile.id);
 
         return;
@@ -124,8 +143,8 @@ export function CreateProfileForm({
 
   const commitProfile = () => {
     const validation = validateSelectedIntegrationConfig(
-      integrations,
-      selectedIntegrations,
+      integrationStarters,
+      selectedStarters,
       integrationConfig,
     );
 
@@ -143,9 +162,7 @@ export function CreateProfileForm({
     event.preventDefault();
 
     if (integrationsNeedingSetup.length > 0) {
-      setPrepareIntegrationIds(
-        integrationsNeedingSetup.map((integration) => integration.catalogId),
-      );
+      setPrepareIntegrationIds(integrationsNeedingSetup.map((integration) => integration.id));
       setFieldErrors({});
       setStep("prepare");
 
@@ -178,16 +195,16 @@ export function CreateProfileForm({
     });
   };
 
-  const prepareSummaries: IntegrationSummary[] = prepareIntegrationIds.flatMap((catalogId) => {
-    const found = integrations.find((entry) => entry.catalogId === catalogId);
+  const prepareSummaries: IntegrationSummary[] = prepareIntegrationIds.flatMap((starterId) => {
+    const found = integrationStarters.find((entry) => entry.id === starterId);
 
     return found !== undefined ? [found] : [];
   });
 
-  const installEntries = selectInstallEntries(prepareSummaries, readinessById, installRunner);
+  const installEntries = selectInstallEntries(prepareSummaries, readinessByKey, installRunner);
 
   const configOrAuthIntegrations = prepareSummaries.filter((integration) => {
-    const readiness = readinessById.get(integration.catalogId);
+    const readiness = readinessByKey.get(integrationKey(integration));
 
     return (
       integration.configFields.length > 0 ||
@@ -234,19 +251,18 @@ export function CreateProfileForm({
 
   const sharedOAuthProviders = new Set(sharedOAuthCredentialsGroups.map((group) => group.provider));
 
-  const incompleteVmCount = countIncompleteVmItems(selectedSummaries, readinessById);
+  const incompleteVmCount = countIncompleteVmItems(selectedSummaries, readinessByKey);
   const additionsSummary = describeIntegrationAdditions(selectedSummaries);
   const canContinue = !mutation.isPending && id.trim() !== "";
   const selectSubmitLabel =
     integrationsNeedingSetup.length > 0
       ? `Continue to setup (${integrationsNeedingSetup.length})`
       : "Create profile";
-  const prepareSubmitLabel =
-    integrationsNeedingCredentials.length > 0
-      ? "Create and connect accounts"
-      : incompleteVmCount === 0
-        ? "Create profile"
-        : `Create profile (${incompleteVmCount} skipped)`;
+  const prepareSubmitLabel = needsConnectStep
+    ? "Create and connect accounts"
+    : incompleteVmCount === 0
+      ? "Create profile"
+      : `Create profile (${incompleteVmCount} skipped)`;
   const displayName = name.trim() || id.trim();
 
   if (step === "connect" && createdProfileId !== undefined) {
@@ -261,16 +277,25 @@ export function CreateProfileForm({
         <div className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 pb-4">
             {statusError !== null && <FieldError>{statusError.message}</FieldError>}
+            {mcpServerNames.map((serverName) => (
+              <div
+                key={`mcp-${serverName}`}
+                className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3"
+              >
+                <div className="text-sm font-semibold">{serverName} MCP server</div>
+                <McpConnectForm profileId={createdProfileId} name={serverName} />
+              </div>
+            ))}
             {integrationsNeedingCredentials.map((integration) => (
               <div
-                key={integration.catalogId}
+                key={integrationKey(integration)}
                 className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3"
               >
                 <div className="text-sm font-semibold">{integration.name}</div>
                 <IntegrationVmSetupPanels
                   profileId={createdProfileId}
                   integration={integration}
-                  readiness={readinessById.get(integration.catalogId)}
+                  readiness={readinessByKey.get(integrationKey(integration))}
                   integrationConfig={integrationConfig}
                   oauthPresets={oauthPresets}
                   oauthLogins={oauthLogins}
@@ -295,7 +320,7 @@ export function CreateProfileForm({
         {renderHeader({
           title,
           description:
-            "Creates a git-backed profile directory, copies selected integrations, and loads it into the daemon.",
+            "Creates a git-backed profile directory with the starters and MCP servers you pick. You can add more later in profile settings or by asking the agent.",
         })}
         <form onSubmit={handleSelectSubmit} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1 pb-4">
@@ -335,21 +360,36 @@ export function CreateProfileForm({
                   Green check means already ready on this VM
                 </span>
               </div>
-              {integrationsQuery.isPending ? (
+              {startersQuery.isPending ? (
                 <div className="flex justify-center py-4">
                   <Spinner className="size-4 text-muted-foreground" />
                 </div>
-              ) : integrationsQuery.error !== null ? (
-                <FieldError>{integrationsQuery.error.message}</FieldError>
+              ) : startersQuery.error !== null ? (
+                <FieldError>{startersQuery.error.message}</FieldError>
               ) : (
-                <IntegrationSelectionFields
+                <StarterSelectionFields
                   idPrefix={idPrefix}
-                  integrations={integrations}
-                  selectedIntegrations={selectedIntegrations}
+                  starters={starters}
+                  selectedStarters={selectedStarters}
                   integrationConfig={integrationConfig}
-                  readinessById={readinessById}
+                  readinessByKey={readinessByKey}
+                  mcpExtras={
+                    <CustomMcpServerFields
+                      idPrefix={idPrefix}
+                      servers={customMcpServers}
+                      takenNames={
+                        new Set([
+                          ...starters.flatMap((starter) =>
+                            starter.kind === "mcp" ? [starter.id] : [],
+                          ),
+                          ...customMcpServers.map((entry) => entry.name),
+                        ])
+                      }
+                      onChange={setCustomMcpServers}
+                    />
+                  }
                   onChange={(next) => {
-                    setSelectedIntegrations(next.integrations);
+                    setSelectedStarters(next.starters);
                     setIntegrationConfig(next.integrationConfig);
                     setFieldErrors({});
                   }}
@@ -450,7 +490,7 @@ export function CreateProfileForm({
               </div>
 
               {configOrAuthIntegrations.map((integration) => {
-                const readiness = readinessById.get(integration.catalogId);
+                const readiness = readinessByKey.get(integrationKey(integration));
 
                 if (readiness === undefined) {
                   return null;
@@ -458,7 +498,7 @@ export function CreateProfileForm({
 
                 return (
                   <IntegrationSetupCard
-                    key={integration.catalogId}
+                    key={integrationKey(integration)}
                     idPrefix={idPrefix}
                     integration={integration}
                     readiness={readiness}

@@ -12,14 +12,14 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 | `apps/cli`          | `tetherbox` CLI that runs on the user's machine and drives the VM over an SSH alias.                                                                     |
 | `packages/core`     | Shared zod schemas, branded ids, the TS module contract, and the typed internal and app RPC APIs and clients.                                            |
 | `packages/ui`       | Shared shadcn/ui (`base-nova`) component library and Tailwind v4 theme tokens used by `apps/web`.                                                        |
-| `packages/starters` | Opt-in skills and TS modules copied into a profile when enabled. They use the same format as agent-written ones.                                         |
+| `packages/starters` | Starters: templates for skills, CLIs, modules, and MCP servers that a profile can add. Adding one writes the same files the agent would.                 |
 
 ## Process model and trust boundaries
 
 - The daemon runs as the `tetherbox` OS user and is the only process that can read secrets, OAuth tokens, or provider credentials.
 - Agent runs get their input as JSON on stdin and stream newline-delimited `TurnStreamEvent` JSON lines on stdout. Nothing secret goes through their environment.
 - Agent runs reach the daemon only through the internal Unix socket, authenticated by a per-run token. `createInternalApi` in `packages/core` defines those routes, and the daemon supplies the handlers.
-- Integration secrets and OAuth logins belong to a profile. The daemon stores them per profile under `<dataDir>/profile-credentials/<profileId>/` and resolves every lookup (the secret proxy, `check_secret`, module `hasSecret`, webhook verification) in the run's or webhook's profile, so one profile never sees another's credentials. Deleting a profile deletes its credentials, and `copy_integration` never copies them. A user can copy one credential from another profile with "Use the same account as…" (`/api/profiles/<id>/credentials/copy`).
+- Integration secrets and OAuth logins belong to a profile. The daemon stores them per profile under `<dataDir>/profile-credentials/<profileId>/` and resolves every lookup (the secret proxy, `check_secret`, module `hasSecret`, webhook verification) in the run's or webhook's profile, so one profile never sees another's credentials. Deleting a profile deletes its credentials, and copying an integration's files never copies them. A user can copy one credential from another profile with "Use the same account as…" (`/api/profiles/<id>/credentials/copy`).
 - CLI logins also belong to a profile. Agent runs, CLI sign-ins, CLI auth checks, and poll checks get `HOME=~/.local/share/tetherbox/profiles/<profileId>/home` in the agent user's home, and `TETHERBOX_AGENT_HOME` keeps the real home. Binaries and `~/.ssh` stay shared: `PATH` keeps the real home's `~/.local/bin`, each profile `HOME` links `~/.ssh` to the real one, and CLI installs run with the real `HOME`. Deleting a profile deletes its `HOME`. A CLI login can be copied from another profile when the integration's `cli.auth` lists `configPaths`.
 - LLM provider keys and logins and OAuth app client credentials (such as the Google client ID and secret) are VM-wide. A user registers an OAuth app once and connects an account in each profile.
 - Secrets leave the daemon only through the secret proxy (`/proxy/<host>/...`), which injects a secret when the target host is one of its pinned domains. LLM calls go through `/llm/<provider>/...` the same way, using either an API key or an OAuth login that the daemon refreshes (configured in the web app). For OAuth, the agent gets only a placeholder token shaped like the real one.
@@ -33,7 +33,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 A profile is a git-backed directory under the profiles root. Sessions are grouped under their profile, backed by Pi `.jsonl` files and indexed in SQLite. Files are the source of truth for profile config, and `profileLayout` in `packages/core` names them:
 
 ```
-profile.json                     enabled integrations and their config
+profile.json                     integration config
 MEMORY.md                        memory index, loaded into every turn (capped at 8 KB)
 memory/                          topic files; folders get an INDEX.md
 skills/<name>/SKILL.md
@@ -46,7 +46,7 @@ mcp/<name>.json                  remote MCP server: URL, description, exposure, 
 artifacts/<name>.html|.tsx|.jsx  standalone pages and React components shown in the web app's side panel
 ```
 
-Agent-written skills and modules need an `integration.json`. Copies of enabled built-in integrations do not.
+Every skill and module has an `integration.json`, including ones added from a starter.
 
 The daemon validates these files with the schemas in `packages/core` at startup and reloads a profile after each of its runs exits. Files hold what the agent reads or edits and what a user would want versioned. A profile's name, model override, and buddy live in the `profiles` table in the daemon's SQLite, keyed by the profile directory name, because only the daemon and the web app use them. The daemon creates missing rows and deletes orphaned ones each time it loads profiles. Short-lived runtime state (sessions, poll jobs, reminders) also lives in SQLite in the daemon's data dir. Profile modules run under Node's type stripping outside any package, so they may only `import type` from `@tetherbox/core` and get everything else from `ModuleContext`.
 
@@ -66,23 +66,26 @@ The user signs in to sites through `request_auth` with kind `browser-login`. The
 - `present_artifact` opens an artifact from `artifacts/` in the side panel. HTML loads as-is in a sandboxed iframe. React artifacts load the runtime in `apps/web/src/artifact-runtime/`, which `vite.runtime.config.ts` builds to `public/artifact-runtime.js`. The runtime compiles the component with sucrase and provides React, recharts, lucide-react, and Tailwind.
 - `show_file` displays an existing file. Images render inline, and markdown and PDF open in the side panel.
 
-## Built-in tools vs integrations
+## Built-in tools, integrations, and starters
 
-Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts, using the profile browser, connecting remote MCP servers). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
+Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `add_starter`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, connecting remote MCP servers, wrapping CLIs, writing modules including reverse-engineering an API, writing skills, writing artifacts, using the profile browser). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
-`packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it. A built-in for a service with a hosted MCP server (Linear, Notion, Sentry, Jira) is a skill with an `mcpServer` entry: enabling it also writes `mcp/<id>.json`, and its setup is the MCP sign-in.
+An integration is anything a profile can use, and the profile owns its files:
 
-The integration catalog is the built-in integrations plus every agent-written integration in any loaded profile. Agent-written entries have ids of the form `<profileId>/<name>`, so two profiles can each have their own `linear`. Each way of adding something to a profile has one pathway:
+- **MCP server:** `mcp/<name>.json`.
+- **CLI:** a skill whose `integration.json` has a `cli` entry.
+- **Module:** `modules/<name>/`.
+- **Skill:** `skills/<name>/` without a `cli` entry.
 
-- A user enables a built-in from profile settings. The daemon copies the template, validates its config fields, and records the id in `integrations`. Whenever the daemon copies an integration into a profile, it starts installing that integration's CLI if the CLI is missing and has an install command.
-- The agent enables a built-in in a turn with `enable_integration`. It calls the same daemon operation as settings and returns missing config fields or the integration's setup requirements for `request_auth`.
-- The agent follows `mcp-servers` for a vendor's hosted MCP server, `write-skill` for reusable workflows, `write-module` for modules, `wrap-cli` for CLI skills, and `profile-jobs` for cron jobs and webhooks.
-- A user adds a remote MCP server from profile settings, and the agent adds one by writing `mcp/<name>.json` and calling `request_auth` with kind `mcp`. Either way the user signs in from a card. The daemon runs the MCP OAuth flow (discovery, dynamic client registration, PKCE, refresh) and stores the token as the profile's `MCP_<NAME>` OAuth login. Agent runs load the profile's servers into Pi's MCP extension with `codemode` exposure by default and connect through the secret proxy, which injects the token. Only remote (streamable HTTP) servers are supported.
-- The agent copies a skill, module, cron job, or webhook from another profile with `copy_integration`. Credentials stay behind. Skill and module copies are exact, and the `integration_copies` table in SQLite records each one's source and the copy's hash, so a profile whose copy is unchanged while its source has changed shows an update in its settings. Job copies are file copies; a cron job drops its `sessionId`, and a webhook gets the target profile's URL.
+Profile settings and the create-profile form group integrations the same way.
 
-A user removes a skill or module from profile settings, and the agent removes one with `disable_integration`. Both call the same daemon operation, which deletes the folder, drops the id from `integrations`, and clears its config.
+A starter is a template in `packages/starters`. Adding one writes the integration's files, including its `integration.json` or the `mcp/<id>.json` server file, and saves its config fields in `profile.json`. From then on the profile owns that copy, and the agent can patch it. A user adds a starter from profile settings or while creating a profile, and the agent adds one with `add_starter`. Both call the same daemon operation, which also starts installing the integration's CLI when it is missing and has an install command, and returns missing config fields or the setup the user still has to do through `request_auth`.
 
-Only the daemon writes `integrations` in `profile.json`. A built-in listed there without its folder is reported as a profile issue.
+To connect a service, the agent takes the first option that fits: a starter, the vendor's hosted MCP server (`mcp-servers`), the vendor's CLI (`wrap-cli`), then a module against its API, documented or reverse-engineered (`write-module`). It uses `write-skill` for reusable workflows and `profile-jobs` for cron jobs and webhooks.
+
+Any remote MCP server can be added, not only starters. A user adds one from profile settings or while creating a profile, and the agent adds one by writing `mcp/<name>.json` and calling `request_auth` with kind `mcp`. Either way the user signs in from a card. The daemon runs the MCP OAuth flow (discovery, dynamic client registration, PKCE, refresh) and stores the token as the profile's `MCP_<NAME>` OAuth login. Agent runs load the profile's servers into Pi's MCP extension with `codemode` exposure by default and connect through the secret proxy, which injects the token. Only remote (streamable HTTP) servers are supported.
+
+A user removes an integration from profile settings, which deletes its files and saved config, and logs out an MCP server. The agent removes one by deleting its files. When a user wants something from another profile, the agent copies the files from that profile's directory. Credentials never travel with a copy.
 
 ## Commands
 

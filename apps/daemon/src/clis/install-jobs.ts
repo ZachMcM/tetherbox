@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { RpcError, type CliInstallJobState } from "@tetherbox/core";
 import type { DaemonEventBus } from "../events.ts";
-import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
+import type { CliCatalog } from "./cli-catalog.ts";
 import type { AgentProcessRunner } from "./agent-process.ts";
 import { appendOutput } from "./output.ts";
 import { probeBinary } from "./status.ts";
@@ -14,20 +14,20 @@ type InstallJob = TrackedRun<CliInstallJobState>;
 /** Installs into the agent user's home (`~/.local`). */
 export class CliInstallJobs {
   readonly #runner: AgentProcessRunner;
-  readonly #catalog: IntegrationCatalog;
+  readonly #clis: CliCatalog;
   readonly #jobs: TrackedRuns<InstallJob>;
 
   constructor({
     runner,
-    catalog,
+    clis,
     events,
   }: {
     runner: AgentProcessRunner;
-    catalog: IntegrationCatalog;
+    clis: CliCatalog;
     events: DaemonEventBus;
   }) {
     this.#runner = runner;
-    this.#catalog = catalog;
+    this.#clis = clis;
     this.#jobs = new TrackedRuns(events, (job) => ({
       kind: "cli_install_updated",
       job: { ...job.state },
@@ -37,7 +37,7 @@ export class CliInstallJobs {
   start(integrationId: string): CliInstallJobState {
     this.#jobs.prune();
 
-    const cli = this.#catalog.getCli(integrationId);
+    const cli = this.#clis.get(integrationId);
 
     if (cli === undefined) {
       throw new RpcError(400, `integration "${integrationId}" does not define a CLI`);
@@ -110,7 +110,7 @@ export class CliInstallJobs {
   }
 
   async startIfMissing(integrationId: string): Promise<void> {
-    const cli = this.#catalog.getCli(integrationId);
+    const cli = this.#clis.get(integrationId);
 
     if (cli?.install === undefined) {
       return;

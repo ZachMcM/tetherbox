@@ -9,7 +9,7 @@ import { createProfileRoutes, type ProfileHandlers } from "./profiles.ts";
 import { createSecretRoutes, type SecretHandlers } from "./secrets.ts";
 import { createSessionRoutes, type SessionHandlers } from "./sessions.ts";
 import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
-import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
+import { createStarterRoutes, type StarterHandlers } from "./starters.ts";
 
 export type {
   BrowserHandlers,
@@ -21,13 +21,13 @@ export type {
   SecretHandlers,
   SessionHandlers,
   SettingsHandlers,
-  IntegrationHandlers,
+  StarterHandlers,
 };
 
 export interface AppApiHandlers {
   settings: SettingsHandlers;
   profiles: ProfileHandlers;
-  integrations: IntegrationHandlers;
+  starters: StarterHandlers;
   clis: CliHandlers;
   browser: BrowserHandlers;
   sessions: SessionHandlers;
@@ -57,7 +57,7 @@ export function createAppApi(handlers: AppApiHandlers) {
     })
     .route("/", createSettingsRoutes(handlers.settings))
     .route("/", createProfileRoutes(handlers.profiles))
-    .route("/", createIntegrationRoutes(handlers.integrations))
+    .route("/", createStarterRoutes(handlers.starters))
     .route("/", createCliRoutes(handlers.clis))
     .route("/", createBrowserRoutes(handlers.browser))
     .route("/", createSessionRoutes(handlers.sessions))

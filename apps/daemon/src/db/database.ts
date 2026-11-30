@@ -2,7 +2,6 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { FavoriteModelTable } from "./favorite-models.ts";
-import { IntegrationCopyTable } from "./integration-copies.ts";
 import { PollJobTable } from "./poll-jobs.ts";
 import { ProfileTable } from "./profiles.ts";
 import { ReminderTable } from "./reminders.ts";
@@ -17,7 +16,6 @@ export interface DaemonDb {
   readonly settings: AppSettingsTable;
   readonly favoriteModels: FavoriteModelTable;
   readonly profiles: ProfileTable;
-  readonly integrationCopies: IntegrationCopyTable;
   close(): void;
 }
 
@@ -39,7 +37,6 @@ export function openDaemonDb(dataDir: string): DaemonDb {
     settings: new AppSettingsTable(db),
     favoriteModels: new FavoriteModelTable(db),
     profiles: new ProfileTable(db),
-    integrationCopies: new IntegrationCopyTable(db),
     close: () => db.close(),
   };
 }

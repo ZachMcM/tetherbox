@@ -1,10 +1,12 @@
 import { fileURLToPath } from "node:url";
 import {
   integrationSchema,
-  type SecretInjection,
-  type Integration,
+  mcpStarterSchema,
   type IntegrationCliInstall,
   type IntegrationInput,
+  type McpStarterInput,
+  type SecretInjection,
+  type Starter,
 } from "@tetherbox/core";
 import { REX_INSTALL_SCRIPT } from "./install-rex.ts";
 
@@ -52,12 +54,11 @@ const GH_USER_INSTALL_SCRIPT = [
 
 export const templatesDir = fileURLToPath(new URL("../templates", import.meta.url));
 
-const builtinIntegrationInputs = [
+const integrationStarterInputs = [
   {
     kind: "skill",
     id: "gh",
     name: "GitHub CLI",
-    category: "cli",
     cli: {
       binary: "gh",
       install: {
@@ -84,7 +85,6 @@ const builtinIntegrationInputs = [
     kind: "skill",
     id: "orca",
     name: "Orca",
-    category: "harness",
     configFields: [
       {
         key: "target",
@@ -114,7 +114,6 @@ const builtinIntegrationInputs = [
     kind: "skill",
     id: "rex",
     name: "Rex",
-    category: "harness",
     cli: {
       binary: "rex",
       install: {
@@ -140,7 +139,6 @@ const builtinIntegrationInputs = [
     kind: "skill",
     id: "paseo",
     name: "Paseo",
-    category: "harness",
     cli: {
       binary: "paseo",
       install: npmUserInstall("@getpaseo/cli"),
@@ -165,7 +163,6 @@ const builtinIntegrationInputs = [
     kind: "skill",
     id: "opencode",
     name: "OpenCode",
-    category: "harness",
     cli: {
       binary: "opencode",
       install: npmUserInstall("opencode-ai"),
@@ -189,7 +186,6 @@ const builtinIntegrationInputs = [
     kind: "skill",
     id: "claude",
     name: "Claude Code",
-    category: "harness",
     cli: {
       binary: "claude",
       install: npmUserInstall("@anthropic-ai/claude-code"),
@@ -204,7 +200,6 @@ const builtinIntegrationInputs = [
     kind: "module",
     id: "t3code",
     name: "T3 Code",
-    category: "harness",
     configFields: [
       {
         key: "endpointUrl",
@@ -230,14 +225,12 @@ const builtinIntegrationInputs = [
     kind: "module",
     id: "cursor",
     name: "Cursor",
-    category: "harness",
     secrets: [proxySecret("CURSOR_API_KEY", ["api.cursor.com"])],
   },
   {
     kind: "module",
     id: "devin",
     name: "Devin",
-    category: "harness",
     configFields: [
       {
         key: "orgId",
@@ -252,80 +245,74 @@ const builtinIntegrationInputs = [
     kind: "module",
     id: "slack",
     name: "Slack",
-    category: "integration",
     secrets: [proxySecret("SLACK_BOT_TOKEN", ["slack.com"])],
   },
   {
     kind: "module",
     id: "gcal",
     name: "Google Calendar",
-    category: "integration",
     oauthPreset: "gcal",
   },
   {
     kind: "module",
     id: "gdrive",
     name: "Google Drive",
-    category: "integration",
     oauthPreset: "gdrive",
   },
   {
     kind: "module",
     id: "gmail",
     name: "Gmail",
-    category: "integration",
     oauthPreset: "gmail",
   },
+] satisfies IntegrationInput[];
+
+const mcpStarterInputs = [
   {
-    kind: "skill",
-    id: "sentry",
-    name: "Sentry",
-    category: "integration",
-    mcpServer: {
-      url: "https://mcp.sentry.dev/mcp",
-      description: "Sentry issues, events, traces, releases, and Seer analysis",
-    },
-  },
-  {
-    kind: "skill",
-    id: "jira",
-    name: "Jira",
-    category: "integration",
-    mcpServer: {
-      url: "https://mcp.atlassian.com/v1/mcp",
-      description: "Jira issues and Confluence pages through Atlassian Rovo",
-    },
-  },
-  {
-    kind: "skill",
+    kind: "mcp",
     id: "linear",
     name: "Linear",
-    category: "integration",
-    mcpServer: {
+    server: {
       url: "https://mcp.linear.app/mcp",
       description: "Linear issues, projects, cycles, and comments",
     },
   },
   {
-    kind: "skill",
+    kind: "mcp",
     id: "notion",
     name: "Notion",
-    category: "integration",
-    mcpServer: {
+    server: {
       url: "https://mcp.notion.com/mcp",
       description: "Search, read, create, and update Notion pages and databases",
     },
   },
-] satisfies IntegrationInput[];
+  {
+    kind: "mcp",
+    id: "sentry",
+    name: "Sentry",
+    server: {
+      url: "https://mcp.sentry.dev/mcp",
+      description: "Sentry issues, events, traces, releases, and Seer analysis",
+    },
+  },
+  {
+    kind: "mcp",
+    id: "jira",
+    name: "Jira",
+    server: {
+      url: "https://mcp.atlassian.com/v1/mcp",
+      description: "Jira issues and Confluence pages through Atlassian Rovo",
+    },
+  },
+] satisfies McpStarterInput[];
 
-export const builtinIntegrations: readonly Integration[] = builtinIntegrationInputs.map(
-  (integration) => integrationSchema.parse(integration),
-);
+export const starters: readonly Starter[] = [
+  ...integrationStarterInputs.map((starter) => integrationSchema.parse(starter)),
+  ...mcpStarterInputs.map((starter) => mcpStarterSchema.parse(starter)),
+];
 
-const integrationsById = new Map<string, Integration>(
-  builtinIntegrations.map((integration) => [integration.id, integration]),
-);
+const startersById = new Map<string, Starter>(starters.map((starter) => [starter.id, starter]));
 
-export function getBuiltinIntegration(id: string): Integration | undefined {
-  return integrationsById.get(id);
+export function getStarter(id: string): Starter | undefined {
+  return startersById.get(id);
 }

@@ -5,7 +5,7 @@ description: Wrap a mature CLI as a markdown skill invoked through bash.
 
 # Wrapping a CLI as a skill
 
-Use a CLI skill (`skills/<name>/SKILL.md`) when a tool has a clean headless CLI and its credentials can live in the profile's home directory.
+Use a CLI skill (`skills/<name>/SKILL.md`) when no starter covers the tool, the vendor runs no hosted MCP server (`mcp-servers` skill), and the tool has a clean headless CLI whose credentials can live in the profile's home directory.
 
 If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service only exposes an HTTP API, write a TypeScript module instead (see the `write-module` skill).
 
@@ -53,12 +53,11 @@ Keep recipes short and verified against the installed version on the VM.
 
 ## Manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. When another profile adds this skill, the daemon uses it to install the CLI and the web app uses it to sign in. Do not include `id` or `kind`; the directory path sets both.
+Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to install the CLI, and the web app uses it to sign in. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
   "name": "Example CLI",
-  "category": "cli",
   "cli": {
     "binary": "example",
     "install": {
@@ -74,7 +73,6 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. When another profile 
 }
 ```
 
-- `category` is `cli` for a tool and `harness` for a coding agent or remote workstation tool.
 - `install.command` must be the exact user-space install you ran. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
 - Omit `auth` when the CLI has no login. `checkCommand` must exit 0 only when signed in.
 - `configPaths` lists the files or folders, relative to `HOME`, that hold the CLI's login. With it and `checkCommand`, a profile can copy another profile's login in one click. Omit it when you are unsure where the login lives.

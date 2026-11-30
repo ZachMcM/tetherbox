@@ -13,8 +13,12 @@ import { CliOutputLog } from "../cli-setup/cli-output-log.tsx";
 
 export type IntegrationConnectionState = "idle" | "checking" | "connected" | "failed";
 
+/** A starter not yet added is checked by its definition; an added one in the profile's HOME. */
+export type ConnectionCheckTarget = { kind: "starter" } | { kind: "profile"; profileId: string };
+
 export function IntegrationConfigFields({
   idPrefix,
+  checkTarget,
   integration,
   values,
   fieldErrors,
@@ -24,6 +28,7 @@ export function IntegrationConfigFields({
   onChange,
 }: {
   idPrefix: string;
+  checkTarget: ConnectionCheckTarget;
   integration: IntegrationSummary;
   values: Readonly<Record<string, string>>;
   fieldErrors: Readonly<Record<string, string>>;
@@ -40,10 +45,19 @@ export function IntegrationConfigFields({
     mutationFn: async (input: { signature: string; config: Record<string, string> }) => ({
       signature: input.signature,
       result: await unwrapJson(
-        await appClient.integrations[":integrationId"].check.$post({
-          param: { integrationId: encodeURIComponent(integration.catalogId) },
-          json: { config: input.config },
-        }),
+        checkTarget.kind === "starter"
+          ? await appClient.starters[":starterId"].check.$post({
+              param: { starterId: integration.id },
+              json: { config: input.config },
+            })
+          : await appClient.profiles[":profileId"].integrations[":kind"][":name"].check.$post({
+              param: {
+                profileId: checkTarget.profileId,
+                kind: integration.kind,
+                name: integration.id,
+              },
+              json: { config: input.config },
+            }),
       ),
     }),
   });

@@ -1,89 +1,91 @@
-import { type IntegrationConfig, type IntegrationSummary } from "@tetherbox/core/app";
+import type { ReactNode } from "react";
+import type { IntegrationConfig, StarterSummary } from "@tetherbox/core/app";
 import { CheckCircle2Icon } from "lucide-react";
 import { Checkbox } from "@tetherbox/ui/components/checkbox";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { IntegrationIcon } from "../integration-icons.tsx";
 import {
-  INTEGRATION_CATEGORY_ORDER,
+  INTEGRATION_GROUPS,
+  integrationKey,
+  starterGroup,
   type IntegrationReadiness,
+  type StarterGroup,
 } from "../../lib/integration-readiness.ts";
-import { IntegrationBadges } from "./integration-badges.tsx";
 
-export function IntegrationSelectionFields({
+const STARTER_GROUPS: readonly { group: StarterGroup; label: string }[] = [
+  { group: "mcp", label: "MCP servers" },
+  ...INTEGRATION_GROUPS,
+];
+
+export function StarterSelectionFields({
   idPrefix,
-  integrations,
-  selectedIntegrations,
+  starters,
+  selectedStarters,
   integrationConfig,
-  readinessById,
+  readinessByKey,
+  mcpExtras,
   onChange,
 }: {
   idPrefix: string;
-  integrations: readonly IntegrationSummary[];
-  selectedIntegrations: readonly string[];
+  starters: readonly StarterSummary[];
+  selectedStarters: readonly string[];
   integrationConfig: IntegrationConfig;
-  readinessById: ReadonlyMap<string, IntegrationReadiness>;
-  onChange: (next: { integrations: string[]; integrationConfig: IntegrationConfig }) => void;
+  readinessByKey: ReadonlyMap<string, IntegrationReadiness>;
+  mcpExtras: ReactNode;
+  onChange: (next: { starters: string[]; integrationConfig: IntegrationConfig }) => void;
 }) {
-  const selectedSet = new Set(selectedIntegrations);
+  const selectedSet = new Set(selectedStarters);
 
-  const toggleIntegration = (catalogId: string, checked: boolean) => {
-    const nextSet = new Set(selectedIntegrations);
+  const toggleStarter = (starterId: string, checked: boolean) => {
+    const nextSet = new Set(selectedStarters);
 
     if (checked) {
-      nextSet.add(catalogId);
+      nextSet.add(starterId);
     } else {
-      nextSet.delete(catalogId);
+      nextSet.delete(starterId);
     }
 
-    const nextSelected = integrations.filter((integration) => nextSet.has(integration.catalogId));
-    const nextIntegrations = nextSelected.map((integration) => integration.catalogId);
-    const configKeys = new Set(nextSelected.map((integration) => integration.id));
-    const nextConfig: Record<string, Record<string, string>> = {};
+    const nextStarters = starters.flatMap((starter) =>
+      nextSet.has(starter.id) ? [starter.id] : [],
+    );
+    const nextConfig = Object.fromEntries(
+      Object.entries(integrationConfig).filter(([id]) => nextSet.has(id)),
+    );
 
-    for (const [id, values] of Object.entries(integrationConfig)) {
-      if (configKeys.has(id)) {
-        nextConfig[id] = values;
-      }
-    }
-
-    onChange({ integrations: nextIntegrations, integrationConfig: nextConfig });
+    onChange({ starters: nextStarters, integrationConfig: nextConfig });
   };
 
   return (
     <div className="space-y-3">
-      {INTEGRATION_CATEGORY_ORDER.map(({ category, label }) => {
-        const group = integrations.filter((integration) => integration.category === category);
+      {STARTER_GROUPS.map(({ group, label }) => {
+        const members = starters.filter((starter) => starterGroup(starter) === group);
 
-        if (group.length === 0) {
+        if (members.length === 0 && group !== "mcp") {
           return null;
         }
 
         return (
-          <div key={category} className="space-y-1.5">
+          <div key={group} className="space-y-1.5">
             <div className="text-xs font-medium text-muted-foreground">{label}</div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {group.map((integration) => {
-                const checked = selectedSet.has(integration.catalogId);
-                const checkboxId = `${idPrefix}-integration-${integration.catalogId}`;
-                const readiness = readinessById.get(integration.catalogId);
+              {members.map((starter) => {
+                const checkboxId = `${idPrefix}-starter-${starter.id}`;
+                const readiness =
+                  starter.kind === "mcp" ? undefined : readinessByKey.get(integrationKey(starter));
                 const vmReady =
                   readiness !== undefined && readiness.hasVmRequirements && readiness.isVmReady;
 
                 return (
-                  <FieldLabel
-                    key={integration.catalogId}
-                    htmlFor={checkboxId}
-                    className="cursor-pointer"
-                  >
+                  <FieldLabel key={starter.id} htmlFor={checkboxId} className="cursor-pointer">
                     <Field orientation="horizontal">
                       <Checkbox
                         id={checkboxId}
-                        checked={checked}
-                        onCheckedChange={(value) => toggleIntegration(integration.catalogId, value)}
+                        checked={selectedSet.has(starter.id)}
+                        onCheckedChange={(value) => toggleStarter(starter.id, value)}
                       />
-                      <IntegrationIcon integration={integration} />
+                      <IntegrationIcon integration={starter} />
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">
-                        {integration.name}
+                        {starter.name}
                       </span>
                       {vmReady && (
                         <CheckCircle2Icon
@@ -91,12 +93,12 @@ export function IntegrationSelectionFields({
                           aria-label="Ready on this VM"
                         />
                       )}
-                      <IntegrationBadges integration={integration} />
                     </Field>
                   </FieldLabel>
                 );
               })}
             </div>
+            {group === "mcp" && mcpExtras}
           </div>
         );
       })}

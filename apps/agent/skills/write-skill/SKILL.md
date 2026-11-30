@@ -1,11 +1,11 @@
 ---
 name: write-skill
-description: Save a reusable workflow or prompt as a skill that can be copied between Tetherbox profiles.
+description: Save a reusable workflow or prompt as a skill in this profile.
 ---
 
 # Writing a workflow skill
 
-Use `wrap-cli` for skills that teach the agent how to use a specific CLI.
+Use this for workflows and prompts. To connect a service, use `add_starter`, the `mcp-servers` skill, `wrap-cli`, or `write-module` instead.
 
 ## Write the skill
 
@@ -22,16 +22,15 @@ description: Draft a weekly project update from recent activity, blockers, and u
 Find the project and its work tracker through `MEMORY.md`. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
 ```
 
-Keep profile-specific facts such as team names and project links in `memory/`. When a step needs those facts, name the context to look up through `MEMORY.md` or ask for if it is missing. Only the skill directory is copied to another profile.
+Keep profile-specific facts such as team names and project links in `memory/`. When a step needs those facts, name the context to look up through `MEMORY.md` or ask for if it is missing. Only the skill directory goes along when it is copied to another profile.
 
 ## Add the manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. Use category `skill` and omit the `cli` block. Tetherbox derives `id` and `kind` from the directory path.
+Write `skills/<name>/integration.json` next to `SKILL.md` and omit the `cli` block. Tetherbox derives `id` and `kind` from the directory path.
 
 ```json
 {
-  "name": "Weekly update",
-  "category": "skill"
+  "name": "Weekly update"
 }
 ```
 

@@ -1,34 +1,67 @@
 import {
-  entryNameSchema,
   parseIntegrationConfig,
   type OAuthPresetId,
   type OAuthStatusEntry,
   type SecretListEntry,
-  type IntegrationCategory,
   type IntegrationCliStatusEntry,
   type IntegrationConfig,
   type IntegrationSecret,
   type IntegrationSummary,
+  type StarterSummary,
   type CliInstallJobState,
 } from "@tetherbox/core/app";
-import { findMcpLogin } from "./auth-status.ts";
 
-export const INTEGRATION_CATEGORY_ORDER: readonly {
-  category: IntegrationCategory;
+export type IntegrationGroup = "cli" | "module" | "skill";
+
+export const INTEGRATION_GROUPS: readonly {
+  group: IntegrationGroup;
   label: string;
+  empty: string;
 }[] = [
-  { category: "integration", label: "Integrations" },
-  { category: "harness", label: "Coding harnesses" },
-  { category: "cli", label: "CLIs" },
-  { category: "skill", label: "Skills" },
+  { group: "cli", label: "CLIs", empty: "No CLIs yet" },
+  {
+    group: "module",
+    label: "Modules",
+    empty: "No modules yet. Ask the agent to write one for an API.",
+  },
+  {
+    group: "skill",
+    label: "Skills",
+    empty: "No skills yet. Ask the agent to save a workflow as one.",
+  },
 ];
 
-export function integrationKindLabel(integration: IntegrationSummary): string {
-  if (integration.kind === "module") {
-    return "Module";
+export function integrationGroup(
+  integration: Pick<IntegrationSummary, "kind" | "cli">,
+): IntegrationGroup {
+  if (integration.cli !== undefined) {
+    return "cli";
   }
 
-  return integration.cli !== undefined ? "Skill + CLI" : "Skill";
+  return integration.kind;
+}
+
+/** Skills and modules may share an id, so the kind is part of the key. */
+export function integrationKey(integration: Pick<IntegrationSummary, "kind" | "id">): string {
+  return `${integration.kind}/${integration.id}`;
+}
+
+const KIND_LABELS: Readonly<Record<IntegrationGroup, string>> = {
+  cli: "CLI",
+  module: "Module",
+  skill: "Skill",
+};
+
+export function integrationKindLabel(
+  integration: Pick<IntegrationSummary, "kind" | "cli">,
+): string {
+  return KIND_LABELS[integrationGroup(integration)];
+}
+
+export type StarterGroup = IntegrationGroup | "mcp";
+
+export function starterGroup(starter: StarterSummary): StarterGroup {
+  return starter.kind === "mcp" ? "mcp" : integrationGroup(starter);
 }
 
 export function integrationFieldKey(integrationId: string, fieldKey: string): string {
@@ -44,7 +77,6 @@ export interface IntegrationReadinessInput {
 export interface IntegrationReadiness {
   readonly missingSecrets: readonly IntegrationSecret[];
   readonly missingOAuthPreset: OAuthPresetId | undefined;
-  readonly missingMcpLogin: boolean;
   readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
@@ -59,9 +91,7 @@ export function getIntegrationReadiness(
   input: IntegrationReadinessInput,
 ): IntegrationReadiness {
   const secretsLoaded = integration.secrets.length === 0 || input.secrets !== undefined;
-  const oauthLoaded =
-    (integration.oauthPreset === undefined && integration.mcpServer === undefined) ||
-    input.oauthLogins !== undefined;
+  const oauthLoaded = integration.oauthPreset === undefined || input.oauthLogins !== undefined;
   const cliLoaded = integration.cli === undefined || input.cliStatuses !== undefined;
   const isStatusLoaded = secretsLoaded && oauthLoaded && cliLoaded;
 
@@ -79,12 +109,6 @@ export function getIntegrationReadiness(
     !connectedPresets.has(integration.oauthPreset)
       ? integration.oauthPreset
       : undefined;
-  const mcpName = entryNameSchema.safeParse(integration.id);
-  const missingMcpLogin =
-    input.oauthLogins !== undefined &&
-    integration.mcpServer !== undefined &&
-    mcpName.success &&
-    findMcpLogin(input.oauthLogins, mcpName.data) === undefined;
   const cliEntry = input.cliStatuses?.find((entry) => entry.integrationId === integration.id);
   const needsBinaryInstall = cliEntry?.status.kind === "missing";
   const needsCliAuth =
@@ -99,13 +123,11 @@ export function getIntegrationReadiness(
   const hasVmRequirements =
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
-    integration.mcpServer !== undefined ||
     integration.cli !== undefined;
   const isVmReady =
     isStatusLoaded &&
     missingSecrets.length === 0 &&
     missingOAuthPreset === undefined &&
-    !missingMcpLogin &&
     !needsBinaryInstall &&
     !needsCliAuth &&
     cliEntry?.status.kind !== "error";
@@ -113,7 +135,6 @@ export function getIntegrationReadiness(
   return {
     missingSecrets,
     missingOAuthPreset,
-    missingMcpLogin,
     cliEntry,
     needsBinaryInstall,
     needsCliAuth,
@@ -126,11 +147,11 @@ export function getIntegrationReadiness(
 
 export function selectInstallEntries(
   integrations: readonly IntegrationSummary[],
-  readinessById: ReadonlyMap<string, IntegrationReadiness>,
+  readinessByKey: ReadonlyMap<string, IntegrationReadiness>,
   installRunner: { readonly jobs: Readonly<Record<string, CliInstallJobState>> },
 ): IntegrationCliStatusEntry[] {
   return integrations.flatMap((integration) => {
-    const entry = readinessById.get(integration.catalogId)?.cliEntry;
+    const entry = readinessByKey.get(integrationKey(integration))?.cliEntry;
 
     if (entry === undefined) {
       return [];
@@ -186,7 +207,7 @@ export function validateSelectedIntegrationConfig(
   const cleaned: Record<string, Record<string, string>> = {};
 
   for (const integration of integrations) {
-    if (!selectedSet.has(integration.catalogId)) {
+    if (!selectedSet.has(integration.id)) {
       continue;
     }
 
@@ -223,12 +244,12 @@ export function integrationNeedsSetupStep(
 
 export function countIncompleteVmItems(
   integrations: readonly IntegrationSummary[],
-  readinessById: ReadonlyMap<string, IntegrationReadiness>,
+  readinessByKey: ReadonlyMap<string, IntegrationReadiness>,
 ): number {
   let count = 0;
 
   for (const integration of integrations) {
-    const readiness = readinessById.get(integration.catalogId);
+    const readiness = readinessByKey.get(integrationKey(integration));
 
     if (readiness === undefined) {
       continue;
@@ -247,7 +268,7 @@ export function countIncompleteVmItems(
 
     count += readiness.missingSecrets.length;
 
-    if (readiness.missingOAuthPreset !== undefined || readiness.missingMcpLogin) {
+    if (readiness.missingOAuthPreset !== undefined) {
       count += 1;
     }
   }
@@ -283,5 +304,5 @@ export function describeIntegrationAdditions(
     parts.push(`${skills} ${skills === 1 ? "skill" : "skills"}`);
   }
 
-  return `Copies ${parts.join(" and ")} into this profile.`;
+  return `Adds ${parts.join(" and ")} to this profile.`;
 }

@@ -63,22 +63,13 @@ const SCHEMA = `
     model_json TEXT,
     updated_at TEXT NOT NULL
   );
-
-  CREATE TABLE integration_copies (
-    profile_id TEXT NOT NULL,
-    name TEXT NOT NULL,
-    kind TEXT NOT NULL,
-    source_profile_id TEXT NOT NULL,
-    source_hash TEXT NOT NULL,
-    copied_at TEXT NOT NULL,
-    PRIMARY KEY (profile_id, kind, name)
-  );
 `;
 
 const MIGRATIONS: readonly string[] = [
   SCHEMA,
   "ALTER TABLE sessions ADD COLUMN archived_at TEXT;",
   "DROP TABLE IF EXISTS push_subscriptions;",
+  "DROP TABLE IF EXISTS integration_copies;",
 ];
 
 /** `SCHEMA` already includes every later migration, so a new database runs only `SCHEMA`. */

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   entryNameSchema,
   mcpExposureSchema,
@@ -17,7 +17,9 @@ import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { appClient, expectOk, queryKeys, unwrapJson } from "../../../lib/api.ts";
+import { startersQueryOptions } from "../../../lib/queries.ts";
 import { McpConnectForm, useMcpLogin } from "../../auth-setup/mcp-connect-form.tsx";
+import { AddStarterDialog } from "./add-starter-dialog.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
 
 function McpServerRow({
@@ -113,36 +115,72 @@ function McpServerRow({
 
 export function McpServersGroup({
   profile,
-  onAdd,
+  onAddAny,
   onUpdated,
 }: {
   profile: ProfileDetail;
-  onAdd: () => void;
+  onAddAny: () => void;
   onUpdated: (data: { profile: ProfileDetail }) => void;
 }) {
+  const [adding, setAdding] = useState(false);
+  const startersQuery = useQuery(startersQueryOptions);
+  const owned = new Set(profile.mcpServers.map((entry) => entry.name));
+  const mcpStarters = (startersQuery.data?.starters ?? []).filter(
+    (starter) => starter.kind === "mcp" && !owned.has(starter.id),
+  );
+
+  const addMutation = useMutation({
+    mutationFn: async (starterId: string) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].starters[":starterId"].$post({
+          param: { profileId: profile.id, starterId },
+          json: { config: {} },
+        }),
+      ),
+    onSuccess: onUpdated,
+  });
+
   return (
-    <SettingGroup
-      title="MCP servers"
-      action={
-        <Button size="sm" variant="ghost" onClick={onAdd}>
-          <PlusIcon data-icon="inline-start" />
-          <span>Add MCP server</span>
-        </Button>
-      }
-    >
-      {profile.mcpServers.length === 0 ? (
-        <div className="px-4 py-4 text-xs text-muted-foreground">No remote MCP servers yet</div>
-      ) : (
-        profile.mcpServers.map((entry) => (
-          <McpServerRow
-            key={entry.name}
-            profileId={profile.id}
-            entry={entry}
-            onRemoved={onUpdated}
-          />
-        ))
-      )}
-    </SettingGroup>
+    <>
+      <SettingGroup
+        title="MCP servers"
+        action={
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={addMutation.isPending}
+            onClick={() => setAdding(true)}
+          >
+            <PlusIcon data-icon="inline-start" />
+            <span>Add</span>
+          </Button>
+        }
+      >
+        {profile.mcpServers.length === 0 ? (
+          <div className="px-4 py-4 text-xs text-muted-foreground">
+            No MCP servers yet. Add a starter or any remote MCP server.
+          </div>
+        ) : (
+          profile.mcpServers.map((entry) => (
+            <McpServerRow
+              key={entry.name}
+              profileId={profile.id}
+              entry={entry}
+              onRemoved={onUpdated}
+            />
+          ))
+        )}
+      </SettingGroup>
+      <AddStarterDialog
+        open={adding}
+        onOpenChange={setAdding}
+        title="Add an MCP server"
+        starters={mcpStarters}
+        onSelect={(starter) => addMutation.mutate(starter.id)}
+        other={{ label: "Any remote MCP server…", onSelect: onAddAny }}
+      />
+      {addMutation.error !== null && <FieldError>{addMutation.error.message}</FieldError>}
+    </>
   );
 }
 

@@ -28,9 +28,9 @@ export function useProfileSummary(profileId: ProfileId): ProfileSummary | undefi
   return useQuery(profilesQueryOptions).data?.profiles.find((profile) => profile.id === profileId);
 }
 
-export const integrationsQueryOptions = queryOptions({
-  queryKey: queryKeys.integrations,
-  queryFn: async () => unwrapJson(await appClient.integrations.$get()),
+export const startersQueryOptions = queryOptions({
+  queryKey: queryKeys.starters,
+  queryFn: async () => unwrapJson(await appClient.starters.$get()),
 });
 
 export function cliStatusQueryOptions(profileId: string | undefined) {

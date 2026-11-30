@@ -43,6 +43,10 @@ export async function writeFileAtomically(
   }
 }
 
+export function jsonFileContent(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
 export async function readJson(path: string): Promise<unknown> {
   return JSON.parse(await readFile(path, "utf8"));
 }

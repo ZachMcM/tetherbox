@@ -68,7 +68,6 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
           clearTurn(event.sessionId, event.runId);
         });
       void queryClient.invalidateQueries({ queryKey: queryKeys.profile(event.profileId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
       void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
       break;
     case "cli_install_updated":

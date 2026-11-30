@@ -6,7 +6,6 @@ import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/al
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../../lib/api.ts";
-import { useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
 import { SecretFormView, SecretsGroup, type SecretViewMode } from "../secrets-section.tsx";
 import { SectionHeader } from "../shared.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
@@ -32,7 +31,6 @@ export function ProfileSettingsSection({
   onBack: () => void;
 }) {
   const queryClient = useQueryClient();
-  const integrationSetup = useIntegrationSetupState(profileId);
   const [subView, setSubView] = useState<ProfileSubView | null>(null);
 
   const profileQuery = useQuery({
@@ -44,7 +42,6 @@ export function ProfileSettingsSection({
   const applyProfileUpdate = (data: { profile: ProfileDetail }) => {
     queryClient.setQueryData(queryKeys.profile(profileId), data);
     void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
-    void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
   };
 
   if (subView !== null) {
@@ -123,20 +120,23 @@ export function ProfileSettingsSection({
       )}
 
       <ProfileModelGroup profile={profile} onUpdated={applyProfileUpdate} />
-      <IntegrationsGroup
+      <div className="space-y-1">
+        <h3 className="text-base font-semibold">Integrations</h3>
+        <p className="text-xs text-muted-foreground">
+          What this profile can use. Add a starter, connect any remote MCP server, or ask the agent
+          to write a skill or module.
+        </p>
+      </div>
+      <McpServersGroup
         profile={profile}
-        setup={integrationSetup}
+        onAddAny={() => setSubView({ kind: "add-mcp" })}
         onUpdated={applyProfileUpdate}
       />
+      <IntegrationsGroup profile={profile} onUpdated={applyProfileUpdate} />
       <ConnectionsGroup
         profileId={profile.id}
         onConnectPreset={(preset) => setSubView({ kind: "connect-preset", preset })}
         onAddCustom={() => setSubView({ kind: "custom-oauth" })}
-      />
-      <McpServersGroup
-        profile={profile}
-        onAdd={() => setSubView({ kind: "add-mcp" })}
-        onUpdated={applyProfileUpdate}
       />
       <SecretsGroup
         scope={{ kind: "profile", profileId: profile.id }}

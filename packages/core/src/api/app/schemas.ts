@@ -2,6 +2,7 @@ import { z } from "zod";
 import { browserLoginUrlSchema, browserViewportSchema } from "../../browser.ts";
 import {
   attachmentIdSchema,
+  entryNameSchema,
   profileIdSchema,
   secretKeySchema,
   type BrowserSignInId,
@@ -28,16 +29,23 @@ import {
   type ProfileIssue,
   type Webhook,
 } from "../../profile.ts";
-import type { Integration, IntegrationSource } from "../../integration.ts";
-import type { McpServer } from "../../mcp.ts";
+import type { Integration, IntegrationKind, McpStarter } from "../../integration.ts";
+import { mcpServerSchema, type McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { profileSecretBindingSchema, vmSecretBindingSchema } from "../../secrets.ts";
+
+export const profileMcpServerInputSchema = z.object({
+  name: entryNameSchema,
+  server: mcpServerSchema,
+});
 
 export const createProfileInputSchema = profileConfigSchema.extend({
   id: profileIdSchema,
   name: z.string().trim().min(1),
   model: modelSelectionSchema.optional(),
   buddy: buddySchema.optional(),
+  starters: z.array(z.string().min(1)).default([]),
+  mcpServers: z.array(profileMcpServerInputSchema).default([]),
 });
 export type CreateProfileInput = z.infer<typeof createProfileInputSchema>;
 
@@ -45,7 +53,6 @@ export const updateProfileInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
   model: modelSelectionSchema.nullable().optional(),
   buddy: buddySchema.optional(),
-  integrations: z.array(z.string().min(1)).optional(),
   integrationConfig: integrationConfigSchema.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
@@ -165,6 +172,7 @@ export interface ProfileRecord {
 export interface ProfileSummary extends ProfileRecord {
   id: ProfileId;
   config: ProfileConfig;
+  integrationCount: number;
   cronCount: number;
   webhookCount: number;
   pollJobCount: number;
@@ -179,7 +187,7 @@ export interface ProfileDetail extends ProfileRecord {
   pollJobs: RegisteredPollJob[];
   reminders: ScheduledReminder[];
   issues: ProfileIssue[];
-  integrationUpdates: string[];
+  integrations: IntegrationSummary[];
   mcpServers: ProfileMcpServerSummary[];
 }
 
@@ -189,11 +197,16 @@ export interface ProfileMcpServerSummary {
 }
 
 export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {
-  catalogId: string;
-  source: IntegrationSource;
   cli?: { binary: string; hasAuth: boolean };
   hasConnectionCheck: boolean;
 };
+
+export type StarterSummary = IntegrationSummary | McpStarter;
+
+export interface IntegrationRef {
+  kind: IntegrationKind;
+  name: string;
+}
 
 export type IntegrationCliStatus =
   | { kind: "missing" }

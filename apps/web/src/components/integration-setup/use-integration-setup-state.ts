@@ -4,7 +4,6 @@ import type { IntegrationSummary } from "@tetherbox/core/app";
 import { clearSettledCliInstallJobs } from "../../lib/live/cli-store.ts";
 import {
   cliStatusQueryOptions,
-  integrationsQueryOptions,
   oauthPresetsQueryOptions,
   profileOAuthLoginsQueryOptions,
   secretListQueryOptions,
@@ -12,12 +11,12 @@ import {
 import { useCliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import {
   getIntegrationReadiness,
+  integrationKey,
   type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
 
 function withoutProfileCredentials({
   oauthPreset: _oauthPreset,
-  mcpServer: _mcpServer,
   cli,
   ...integration
 }: IntegrationSummary): IntegrationSummary {
@@ -28,9 +27,15 @@ function withoutProfileCredentials({
   };
 }
 
-export function useIntegrationSetupState(profileId: string | undefined) {
+/** Readiness for `integrations` in a profile, or in a profile not created yet. */
+export function useIntegrationSetupState({
+  profileId,
+  integrations,
+}: {
+  profileId: string | undefined;
+  integrations: readonly IntegrationSummary[];
+}) {
   const hasProfile = profileId !== undefined;
-  const integrationsQuery = useQuery(integrationsQueryOptions);
   const secretsQuery = useQuery({
     ...secretListQueryOptions({ kind: "profile", profileId: profileId ?? "" }),
     enabled: hasProfile,
@@ -50,18 +55,17 @@ export function useIntegrationSetupState(profileId: string | undefined) {
   });
   const installRunner = useCliInstallRunner();
 
-  const integrations = integrationsQuery.data?.integrations ?? [];
   const oauthPresets = oauthPresetsQuery.data?.presets ?? [];
   const secrets = secretsQuery.data?.secrets;
   const oauthLogins = oauthLoginsQuery.data?.logins;
   const cliStatuses = cliStatusQuery.data?.clis;
 
-  const readinessById = useMemo(() => {
+  const readinessByKey = useMemo(() => {
     const map = new Map<string, IntegrationReadiness>();
 
     for (const integration of integrations) {
       map.set(
-        integration.catalogId,
+        integrationKey(integration),
         getIntegrationReadiness(hasProfile ? integration : withoutProfileCredentials(integration), {
           secrets,
           oauthLogins,
@@ -88,11 +92,9 @@ export function useIntegrationSetupState(profileId: string | undefined) {
   };
 
   return {
-    integrations,
-    integrationsQuery,
     oauthPresets,
     oauthLogins: oauthLogins ?? [],
-    readinessById,
+    readinessByKey,
     installRunner,
     isRefreshing: statusQueries.some((query) => query.isFetching),
     statusPending: statusQueries.some((query) => query.isPending),

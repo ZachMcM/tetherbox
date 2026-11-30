@@ -21,6 +21,7 @@
     "@earendil-works/pi-mcp": "catalog:",
     "@mozilla/readability": "catalog:",
     "@tetherbox/core": "workspace:*",
+    "@tetherbox/starters": "workspace:*",
     "agent-browser": "catalog:",
     "linkedom": "catalog:",
     "turndown": "catalog:",

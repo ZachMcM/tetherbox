@@ -20,20 +20,16 @@ import {
 import { IntegrationIcon } from "../../integration-icons.tsx";
 import { integrationStatusBadge } from "./integration-status-badge.tsx";
 
-export function IntegrationCatalogRow({
+export function IntegrationRow({
   profile,
   integration,
-  enabled,
   readiness,
   oauthPresets,
   oauthLogins,
   installRunner,
   expanded,
-  pendingEnable,
+  pendingAdd,
   busy,
-  updateAvailable,
-  updating,
-  onUpdate,
   onToggleExpand,
   onRemove,
   onSaveConfig,
@@ -41,17 +37,13 @@ export function IntegrationCatalogRow({
 }: {
   profile: ProfileDetail;
   integration: IntegrationSummary;
-  enabled: boolean;
   readiness: IntegrationReadiness | undefined;
   oauthPresets: readonly OAuthPresetSummary[];
   oauthLogins: readonly OAuthStatusEntry[];
   installRunner: CliInstallRunner;
   expanded: boolean;
-  pendingEnable: boolean;
+  pendingAdd: boolean;
   busy: boolean;
-  updateAvailable: boolean;
-  updating: boolean;
-  onUpdate: () => void;
   onToggleExpand: () => void;
   onRemove: () => void;
   onSaveConfig: (values: Record<string, string>) => Promise<void>;
@@ -89,7 +81,7 @@ export function IntegrationCatalogRow({
 
   const hasConfigFields = integration.configFields.length > 0;
   const configDirty =
-    pendingEnable ||
+    pendingAdd ||
     integration.configFields.some(
       (field) => (draftFields[field.key] ?? "").trim() !== (savedFields[field.key] ?? ""),
     );
@@ -97,7 +89,6 @@ export function IntegrationCatalogRow({
     hasConfigFields ||
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
-    integration.mcpServer !== undefined ||
     integration.cli !== undefined ||
     integration.setupNote !== undefined;
 
@@ -155,20 +146,9 @@ export function IntegrationCatalogRow({
         </button>
 
         <div className="flex shrink-0 items-center gap-2.5">
-          {updateAvailable && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={updating}
-              onClick={onUpdate}
-            >
-              {updating ? "Updating…" : "Update"}
-            </Button>
-          )}
           {integrationStatusBadge(
             integration,
-            enabled,
+            !pendingAdd,
             readiness,
             profile.config.integrationConfig,
             installStatus,
@@ -196,6 +176,9 @@ export function IntegrationCatalogRow({
             <form onSubmit={(event) => void handleConfigSubmit(event)} className="space-y-2.5">
               <IntegrationConfigFields
                 idPrefix={`profile-${profile.id}`}
+                checkTarget={
+                  pendingAdd ? { kind: "starter" } : { kind: "profile", profileId: profile.id }
+                }
                 integration={integration}
                 values={draftFields}
                 fieldErrors={fieldErrors}
@@ -215,7 +198,7 @@ export function IntegrationCatalogRow({
 
               {configDirty && (
                 <div className="flex justify-end gap-2 pt-1">
-                  {pendingEnable && (
+                  {pendingAdd && (
                     <Button
                       type="button"
                       variant="outline"
@@ -232,8 +215,8 @@ export function IntegrationCatalogRow({
                   <Button type="submit" size="xs" disabled={savingConfig || busy}>
                     {savingConfig
                       ? "Saving…"
-                      : pendingEnable
-                        ? `Enable ${integration.name}`
+                      : pendingAdd
+                        ? `Add ${integration.name}`
                         : "Save settings"}
                   </Button>
                 </div>

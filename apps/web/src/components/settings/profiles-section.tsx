@@ -26,7 +26,7 @@ export function ProfilesSection({
           key={profile.id}
           leading={<Buddy {...profile.buddy} size={30} />}
           title={profile.name}
-          description={`${profile.id} · ${profile.config.integrations.length} integrations`}
+          description={`${profile.id} · ${profile.integrationCount} integrations`}
           control={
             <Button variant="ghost" size="xs" onClick={() => onOpenProfile(profile.id)}>
               Manage

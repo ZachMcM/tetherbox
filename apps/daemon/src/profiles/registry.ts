@@ -20,12 +20,10 @@ import {
   type ProfileId,
   type ProfileIssue,
   type Integration,
-  type IntegrationKind,
   type Webhook,
 } from "@tetherbox/core";
-import { getBuiltinIntegration } from "@tetherbox/starters";
 import { z } from "zod";
-import { isMissing, pathExists, readJson } from "../file-store.ts";
+import { isMissing, readJson } from "../file-store.ts";
 
 export interface LoadedProfile {
   id: ProfileId;
@@ -34,7 +32,7 @@ export interface LoadedProfile {
   cron: ReadonlyMap<EntryName, CronJob>;
   webhooks: ReadonlyMap<EntryName, Webhook>;
   mcpServers: ReadonlyMap<EntryName, McpServer>;
-  authoredIntegrations: readonly Integration[];
+  integrations: readonly Integration[];
 }
 
 export type ProfileLoad =
@@ -113,11 +111,9 @@ async function loadEntries<T>(
 export async function loadIntegrationDirs({
   root,
   issues,
-  skip,
 }: {
   root: string;
   issues: ProfileIssue[];
-  skip: (id: string, kind: IntegrationKind) => boolean;
 }): Promise<Integration[]> {
   const loaded: Integration[] = [];
 
@@ -135,7 +131,7 @@ export async function loadIntegrationDirs({
     }
 
     for (const entry of entries) {
-      if (!entry.isDirectory() || skip(entry.name, kind)) {
+      if (!entry.isDirectory()) {
         continue;
       }
 
@@ -144,7 +140,7 @@ export async function loadIntegrationDirs({
         integrationPath({ id: entry.name, kind }),
         profileLayout.integrationManifest,
       );
-      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind} so other profiles can add it`;
+      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind}`;
 
       try {
         const parsed = integrationFromManifestSchema(entry.name, kind).safeParse(
@@ -184,24 +180,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   const cron = await loadEntries(cronDir, cronJobSchema, issues);
   const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
   const mcpServers = await loadEntries(join(dir, profileLayout.mcpDir), mcpServerSchema, issues);
-  const authoredIntegrations = await loadIntegrationDirs({
-    root: dir,
-    issues,
-    skip: (integrationId, kind) =>
-      config.integrations.includes(integrationId) &&
-      getBuiltinIntegration(integrationId)?.kind === kind,
-  });
-
-  for (const integrationId of config.integrations) {
-    const builtin = getBuiltinIntegration(integrationId);
-
-    if (builtin !== undefined && !(await pathExists(join(dir, integrationPath(builtin))))) {
-      issues.push({
-        file: configPath,
-        message: `"${integrationId}" is enabled but ${integrationPath(builtin)} is missing; enable it again`,
-      });
-    }
-  }
+  const integrations = await loadIntegrationDirs({ root: dir, issues });
 
   const profile: LoadedProfile = {
     id,
@@ -210,7 +189,7 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
     cron,
     webhooks,
     mcpServers,
-    authoredIntegrations,
+    integrations,
   };
 
   return { kind: "loaded", profile, issues };

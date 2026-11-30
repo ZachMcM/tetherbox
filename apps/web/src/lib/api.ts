@@ -21,7 +21,7 @@ export const queryKeys = {
   settings: ["settings"] as const,
   profiles: ["profiles"] as const,
   profile: (profileId: string) => ["profiles", profileId] as const,
-  integrations: ["integrations"] as const,
+  starters: ["starters"] as const,
   cliStatus: ["clis", "status"] as const,
   sessions: ["sessions"] as const,
   session: (sessionId: string) => ["sessions", sessionId] as const,

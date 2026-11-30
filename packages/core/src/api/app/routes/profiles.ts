@@ -1,18 +1,22 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
-import { profileEntryParam, profileIdParam, profileIntegrationParam } from "../../params.ts";
+import {
+  profileEntryParam,
+  profileIdParam,
+  profileIntegrationRefParam,
+  profileStarterParam,
+} from "../../params.ts";
 import { mcpServerSchema, type McpServer } from "../../../mcp.ts";
+import { addStarterBodySchema, type AddStarterBody } from "../../../integration.ts";
 import {
-  copyIntegrationInputSchema,
-  enableIntegrationInputSchema,
-  type CopyIntegrationInput,
-  type EnableIntegrationInput,
-} from "../../../integration.ts";
-import {
+  checkIntegrationConnectionInputSchema,
   createProfileInputSchema,
   updateProfileInputSchema,
+  type CheckIntegrationConnectionInput,
   type CreateProfileInput,
+  type IntegrationConnectionCheckResult,
+  type IntegrationRef,
   type ProfileDetail,
   type ProfileSummary,
   type UpdateProfileInput,
@@ -24,10 +28,13 @@ export interface ProfileHandlers {
   create(input: CreateProfileInput): Promise<ProfileDetail>;
   update(id: ProfileId, input: UpdateProfileInput): Promise<ProfileDetail>;
   delete(id: ProfileId): Promise<void>;
-  copyIntegration(id: ProfileId, input: CopyIntegrationInput): Promise<ProfileDetail>;
-  enableIntegration(id: ProfileId, input: EnableIntegrationInput): Promise<ProfileDetail>;
-  updateIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
-  removeIntegration(id: ProfileId, integrationId: string): Promise<ProfileDetail>;
+  addStarter(id: ProfileId, starterId: string, input: AddStarterBody): Promise<ProfileDetail>;
+  removeIntegration(id: ProfileId, ref: IntegrationRef): Promise<ProfileDetail>;
+  checkIntegrationConnection(
+    id: ProfileId,
+    ref: IntegrationRef,
+    input: CheckIntegrationConnectionInput,
+  ): Promise<IntegrationConnectionCheckResult>;
   saveMcpServer(id: ProfileId, name: EntryName, server: McpServer): Promise<ProfileDetail>;
   removeMcpServer(id: ProfileId, name: EntryName): Promise<ProfileDetail>;
   cancelPollJob(id: ProfileId, name: EntryName): { cancelled: boolean };
@@ -87,49 +94,41 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
       return c.json(handlers.cancelReminder(profileId, name), 200);
     })
     .post(
-      "/profiles/:profileId/integrations/copy",
-      zValidator("param", profileIdParam),
-      zValidator("json", copyIntegrationInputSchema),
-      async (c) =>
-        c.json(
-          {
-            profile: await handlers.copyIntegration(
-              c.req.valid("param").profileId,
-              c.req.valid("json"),
-            ),
-          },
-          200,
-        ),
-    )
-    .post(
-      "/profiles/:profileId/integrations/enable",
-      zValidator("param", profileIdParam),
-      zValidator("json", enableIntegrationInputSchema),
+      "/profiles/:profileId/starters/:starterId",
+      zValidator("param", profileStarterParam),
+      zValidator("json", addStarterBodySchema),
       async (c) => {
-        const { profileId } = c.req.valid("param");
+        const { profileId, starterId } = c.req.valid("param");
 
         return c.json(
-          { profile: await handlers.enableIntegration(profileId, c.req.valid("json")) },
+          { profile: await handlers.addStarter(profileId, starterId, c.req.valid("json")) },
           200,
         );
       },
     )
     .post(
-      "/profiles/:profileId/integrations/:integrationId/update",
-      zValidator("param", profileIntegrationParam),
+      "/profiles/:profileId/integrations/:kind/:name/check",
+      zValidator("param", profileIntegrationRefParam),
+      zValidator("json", checkIntegrationConnectionInputSchema),
       async (c) => {
-        const { profileId, integrationId } = c.req.valid("param");
+        const { profileId, kind, name } = c.req.valid("param");
 
-        return c.json({ profile: await handlers.updateIntegration(profileId, integrationId) }, 200);
+        return c.json(
+          await handlers.checkIntegrationConnection(profileId, { kind, name }, c.req.valid("json")),
+          200,
+        );
       },
     )
     .delete(
-      "/profiles/:profileId/integrations/:integrationId",
-      zValidator("param", profileIntegrationParam),
+      "/profiles/:profileId/integrations/:kind/:name",
+      zValidator("param", profileIntegrationRefParam),
       async (c) => {
-        const { profileId, integrationId } = c.req.valid("param");
+        const { profileId, kind, name } = c.req.valid("param");
 
-        return c.json({ profile: await handlers.removeIntegration(profileId, integrationId) }, 200);
+        return c.json(
+          { profile: await handlers.removeIntegration(profileId, { kind, name }) },
+          200,
+        );
       },
     );
 }

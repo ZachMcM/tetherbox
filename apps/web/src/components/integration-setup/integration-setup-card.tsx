@@ -120,6 +120,7 @@ export function IntegrationSetupCard({
         {hasConfigFields && (
           <IntegrationConfigFields
             idPrefix={idPrefix}
+            checkTarget={{ kind: "starter" }}
             integration={integration}
             values={integrationConfig[integration.id] ?? {}}
             fieldErrors={fieldErrors}

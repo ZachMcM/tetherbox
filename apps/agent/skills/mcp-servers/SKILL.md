@@ -5,7 +5,7 @@ description: Connect a remote MCP server to this profile with an `mcp/<name>.jso
 
 # Remote MCP servers
 
-Prefer a vendor's hosted MCP server over writing a module when it offers streamable HTTP and OAuth. Its tools reach you through codemode without adding to the prompt, and the daemon holds the OAuth token.
+Connect a vendor's hosted MCP server when no starter covers the service. Use `add_starter` for the MCP servers Tetherbox ships as starters; any other remote server works the same way through its own file. Prefer an MCP server over a CLI skill or a module: its tools reach you through codemode without adding to the prompt, and the daemon holds the OAuth token.
 
 Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or servers that only speak SSE.
 

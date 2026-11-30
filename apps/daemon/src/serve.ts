@@ -18,13 +18,14 @@ import { dropMovedMcpLogins } from "./credentials/mcp-logins.ts";
 import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
-import { replaceModuleStartersWithMcp } from "./profiles/mcp-starters.ts";
+import { migrateProfilesToStarters } from "./profiles/migrate-starters.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
-import { IntegrationCatalog } from "./profiles/integration-catalog.ts";
+import { Starters } from "./profiles/starters.ts";
+import { CliCatalog } from "./clis/cli-catalog.ts";
 import type { ProfileSecretStores, SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 
@@ -52,21 +53,19 @@ export async function serveDaemon(
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new ProfileRegistry(config.profilesDir);
-  const catalog = new IntegrationCatalog({
-    registry,
-    copies: db.integrationCopies,
-    records: db.profiles,
-    onCopied: (integration) => cliInstalls.startIfMissing(integration.id),
+  const starters = new Starters({
+    onAdded: (starter) => cliInstalls.startIfMissing(starter.id),
   });
+  const clis = new CliCatalog(registry);
   const agentRunner = new AgentProcessRunner(config.agent.user);
   const browserSessions = new BrowserSessions({
     runner: agentRunner,
     bin: config.agent.browserBin,
   });
   const browserSignIns = new BrowserSignIns({ browserSessions });
-  const cliStatus = new CliStatusProbe({ runner: agentRunner, catalog });
-  const cliInstalls = new CliInstallJobs({ runner: agentRunner, catalog, events });
-  const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, catalog, events });
+  const cliStatus = new CliStatusProbe({ runner: agentRunner, clis });
+  const cliInstalls = new CliInstallJobs({ runner: agentRunner, clis, events });
+  const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, clis, events });
   const scheduler = new Scheduler(
     (profile, name, job) => {
       turns.enqueue(
@@ -130,7 +129,6 @@ export async function serveDaemon(
       profilesDir: config.profilesDir,
       registry,
       table: db.profiles,
-      integrationCopies: db.integrationCopies,
     });
 
     issues.push(...scheduler.syncAll(registry.all()));
@@ -140,8 +138,8 @@ export async function serveDaemon(
     }
   };
 
+  await migrateProfilesToStarters(config.profilesDir);
   await reloadAll();
-  await replaceModuleStartersWithMcp({ registry, catalog });
   await seedProfileHomes(
     agentRunner,
     registry.all().map((profile) => profile.id),
@@ -161,7 +159,7 @@ export async function serveDaemon(
     turns,
     poller,
     reminders,
-    catalog,
+    starters,
     cliInstalls,
   });
   const publicServer = serve({
@@ -190,7 +188,8 @@ export async function serveDaemon(
     agentRunner,
     browserSessions,
     browserSignIns,
-    catalog,
+    starters,
+    clis,
     shutdownSignal: shutdownController.signal,
   });
   const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });

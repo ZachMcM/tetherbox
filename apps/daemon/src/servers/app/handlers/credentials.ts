@@ -8,7 +8,7 @@ import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import { copyCliLogin } from "../../../clis/profile-homes.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { ProfileSecretStores } from "../../../credentials/secret-store.ts";
-import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
+import type { CliCatalog } from "../../../clis/cli-catalog.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { requireProfile } from "./require-profile.ts";
 
@@ -16,17 +16,17 @@ export function createCredentialHandlers({
   registry,
   profileSecrets,
   oauth,
-  catalog,
+  clis,
   agentRunner,
 }: {
   registry: ProfileRegistry;
   profileSecrets: ProfileSecretStores;
   oauth: OAuthStore;
-  catalog: IntegrationCatalog;
+  clis: CliCatalog;
   agentRunner: AgentProcessRunner;
 }): CredentialHandlers {
   const copyableCliLogin = (integrationId: string) => {
-    const auth = catalog.getCliAuth(integrationId)?.cli.auth;
+    const auth = clis.getAuth(integrationId)?.cli.auth;
 
     return auth?.checkCommand !== undefined && auth.configPaths !== undefined
       ? { checkCommand: auth.checkCommand, configPaths: auth.configPaths }

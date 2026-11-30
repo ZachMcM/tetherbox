@@ -4,21 +4,27 @@ import {
   profileConfigSchema,
   profileLayout,
   RpcError,
+  integrationKindDirs,
+  mcpServerPath,
   type CreateProfileInput,
+  type EntryName,
+  type Integration,
+  type IntegrationRef,
+  type IntegrationConfig,
+  type McpServer,
   type ProfileConfig,
   type ProfileId,
-  integrationPath,
-  type UpdateProfileInput,
 } from "@tetherbox/core";
 import {
   createKeyedLock,
   isAlreadyExists,
+  jsonFileContent,
   pathExists,
   writeFileAtomically,
 } from "../file-store.ts";
 import { commitAll, initRepo } from "./git-repo.ts";
-import type { CatalogIntegration, IntegrationCatalog } from "./integration-catalog.ts";
-import { loadProfile } from "./registry.ts";
+import { readProfileConfigFile, type LoadedProfile } from "./registry.ts";
+import type { Starters } from "./starters.ts";
 
 export const profileConfigLock = createKeyedLock<string>();
 
@@ -48,32 +54,68 @@ export async function profileSubdir(profileDir: string, name: string): Promise<s
   return dir;
 }
 
-function builtinIds(integrations: readonly CatalogIntegration[]): string[] {
-  return integrations
-    .filter((integration) => integration.source.kind === "builtin")
-    .map((integration) => integration.id);
+export async function writeMcpServerFile(
+  profileDir: string,
+  name: EntryName,
+  server: McpServer,
+): Promise<void> {
+  await profileSubdir(profileDir, profileLayout.mcpDir);
+  await writeFileAtomically(join(profileDir, mcpServerPath(name)), jsonFileContent(server));
+}
+
+export function findProfileIntegration(profile: LoadedProfile, ref: IntegrationRef): Integration {
+  const integration = profile.integrations.find(
+    (entry) => entry.kind === ref.kind && entry.id === ref.name,
+  );
+
+  if (integration === undefined) {
+    throw new RpcError(404, `this profile has no ${ref.kind} "${ref.name}"`);
+  }
+
+  return integration;
+}
+
+/** Deletes a skill or module and its saved config. The caller reloads the profile afterwards. */
+export async function removeIntegrationOnDisk(
+  profile: LoadedProfile,
+  integration: Integration,
+): Promise<void> {
+  await profileConfigLock.withLock(profile.dir, async () => {
+    const parent = await profileSubdir(profile.dir, integrationKindDirs[integration.kind]);
+
+    await rm(join(parent, integration.id), { recursive: true, force: true });
+
+    const { integrationConfig } = await readProfileConfigFile(profile.dir);
+
+    if (integration.id in integrationConfig) {
+      const { [integration.id]: _removed, ...rest } = integrationConfig;
+
+      await writeProfileConfigFile(profile.dir, { integrationConfig: rest });
+    }
+  });
+}
+
+export function describeConfigErrors(starterId: string, errors: Record<string, string>): string {
+  return Object.entries(errors)
+    .map(([key, message]) => `${starterId}.${key}: ${message}`)
+    .join("; ");
 }
 
 export async function createProfileOnDisk({
   profilesDir,
-  catalog,
+  starters,
   input,
 }: {
   profilesDir: string;
-  catalog: IntegrationCatalog;
+  starters: Starters;
   input: CreateProfileInput;
-}): Promise<ProfileConfig> {
-  const selected = catalog.resolve(input.integrations);
-  const paths = new Set(selected.map((integration) => integrationPath(integration)));
+}): Promise<void> {
+  const clash = input.mcpServers.find(({ name }) => input.starters.includes(name));
 
-  if (paths.size < selected.length) {
-    throw new RpcError(400, "pick at most one integration with each name");
+  if (clash !== undefined) {
+    throw new RpcError(400, `the MCP server "${clash.name}" is also picked as a starter`);
   }
 
-  const profileConfig = profileConfigSchema.parse({
-    integrations: builtinIds(selected),
-    integrationConfig: input.integrationConfig,
-  });
   const profileDir = join(profilesDir, input.id);
 
   await mkdir(profilesDir, { recursive: true });
@@ -89,11 +131,23 @@ export async function createProfileOnDisk({
   }
 
   try {
-    await writeProfileConfigFile(profileDir, profileConfig);
+    await writeProfileConfigFile(profileDir, profileConfigSchema.parse({}));
     await writeFile(join(profileDir, profileLayout.memory), `# ${input.name}\n`);
 
-    for (const integration of selected) {
-      await catalog.copyInto({ profileId: input.id, profileDir, integration });
+    for (const starterId of new Set(input.starters)) {
+      const outcome = await starters.add({
+        profileDir,
+        starterId,
+        config: input.integrationConfig[starterId] ?? {},
+      });
+
+      if (!outcome.ok) {
+        throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
+      }
+    }
+
+    for (const { name, server } of input.mcpServers) {
+      await writeMcpServerFile(profileDir, name, server);
     }
 
     await initRepo(profileDir);
@@ -102,107 +156,18 @@ export async function createProfileOnDisk({
     await rm(profileDir, { recursive: true, force: true });
     throw error;
   }
-
-  return profileConfig;
 }
 
-export async function updateProfileOnDisk({
-  profilesDir,
-  catalog,
-  id,
-  input,
-}: {
-  profilesDir: string;
-  catalog: IntegrationCatalog;
-  id: ProfileId;
-  input:
-    | ({ kind: "update" } & Pick<UpdateProfileInput, "integrations" | "integrationConfig">)
-    | { kind: "remove"; integrationId: string };
-}): Promise<ProfileConfig> {
-  const profileDir = join(profilesDir, id);
+export async function updateIntegrationConfigOnDisk(
+  profileDir: string,
+  integrationConfig: IntegrationConfig,
+): Promise<void> {
+  await profileConfigLock.withLock(profileDir, async () => {
+    const current = await readProfileConfigFile(profileDir);
 
-  return profileConfigLock.withLock(profileDir, async () => {
-    if (!(await pathExists(profileDir))) {
-      throw new RpcError(404, `profile "${id}" does not exist`);
-    }
-
-    const load = await loadProfile(id, profileDir);
-
-    if (load.kind === "invalid") {
-      throw new RpcError(400, load.issues.map((issue) => issue.message).join("; "));
-    }
-
-    const profile = load.profile;
-    const owned = catalog.ownedBy(profile);
-    const requested =
-      input.kind === "remove"
-        ? owned.filter((integration) => integration.catalogId !== input.integrationId)
-        : input.integrations === undefined
-          ? undefined
-          : catalog.resolve(input.integrations);
-    const integrationConfig = {
-      ...profile.config.integrationConfig,
-      ...(input.kind === "update" && input.integrationConfig),
-    };
-    let integrationIds = profile.config.integrations;
-
-    if (requested !== undefined && input.kind === "update") {
-      const toCopy: CatalogIntegration[] = [];
-
-      for (const integration of requested) {
-        if (integration.source.kind === "agent") {
-          if (integration.source.profileId !== id) {
-            throw new RpcError(400, `"${integration.id}" is in another profile; copy it instead`);
-          }
-
-          continue;
-        }
-
-        const enabled = profile.config.integrations.includes(integration.id);
-        const exists = await pathExists(join(profileDir, integrationPath(integration)));
-
-        if (!enabled) {
-          throw new RpcError(
-            400,
-            `"${integration.id}" must be enabled before updating the profile`,
-          );
-        }
-
-        if (!exists) {
-          toCopy.push(integration);
-        }
-      }
-
-      for (const integration of toCopy) {
-        await catalog.copyInto({ profileId: id, profileDir, integration });
-      }
-    }
-
-    if (requested !== undefined) {
-      const requestedIds = new Set(requested.map((integration) => integration.catalogId));
-      const requestedConfigKeys = new Set(requested.map((integration) => integration.id));
-
-      for (const integration of owned) {
-        if (!requestedIds.has(integration.catalogId)) {
-          await catalog.remove({ profile, integration });
-
-          if (!requestedConfigKeys.has(integration.id)) {
-            delete integrationConfig[integration.id];
-          }
-        }
-      }
-
-      integrationIds = builtinIds(requested);
-    }
-
-    const updated = profileConfigSchema.parse({
-      integrations: integrationIds,
-      integrationConfig,
+    await writeProfileConfigFile(profileDir, {
+      integrationConfig: { ...current.integrationConfig, ...integrationConfig },
     });
-
-    await writeProfileConfigFile(profileDir, updated);
-
-    return updated;
   });
 }
 

@@ -1,11 +1,34 @@
 ---
 name: write-module
-description: Write a TypeScript module for this profile against the Tetherbox module contract.
+description: Write a TypeScript module for a service's HTTP API, including reverse-engineering an undocumented one.
 ---
 
 # Writing a TypeScript module
 
-Write a module at `modules/<name>/index.ts` when integrating an HTTP API, when credentials must stay hidden from the agent behind the daemon's domain-pinned secret proxy, or when you need typed tools instead of shell commands. If the vendor runs a hosted MCP server with OAuth, connect it with the `mcp-servers` skill instead.
+Write a module at `modules/<name>/index.ts` when a service has no starter, no hosted MCP server (`mcp-servers` skill), and no clean CLI (`wrap-cli` skill), or when you need typed tools over its HTTP API. Its credentials stay behind the daemon's domain-pinned secret proxy.
+
+## When the API is undocumented
+
+Probe the API through the secret proxy before writing the module, then encode the endpoints, parameters, and response shapes you verified.
+
+### Set up the secret safely
+
+Never ask the user to paste an API key, bearer token, session cookie, or password in chat, and never put credentials into `curl` commands or files.
+
+1. Identify the API hostname and auth scheme (Bearer token, custom header, or query parameter) from documentation, OpenAPI specs, or unauthenticated `401`/`403` error responses.
+2. Call `check_secret` for the secret key you plan to use and confirm it is set with binding kind `proxy`.
+3. If it is missing or has the wrong binding kind, call `request_auth` with kind `value`, the exact key name, a `proxy` binding pinned to the API hostnames, and the injection mode (`bearer`, a `header` such as `X-Api-Key` or `Cookie`, or a `query` parameter such as `api_key`). End your turn and continue when the user confirms.
+4. Pin only the narrowest hostname required (for example `api.example.com`, not `example.com`).
+
+### Probe through the secret proxy
+
+Use the built-in `fetch_with_secret` tool to send authenticated HTTPS requests through the daemon's secret proxy without ever seeing the raw credential:
+
+- Start with safe read-only `GET` endpoints (such as `/me`, `/viewer`, or a list endpoint with a small `limit`) before testing mutations.
+- If the proxy returns `403` saying the secret is not pinned to that host or is not bound for proxy use, call `request_auth` again with the exact required hostname and injection mode.
+- Inspect status codes, pagination cursors, rate-limit headers, and error payload shapes.
+- Remember the proxy does not follow redirects automatically (`redirect: "manual"`), so check `3xx` `location` headers if an endpoint redirects to another host.
+- Never copy response fields that contain tokens or session cookies into memory or files.
 
 ## Runtime rules
 
@@ -79,12 +102,11 @@ Secrets never enter the agent process. The daemon injects them on the Unix socke
 
 ## Manifest
 
-Write `modules/<name>/integration.json` next to `index.ts`. It describes what the module needs so other profiles can add it. Do not include `id` or `kind`; the directory path sets both.
+Write `modules/<name>/integration.json` next to `index.ts`. It describes what the module needs, so settings can show its setup. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
   "name": "Example",
-  "category": "integration",
   "secrets": [
     {
       "kind": "fixed",
@@ -99,7 +121,6 @@ Write `modules/<name>/integration.json` next to `index.ts`. It describes what th
 }
 ```
 
-- `category` is `integration`, `harness`, or `cli`.
 - List every secret the module reads. `inject` is `{ "kind": "bearer" }`, `{ "kind": "header", "name": "<Header-Name>" }`, or `{ "kind": "query", "name": "<param>" }`.
 - Use `"oauthPreset": "gcal" | "gdrive" | "gmail"` instead of a secret for a built-in OAuth preset.
 - When the user picks the API host (a self-hosted instance, for example), declare it as a config field and use a `prompt-domain` secret that reads its domain from that field:
@@ -107,7 +128,6 @@ Write `modules/<name>/integration.json` next to `index.ts`. It describes what th
 ```json
 {
   "name": "Example",
-  "category": "integration",
   "configFields": [
     {
       "key": "baseUrl",

@@ -289,6 +289,9 @@ importers:
       '@tetherbox/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@tetherbox/starters':
+        specifier: workspace:*
+        version: link:../../packages/starters
       agent-browser:
         specifier: 'catalog:'
         version: 0.45.0

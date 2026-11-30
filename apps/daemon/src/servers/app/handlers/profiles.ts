@@ -17,18 +17,22 @@ import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
 import { deleteProfileHome } from "../../../clis/profile-homes.ts";
 import type { DaemonConfig } from "../../../config.ts";
 import { deleteProfileCredentials } from "../../../credentials/profile-credentials.ts";
-import type { IntegrationCopyTable } from "../../../db/integration-copies.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
 import type { DaemonEventBus } from "../../../events.ts";
 import type { Poller } from "../../../jobs/poller.ts";
+import { checkConnection } from "../../../profiles/connection-check.ts";
 import {
   createProfileOnDisk,
   deleteProfileOnDisk,
+  describeConfigErrors,
+  findProfileIntegration,
+  removeIntegrationOnDisk,
   profileSubdir,
-  updateProfileOnDisk,
+  updateIntegrationConfigOnDisk,
+  writeMcpServerFile,
 } from "../../../profiles/files.ts";
-import { writeFileAtomically } from "../../../file-store.ts";
+import { toIntegrationSummary, type Starters } from "../../../profiles/starters.ts";
 import { dropMovedMcpLogins } from "../../../credentials/mcp-logins.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import {
@@ -38,7 +42,6 @@ import {
 } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
-import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "./require-profile.ts";
 
@@ -46,7 +49,6 @@ export function createProfileHandlers({
   config,
   sessions,
   records,
-  integrationCopies,
   events,
   registry,
   scheduler,
@@ -55,7 +57,7 @@ export function createProfileHandlers({
   turns,
   browserSessions,
   browserSignIns,
-  catalog,
+  starters,
   agentRunner,
   cliAuthFlows,
   oauth,
@@ -68,19 +70,19 @@ export function createProfileHandlers({
   browserSignIns: BrowserSignIns;
   sessions: SessionTable;
   records: ProfileTable;
-  integrationCopies: IntegrationCopyTable;
   events: DaemonEventBus;
   registry: ProfileRegistry;
   scheduler: Scheduler;
   poller: Poller;
   reminders: ReminderStore;
   turns: TurnRunner;
-  catalog: IntegrationCatalog;
+  starters: Starters;
 }): ProfileHandlers {
   const toSummary = (profile: LoadedProfile): ProfileSummary => ({
     ...records.get(profile.id),
     id: profile.id,
-    config: { ...profile.config, integrations: catalog.enabledIds(profile) },
+    config: profile.config,
+    integrationCount: profile.integrations.length + profile.mcpServers.size,
     cronCount: profile.cron.size,
     webhookCount: profile.webhooks.size,
     pollJobCount: poller.list(profile.id).length,
@@ -93,13 +95,13 @@ export function createProfileHandlers({
     return {
       ...records.get(profile.id),
       id: profile.id,
-      config: { ...profile.config, integrations: catalog.enabledIds(profile) },
+      config: profile.config,
       cron: [...profile.cron.entries()].map(([name, job]) => ({ name, job })),
       webhooks: [...profile.webhooks.entries()].map(([name, webhook]) => ({ name, webhook })),
       pollJobs: poller.list(profile.id),
       reminders: reminders.list(profile.id),
       issues: load.issues,
-      integrationUpdates: await catalog.updatesFor(profile),
+      integrations: profile.integrations.map(toIntegrationSummary),
       mcpServers: [...profile.mcpServers.entries()].map(([name, server]) => ({ name, server })),
     };
   };
@@ -124,7 +126,7 @@ export function createProfileHandlers({
       return toDetail(requireProfile(registry, id));
     },
     async create(input) {
-      await createProfileOnDisk({ profilesDir: config.profilesDir, catalog, input });
+      await createProfileOnDisk({ profilesDir: config.profilesDir, starters, input });
       records.upsert(input.id, {
         name: input.name,
         model: input.model ?? null,
@@ -133,17 +135,12 @@ export function createProfileHandlers({
 
       return toDetail(await reloadOrThrow(input.id));
     },
-    async update(id, { name, model, buddy, integrations, integrationConfig }) {
+    async update(id, { name, model, buddy, integrationConfig }) {
       const profile = requireProfile(registry, id);
-      const fileChanged = integrations !== undefined || integrationConfig !== undefined;
+      const fileChanged = integrationConfig !== undefined;
 
       if (fileChanged) {
-        await updateProfileOnDisk({
-          profilesDir: config.profilesDir,
-          catalog,
-          id,
-          input: { kind: "update", integrations, integrationConfig },
-        });
+        await updateIntegrationConfigOnDisk(profile.dir, integrationConfig);
       }
 
       if (name !== undefined || model !== undefined || buddy !== undefined) {
@@ -176,7 +173,6 @@ export function createProfileHandlers({
         await deleteProfileOnDisk(config.profilesDir, id);
         await registry.remove(id);
         records.delete(id);
-        integrationCopies.deleteProfile(id);
         await browserSignIns.endForProfile(id);
         await browserSessions.deleteProfileData(id);
 
@@ -187,44 +183,38 @@ export function createProfileHandlers({
         turns.finishProfileDeletion(id);
       }
     },
-    async copyIntegration(id, { integrationId }) {
-      await catalog.copyIntegration({ target: requireProfile(registry, id), integrationId });
-
-      return toDetail(await reloadOrThrow(id));
-    },
-    async enableIntegration(id, { integrationId, config: integrationConfig }) {
-      const result = await catalog.enableBuiltin({
-        target: requireProfile(registry, id),
-        integrationId,
-        config: integrationConfig,
+    async addStarter(id, starterId, { config: starterConfig }) {
+      const outcome = await starters.add({
+        profileDir: requireProfile(registry, id).dir,
+        starterId,
+        config: starterConfig,
       });
 
-      if (!result.ok) {
-        throw new RpcError(400, Object.values(result.errors).join("; "));
+      if (!outcome.ok) {
+        throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
       }
 
       return toDetail(await reloadOrThrow(id));
     },
-    async updateIntegration(id, integrationId) {
-      await catalog.updateProfileCopy({ profile: requireProfile(registry, id), integrationId });
+    async removeIntegration(id, ref) {
+      const profile = requireProfile(registry, id);
+
+      await removeIntegrationOnDisk(profile, findProfileIntegration(profile, ref));
 
       return toDetail(await reloadOrThrow(id));
     },
-    async removeIntegration(id, integrationId) {
-      await updateProfileOnDisk({
-        profilesDir: config.profilesDir,
-        catalog,
-        id,
-        input: { kind: "remove", integrationId },
-      });
+    checkIntegrationConnection(id, ref, input) {
+      const profile = requireProfile(registry, id);
 
-      return toDetail(await reloadOrThrow(id));
+      return checkConnection({
+        integration: findProfileIntegration(profile, ref),
+        input,
+        runner: agentRunner,
+        profileId: id,
+      });
     },
     async saveMcpServer(id, name, server) {
-      const profile = requireProfile(registry, id);
-      const dir = await profileSubdir(profile.dir, profileLayout.mcpDir);
-
-      await writeFileAtomically(join(dir, `${name}.json`), `${JSON.stringify(server, null, 2)}\n`);
+      await writeMcpServerFile(requireProfile(registry, id).dir, name, server);
 
       const reloaded = await reloadOrThrow(id);
 

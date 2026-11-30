@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { secretKeySchema, sessionIdSchema } from "./ids.ts";
 import { llmAuthKindSchema, llmProviderSchema, supportedLlmAuthKinds } from "./llm-auth.ts";
-import { profileLayout } from "./paths.ts";
 
 export const modelEffortSchema = z.enum([
   "off",
@@ -44,7 +43,6 @@ export const integrationConfigSchema = z.record(
 export type IntegrationConfig = z.infer<typeof integrationConfigSchema>;
 
 export const profileConfigSchema = z.object({
-  integrations: z.array(z.string().min(1)).default([]),
   integrationConfig: integrationConfigSchema.default({}),
 });
 export type ProfileConfig = z.infer<typeof profileConfigSchema>;
@@ -82,16 +80,6 @@ export function defaultBuddy(profileId: string): Buddy {
     color: pick(BUDDY_COLORS, 3),
     gaze: pick(BUDDY_GAZES, 7),
   };
-}
-
-export const jobKindDirs = {
-  cron: profileLayout.cronDir,
-  webhook: profileLayout.webhooksDir,
-} as const;
-export type JobKind = keyof typeof jobKindDirs;
-
-export function jobPath(job: { kind: JobKind; name: string }) {
-  return `${jobKindDirs[job.kind]}/${job.name}.json` as const;
 }
 
 function isTimeZone(value: string): boolean {

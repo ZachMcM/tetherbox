@@ -1,47 +1,53 @@
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import type { ProfileDetail, IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
-import { PlusIcon, RefreshCwIcon } from "lucide-react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import type { IntegrationConfig, IntegrationSummary, ProfileDetail } from "@tetherbox/core/app";
+import { PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../../lib/api.ts";
-import { type useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
 import {
-  INTEGRATION_CATEGORY_ORDER,
+  INTEGRATION_GROUPS,
+  integrationGroup,
+  integrationKey,
   isIntegrationConfigValid,
+  type IntegrationGroup,
 } from "../../../lib/integration-readiness.ts";
+import { startersQueryOptions } from "../../../lib/queries.ts";
+import { useIntegrationSetupState } from "../../integration-setup/use-integration-setup-state.ts";
 import { SettingGroup } from "../shared.tsx";
-import { AddIntegrationDialog } from "./add-integration-dialog.tsx";
-import { IntegrationCatalogRow } from "./integration-catalog-row.tsx";
+import { AddStarterDialog } from "./add-starter-dialog.tsx";
+import { IntegrationRow } from "./integration-row.tsx";
 
 export function IntegrationsGroup({
   profile,
-  setup,
   onUpdated,
 }: {
   profile: ProfileDetail;
-  setup: ReturnType<typeof useIntegrationSetupState>;
   onUpdated: (data: { profile: ProfileDetail }) => void;
 }) {
   const profileId = profile.id;
-  const {
-    integrations,
-    integrationsQuery,
-    oauthPresets,
-    oauthLogins,
-    readinessById,
-    installRunner,
-    isRefreshing,
-    statusError,
-    refreshStatus,
-  } = setup;
-  const [expandedIntegrations, setExpandedIntegrations] = useState<Record<string, boolean>>({});
-  const [pendingEnableIds, setPendingEnableIds] = useState<Record<string, boolean>>({});
-  const [addDialogOpen, setAddDialogOpen] = useState(false);
+  const startersQuery = useQuery(startersQueryOptions);
+  const [pendingKeys, setPendingKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [addingGroup, setAddingGroup] = useState<IntegrationGroup | null>(null);
 
-  const configureIntegrationMutation = useMutation({
+  const ownedKeys = new Set(profile.integrations.map(integrationKey));
+  const integrationStarters = (startersQuery.data?.starters ?? []).flatMap((starter) =>
+    starter.kind === "mcp" || ownedKeys.has(integrationKey(starter)) ? [] : [starter],
+  );
+  const pending = integrationStarters.filter((starter) => pendingKeys.has(integrationKey(starter)));
+  const shown = [...profile.integrations, ...pending];
+  const setup = useIntegrationSetupState({ profileId, integrations: shown });
+  const { readinessByKey, installRunner, oauthPresets, oauthLogins, statusError } = setup;
+
+  const closePending = (integration: IntegrationSummary) => {
+    const key = integrationKey(integration);
+
+    setPendingKeys((prev) => new Set([...prev].filter((entry) => entry !== key)));
+  };
+
+  const configureMutation = useMutation({
     mutationFn: async (integrationConfig: IntegrationConfig) =>
       unwrapJson(
         await appClient.profiles[":profileId"].$patch({
@@ -52,86 +58,39 @@ export function IntegrationsGroup({
     onSuccess: onUpdated,
   });
 
-  const removeIntegrationMutation = useMutation({
+  const removeMutation = useMutation({
     mutationFn: async (integration: IntegrationSummary) =>
       unwrapJson(
-        await appClient.profiles[":profileId"].integrations[":integrationId"].$delete({
-          param: { profileId, integrationId: encodeURIComponent(integration.catalogId) },
+        await appClient.profiles[":profileId"].integrations[":kind"][":name"].$delete({
+          param: { profileId, kind: integration.kind, name: integration.id },
         }),
       ),
     onSuccess: onUpdated,
   });
 
-  const enableIntegrationMutation = useMutation({
+  const addMutation = useMutation({
     mutationFn: async ({
-      integration,
+      starter,
       config,
     }: {
-      integration: IntegrationSummary;
+      starter: IntegrationSummary;
       config: Record<string, string>;
     }) =>
       unwrapJson(
-        await appClient.profiles[":profileId"].integrations.enable.$post({
-          param: { profileId },
-          json: { integrationId: integration.catalogId, config },
+        await appClient.profiles[":profileId"].starters[":starterId"].$post({
+          param: { profileId, starterId: starter.id },
+          json: { config },
         }),
       ),
-    onSuccess: (data, { integration }) => {
+    onSuccess: (data, { starter }) => {
+      closePending(starter);
       onUpdated(data);
-      toast.add({ type: "success", title: `Enabled ${integration.name}` });
+      toast.add({ type: "success", title: `Added ${starter.name}` });
     },
   });
-
-  const copyIntegrationMutation = useMutation({
-    mutationFn: async (integration: IntegrationSummary) =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].integrations.copy.$post({
-          param: { profileId },
-          json: { integrationId: integration.catalogId },
-        }),
-      ),
-    onSuccess: (data, integration) => {
-      onUpdated(data);
-      toast.add({ type: "success", title: `Copied ${integration.name}` });
-    },
-  });
-
-  const [updatingIntegrationIds, setUpdatingIntegrationIds] = useState<Record<string, boolean>>({});
-
-  const updateIntegrationMutation = useMutation({
-    onMutate: (integration: IntegrationSummary) => {
-      setUpdatingIntegrationIds((prev) => ({ ...prev, [integration.catalogId]: true }));
-    },
-    onSettled: (_data, _error, integration) => {
-      setUpdatingIntegrationIds((prev) => ({ ...prev, [integration.catalogId]: false }));
-    },
-    mutationFn: async (integration: IntegrationSummary) =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].integrations[":integrationId"].update.$post({
-          param: { profileId, integrationId: encodeURIComponent(integration.catalogId) },
-        }),
-      ),
-    onSuccess: (data, integration) => {
-      onUpdated(data);
-      toast.add({ type: "success", title: `Updated ${integration.name}` });
-    },
-  });
-
-  const enabledSet = new Set(profile.config.integrations);
-  const updateSet = new Set(profile.integrationUpdates);
-  const shownSummaries = integrations.filter(
-    (integration) =>
-      enabledSet.has(integration.catalogId) || pendingEnableIds[integration.catalogId] === true,
-  );
-  const addCandidates = integrations.filter(
-    (integration) =>
-      !shownSummaries.some(
-        (shown) => shown.id === integration.id && shown.kind === integration.kind,
-      ),
-  );
 
   const needsAttention = (integration: IntegrationSummary) => {
-    const readiness = readinessById.get(integration.catalogId);
+    const readiness = readinessByKey.get(integrationKey(integration));
 
     return (
       readiness?.isStatusLoaded === true &&
@@ -140,195 +99,118 @@ export function IntegrationsGroup({
     );
   };
 
-  const closeRow = (integration: IntegrationSummary) => {
-    setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: false }));
-    setExpandedIntegrations(({ [integration.catalogId]: _closed, ...rest }) => rest);
-  };
+  const handleAdd = (starter: IntegrationSummary) => {
+    const key = integrationKey(starter);
 
-  const expandIfNeedsSetup = (integration: IntegrationSummary) => {
-    const readiness = readinessById.get(integration.catalogId);
+    setExpanded((prev) => ({ ...prev, [key]: true }));
 
-    if (
-      readiness !== undefined &&
-      (!readiness.isVmReady ||
-        readiness.hasUnverifiedCliAuth ||
-        integration.setupNote !== undefined)
-    ) {
-      setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: true }));
-    }
-  };
-
-  const handleAddIntegration = (integration: IntegrationSummary) => {
-    if (integration.source.kind === "agent") {
-      expandIfNeedsSetup(integration);
-      copyIntegrationMutation.mutate(integration);
+    if (starter.configFields.length > 0) {
+      setPendingKeys((prev) => new Set([...prev, key]));
 
       return;
     }
 
-    if (integration.configFields.length > 0) {
-      setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: true }));
-      setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: true }));
-
-      return;
-    }
-
-    expandIfNeedsSetup(integration);
-    enableIntegrationMutation.mutate({ integration, config: {} });
+    addMutation.mutate({ starter, config: {} });
   };
 
-  const handleRemoveIntegration = (integration: IntegrationSummary) => {
-    closeRow(integration);
-
-    if (!enabledSet.has(integration.catalogId)) {
-      return;
-    }
-
-    removeIntegrationMutation.mutate(integration);
-  };
-
-  const handleSaveIntegrationConfig = async (
+  const handleSaveConfig = async (
     integration: IntegrationSummary,
     values: Record<string, string>,
   ) => {
-    if (pendingEnableIds[integration.catalogId] === true) {
-      await enableIntegrationMutation.mutateAsync({ integration, config: values });
+    if (pendingKeys.has(integrationKey(integration))) {
+      await addMutation.mutateAsync({ starter: integration, config: values });
     } else {
-      await configureIntegrationMutation.mutateAsync({ [integration.id]: values });
+      await configureMutation.mutateAsync({ [integration.id]: values });
       toast.add({ type: "success", title: `Updated ${integration.name} settings` });
-    }
-
-    setPendingEnableIds((prev) => ({ ...prev, [integration.catalogId]: false }));
-
-    const readiness = readinessById.get(integration.catalogId);
-
-    if (
-      readiness?.isVmReady &&
-      !readiness.hasUnverifiedCliAuth &&
-      integration.setupNote === undefined
-    ) {
-      setExpandedIntegrations((prev) => ({ ...prev, [integration.catalogId]: false }));
     }
   };
 
+  const busy = configureMutation.isPending || removeMutation.isPending || addMutation.isPending;
+  const error =
+    statusError ?? configureMutation.error ?? removeMutation.error ?? addMutation.error ?? null;
+
   return (
-    <section className="space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h3 className="text-sm font-medium">Integrations</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Integrations, coding harnesses, and CLIs this profile can use. Binaries and credentials
-            persist across the VM.
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={refreshStatus}
-            disabled={isRefreshing}
-          >
-            <RefreshCwIcon className="size-3.5" />
-            <span>Refresh</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => setAddDialogOpen(true)}
-            disabled={
-              integrationsQuery.isPending ||
-              copyIntegrationMutation.isPending ||
-              enableIntegrationMutation.isPending
+    <>
+      {INTEGRATION_GROUPS.map(({ group, label, empty }) => {
+        const rows = shown.filter((integration) => integrationGroup(integration) === group);
+        const candidates = integrationStarters.filter(
+          (starter) =>
+            integrationGroup(starter) === group && !pendingKeys.has(integrationKey(starter)),
+        );
+
+        return (
+          <SettingGroup
+            key={group}
+            title={label}
+            action={
+              candidates.length > 0 && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setAddingGroup(group)}
+                >
+                  <PlusIcon data-icon="inline-start" />
+                  <span>Add</span>
+                </Button>
+              )
             }
           >
-            <PlusIcon />
-            <span>Add integration</span>
-          </Button>
-        </div>
-      </div>
+            {rows.length === 0 ? (
+              <div className="px-4 py-4 text-xs text-muted-foreground">{empty}</div>
+            ) : (
+              rows.map((integration) => {
+                const key = integrationKey(integration);
 
-      <AddIntegrationDialog
-        open={addDialogOpen}
-        onOpenChange={setAddDialogOpen}
-        candidates={addCandidates}
-        onSelect={handleAddIntegration}
-      />
-
-      {integrationsQuery.isPending ? (
-        <div className="flex justify-center py-6">
-          <Spinner className="size-4 text-muted-foreground" />
-        </div>
-      ) : integrationsQuery.error !== null ? (
-        <FieldError>{integrationsQuery.error.message}</FieldError>
-      ) : (
-        <div className="space-y-4">
-          {INTEGRATION_CATEGORY_ORDER.map(({ category, label }) => {
-            const group = shownSummaries.filter((integration) => integration.category === category);
-
-            if (group.length === 0) {
-              return null;
-            }
-
-            return (
-              <SettingGroup key={category} title={label}>
-                {group.map((integration) => (
-                  <IntegrationCatalogRow
-                    key={`${profile.id}-${integration.catalogId}`}
+                return (
+                  <IntegrationRow
+                    key={key}
                     profile={profile}
                     integration={integration}
-                    enabled={enabledSet.has(integration.catalogId)}
-                    readiness={readinessById.get(integration.catalogId)}
+                    readiness={readinessByKey.get(key)}
                     oauthPresets={oauthPresets}
                     oauthLogins={oauthLogins}
                     installRunner={installRunner}
-                    expanded={
-                      expandedIntegrations[integration.catalogId] ?? needsAttention(integration)
-                    }
-                    pendingEnable={pendingEnableIds[integration.catalogId] === true}
-                    busy={
-                      configureIntegrationMutation.isPending ||
-                      removeIntegrationMutation.isPending ||
-                      enableIntegrationMutation.isPending
-                    }
-                    updateAvailable={updateSet.has(integration.catalogId)}
-                    updating={updatingIntegrationIds[integration.catalogId] === true}
-                    onUpdate={() => updateIntegrationMutation.mutate(integration)}
+                    expanded={expanded[key] ?? needsAttention(integration)}
+                    pendingAdd={pendingKeys.has(key)}
+                    busy={busy}
                     onToggleExpand={() =>
-                      setExpandedIntegrations((prev) => ({
+                      setExpanded((prev) => ({
                         ...prev,
-                        [integration.catalogId]: !(
-                          prev[integration.catalogId] ?? needsAttention(integration)
-                        ),
+                        [key]: !(prev[key] ?? needsAttention(integration)),
                       }))
                     }
-                    onRemove={() => handleRemoveIntegration(integration)}
-                    onSaveConfig={(values) => handleSaveIntegrationConfig(integration, values)}
-                    onCancelPending={() => closeRow(integration)}
+                    onRemove={() =>
+                      pendingKeys.has(key)
+                        ? closePending(integration)
+                        : removeMutation.mutate(integration)
+                    }
+                    onSaveConfig={(values) => handleSaveConfig(integration, values)}
+                    onCancelPending={() => closePending(integration)}
                   />
-                ))}
-              </SettingGroup>
-            );
-          })}
-        </div>
-      )}
+                );
+              })
+            )}
+          </SettingGroup>
+        );
+      })}
 
-      {statusError !== null && <FieldError>{statusError.message}</FieldError>}
-      {configureIntegrationMutation.error !== null && (
-        <FieldError>{configureIntegrationMutation.error.message}</FieldError>
-      )}
-      {removeIntegrationMutation.error !== null && (
-        <FieldError>{removeIntegrationMutation.error.message}</FieldError>
-      )}
-      {updateIntegrationMutation.error !== null && (
-        <FieldError>{updateIntegrationMutation.error.message}</FieldError>
-      )}
-      {copyIntegrationMutation.error !== null && (
-        <FieldError>{copyIntegrationMutation.error.message}</FieldError>
-      )}
-      {enableIntegrationMutation.error !== null && (
-        <FieldError>{enableIntegrationMutation.error.message}</FieldError>
-      )}
-    </section>
+      <AddStarterDialog
+        open={addingGroup !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAddingGroup(null);
+          }
+        }}
+        title={`Add ${INTEGRATION_GROUPS.find((entry) => entry.group === addingGroup)?.label ?? ""}`}
+        starters={integrationStarters.filter(
+          (starter) => addingGroup !== null && integrationGroup(starter) === addingGroup,
+        )}
+        onSelect={handleAdd}
+      />
+
+      {error !== null && <FieldError>{error.message}</FieldError>}
+    </>
   );
 }

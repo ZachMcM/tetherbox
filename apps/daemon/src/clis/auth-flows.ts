@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { RpcError, type CliAuthFlowState, type ProfileId } from "@tetherbox/core";
 import type { DaemonEventBus } from "../events.ts";
-import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
+import type { CliCatalog } from "./cli-catalog.ts";
 import { writeChildStdin, type AgentProcessRunner } from "./agent-process.ts";
 import { appendOutput, detectPromptLine, extractAuthEvents } from "./output.ts";
 import { probeBinary } from "./status.ts";
@@ -19,7 +19,7 @@ interface AuthFlow extends TrackedRun<CliAuthFlowState> {
   onActivity?: (() => void) | undefined;
 }
 
-type LoginIntegration = NonNullable<ReturnType<IntegrationCatalog["getCliAuth"]>>;
+type LoginIntegration = NonNullable<ReturnType<CliCatalog["getAuth"]>>;
 
 type AuthOutcome =
   | { status: "completed"; error: null }
@@ -37,20 +37,20 @@ function hasActivity(flow: AuthFlow): boolean {
 
 export class CliAuthFlows {
   readonly #runner: AgentProcessRunner;
-  readonly #catalog: IntegrationCatalog;
+  readonly #clis: CliCatalog;
   readonly #flows: TrackedRuns<AuthFlow>;
 
   constructor({
     runner,
-    catalog,
+    clis,
     events,
   }: {
     runner: AgentProcessRunner;
-    catalog: IntegrationCatalog;
+    clis: CliCatalog;
     events: DaemonEventBus;
   }) {
     this.#runner = runner;
-    this.#catalog = catalog;
+    this.#clis = clis;
     this.#flows = new TrackedRuns(events, (flow) => ({
       kind: "cli_auth_updated",
       flow: cloneAuthState(flow.state),
@@ -60,7 +60,7 @@ export class CliAuthFlows {
   async start(profileId: ProfileId, integrationId: string): Promise<CliAuthFlowState> {
     this.#flows.prune();
 
-    const entry = this.#catalog.getCliAuth(integrationId);
+    const entry = this.#clis.getAuth(integrationId);
 
     if (entry === undefined) {
       throw new RpcError(400, `integration "${integrationId}" does not support CLI login`);

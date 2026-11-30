@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { entryNameSchema, secretKeySchema } from "./ids.ts";
 import { mcpServerSchema } from "./mcp.ts";
-import { secretKeySchema, type ProfileId } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
 import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
@@ -8,9 +8,6 @@ import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
 export const integrationIdSchema = z
   .string()
   .regex(/^[a-z0-9][a-z0-9-]{0,62}$/, "use a lowercase slug of letters, digits, and hyphens");
-
-export const integrationCategorySchema = z.enum(["cli", "harness", "integration", "skill"]);
-export type IntegrationCategory = z.infer<typeof integrationCategorySchema>;
 
 export const integrationConfigFieldKindSchema = z.enum(["string", "host-port", "url"]);
 export type IntegrationConfigFieldKind = z.infer<typeof integrationConfigFieldKindSchema>;
@@ -122,11 +119,9 @@ export const integrationSchema = z
     id: integrationIdSchema,
     kind: integrationKindSchema,
     name: z.string().min(1),
-    category: integrationCategorySchema,
     secrets: z.array(integrationSecretSchema).default([]),
     oauthPreset: oauthPresetSchema.optional(),
     cli: integrationCliSchema.optional(),
-    mcpServer: mcpServerSchema.optional(),
     configFields: z.array(integrationConfigFieldSchema).default([]),
     connectionCheck: integrationConnectionCheckSchema.optional(),
     setupNote: z.string().min(1).optional(),
@@ -184,17 +179,27 @@ export const integrationSchema = z
 export type IntegrationInput = z.input<typeof integrationSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
 
-export const copyIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
-export type CopyIntegrationInput = z.infer<typeof copyIntegrationInputSchema>;
+export const mcpStarterSchema = z.strictObject({
+  kind: z.literal("mcp"),
+  id: entryNameSchema,
+  name: z.string().min(1),
+  server: mcpServerSchema,
+});
+export type McpStarter = z.infer<typeof mcpStarterSchema>;
+export type McpStarterInput = z.input<typeof mcpStarterSchema>;
 
-export const enableIntegrationInputSchema = z.object({
-  integrationId: z.string().min(1),
+/** A template Tetherbox ships. Adding one creates that integration or MCP server in a profile. */
+export type Starter = Integration | McpStarter;
+
+export const addStarterBodySchema = z.object({
   config: z.record(z.string(), z.string()).default({}),
 });
-export type EnableIntegrationInput = z.infer<typeof enableIntegrationInputSchema>;
+export type AddStarterBody = z.infer<typeof addStarterBodySchema>;
 
-export const disableIntegrationInputSchema = z.object({ integrationId: z.string().min(1) });
-export type DisableIntegrationInput = z.infer<typeof disableIntegrationInputSchema>;
+export const addStarterInputSchema = addStarterBodySchema.extend({
+  starterId: integrationIdSchema,
+});
+export type AddStarterInput = z.infer<typeof addStarterInputSchema>;
 
 export type IntegrationConfigParse =
   | { ok: true; values: Record<string, string> }
@@ -221,8 +226,6 @@ export function parseIntegrationConfig(
   return Object.keys(errors).length > 0 ? { ok: false, errors } : { ok: true, values };
 }
 
-export type IntegrationSource = { kind: "builtin" } | { kind: "agent"; profileId: ProfileId };
-
 export function integrationFromManifestSchema(id: string, kind: IntegrationKind) {
   return z.preprocess((manifest, ctx) => {
     if (typeof manifest !== "object" || manifest === null) {
@@ -248,4 +251,8 @@ export const integrationKindDirs = {
 
 export function integrationPath(integration: Pick<Integration, "id" | "kind">) {
   return `${integrationKindDirs[integration.kind]}/${integration.id}` as const;
+}
+
+export function mcpServerPath(name: string) {
+  return `${profileLayout.mcpDir}/${name}.json` as const;
 }

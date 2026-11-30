@@ -45,6 +45,10 @@ The webhook is served at `/hooks/<profile id>/<name>` on the daemon's public URL
 
 Delete the file. The job stops, or the webhook returns 404, once this turn ends.
 
+## Copying from another profile
+
+Copy the file from that profile's directory. Drop `sessionId` from a cron job, since sessions belong to their profile. A copied webhook is served at this profile's own `/hooks/<profileId>/<name>` URL, so tell the user to point the sending service there, and request its signing secret again with `request_auth`.
+
 ## Not for one-off follow-ups
 
 To act when something you started finishes (a coding agent session, a CI run), use `register_poll_job` instead of a cron job.

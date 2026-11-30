@@ -1,19 +1,20 @@
 import { useId } from "react";
-import type { LlmProvider, IntegrationCategory, IntegrationSummary } from "@tetherbox/core/app";
-import { BookOpenIcon, BotIcon, PlugIcon, TerminalIcon, type LucideIcon } from "lucide-react";
+import type { LlmProvider, StarterSummary } from "@tetherbox/core/app";
+import { BookOpenIcon, PlugIcon, ServerIcon, TerminalIcon, type LucideIcon } from "lucide-react";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
+import { starterGroup, type StarterGroup } from "../lib/integration-readiness.ts";
 
 const PROVIDER_ICON_INTEGRATIONS: Readonly<Record<string, LlmProvider>> = {
   claude: "anthropic",
   opencode: "opencode",
 };
 
-const CATEGORY_FALLBACK_ICONS: Readonly<Record<IntegrationCategory, LucideIcon>> = {
+const FALLBACK_ICONS: Readonly<Record<StarterGroup, LucideIcon>> = {
+  mcp: ServerIcon,
   cli: TerminalIcon,
-  harness: BotIcon,
-  integration: PlugIcon,
+  module: PlugIcon,
   skill: BookOpenIcon,
 };
 
@@ -36,7 +37,7 @@ export function IntegrationIcon({
   integration,
   className,
 }: {
-  integration: Pick<IntegrationSummary, "id" | "category">;
+  integration: StarterSummary;
   className?: string | undefined;
 }) {
   const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -60,7 +61,7 @@ export function IntegrationIcon({
     return <ProviderIcon provider={provider} className={classes} />;
   }
 
-  const FallbackIcon = CATEGORY_FALLBACK_ICONS[integration.category];
+  const FallbackIcon = FALLBACK_ICONS[starterGroup(integration)];
 
   return <FallbackIcon aria-hidden="true" className={cn(classes, "text-muted-foreground")} />;
 }

@@ -22,7 +22,9 @@ import {
   type AuthRequest,
   type InternalClient,
   type ModuleContext,
+  type Starter,
 } from "@tetherbox/core";
+import { starters } from "@tetherbox/starters";
 import { Type } from "typebox";
 import { createPdfAwareReadTool } from "./read-tool.ts";
 import { fetchWebPage } from "./web-fetch.ts";
@@ -358,88 +360,44 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   return [registerPollJob, listPollJobs, cancelPollJob];
 }
 
-function createIntegrationTools(client: InternalClient): ToolDefinition[] {
-  const listIntegrations = defineTool({
-    name: "list_integrations",
-    label: "List integrations",
-    description:
-      "List built-in integrations and the skills, modules, cron jobs, and webhooks written in other profiles, with whether this profile already has each.",
-    parameters: Type.Object({}),
-    async execute() {
-      const response = await client.rpc.integrations.$get();
+function describeStarter(starter: Starter): string {
+  if (starter.kind === "mcp") {
+    return `\`${starter.id}\` (${starter.name} MCP server)`;
+  }
 
-      if (!response.ok) {
-        throw await failure(response, "list_integrations");
-      }
+  return `\`${starter.id}\` (${starter.name} ${starter.cli !== undefined ? "CLI" : starter.kind})`;
+}
 
-      return json((await response.json()).integrations);
-    },
-  });
-  const copyIntegration = defineTool({
-    name: "copy_integration",
-    label: "Copy integration",
-    description:
-      "Copy a skill, module, cron job, or webhook from another profile into this one. Cron copies start fresh sessions. To add a built-in integration, call enable_integration.",
-    parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
-    async execute(_toolCallId, params) {
-      const response = await client.rpc.integrations.copy.$post({
-        json: { integrationId: params.integrationId },
-      });
-
-      if (!response.ok) {
-        throw await failure(response, "copy_integration");
-      }
-
-      const { integration } = await response.json();
-
-      switch (integration.kind) {
-        case "skill":
-        case "module":
-          return text(
-            `Copied ${integration.name} to ${integration.path}. It loads at the start of the next turn, so it is not available in this one.`,
-          );
-        case "cron":
-          return text(
-            `Copied ${integration.name} to ${integration.path}. The daemon schedules it when this turn ends, and each run starts a new session in this profile.`,
-          );
-        case "webhook":
-          return text(
-            `Copied ${integration.name} to ${integration.path}. Point the sending service at ${integration.url} on the daemon's public URL.`,
-          );
-        default: {
-          const exhaustive: never = integration;
-
-          return exhaustive;
-        }
-      }
-    },
-  });
-  const enableIntegration = defineTool({
-    name: "enable_integration",
-    label: "Enable integration",
-    description:
-      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, MCP server (sign in with request_auth kind `mcp`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
+function createStarterTools(client: InternalClient): ToolDefinition[] {
+  const addStarter = defineTool({
+    name: "add_starter",
+    label: "Add starter",
+    description: `Add one of Tetherbox's starters to this profile. Starters: ${starters.map(describeStarter).join(", ")}. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once added, the result describes its secret bindings, OAuth preset, MCP server (sign in with request_auth kind \`mcp\`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. It loads at the start of the next turn, and the profile owns its files from then on.`,
     parameters: Type.Object({
-      integrationId: Type.String({ pattern: SLUG_PATTERN }),
+      starterId: Type.Union(starters.map((starter) => Type.Literal(starter.id))),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),
     }),
     async execute(_toolCallId, params) {
-      const response = await client.rpc.integrations.enable.$post({
-        json: { integrationId: params.integrationId, config: params.config ?? {} },
+      const response = await client.rpc.starters.add.$post({
+        json: { starterId: params.starterId, config: params.config ?? {} },
       });
 
       if (!response.ok) {
-        throw await failure(response, "enable_integration");
+        throw await failure(response, "add_starter");
       }
 
       const result = await response.json();
 
-      if (result.status !== "enabled" || result.setup.cli?.installing !== true) {
+      if (
+        result.status !== "added" ||
+        result.setup.kind !== "integration" ||
+        result.setup.cli?.installing !== true
+      ) {
         return json(result);
       }
 
       const next = result.setup.cli.login
-        ? `Call request_auth with kind cli-login and integration "${params.integrationId}" next; the card shows install progress and then sign-in.`
+        ? `Call request_auth with kind cli-login and integration "${params.starterId}" next; the card shows install progress and then sign-in.`
         : "It is ready once the install finishes.";
 
       return text(
@@ -448,30 +406,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     },
   });
 
-  const disableIntegration = defineTool({
-    name: "disable_integration",
-    label: "Disable integration",
-    description:
-      "Remove a skill or module from this profile: a built-in integration or one written or copied here. Its folder is deleted and a built-in's saved config is cleared. Pass the id from list_integrations; for a copy, either its id here or its source's id works. Only call this when the user asks to remove it. It stays loaded for the rest of this turn.",
-    parameters: Type.Object({ integrationId: Type.String({ minLength: 1 }) }),
-    async execute(_toolCallId, params) {
-      const response = await client.rpc.integrations.disable.$post({
-        json: { integrationId: params.integrationId },
-      });
-
-      if (!response.ok) {
-        throw await failure(response, "disable_integration");
-      }
-
-      const { integration } = await response.json();
-
-      return text(
-        `Disabled the ${integration.name} ${integration.kind} and deleted ${integration.path}.`,
-      );
-    },
-  });
-
-  return [listIntegrations, copyIntegration, enableIntegration, disableIntegration];
+  return [addStarter];
 }
 
 function createWebTools(
@@ -795,7 +730,7 @@ export function createBuiltinTools(
     ...createPresentationTools(profileDir),
     ...createQuestionnaireTools(),
     ...createPollTools(client),
-    ...createIntegrationTools(client),
+    ...createStarterTools(client),
     ...createReminderTools(client),
   ];
 }
