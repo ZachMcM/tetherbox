@@ -8,7 +8,6 @@ export const llmProviderIds = [
   "openrouter",
   "opencode",
   "xai",
-  "meta",
   "github-copilot",
 ] as const;
 
@@ -43,10 +42,6 @@ const llmProviderCatalog = {
   xai: {
     kind: "both",
     label: "SuperGrok or X Premium",
-  },
-  meta: {
-    kind: "both",
-    label: "Meta Muse subscription",
   },
   "github-copilot": {
     kind: "both",

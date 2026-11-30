@@ -66,14 +66,12 @@ export function createFileSecretStore(dataDir: string): SecretStore {
       if (secret.binding.kind === "llm") {
         const { provider } = secret.binding;
 
-        for (const existingKey of await files.keys()) {
+        for (const { key: existingKey, value: existing } of await files.entries()) {
           if (existingKey === key) {
             continue;
           }
 
-          const existing = await files.read(existingKey);
-
-          if (existing?.binding.kind === "llm" && existing.binding.provider === provider) {
+          if (existing.binding.kind === "llm" && existing.binding.provider === provider) {
             throw new RpcError(
               409,
               `LLM provider "${provider}" is already bound to ${existingKey}; update or delete ${existingKey} first`,

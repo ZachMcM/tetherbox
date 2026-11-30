@@ -29,7 +29,6 @@ const PREFERRED_MODEL_IDS: Readonly<Partial<Record<LlmProvider, readonly string[
   openrouter: ["~anthropic/claude-sonnet-latest", "anthropic/claude-sonnet-4.5"],
   opencode: ["claude-sonnet-4-5", "gpt-5.2"],
   xai: ["grok-4.7", "grok-4.6"],
-  meta: ["muse-spark-1.3", "muse-spark-1.2"],
   "github-copilot": ["claude-sonnet-4.6", "claude-sonnet-4.5", "claude-haiku-4.5"],
 };
 
