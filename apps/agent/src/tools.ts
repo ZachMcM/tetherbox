@@ -24,6 +24,7 @@ import {
   type ModuleContext,
 } from "@tetherbox/core";
 import { Type } from "typebox";
+import { createPdfAwareReadTool } from "./read-tool.ts";
 import { fetchWebPage } from "./web-fetch.ts";
 
 const SLUG_PATTERN = "^[a-z0-9][a-z0-9-]{0,62}$";
@@ -455,23 +456,45 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   return [listIntegrations, copyIntegration, enableIntegration, disableIntegration];
 }
 
-function createWebTools(): ToolDefinition[] {
+function createWebTools(
+  readTool: ReturnType<typeof createPdfAwareReadTool>,
+  downloadsDir: string,
+): ToolDefinition[] {
   const webFetch = defineTool({
     name: "web_fetch",
     label: "Fetch web page",
     description:
-      'Fetch an http or https URL and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render. Do not retry a blocked URL; follow the hint.',
+      'Fetch an http or https URL and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Images come back as an image attachment. PDFs (up to 20 MB) are saved to a temporary path and return kind "pdf" with the page count, that path, and the first 32 KB of text with "--- Page N ---" markers; when nextOffset is set, continue with read on the path at that offset. Saved images and PDFs last until this turn ends. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render. Do not retry a blocked URL; follow the hint.',
     parameters: Type.Object({
       url: Type.String({ minLength: 1 }),
       timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000 })),
     }),
-    async execute(_toolCallId, params) {
-      return json(
-        await fetchWebPage({
-          url: params.url,
-          ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
-        }),
+    async execute(toolCallId, params, signal, onUpdate, ctx) {
+      const result = await fetchWebPage({
+        url: params.url,
+        downloadsDir,
+        ...(params.timeoutMs !== undefined ? { timeoutMs: params.timeoutMs } : {}),
+      });
+
+      if (result.kind !== "image") {
+        return json(result);
+      }
+
+      const image = await readTool.execute(
+        toolCallId,
+        { path: result.path },
+        signal,
+        onUpdate,
+        ctx,
       );
+
+      return {
+        content: [
+          { type: "text" as const, text: `Fetched ${result.url}, saved to ${result.path}.` },
+          ...image.content,
+        ],
+        details: {},
+      };
     },
   });
 
@@ -742,9 +765,13 @@ export function createBuiltinTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
   profileDir: string,
+  downloadsDir: string,
 ): ToolDefinition[] {
+  const readTool = createPdfAwareReadTool(profileDir);
+
   return [
-    ...createWebTools(),
+    ...createWebTools(readTool, downloadsDir),
+    readTool,
     ...createProfileTools(client, fetchWithSecret),
     ...createAuthTools(),
     ...createPresentationTools(profileDir),

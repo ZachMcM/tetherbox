@@ -226,7 +226,7 @@ export async function runTurn(
       resourceLoader,
       sessionManager,
       customTools: [
-        ...createBuiltinTools(client, fetchWithSecret, profileDir),
+        ...createBuiltinTools(client, fetchWithSecret, profileDir, agentDir),
         createWebSearchTool(webSearchMode),
         ...moduleTools,
       ],

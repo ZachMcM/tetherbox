@@ -1,10 +1,15 @@
+import { mkdtemp, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { detectSupportedImageMimeTypeFromFile } from "@earendil-works/pi-coding-agent";
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
+import { extractPdf, formatPdfText } from "./pdf.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_TIMEOUT_MS = 60_000;
 const MAX_FETCH_CHARS = 32 * 1024;
+const MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const MIN_READABLE_CHARS = 200;
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -18,6 +23,7 @@ const BLOCKED_HINT =
 export interface WebFetchInput {
   readonly url: string;
   readonly timeoutMs?: number;
+  readonly downloadsDir: string;
 }
 
 export type WebFetchResult =
@@ -29,6 +35,21 @@ export type WebFetchResult =
       readonly title?: string;
       readonly body: string;
       readonly truncated?: true;
+    }
+  | {
+      readonly kind: "pdf";
+      readonly url: string;
+      readonly status: number;
+      readonly path: string;
+      readonly pages: number;
+      readonly title?: string;
+      readonly body: string;
+      readonly nextOffset?: number;
+    }
+  | {
+      readonly kind: "image";
+      readonly url: string;
+      readonly path: string;
     }
   | {
       readonly kind: "blocked";
@@ -65,6 +86,108 @@ function isPlainText(contentType: string): boolean {
     lower.includes("application/xml") ||
     lower.includes("+xml")
   );
+}
+
+function isPdfResponse(contentType: string, url: string): boolean {
+  const lower = contentType.toLowerCase();
+
+  return (
+    lower.includes("application/pdf") ||
+    (lower.includes("application/octet-stream") &&
+      (URL.parse(url)?.pathname.toLowerCase().endsWith(".pdf") ?? false))
+  );
+}
+
+function isImage(contentType: string): boolean {
+  const lower = contentType.toLowerCase();
+
+  return lower.startsWith("image/") && !lower.includes("+xml");
+}
+
+function tooLarge(url: string): Error {
+  return new Error(
+    `${url} is larger than the ${MAX_DOWNLOAD_BYTES / 1024 / 1024} MB download limit`,
+  );
+}
+
+async function readCappedBytes(response: Response): Promise<Uint8Array> {
+  if (Number(response.headers.get("content-length")) > MAX_DOWNLOAD_BYTES) {
+    await response.body?.cancel();
+    throw tooLarge(response.url);
+  }
+
+  if (response.body === null) {
+    return new Uint8Array();
+  }
+
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+
+  for await (const chunk of response.body) {
+    total += chunk.byteLength;
+
+    if (total > MAX_DOWNLOAD_BYTES) {
+      throw tooLarge(response.url);
+    }
+
+    chunks.push(chunk);
+  }
+
+  return Buffer.concat(chunks);
+}
+
+async function saveDownload(downloadsDir: string, url: string, bytes: Uint8Array): Promise<string> {
+  const pathname = URL.parse(url)?.pathname ?? "";
+  const name = basename(pathname).replace(/[^\w.-]/g, "_") || "download";
+  const path = join(await mkdtemp(join(downloadsDir, "fetch-")), name);
+
+  await writeFile(path, bytes);
+
+  return path;
+}
+
+function leadingLines(text: string, maxChars: number): { body: string; nextOffset?: number } {
+  if (text.length <= maxChars) {
+    return { body: text };
+  }
+
+  const cut = text.lastIndexOf("\n", maxChars);
+  const body = text.slice(0, cut > 0 ? cut : maxChars);
+
+  return { body, nextOffset: body.split("\n").length + 1 };
+}
+
+async function fetchedPdf(
+  response: Response,
+  downloadsDir: string,
+): Promise<Extract<WebFetchResult, { kind: "pdf" }>> {
+  const bytes = await readCappedBytes(response);
+  const path = await saveDownload(downloadsDir, response.url, bytes);
+  const pdf = await extractPdf(bytes);
+
+  return {
+    kind: "pdf",
+    url: response.url,
+    status: response.status,
+    path,
+    pages: pdf.pages.length,
+    ...(pdf.title !== undefined ? { title: pdf.title } : {}),
+    ...leadingLines(formatPdfText(pdf), MAX_FETCH_CHARS),
+  };
+}
+
+async function fetchedImage(
+  response: Response,
+  contentType: string,
+  downloadsDir: string,
+): Promise<Extract<WebFetchResult, { kind: "image" }>> {
+  const path = await saveDownload(downloadsDir, response.url, await readCappedBytes(response));
+
+  if ((await detectSupportedImageMimeTypeFromFile(path)) === null) {
+    throw new Error(`Unsupported image format "${contentType}" from ${response.url}`);
+  }
+
+  return { kind: "image", url: response.url, path };
 }
 
 function htmlToMarkdown(html: string): { title?: string; markdown: string } {
@@ -133,7 +256,8 @@ export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult
     signal: AbortSignal.timeout(timeoutMs),
     headers: {
       "User-Agent": USER_AGENT,
-      Accept: "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, */*;q=0.5",
+      Accept:
+        "text/markdown, text/html;q=0.9, text/plain;q=0.8, application/json;q=0.8, application/pdf;q=0.8, */*;q=0.5",
       "Accept-Language": "en-US,en;q=0.9",
     },
   });
@@ -151,6 +275,14 @@ export async function fetchWebPage(input: WebFetchInput): Promise<WebFetchResult
   }
 
   const contentType = response.headers.get("content-type") ?? "";
+
+  if (isPdfResponse(contentType, response.url)) {
+    return fetchedPdf(response, input.downloadsDir);
+  }
+
+  if (isImage(contentType)) {
+    return fetchedImage(response, contentType, input.downloadsDir);
+  }
 
   if (!isHtml(contentType) && !isPlainText(contentType)) {
     await response.body?.cancel();
