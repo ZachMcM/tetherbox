@@ -27,25 +27,24 @@ import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/nativ
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { parseDomainsList } from "../../lib/lists.ts";
 import {
-  deleteSecret,
-  invalidateSecretQueries,
-  putSecret,
-  secretListQueryOptions,
-  type SecretScope,
+  deleteProfileSecret,
+  invalidateProfileSecretQueries,
+  profileSecretsQueryOptions,
+  putProfileSecret,
 } from "../../lib/queries.ts";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
-import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
+import { SectionHeader, SettingGroup, SettingRow } from "../settings/shared.tsx";
 
-export type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
+type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
 type FormBindingKind = Extract<ProfileSecretBinding["kind"], "daemon" | "proxy">;
 
 export function SecretFormView({
-  scope,
+  profileId,
   mode,
   onClose,
 }: {
-  scope: SecretScope;
+  profileId: string;
   mode: SecretViewMode;
   onClose: () => void;
 }) {
@@ -55,7 +54,7 @@ export function SecretFormView({
   const [rawKey, setRawKey] = useState(mode.kind === "edit" ? mode.entry.key : "");
   const [value, setValue] = useState("");
   const [bindingKind, setBindingKind] = useState<FormBindingKind>(
-    scope.kind === "vm" || existingBinding?.kind === "daemon" ? "daemon" : "proxy",
+    existingBinding?.kind === "daemon" ? "daemon" : "proxy",
   );
   const [domainsText, setDomainsText] = useState(existingProxy?.domains.join(", ") ?? "");
   const [injectKind, setInjectKind] = useState<SecretInjection["kind"]>(
@@ -70,9 +69,9 @@ export function SecretFormView({
 
   const mutation = useMutation({
     mutationFn: (input: { key: string; value: string; binding: ProfileSecretBinding }) =>
-      putSecret(scope, input),
+      putProfileSecret(profileId, input),
     onSuccess: () => {
-      invalidateSecretQueries(queryClient, scope);
+      invalidateProfileSecretQueries(queryClient, profileId);
       onClose();
     },
   });
@@ -148,11 +147,7 @@ export function SecretFormView({
       <SectionHeader
         onBack={onClose}
         title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
-        description={
-          scope.kind === "vm"
-            ? "VM-wide secrets are daemon-only. Saving replaces the stored value."
-            : "Secrets are write-only and belong to this profile. Saving replaces the stored credential."
-        }
+        description="Secrets are write-only and belong to this profile. Saving replaces the stored credential."
       />
 
       <form onSubmit={handleSubmit} className="space-y-4">
@@ -180,27 +175,25 @@ export function SecretFormView({
           />
         </Field>
 
-        {scope.kind === "profile" && (
-          <Field>
-            <FieldLabel htmlFor="secret-binding-kind">Binding</FieldLabel>
-            <NativeSelect
-              id="secret-binding-kind"
-              className="w-full"
-              value={bindingKind}
-              onChange={(event) => {
-                const next = event.target.value;
+        <Field>
+          <FieldLabel htmlFor="secret-binding-kind">Binding</FieldLabel>
+          <NativeSelect
+            id="secret-binding-kind"
+            className="w-full"
+            value={bindingKind}
+            onChange={(event) => {
+              const next = event.target.value;
 
-                if (next === "daemon" || next === "proxy") {
-                  setBindingKind(next);
-                  setValidationError(null);
-                }
-              }}
-            >
-              <NativeSelectOption value="proxy">Proxy (domain-pinned HTTP)</NativeSelectOption>
-              <NativeSelectOption value="daemon">Daemon-only (webhook signing)</NativeSelectOption>
-            </NativeSelect>
-          </Field>
-        )}
+              if (next === "daemon" || next === "proxy") {
+                setBindingKind(next);
+                setValidationError(null);
+              }
+            }}
+          >
+            <NativeSelectOption value="proxy">Proxy (domain-pinned HTTP)</NativeSelectOption>
+            <NativeSelectOption value="daemon">Daemon-only (webhook signing)</NativeSelectOption>
+          </NativeSelect>
+        </Field>
 
         {bindingKind === "proxy" && (
           <>
@@ -274,29 +267,25 @@ export function SecretFormView({
 }
 
 export function SecretsGroup({
-  scope,
-  title,
+  profileId,
   onAdd,
   onEdit,
 }: {
-  scope: SecretScope;
-  title: string;
+  profileId: string;
   onAdd: () => void;
   onEdit: (entry: SecretListEntry) => void;
 }) {
   const queryClient = useQueryClient();
-  const secretsQuery = useQuery(secretListQueryOptions(scope));
+  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
 
   const deleteMutation = useMutation({
-    mutationFn: (key: SecretListEntry["key"]) => deleteSecret(scope, key),
+    mutationFn: (key: SecretListEntry["key"]) => deleteProfileSecret(profileId, key),
     onSuccess: () => {
-      invalidateSecretQueries(queryClient, scope);
+      invalidateProfileSecretQueries(queryClient, profileId);
     },
   });
 
-  const secrets = (secretsQuery.data?.secrets ?? []).filter(
-    (entry) => entry.binding.kind !== "llm",
-  );
+  const secrets = secretsQuery.data?.secrets ?? [];
 
   let content =
     secrets.length === 0 ? (
@@ -371,7 +360,7 @@ export function SecretsGroup({
   return (
     <>
       <SettingGroup
-        title={title}
+        title="Secrets"
         action={
           <Button size="sm" onClick={onAdd}>
             <PlusIcon data-icon="inline-start" />
@@ -383,38 +372,5 @@ export function SecretsGroup({
       </SettingGroup>
       {deleteMutation.error !== null && <FieldError>{deleteMutation.error.message}</FieldError>}
     </>
-  );
-}
-
-const VM_SCOPE: SecretScope = { kind: "vm" };
-
-export function SecretsSection() {
-  const [mode, setMode] = useState<SecretViewMode | null>(null);
-
-  if (mode !== null) {
-    return (
-      <SecretFormView
-        key={mode.kind === "edit" ? mode.entry.key : "create"}
-        scope={VM_SCOPE}
-        mode={mode}
-        onClose={() => setMode(null)}
-      />
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      <SectionHeader
-        title="Secrets"
-        description="VM-wide keys held by the daemon. Integration secrets, OAuth app credentials, and account connections live in each profile's settings, and LLM keys under Models & Providers."
-      />
-
-      <SecretsGroup
-        scope={VM_SCOPE}
-        title="Stored keys"
-        onAdd={() => setMode({ kind: "create" })}
-        onEdit={(entry) => setMode({ kind: "edit", entry })}
-      />
-    </div>
   );
 }

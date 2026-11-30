@@ -12,7 +12,7 @@ import { KeyRoundIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   cliStatusQueryOptions,
-  secretListQueryOptions,
+  profileSecretsQueryOptions,
   profileDetailQueryOptions,
 } from "../lib/queries.ts";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
@@ -156,7 +156,7 @@ function SecretValueCard({
   profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
+  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
   const stored = secretsQuery.data?.secrets.find((entry) => entry.key === request.key);
   const done =
     secretsQuery.data === undefined

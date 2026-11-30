@@ -15,10 +15,9 @@ import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
 import { parseDomainsList, splitList } from "../../lib/lists.ts";
 import {
-  invalidateSecretQueries,
+  invalidateProfileSecretQueries,
   profileOAuthLoginsQueryOptions,
-  putSecret,
-  type SecretScope,
+  putProfileSecret,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "../auth-setup/oauth-redirect-uri-field.tsx";
@@ -32,7 +31,6 @@ export function CustomOAuthView({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const scope: SecretScope = { kind: "profile", profileId };
   const [secretKey, setSecretKey] = useState("");
   const [authorizationUrl, setAuthorizationUrl] = useState("");
   const [tokenUrl, setTokenUrl] = useState("");
@@ -53,7 +51,7 @@ export function CustomOAuthView({
     }) => {
       for (const entry of [input.clientIdSecret, input.clientSecret]) {
         if (entry !== undefined) {
-          await putSecret(scope, { ...entry, binding: { kind: "daemon" } });
+          await putProfileSecret(profileId, { ...entry, binding: { kind: "daemon" } });
         }
       }
 
@@ -65,7 +63,7 @@ export function CustomOAuthView({
       );
     },
     onSuccess: (data) => {
-      invalidateSecretQueries(queryClient, scope);
+      invalidateProfileSecretQueries(queryClient, profileId);
       setAuthUrl(data.authorizationUrl);
       openAuthWindow(data.authorizationUrl);
     },

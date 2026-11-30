@@ -12,7 +12,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/c
 import { Input } from "@tetherbox/ui/components/input";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
-import { invalidateSecretQueries } from "../../lib/queries.ts";
+import { invalidateLlmCredentialQueries } from "../../lib/queries.ts";
 import { LlmOAuthFlowPanel } from "./llm-oauth-flow-panel.tsx";
 
 function defaultLlmKey(provider: LlmProvider): SecretKey {
@@ -49,7 +49,7 @@ function LlmApiKeyForm({
   const [apiKeyValue, setApiKeyValue] = useState("");
   const targetApiKeyName = boundApiKey ?? defaultLlmKey(provider);
 
-  const invalidate = () => invalidateSecretQueries(queryClient, { kind: "vm" });
+  const invalidate = () => invalidateLlmCredentialQueries(queryClient);
 
   const saveMutation = useMutation({
     mutationFn: async () =>

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { IntegrationSummary } from "@tetherbox/core/app";
-import { cliStatusQueryOptions, secretListQueryOptions } from "../../lib/queries.ts";
+import { cliStatusQueryOptions, profileSecretsQueryOptions } from "../../lib/queries.ts";
 import { useCliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import {
   getIntegrationReadiness,
@@ -16,7 +16,7 @@ export function useIntegrationSetupState({
   profileId: string;
   integrations: readonly IntegrationSummary[];
 }) {
-  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
+  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
   const cliStatusQuery = useQuery({
     ...cliStatusQueryOptions(profileId),
     refetchOnWindowFocus: "always",

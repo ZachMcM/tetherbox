@@ -4,7 +4,7 @@ import { type ProfileSecretBinding, type SecretKey } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { invalidateSecretQueries, putSecret } from "../../lib/queries.ts";
+import { invalidateProfileSecretQueries, putProfileSecret } from "../../lib/queries.ts";
 
 export type SecretValueBinding = ProfileSecretBinding | { kind: "invalid"; message: string };
 
@@ -26,13 +26,10 @@ export function SecretValueForm({
 
   const mutation = useMutation({
     mutationFn: (nextBinding: ProfileSecretBinding) =>
-      putSecret(
-        { kind: "profile", profileId },
-        { key: secretKey, value: value.trim(), binding: nextBinding },
-      ),
+      putProfileSecret(profileId, { key: secretKey, value: value.trim(), binding: nextBinding }),
     onSuccess: () => {
       setValue("");
-      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
+      invalidateProfileSecretQueries(queryClient, profileId);
     },
   });
 

@@ -18,13 +18,12 @@ import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
 import {
-  deleteSecret,
-  invalidateSecretQueries,
+  deleteProfileSecret,
+  invalidateProfileSecretQueries,
   profileOAuthLoginsQueryOptions,
-  putSecret,
-  secretListQueryOptions,
+  profileSecretsQueryOptions,
+  putProfileSecret,
   startersQueryOptions,
-  type SecretScope,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "./oauth-redirect-uri-field.tsx";
@@ -51,7 +50,7 @@ export function useMcpConnection(
     refetchOnWindowFocus: "always",
   });
   const secretsQuery = useQuery({
-    ...secretListQueryOptions({ kind: "profile", profileId }),
+    ...profileSecretsQueryOptions(profileId),
     enabled: isApiKey,
   });
   const secretKey = mcpSecretKey(name);
@@ -148,21 +147,20 @@ function McpAppCredentialsForm({
   const keys = mcpClientSecretKeys(name);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const scope: SecretScope = { kind: "profile", profileId };
   const binding: ProfileSecretBinding = { kind: "mcp-client", host };
 
   const mutation = useMutation({
     mutationFn: async ({ id, secret }: { id: string; secret: string }) => {
-      await putSecret(scope, { key: keys.clientId, value: id, binding });
+      await putProfileSecret(profileId, { key: keys.clientId, value: id, binding });
 
       if (secret !== "") {
-        await putSecret(scope, { key: keys.clientSecret, value: secret, binding });
+        await putProfileSecret(profileId, { key: keys.clientSecret, value: secret, binding });
       } else {
-        await deleteSecret(scope, keys.clientSecret);
+        await deleteProfileSecret(profileId, keys.clientSecret);
       }
     },
     onSuccess: () => {
-      invalidateSecretQueries(queryClient, scope);
+      invalidateProfileSecretQueries(queryClient, profileId);
       onSaved();
     },
   });
@@ -220,7 +218,7 @@ function McpAppSignIn({
 }) {
   const host = serverHost(server);
   const keys = mcpClientSecretKeys(name);
-  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
+  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
   const [editing, setEditing] = useState(false);
   const saved = secretsQuery.data?.secrets.some(
     (entry) =>
@@ -380,12 +378,12 @@ export function useMcpDisconnect(
   return useMutation({
     mutationFn: async () =>
       entry.server.auth.kind === "api-key"
-        ? deleteSecret({ kind: "profile", profileId }, secretKey)
+        ? deleteProfileSecret(profileId, secretKey)
         : expectOk(
             await appClient.profiles[":profileId"].oauth[":key"].$delete({
               param: { profileId, key: secretKey },
             }),
           ),
-    onSuccess: () => invalidateSecretQueries(queryClient, { kind: "profile", profileId }),
+    onSuccess: () => invalidateProfileSecretQueries(queryClient, profileId),
   });
 }

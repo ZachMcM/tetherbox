@@ -5,12 +5,12 @@ import { AlertCircleIcon, PlusIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
-import { profileDetailQueryOptions, secretListQueryOptions } from "../../lib/queries.ts";
-import { SecretFormView, SecretsGroup } from "../settings/secrets-section.tsx";
+import { profileDetailQueryOptions, profileSecretsQueryOptions } from "../../lib/queries.ts";
 import { AddView } from "./add-view.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { ConnectionsGroup, CustomOAuthView } from "./connections-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
+import { SecretFormView, SecretsGroup } from "./secrets-group.tsx";
 import { IntegrationList } from "./integration-list.tsx";
 import { IntegrationWizard } from "./integration-wizard.tsx";
 import { CustomMcpWizard, McpServerWizard } from "./mcp-wizard.tsx";
@@ -96,13 +96,7 @@ export function ProfileManager({
         />
       );
     case "new-secret":
-      return (
-        <SecretFormView
-          scope={{ kind: "profile", profileId }}
-          mode={{ kind: "create" }}
-          onClose={goHome}
-        />
-      );
+      return <SecretFormView profileId={profileId} mode={{ kind: "create" }} onClose={goHome} />;
     case "edit-secret":
       return <EditSecretLoader profileId={profileId} secretKey={view.key} onClose={goHome} />;
     case "custom-oauth":
@@ -161,8 +155,7 @@ function ManagerHome({
         onAddCustom={() => onOpen({ kind: "custom-oauth" })}
       />
       <SecretsGroup
-        scope={{ kind: "profile", profileId: profile.id }}
-        title="Secrets"
+        profileId={profile.id}
         onAdd={() => onOpen({ kind: "new-secret" })}
         onEdit={(entry) => onOpen({ kind: "edit-secret", key: entry.key })}
       />
@@ -208,7 +201,7 @@ function EditSecretLoader({
   secretKey: SecretKey;
   onClose: () => void;
 }) {
-  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
+  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
   const entry = secretsQuery.data?.secrets.find((secret) => secret.key === secretKey);
 
   if (secretsQuery.isPending) {
@@ -228,10 +221,6 @@ function EditSecretLoader({
       {secretsQuery.error?.message ?? `This profile has no secret named ${secretKey}.`}
     </p>
   ) : (
-    <SecretFormView
-      scope={{ kind: "profile", profileId }}
-      mode={{ kind: "edit", entry }}
-      onClose={onClose}
-    />
+    <SecretFormView profileId={profileId} mode={{ kind: "edit", entry }} onClose={onClose} />
   );
 }

@@ -18,7 +18,7 @@ import {
   type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
 import { getIntegrationSetupState } from "../../lib/integration-steps.ts";
-import { invalidateSecretQueries } from "../../lib/queries.ts";
+import { invalidateProfileSecretQueries } from "../../lib/queries.ts";
 import { useMcpConnection, useMcpDisconnect } from "../auth-setup/mcp-connect-form.tsx";
 import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationIcon } from "../integration-icons.tsx";
@@ -63,7 +63,7 @@ export function IntegrationList({
         }),
       ),
     onSuccess: (data) => {
-      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
+      invalidateProfileSecretQueries(queryClient, profileId);
       applyUpdate(data);
     },
   });

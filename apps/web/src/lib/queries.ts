@@ -89,19 +89,11 @@ export function profileOAuthLoginsQueryOptions(profileId: string) {
   });
 }
 
-export type SecretScope = { kind: "vm" } | { kind: "profile"; profileId: string };
-
-export function secretListQueryOptions(scope: SecretScope) {
+export function profileSecretsQueryOptions(profileId: string) {
   return queryOptions({
-    queryKey: scope.kind === "vm" ? queryKeys.secrets : queryKeys.profileSecrets(scope.profileId),
+    queryKey: queryKeys.profileSecrets(profileId),
     queryFn: async (): Promise<{ secrets: SecretListEntry[] }> =>
-      scope.kind === "vm"
-        ? unwrapJson(await appClient.secrets.$get())
-        : unwrapJson(
-            await appClient.profiles[":profileId"].secrets.$get({
-              param: { profileId: scope.profileId },
-            }),
-          ),
+      unwrapJson(await appClient.profiles[":profileId"].secrets.$get({ param: { profileId } })),
   });
 }
 
@@ -118,49 +110,31 @@ export async function addStarter(input: {
   );
 }
 
-export async function putSecret(
-  scope: SecretScope,
+export async function putProfileSecret(
+  profileId: string,
   input: { key: string; value: string; binding: ProfileSecretBinding },
 ): Promise<void> {
-  const { key, value, binding } = input;
-
-  if (scope.kind === "profile") {
-    await unwrapJson(
-      await appClient.profiles[":profileId"].secrets[":key"].$put({
-        param: { profileId: scope.profileId, key },
-        json: { value, binding },
-      }),
-    );
-
-    return;
-  }
-
-  if (binding.kind !== "daemon") {
-    throw new Error("VM-wide secrets are daemon-only. Add proxy secrets to a profile.");
-  }
-
   await unwrapJson(
-    await appClient.secrets[":key"].$put({ param: { key }, json: { value, binding } }),
+    await appClient.profiles[":profileId"].secrets[":key"].$put({
+      param: { profileId, key: input.key },
+      json: { value: input.value, binding: input.binding },
+    }),
   );
 }
 
-export async function deleteSecret(scope: SecretScope, key: SecretKey): Promise<void> {
+export async function deleteProfileSecret(profileId: string, key: SecretKey): Promise<void> {
   await expectOk(
-    scope.kind === "profile"
-      ? await appClient.profiles[":profileId"].secrets[":key"].$delete({
-          param: { profileId: scope.profileId, key },
-        })
-      : await appClient.secrets[":key"].$delete({ param: { key } }),
+    await appClient.profiles[":profileId"].secrets[":key"].$delete({ param: { profileId, key } }),
   );
 }
 
-export function invalidateSecretQueries(queryClient: QueryClient, scope: SecretScope): void {
-  const queryKeysToRefresh =
-    scope.kind === "profile"
-      ? [queryKeys.profileSecrets(scope.profileId), queryKeys.profileOAuthLogins(scope.profileId)]
-      : [queryKeys.secrets, queryKeys.llmStatus, queryKeys.llmModels];
+export function invalidateProfileSecretQueries(queryClient: QueryClient, profileId: string): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.profileSecrets(profileId) });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
+}
 
-  for (const queryKey of queryKeysToRefresh) {
+export function invalidateLlmCredentialQueries(queryClient: QueryClient): void {
+  for (const queryKey of [queryKeys.secrets, queryKeys.llmStatus, queryKeys.llmModels]) {
     void queryClient.invalidateQueries({ queryKey });
   }
 }

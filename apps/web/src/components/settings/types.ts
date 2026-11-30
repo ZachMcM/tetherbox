@@ -2,7 +2,6 @@ export type SettingsTab =
   | "general"
   | "appearance"
   | "providers"
-  | "secrets"
   | "tools"
   | "profiles"
   | "archived";
@@ -11,7 +10,6 @@ export const SETTINGS_NAV = [
   { tab: "general", label: "General" },
   { tab: "appearance", label: "Appearance" },
   { tab: "providers", label: "Models & Providers" },
-  { tab: "secrets", label: "Secrets" },
   { tab: "tools", label: "CLI tools" },
   { tab: "profiles", label: "Profiles" },
   { tab: "archived", label: "Archived chats" },

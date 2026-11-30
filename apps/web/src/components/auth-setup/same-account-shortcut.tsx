@@ -4,7 +4,7 @@ import { CopyIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
-import { invalidateSecretQueries, profilesQueryOptions } from "../../lib/queries.ts";
+import { invalidateProfileSecretQueries, profilesQueryOptions } from "../../lib/queries.ts";
 
 export function SameAccountShortcut({
   profileId,
@@ -39,7 +39,7 @@ export function SameAccountShortcut({
         }),
       ),
     onSuccess: () => {
-      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
+      invalidateProfileSecretQueries(queryClient, profileId);
       void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
       onCopied?.();
     },
