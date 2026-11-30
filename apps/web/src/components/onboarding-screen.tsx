@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import type {
   LlmProvider,
   LlmProviderStatus,
@@ -32,7 +32,7 @@ import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
 import { CreateProfileForm } from "./create-profile-form.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
 import { ProfileManager } from "./profile-manager/profile-manager.tsx";
-import type { ManagerView } from "./profile-manager/views.ts";
+import { type ManagerView } from "./profile-manager/views.ts";
 import { ProviderIcon } from "./provider-icons.tsx";
 
 function connectionLabel(provider: LlmProviderStatus): string {
@@ -43,11 +43,7 @@ function connectionLabel(provider: LlmProviderStatus): string {
   return provider.hasApiKey ? "api-key" : "oauth";
 }
 
-type OnboardingStep =
-  | { kind: "providers" }
-  | { kind: "model" }
-  | { kind: "profile" }
-  | { kind: "integrations"; profileId: ProfileId; view: ManagerView };
+type OnboardingStep = "providers" | "model" | "profile";
 
 function OnboardingPage({ children }: { children: ReactNode }) {
   return (
@@ -58,7 +54,9 @@ function OnboardingPage({ children }: { children: ReactNode }) {
 export function OnboardingScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<OnboardingStep>({ kind: "providers" });
+  const createdProfileId = useSearch({ from: "/onboarding", select: (search) => search.profile });
+  const [step, setStep] = useState<OnboardingStep>("providers");
+  const [managerView, setManagerView] = useState<ManagerView>({ kind: "add" });
   const [activeProviderId, setActiveProviderId] = useState<LlmProvider | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelSelection | null>(null);
 
@@ -102,6 +100,17 @@ export function OnboardingScreen() {
     },
   });
 
+  const saveModelMutation = useMutation({
+    mutationFn: async (defaultModel: ModelSelection) =>
+      unwrapJson(await appClient.settings.$patch({ json: { defaultModel } })),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.settings, data);
+      setStep("profile");
+    },
+  });
+
+  const modelStepError = saveModelMutation.error ?? completeMutation.error;
+
   const skipButton = (
     <Button
       type="button"
@@ -115,7 +124,7 @@ export function OnboardingScreen() {
     </Button>
   );
 
-  if (step.kind === "integrations") {
+  if (createdProfileId !== undefined) {
     return (
       <OnboardingPage>
         <Card className="flex max-h-[90svh] w-full max-w-2xl flex-col">
@@ -128,10 +137,10 @@ export function OnboardingScreen() {
           </CardHeader>
           <CardContent className="min-h-0 flex-1 overflow-y-auto">
             <ProfileManager
-              profileId={step.profileId}
-              view={step.view}
+              profileId={createdProfileId}
+              view={managerView}
               variant={{ kind: "onboarding" }}
-              onViewChange={(view) => setStep({ ...step, view })}
+              onViewChange={setManagerView}
             />
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t pt-4">
@@ -142,7 +151,7 @@ export function OnboardingScreen() {
               type="button"
               size="sm"
               disabled={completeMutation.isPending}
-              onClick={() => completeMutation.mutate(step.profileId)}
+              onClick={() => completeMutation.mutate(createdProfileId)}
             >
               {completeMutation.isPending ? "Finishing…" : "Finish"}
             </Button>
@@ -152,7 +161,7 @@ export function OnboardingScreen() {
     );
   }
 
-  if (step.kind === "profile") {
+  if (step === "profile") {
     return (
       <OnboardingPage>
         <Card className="max-h-[90svh] w-full max-w-md px-4">
@@ -161,12 +170,7 @@ export function OnboardingScreen() {
             title="3. Create your first profile"
             secondaryAction={
               <>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setStep({ kind: "model" })}
-                >
+                <Button type="button" variant="ghost" size="sm" onClick={() => setStep("model")}>
                   <ArrowLeftIcon className="size-3.5" />
                   <span>Back</span>
                 </Button>
@@ -186,7 +190,7 @@ export function OnboardingScreen() {
               <CardFooter className="-mx-4 justify-end gap-2">{actions}</CardFooter>
             )}
             onCreated={(profileId) =>
-              setStep({ kind: "integrations", profileId, view: { kind: "add" } })
+              void navigate({ to: "/onboarding", search: { profile: profileId }, replace: true })
             }
           />
         </Card>
@@ -194,7 +198,7 @@ export function OnboardingScreen() {
     );
   }
 
-  if (step.kind === "model") {
+  if (step === "model") {
     return (
       <OnboardingPage>
         <Card className="w-full max-w-md">
@@ -212,17 +216,10 @@ export function OnboardingScreen() {
               onChange={setSelectedModel}
               placeholder="Choose a default model…"
             />
-            {completeMutation.error !== null && (
-              <FieldError>{completeMutation.error.message}</FieldError>
-            )}
+            {modelStepError !== null && <FieldError>{modelStepError.message}</FieldError>}
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t pt-4">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setStep({ kind: "providers" })}
-            >
+            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("providers")}>
               <ArrowLeftIcon className="size-3.5" />
               <span>Back</span>
             </Button>
@@ -230,10 +227,12 @@ export function OnboardingScreen() {
             <Button
               type="button"
               size="sm"
-              disabled={effectiveDefaultModel === null}
+              disabled={effectiveDefaultModel === null || saveModelMutation.isPending}
               onClick={() => {
-                setSelectedModel(effectiveDefaultModel);
-                setStep({ kind: "profile" });
+                if (effectiveDefaultModel !== null) {
+                  setSelectedModel(effectiveDefaultModel);
+                  saveModelMutation.mutate(effectiveDefaultModel);
+                }
               }}
             >
               Next: Create a profile
@@ -352,7 +351,7 @@ export function OnboardingScreen() {
             disabled={models.length === 0}
             onClick={() => {
               setActiveProviderId(null);
-              setStep({ kind: "model" });
+              setStep("model");
             }}
           >
             Next: Choose a default model
