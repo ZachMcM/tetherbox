@@ -24,6 +24,7 @@
     "linkedom": "catalog:",
     "turndown": "catalog:",
     "typebox": "catalog:",
+    "unpdf": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
