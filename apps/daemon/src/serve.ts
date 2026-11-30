@@ -6,6 +6,7 @@ import { BrowserSignIns } from "./browser/sign-ins.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
 import { CliInstallJobs } from "./clis/install-jobs.ts";
+import { seedProfileHomes } from "./clis/profile-homes.ts";
 import { CliStatusProbe } from "./clis/status.ts";
 import type { DaemonConfig } from "./config.ts";
 import { openDaemonDb } from "./db/database.ts";
@@ -130,6 +131,10 @@ export async function serveDaemon(
   };
 
   await reloadAll();
+  await seedProfileHomes(
+    agentRunner,
+    registry.all().map((profile) => profile.id),
+  );
   poller.loadAll();
   reminders.loadAll();
 

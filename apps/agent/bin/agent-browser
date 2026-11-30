@@ -4,6 +4,10 @@
 # pins its own tab, so concurrent turns in a profile share logins without sharing tabs.
 set -eu
 
+# Agent runs get a per-profile HOME for CLI logins. The browser keeps its data under the agent
+# user's real home.
+export HOME="${TETHERBOX_AGENT_HOME:-$HOME}"
+
 profile="${TETHERBOX_BROWSER_PROFILE:?agent-browser runs inside a Tetherbox turn}"
 bin="$(dirname "$0")/../node_modules/.bin/agent-browser"
 # agent-browser rejects session names whose socket path is too long, and a profile id can be 63

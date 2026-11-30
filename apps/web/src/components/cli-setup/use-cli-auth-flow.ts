@@ -14,7 +14,7 @@ function cancelFlowRequest(flowId: string) {
   return appClient.clis.auth.flows[":flowId"].cancel.$post({ param: { flowId } });
 }
 
-export function useCliAuthFlow(entry: IntegrationCliStatusEntry) {
+export function useCliAuthFlow(entry: IntegrationCliStatusEntry, profileId: string | undefined) {
   const queryClient = useQueryClient();
   const [flowId, setFlowId] = useState<string | null>(null);
   const flow = useLiveCliAuthFlow(flowId);
@@ -26,12 +26,17 @@ export function useCliAuthFlow(entry: IntegrationCliStatusEntry) {
   const mountedRef = useRef(true);
 
   const startMutation = useMutation({
-    mutationFn: async () =>
-      unwrapJson(
-        await appClient.clis[":integrationId"].auth.start.$post({
-          param: { integrationId: entry.integrationId },
+    mutationFn: async () => {
+      if (profileId === undefined) {
+        throw new Error("CLI logins belong to a profile.");
+      }
+
+      return unwrapJson(
+        await appClient.profiles[":profileId"].clis[":integrationId"].auth.start.$post({
+          param: { profileId, integrationId: entry.integrationId },
         }),
-      ),
+      );
+    },
     onSuccess: (data) => {
       if (!mountedRef.current) {
         void cancelFlowRequest(data.flow.id);

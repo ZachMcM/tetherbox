@@ -83,6 +83,7 @@ export function IntegrationVmSetupPanels({
 
       {showCliPanel && readiness?.cliEntry !== undefined && (
         <CliAuthFlowPanel
+          profileId={profileId}
           entry={readiness.cliEntry}
           installRunner={installRunner}
           showStatusBadge={showStatusBadges}

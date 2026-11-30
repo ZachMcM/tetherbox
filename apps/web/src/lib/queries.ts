@@ -33,16 +33,22 @@ export const integrationsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.integrations.$get()),
 });
 
-export const cliStatusQueryOptions = queryOptions({
-  queryKey: queryKeys.cliStatus,
-  queryFn: async () => {
-    const result = await unwrapJson(await appClient.clis.status.$get());
+export function cliStatusQueryOptions(profileId: string | undefined) {
+  return queryOptions({
+    queryKey: [...queryKeys.cliStatus, profileId ?? null] as const,
+    queryFn: async () => {
+      const result = await unwrapJson(
+        await appClient.clis.status.$get({
+          query: profileId !== undefined ? { profileId } : {},
+        }),
+      );
 
-    seedCliInstallJobs(result.clis.flatMap((entry) => entry.installJob ?? []));
+      seedCliInstallJobs(result.clis.flatMap((entry) => entry.installJob ?? []));
 
-    return result;
-  },
-});
+      return result;
+    },
+  });
+}
 
 export const sessionsQueryOptions = queryOptions({
   queryKey: queryKeys.sessions,

@@ -22,6 +22,7 @@ export const profileOAuthPresetParam = z.object({
   preset: oauthPresetSchema,
 });
 export const integrationIdParam = z.object({ integrationId: z.string().min(1) });
+export const cliStatusQuery = z.object({ profileId: profileIdSchema.optional() });
 export const profileIntegrationParam = z.object({
   profileId: profileIdSchema,
   integrationId: z.string().min(1),

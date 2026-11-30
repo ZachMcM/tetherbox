@@ -9,10 +9,10 @@ Use the `claude` CLI with `--cloud` to dispatch persistent coding sessions to An
 
 ## Auth
 
-Claude Code Cloud requires a Claude subscription login stored under `tetherbox-agent`'s home directory, not a raw API key.
+Claude Code Cloud requires a Claude subscription login stored in this profile's home directory, not a raw API key. Each profile signs in separately.
 
 - Check auth with `claude auth status`.
-- If `loggedIn` is `false` or a command fails with an auth error, never ask for tokens in chat. Tell the user to sign in to Claude Code in Tetherbox Settings -> CLI tools.
+- If `loggedIn` is `false` or a command fails with an auth error, never ask for tokens in chat. Call `request_auth` with kind `cli-login` for `claude` instead.
 
 ## Dispatching cloud sessions
 

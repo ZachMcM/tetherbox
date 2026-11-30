@@ -17,9 +17,14 @@ import {
 
 function withoutProfileCredentials({
   oauthPreset: _oauthPreset,
+  cli,
   ...integration
 }: IntegrationSummary): IntegrationSummary {
-  return { ...integration, secrets: [] };
+  return {
+    ...integration,
+    secrets: [],
+    ...(cli !== undefined ? { cli: { ...cli, hasAuth: false } } : {}),
+  };
 }
 
 export function useIntegrationSetupState(profileId: string | undefined) {
@@ -38,7 +43,10 @@ export function useIntegrationSetupState(profileId: string | undefined) {
     enabled: hasProfile,
     refetchOnWindowFocus: "always",
   });
-  const cliStatusQuery = useQuery({ ...cliStatusQueryOptions, refetchOnWindowFocus: "always" });
+  const cliStatusQuery = useQuery({
+    ...cliStatusQueryOptions(profileId),
+    refetchOnWindowFocus: "always",
+  });
   const installRunner = useCliInstallRunner();
 
   const integrations = integrationsQuery.data?.integrations ?? [];

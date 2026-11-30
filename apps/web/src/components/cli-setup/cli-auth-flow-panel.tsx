@@ -1,6 +1,5 @@
 import type { CliInstallJobState, IntegrationCliStatusEntry } from "@tetherbox/core/app";
 import { ChevronDownIcon, ChevronRightIcon, LogInIcon, RotateCcwIcon } from "lucide-react";
-import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
@@ -81,15 +80,18 @@ function CliStatusBadge({
 }
 
 export function CliAuthFlowPanel({
+  profileId,
   entry,
   installRunner,
   showStatusBadge = true,
 }: {
+  profileId: string | undefined;
   entry: IntegrationCliStatusEntry;
   installRunner: CliInstallRunner;
   showStatusBadge?: boolean;
 }) {
-  const auth = useCliAuthFlow(entry);
+  const auth = useCliAuthFlow(entry, profileId);
+  const canSignIn = entry.hasAuth && profileId !== undefined;
   const { activeFlow, flow } = auth;
 
   const installJob = installRunner.jobs[entry.integrationId];
@@ -112,10 +114,9 @@ export function CliAuthFlowPanel({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold">
-              {entry.hasAuth ? `${cliLabel} login` : cliLabel}
+              {canSignIn ? `${cliLabel} login` : cliLabel}
             </span>
             <code className="font-mono text-xs text-muted-foreground">{entry.binary}</code>
-            <Badge variant="attribute">VM-wide</Badge>
           </div>
           {entry.status.kind === "error" && (
             <div className="mt-0.5 text-xs text-destructive">{entry.status.message}</div>
@@ -144,7 +145,7 @@ export function CliAuthFlowPanel({
                 <span>Retry</span>
               </Button>
             )
-          ) : entry.hasAuth ? (
+          ) : canSignIn ? (
             activeFlow !== null ? (
               <Button
                 type="button"

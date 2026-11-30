@@ -193,6 +193,7 @@ export class Poller {
     const result = await this.#runner.capture(watched.registered.job.check.command, {
       timeoutMs: CHECK_TIMEOUT_MS,
       cwd,
+      profileId: watched.profileId,
     });
 
     if (!this.#isCurrent(watched)) {

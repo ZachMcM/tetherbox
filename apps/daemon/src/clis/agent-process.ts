@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
-import { AGENT_SYSTEM_PATH, buildAgentSudoCommand, localAgentPath } from "@tetherbox/core";
+import { AGENT_SYSTEM_PATH, buildAgentCommand, type ProfileId } from "@tetherbox/core";
 
 const CAPTURE_TIMEOUT_MS = 10_000;
 
@@ -71,6 +71,7 @@ export interface CaptureResult {
 
 interface SpawnOptions {
   stdio: ["ignore" | "pipe", "pipe", "pipe"];
+  profileId?: ProfileId | undefined;
   extraEnv?: Readonly<Record<string, string>>;
   pty?: boolean;
   cwd?: string;
@@ -87,18 +88,15 @@ export class AgentProcessRunner {
     const envPairs = Object.entries(options.extraEnv ?? {}).map(([k, v]) => `${k}=${v}`);
     const innerCommand = envPairs.length > 0 ? ["env", ...envPairs, ...command] : [...command];
     const targetCommand = options.pty ? wrapPtyCommand(innerCommand) : innerCommand;
-    const [execBin, execArgs] =
-      this.#agentUser !== undefined
-        ? buildAgentSudoCommand({
-            user: this.#agentUser,
-            command: targetCommand,
-            nonInteractive: true,
-          })
-        : [targetCommand[0] ?? "sh", targetCommand.slice(1)];
+    const [execBin, execArgs] = buildAgentCommand({
+      user: this.#agentUser,
+      profileId: options.profileId,
+      command: targetCommand,
+    });
 
     return spawn(execBin, execArgs, {
       env: {
-        PATH: this.#agentUser === undefined ? localAgentPath(process.env.HOME) : AGENT_SYSTEM_PATH,
+        PATH: AGENT_SYSTEM_PATH,
         LANG: "C.UTF-8",
         ...(this.#agentUser === undefined && process.env.HOME !== undefined
           ? { HOME: process.env.HOME }
@@ -116,13 +114,20 @@ export class AgentProcessRunner {
       timeoutMs = CAPTURE_TIMEOUT_MS,
       cwd,
       env,
-    }: { timeoutMs?: number; cwd?: string; env?: Readonly<Record<string, string>> } = {},
+      profileId,
+    }: {
+      timeoutMs?: number;
+      cwd?: string;
+      env?: Readonly<Record<string, string>>;
+      profileId?: ProfileId | undefined;
+    } = {},
   ): Promise<CaptureResult> {
     let child: ChildProcess;
 
     try {
       child = this.spawn(command, {
         stdio: ["ignore", "pipe", "pipe"],
+        profileId,
         extraEnv: { ...env, NO_COLOR: "1", FORCE_COLOR: "0" },
         ...(cwd !== undefined ? { cwd } : {}),
       });

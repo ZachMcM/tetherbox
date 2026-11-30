@@ -85,7 +85,10 @@ export function CreateProfileForm({
     return readiness !== undefined && integrationNeedsSetupStep(integration, readiness);
   });
   const integrationsNeedingCredentials = selectedSummaries.filter(
-    (integration) => integration.secrets.length > 0 || integration.oauthPreset !== undefined,
+    (integration) =>
+      integration.secrets.length > 0 ||
+      integration.oauthPreset !== undefined ||
+      integration.cli?.hasAuth === true,
   );
 
   const mutation = useMutation({

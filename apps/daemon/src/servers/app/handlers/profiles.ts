@@ -10,6 +10,9 @@ import {
 } from "@tetherbox/core";
 import type { BrowserSessions } from "../../../browser/sessions.ts";
 import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
+import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
+import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
+import { deleteProfileHome } from "../../../clis/profile-homes.ts";
 import type { DaemonConfig } from "../../../config.ts";
 import { deleteProfileCredentials } from "../../../credentials/profile-credentials.ts";
 import type { IntegrationCopyTable } from "../../../db/integration-copies.ts";
@@ -47,8 +50,12 @@ export function createProfileHandlers({
   browserSessions,
   browserSignIns,
   catalog,
+  agentRunner,
+  cliAuthFlows,
 }: {
   config: DaemonConfig;
+  agentRunner: AgentProcessRunner;
+  cliAuthFlows: CliAuthFlows;
   browserSessions: BrowserSessions;
   browserSignIns: BrowserSignIns;
   sessions: SessionTable;
@@ -150,11 +157,13 @@ export function createProfileHandlers({
         await turns.cancelProfile(id, existingIds);
         poller.cancelByProfile(id);
         reminders.cancelByProfile(id);
+        cliAuthFlows.cancelProfile(id);
 
         const deletedIds = sessions.deleteByProfile(id);
 
         await rm(join(config.sessionsDir, id), { recursive: true, force: true });
         await deleteProfileCredentials(config.dataDir, id);
+        await deleteProfileHome(agentRunner, id);
         await deleteProfileOnDisk(config.profilesDir, id);
         await registry.remove(id);
         records.delete(id);

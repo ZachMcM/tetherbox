@@ -225,13 +225,18 @@ function OAuthCard({
 function CliLoginCard({
   request,
   reason,
+  profileId,
   onComplete,
 }: {
   request: CliLoginRequest;
   reason: string;
+  profileId: ProfileId;
   onComplete: AuthCompletionHandler;
 }) {
-  const cliQuery = useQuery({ ...cliStatusQueryOptions, refetchOnWindowFocus: "always" });
+  const cliQuery = useQuery({
+    ...cliStatusQueryOptions(profileId),
+    refetchOnWindowFocus: "always",
+  });
   const installRunner = useCliInstallRunner();
   const entry = cliQuery.data?.clis.find((cli) => cli.integrationId === request.integration);
   const done =
@@ -255,7 +260,12 @@ function CliLoginCard({
       done={done}
     >
       {entry !== undefined ? (
-        <CliAuthFlowPanel entry={entry} installRunner={installRunner} showStatusBadge={false} />
+        <CliAuthFlowPanel
+          profileId={profileId}
+          entry={entry}
+          installRunner={installRunner}
+          showStatusBadge={false}
+        />
       ) : (
         <p className="text-xs text-muted-foreground">
           No integration named {request.integration} has a CLI.
@@ -333,7 +343,14 @@ export function AuthRequestCard({
         />
       );
     case "cli-login":
-      return <CliLoginCard request={request} reason={reason} onComplete={onComplete} />;
+      return (
+        <CliLoginCard
+          request={request}
+          reason={reason}
+          profileId={profileId}
+          onComplete={onComplete}
+        />
+      );
     case "browser-login":
       return (
         <BrowserLoginCard
