@@ -59,13 +59,16 @@ export async function serveDaemon(
   const cliStatus = new CliStatusProbe({ runner: agentRunner, catalog });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, catalog, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, catalog, events });
-  const scheduler = new Scheduler((profile, name, job) => {
-    turns.enqueue(
-      profile.id,
-      { kind: "cron", job: name, prompt: job.prompt },
-      { sessionId: job.sessionId },
-    );
-  });
+  const scheduler = new Scheduler(
+    (profile, name, job) => {
+      turns.enqueue(
+        profile.id,
+        { kind: "cron", job: name, prompt: job.prompt },
+        { sessionId: job.sessionId },
+      );
+    },
+    () => db.settings.userTimezone(),
+  );
   const poller = new Poller({
     table: db.pollJobs,
     runner: agentRunner,

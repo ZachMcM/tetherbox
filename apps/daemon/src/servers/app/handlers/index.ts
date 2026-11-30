@@ -54,7 +54,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
   const { db } = deps;
 
   return {
-    settings: createSettingsHandlers({ settings: db.settings }),
+    settings: createSettingsHandlers({ ...deps, settings: db.settings }),
     profiles: createProfileHandlers({
       ...deps,
       sessions: db.sessions,

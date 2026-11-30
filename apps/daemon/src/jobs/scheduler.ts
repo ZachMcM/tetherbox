@@ -14,9 +14,11 @@ export type CronFire = (profile: LoadedProfile, name: EntryName, job: CronJob) =
 export class Scheduler {
   readonly #jobs = new Map<ProfileId, Cron[]>();
   readonly #onFire: CronFire;
+  readonly #userTimezone: () => string;
 
-  constructor(onFire: CronFire) {
+  constructor(onFire: CronFire, userTimezone: () => string) {
     this.#onFire = onFire;
+    this.#userTimezone = userTimezone;
   }
 
   sync(profile: LoadedProfile): ProfileIssue[] {
@@ -24,14 +26,13 @@ export class Scheduler {
 
     const issues: ProfileIssue[] = [];
     const crons: Cron[] = [];
+    const userTimezone = this.#userTimezone();
 
     for (const [name, job] of profile.cron) {
       try {
         crons.push(
-          new Cron(
-            job.schedule,
-            { ...(job.timezone && { timezone: job.timezone }), protect: true },
-            () => this.#onFire(profile, name, job),
+          new Cron(job.schedule, { timezone: job.timezone ?? userTimezone, protect: true }, () =>
+            this.#onFire(profile, name, job),
           ),
         );
       } catch (error) {

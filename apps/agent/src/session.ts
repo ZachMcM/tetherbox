@@ -24,7 +24,12 @@ import {
 import { exposeBrowser } from "./browser.ts";
 import { startLlmForwarder } from "./llm-forwarder.ts";
 import { loadProfileModules } from "./modules.ts";
-import { formatTrigger, loadSystemPromptAppendix, readProfileConfig } from "./prompt.ts";
+import {
+  createSystemPromptExtension,
+  formatTrigger,
+  loadSystemPromptAppendix,
+  readProfileConfig,
+} from "./prompt.ts";
 import { createBuiltinTools } from "./tools.ts";
 import { createWebSearchExtension } from "./web-search.ts";
 
@@ -176,12 +181,14 @@ export async function runTurn(
       extensionFactories: [
         createCodemodeExtension({ mode: "on" }),
         createWebSearchExtension(webSearchMode),
+        createSystemPromptExtension(),
       ],
       additionalSkillPaths: [builtinSkillsDir, join(profileDir, profileLayout.skillsDir)],
       appendSystemPrompt: await loadSystemPromptAppendix(
         profileDir,
         profileConfig,
         input.sessionId,
+        input.timezone,
       ),
     });
 
@@ -237,7 +244,7 @@ export async function runTurn(
       const images = await loadPromptImages(input.trigger);
 
       await session.prompt(
-        formatTrigger(input.trigger),
+        formatTrigger(input.trigger, input.timezone),
         images.length > 0 ? { images } : undefined,
       );
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });

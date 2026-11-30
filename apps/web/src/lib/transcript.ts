@@ -2,6 +2,7 @@ import {
   formatAttachmentSize,
   isPromptImageMimeType,
   parseAttachedFiles,
+  stripCurrentTime,
   type AttachedFile,
   type AttachmentId,
   type SessionLeaf,
@@ -145,7 +146,7 @@ function extractUserContent(
   content: unknown,
   sessionId: string,
 ): { text: string; attachments: DisplayUserAttachment[] } {
-  const rawText = extractTextContent(content);
+  const rawText = stripCurrentTime(extractTextContent(content));
   const { text, files } = parseAttachedFiles(rawText.replace(PI_IMAGE_HINTS, ""));
 
   return files.length === 0

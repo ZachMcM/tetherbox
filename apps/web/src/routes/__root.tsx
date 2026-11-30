@@ -17,6 +17,7 @@ import { SettingsDialog } from "../components/settings/settings-dialog.tsx";
 import { parseSettingsTab, type SettingsTab } from "../components/settings/types.ts";
 import { useDaemonEvents } from "../lib/live/daemon-events.ts";
 import { appSettingsQueryOptions, authQueryOptions } from "../lib/queries.ts";
+import { useDefaultTimezone } from "../lib/timezone.ts";
 
 interface RootRouterContext {
   queryClient: QueryClient;
@@ -51,6 +52,7 @@ function RootLayout() {
   const isOnboardingRoute = pathname === "/onboarding";
 
   useDaemonEvents(authenticated);
+  useDefaultTimezone(settingsQuery.data);
 
   if (authQuery.isPending || (authenticated && settingsQuery.data === undefined)) {
     return (

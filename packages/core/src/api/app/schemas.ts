@@ -15,6 +15,7 @@ import { sessionLeafSchema } from "../../turn.ts";
 import {
   buddySchema,
   modelSelectionSchema,
+  timezoneSchema,
   profileConfigSchema,
   type Buddy,
   type ModelEffort,
@@ -87,12 +88,14 @@ export type UpdateSessionInput = z.infer<typeof updateSessionInputSchema>;
 export const appSettingsSchema = z.object({
   defaultModel: modelSelectionSchema.nullable(),
   onboardingCompleted: z.boolean(),
+  timezone: timezoneSchema.nullable(),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
 export const updateAppSettingsInputSchema = z.object({
   defaultModel: modelSelectionSchema.nullable().optional(),
   onboardingCompleted: z.boolean().optional(),
+  timezone: timezoneSchema.optional(),
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;
 
