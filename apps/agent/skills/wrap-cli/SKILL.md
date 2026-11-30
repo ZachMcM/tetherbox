@@ -67,7 +67,8 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. When another profile 
     },
     "auth": {
       "checkCommand": ["example", "auth", "status"],
-      "loginCommand": ["example", "auth", "login"]
+      "loginCommand": ["example", "auth", "login"],
+      "configPaths": [".config/example"]
     }
   }
 }
@@ -76,6 +77,7 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. When another profile 
 - `category` is `cli` for a tool and `harness` for a coding agent or remote workstation tool.
 - `install.command` must be the exact user-space install you ran. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
 - Omit `auth` when the CLI has no login. `checkCommand` must exit 0 only when signed in.
+- `configPaths` lists the files or folders, relative to `HOME`, that hold the CLI's login. With it and `checkCommand`, a profile can copy another profile's login in one click. Omit it when you are unsure where the login lives.
 - Declare each `integrationConfig.<name>` value the skill reads as a config field: `"configFields": [{ "key": "host", "kind": "host-port", "prompt": "...", "placeholder": "..." }]`. `kind` is `string`, `host-port`, or `url`.
 
 ## Validate before finishing

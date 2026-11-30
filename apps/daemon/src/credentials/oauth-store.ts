@@ -124,6 +124,7 @@ export interface OAuthStore {
   logout(profileId: ProfileId, target: string): Promise<SecretKey>;
   list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
   has(profileId: ProfileId, secretKey: SecretKey): Promise<boolean>;
+  copy(from: ProfileId, to: ProfileId, secretKey: SecretKey): Promise<boolean>;
   access(
     profileId: ProfileId,
     secretKey: SecretKey,
@@ -457,6 +458,17 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
       return (await filesFor(profileId).entries()).map(({ value }) => toSummary(value));
     },
     has: async (profileId, key) => (await filesFor(profileId).read(key)) !== undefined,
+    async copy(from, to, key) {
+      const credential = await withLock(lockKey(from, key), () => filesFor(from).read(key));
+
+      if (credential === undefined) {
+        return false;
+      }
+
+      await withLock(lockKey(to, key), () => filesFor(to).write(key, credential));
+
+      return true;
+    },
     async access(profileId, key, options) {
       const stored = await filesFor(profileId).read(key);
 

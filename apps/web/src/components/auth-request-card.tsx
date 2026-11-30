@@ -18,6 +18,7 @@ import {
 } from "../lib/queries.ts";
 import { OAuthPresetInlineCard } from "./auth-setup/inline-cards.tsx";
 import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
+import { SameAccountShortcut } from "./auth-setup/same-account-shortcut.tsx";
 import { SecretValueForm } from "./auth-setup/secret-value-form.tsx";
 import { describeSecretBinding, findPresetLogin } from "../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "./cli-setup/cli-auth-flow-panel.tsx";
@@ -173,6 +174,10 @@ function SecretValueCard({
       reason={reason}
       done={done}
     >
+      <SameAccountShortcut
+        profileId={profileId}
+        credential={{ kind: "secret", key: request.key }}
+      />
       <SecretValueForm profileId={profileId} secretKey={request.key} binding={binding}>
         <p className="text-xs text-muted-foreground">{describeSecretBinding(binding)}</p>
       </SecretValueForm>

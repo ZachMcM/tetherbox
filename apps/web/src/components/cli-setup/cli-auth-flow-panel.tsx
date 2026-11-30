@@ -4,6 +4,7 @@ import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
+import { SameAccountShortcut } from "../auth-setup/same-account-shortcut.tsx";
 import { CodePastePrompt } from "../auth-setup/code-paste-prompt.tsx";
 import { DeviceCodePrompt } from "../auth-setup/device-code-prompt.tsx";
 import { CliOutputLog } from "./cli-output-log.tsx";
@@ -177,6 +178,13 @@ export function CliAuthFlowPanel({
           ) : null}
         </div>
       </div>
+
+      {canSignIn && isInstalled && authState !== "authenticated" && activeFlow === null && (
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "cli", integrationId: entry.integrationId }}
+        />
+      )}
 
       {isInstalling && !showStatusBadge && (
         <AuthorizationPendingAlert message={`Installing ${entry.binary}…`} />

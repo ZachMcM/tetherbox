@@ -66,6 +66,7 @@ const builtinIntegrationInputs = [
       },
       auth: {
         checkCommand: ["gh", "auth", "status"],
+        configPaths: [".config/gh"],
         loginCommand: [
           "gh",
           "auth",
@@ -195,6 +196,7 @@ const builtinIntegrationInputs = [
       auth: {
         checkCommand: ["claude", "auth", "status"],
         loginCommand: ["claude", "auth", "login"],
+        configPaths: [".claude.json", ".claude/.credentials.json"],
       },
     },
   },

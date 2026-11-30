@@ -23,6 +23,7 @@ import {
 } from "../../../lib/queries.ts";
 import { describePresetLogin, findPresetLogin } from "../../../lib/auth-status.ts";
 import { AuthorizationPendingAlert } from "../../auth-setup/authorization-pending-alert.tsx";
+import { SameAccountShortcut } from "../../auth-setup/same-account-shortcut.tsx";
 import {
   OAuthPresetConnectForm,
   OAuthRedirectUriField,
@@ -302,6 +303,11 @@ export function ConnectPresetView({
         onBack={onClose}
         title={`Connect ${preset.label}`}
         description={`Stores a refreshing token for this profile under ${preset.secretKey}, pinned to ${preset.domains.join(", ")}.`}
+      />
+      <SameAccountShortcut
+        profileId={profileId}
+        credential={{ kind: "oauth", key: preset.secretKey }}
+        onCopied={onClose}
       />
       <OAuthPresetConnectForm profileId={profileId} preset={preset} />
     </div>

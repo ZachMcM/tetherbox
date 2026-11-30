@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { RpcError } from "../../errors.ts";
 import { createBrowserRoutes, type BrowserHandlers } from "./browser.ts";
 import { createCliRoutes, type CliHandlers } from "./clis.ts";
+import { createCredentialRoutes, type CredentialHandlers } from "./credentials.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
 import { createOAuthRoutes, type OAuthHandlers } from "./oauth.ts";
 import { createProfileRoutes, type ProfileHandlers } from "./profiles.ts";
@@ -13,6 +14,7 @@ import { createIntegrationRoutes, type IntegrationHandlers } from "./integration
 export type {
   BrowserHandlers,
   CliHandlers,
+  CredentialHandlers,
   LlmHandlers,
   OAuthHandlers,
   ProfileHandlers,
@@ -30,6 +32,7 @@ export interface AppApiHandlers {
   browser: BrowserHandlers;
   sessions: SessionHandlers;
   secrets: SecretHandlers;
+  credentials: CredentialHandlers;
   llm: LlmHandlers;
   oauth: OAuthHandlers;
 }
@@ -59,6 +62,7 @@ export function createAppApi(handlers: AppApiHandlers) {
     .route("/", createBrowserRoutes(handlers.browser))
     .route("/", createSessionRoutes(handlers.sessions))
     .route("/", createSecretRoutes(handlers.secrets))
+    .route("/", createCredentialRoutes(handlers.credentials))
     .route("/", createLlmRoutes(handlers.llm))
     .route("/", createOAuthRoutes(handlers.oauth));
 }

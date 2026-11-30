@@ -66,6 +66,18 @@ export type IntegrationSecret = z.infer<typeof integrationSecretSchema>;
 
 const commandSchema = z.tuple([z.string().min(1)], z.string());
 
+const homeRelativePathSchema = z
+  .string()
+  .regex(/^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
+  .refine(
+    (path) => !path.split("/").some((segment) => segment === ".." || segment === "."),
+    "must name a path inside HOME",
+  )
+  .refine(
+    (path) => path !== ".ssh" && !path.startsWith(".ssh/"),
+    "~/.ssh is shared by every profile",
+  );
+
 export const integrationConnectionCheckSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("command"),
@@ -93,6 +105,7 @@ export const integrationCliSchema = z.object({
     .object({
       checkCommand: commandSchema.optional(),
       loginCommand: commandSchema,
+      configPaths: z.array(homeRelativePathSchema).nonempty().optional(),
     })
     .optional(),
 });

@@ -15,6 +15,7 @@ import {
   type PresetLogin,
 } from "../../lib/auth-status.ts";
 import { OAuthPresetConnectForm, OAuthPresetCredentialsForm } from "./oauth-preset-forms.tsx";
+import { SameAccountShortcut } from "./same-account-shortcut.tsx";
 import { SecretValueForm, type SecretValueBinding } from "./secret-value-form.tsx";
 
 function domainFromIntegrationConfig(
@@ -105,6 +106,13 @@ export function IntegrationSecretInlineCard({
       </div>
 
       {!isConfigured && (
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "secret", key: secret.key }}
+        />
+      )}
+
+      {!isConfigured && (
         <SecretValueForm
           profileId={profileId}
           secretKey={secret.key}
@@ -166,6 +174,13 @@ export function OAuthPresetInlineCard({
             </StatusBadge>
           ))}
       </div>
+
+      {!connected && (
+        <SameAccountShortcut
+          profileId={profileId}
+          credential={{ kind: "oauth", key: preset.secretKey }}
+        />
+      )}
 
       {!connected &&
         (preset.hasClientCredentials ? (

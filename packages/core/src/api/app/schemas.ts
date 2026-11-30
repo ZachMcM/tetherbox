@@ -3,6 +3,7 @@ import { browserLoginUrlSchema, browserViewportSchema } from "../../browser.ts";
 import {
   attachmentIdSchema,
   profileIdSchema,
+  secretKeySchema,
   type BrowserSignInId,
   type EntryName,
   type ProfileId,
@@ -267,3 +268,16 @@ export type LlmOAuthFlowState =
   | (LlmOAuthFlowBase & { status: "pending" | "completed"; prompt: null; error: null })
   | (LlmOAuthFlowBase & { status: "waiting_input"; prompt: LlmOAuthFlowPrompt; error: null })
   | (LlmOAuthFlowBase & { status: "failed" | "cancelled"; prompt: null; error: string });
+
+export const credentialRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("secret"), key: secretKeySchema }),
+  z.object({ kind: z.literal("oauth"), key: secretKeySchema }),
+  z.object({ kind: z.literal("cli"), integrationId: z.string().min(1) }),
+]);
+export type CredentialRef = z.infer<typeof credentialRefSchema>;
+
+export const copyCredentialInputSchema = z.object({
+  from: profileIdSchema,
+  credential: credentialRefSchema,
+});
+export type CopyCredentialInput = z.infer<typeof copyCredentialInputSchema>;

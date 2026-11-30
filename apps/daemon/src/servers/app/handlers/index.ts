@@ -20,6 +20,7 @@ import type { IntegrationCatalog } from "../../../profiles/integration-catalog.t
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
+import { createCredentialHandlers } from "./credentials.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
 import { createProfileHandlers } from "./profiles.ts";
@@ -67,6 +68,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     browser: createBrowserHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),
     secrets: createSecretHandlers(deps),
+    credentials: createCredentialHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),
     oauth: createOAuthHandlers(deps),
   };
