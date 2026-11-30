@@ -184,6 +184,7 @@ export const mcpStarterSchema = z.strictObject({
   id: entryNameSchema,
   name: z.string().min(1),
   server: mcpServerSchema,
+  setupNote: z.string().min(1).optional(),
 });
 export type McpStarter = z.infer<typeof mcpStarterSchema>;
 export type McpStarterInput = z.input<typeof mcpStarterSchema>;

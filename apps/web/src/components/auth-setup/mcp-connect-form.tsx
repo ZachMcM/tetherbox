@@ -22,6 +22,7 @@ import {
   putVmSecret,
   secretListQueryOptions,
   secretsQueryOptions,
+  startersQueryOptions,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "./oauth-preset-forms.tsx";
@@ -225,7 +226,39 @@ function McpAppSignIn({
   );
 }
 
+function useMcpStarterNote(name: EntryName, server: McpServer): string | undefined {
+  const startersQuery = useQuery(startersQueryOptions);
+  const starter = startersQuery.data?.starters.find(
+    (entry) => entry.kind === "mcp" && entry.id === name && entry.server.url === server.url,
+  );
+
+  return starter?.kind === "mcp" ? starter.setupNote : undefined;
+}
+
 export function McpConnectForm({
+  profileId,
+  name,
+  server,
+}: {
+  profileId: string;
+  name: EntryName;
+  server: McpServer;
+}) {
+  const setupNote = useMcpStarterNote(name, server);
+
+  return (
+    <div className="space-y-2.5">
+      {setupNote !== undefined && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          {setupNote}
+        </p>
+      )}
+      <McpCredentialForm profileId={profileId} name={name} server={server} />
+    </div>
+  );
+}
+
+function McpCredentialForm({
   profileId,
   name,
   server,

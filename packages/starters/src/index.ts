@@ -229,26 +229,6 @@ const integrationStarterInputs = [
   },
   {
     kind: "module",
-    id: "devin",
-    name: "Devin",
-    configFields: [
-      {
-        key: "orgId",
-        kind: "string",
-        prompt: "Devin organization ID (for /v3/organizations/{org_id}/sessions)",
-        placeholder: "org-xxxxxxxxxxxxxxxx",
-      },
-    ],
-    secrets: [proxySecret("DEVIN_API_KEY", ["api.devin.ai"])],
-  },
-  {
-    kind: "module",
-    id: "slack",
-    name: "Slack",
-    secrets: [proxySecret("SLACK_BOT_TOKEN", ["slack.com"])],
-  },
-  {
-    kind: "module",
     id: "gcal",
     name: "Google Calendar",
     oauthPreset: "gcal",
@@ -294,6 +274,30 @@ const mcpStarterInputs = [
       url: "https://mcp.sentry.dev/mcp",
       description: "Sentry issues, events, traces, releases, and Seer analysis",
     },
+  },
+  {
+    kind: "mcp",
+    id: "slack",
+    name: "Slack",
+    server: {
+      url: "https://mcp.slack.com/mcp",
+      description: "Search and read Slack messages, channels, and users, and send messages",
+      auth: { kind: "oauth-client" },
+    },
+    setupNote:
+      "Slack's MCP server needs a Slack app you create with MCP enabled. Add Tetherbox's redirect URI to the app's OAuth settings, then paste its client ID and secret.",
+  },
+  {
+    kind: "mcp",
+    id: "devin",
+    name: "Devin",
+    server: {
+      url: "https://mcp.devin.ai/mcp",
+      description: "Devin sessions, playbooks, knowledge, and repository docs",
+      auth: { kind: "api-key" },
+    },
+    setupNote:
+      "Use an org-scoped Devin service user API key (it starts with cog_). Personal and enterprise keys also need an organization header, which Tetherbox does not send.",
   },
   {
     kind: "mcp",

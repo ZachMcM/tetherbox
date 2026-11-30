@@ -33,6 +33,37 @@ interface SelfHostedModule {
   readonly manifest: Readonly<Record<string, unknown>>;
 }
 
+const RETIRED_MODULE_MANIFESTS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  slack: {
+    name: "Slack",
+    secrets: [
+      {
+        kind: "fixed",
+        key: "SLACK_BOT_TOKEN",
+        binding: { kind: "proxy", domains: ["slack.com"], inject: { kind: "bearer" } },
+      },
+    ],
+  },
+  devin: {
+    name: "Devin",
+    configFields: [
+      {
+        key: "orgId",
+        kind: "string",
+        prompt: "Devin organization ID (for /v3/organizations/{org_id}/sessions)",
+        placeholder: "org-xxxxxxxxxxxxxxxx",
+      },
+    ],
+    secrets: [
+      {
+        kind: "fixed",
+        key: "DEVIN_API_KEY",
+        binding: { kind: "proxy", domains: ["api.devin.ai"], inject: { kind: "bearer" } },
+      },
+    ],
+  },
+};
+
 const SELF_HOSTABLE_MODULES: Readonly<Record<string, SelfHostedModule>> = {
   sentry: {
     configKey: "apiBaseUrl",
@@ -127,12 +158,14 @@ async function moveToMcpStarter(
   config: IntegrationConfig,
 ): Promise<void> {
   const oldModule = join(profileDir, integrationKindDirs.module, starter.id);
-  const kept = (await pathExists(oldModule)) ? selfHostedModule(starter.id, config) : undefined;
+  const kept = (await pathExists(oldModule))
+    ? (RETIRED_MODULE_MANIFESTS[starter.id] ?? selfHostedModule(starter.id, config)?.manifest)
+    : undefined;
 
   if (kept !== undefined) {
     await writeFileAtomically(
       join(oldModule, profileLayout.integrationManifest),
-      jsonFileContent(kept.manifest),
+      jsonFileContent(kept),
     );
 
     return;
@@ -209,10 +242,11 @@ async function migrateProfile(profileDir: string): Promise<void> {
 
 /**
  * Profiles that list enabled built-ins in `profile.json` get those copies made self-describing:
- * each gets the starter's `integration.json`, Linear, Notion, Sentry, and Jira become bare
- * `mcp/<id>.json` servers (a self-hosted Sentry or Jira module stays a module), and the list is
- * dropped. Manifest keys the schema no longer accepts are removed. Runs before profiles load, and a
- * profile that fails to migrate is reported and left as it is.
+ * each gets the starter's `integration.json`, and copies of built-ins that are now MCP starters
+ * become bare `mcp/<id>.json` servers. A Slack or Devin module, or one for a self-hosted Sentry
+ * or Jira, stays a module with its own manifest. The list is dropped, and manifest keys the
+ * schema no longer accepts are removed. Runs before profiles load, and a profile that fails to
+ * migrate is reported and left as it is.
  */
 export async function migrateProfilesToStarters(profilesDir: string): Promise<void> {
   let entries;

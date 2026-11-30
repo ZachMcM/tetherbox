@@ -2,7 +2,7 @@ import type { IntegrationSecret } from "../../integration.ts";
 import type { OAuthPresetId } from "../../oauth.ts";
 
 export type StarterSetup =
-  | { kind: "mcp"; server: string }
+  | { kind: "mcp"; server: string; setupNote: string | null }
   | {
       kind: "integration";
       secrets: IntegrationSecret[];

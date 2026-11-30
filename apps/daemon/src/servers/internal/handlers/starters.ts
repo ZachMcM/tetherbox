@@ -13,7 +13,7 @@ import { requireProfile } from "../../app/handlers/require-profile.ts";
 
 function setupFor(starter: Starter, cliInstalls: CliInstallJobs): StarterSetup {
   if (starter.kind === "mcp") {
-    return { kind: "mcp", server: starter.id };
+    return { kind: "mcp", server: starter.id, setupNote: starter.setupNote ?? null };
   }
 
   return {
