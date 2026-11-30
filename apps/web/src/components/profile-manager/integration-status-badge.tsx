@@ -7,23 +7,16 @@ import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   isIntegrationConfigValid,
   type IntegrationReadiness,
-} from "../../../lib/integration-readiness.ts";
+} from "../../lib/integration-readiness.ts";
 
 export function integrationStatusBadge(
   integration: IntegrationSummary,
-  enabled: boolean,
   readiness: IntegrationReadiness | undefined,
   integrationConfig: IntegrationConfig,
   installStatus: CliInstallJobState["status"] | undefined,
 ) {
   if (readiness === undefined) {
     return null;
-  }
-
-  if (!enabled) {
-    return readiness.hasVmRequirements && readiness.isVmReady ? (
-      <StatusBadge status="success">Ready on VM</StatusBadge>
-    ) : null;
   }
 
   if (!readiness.isStatusLoaded) {

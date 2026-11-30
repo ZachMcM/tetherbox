@@ -14,38 +14,20 @@ import {
   type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
 
-function withoutProfileCredentials({
-  oauthPreset: _oauthPreset,
-  cli,
-  ...integration
-}: IntegrationSummary): IntegrationSummary {
-  return {
-    ...integration,
-    secrets: [],
-    ...(cli !== undefined ? { cli: { ...cli, hasAuth: false } } : {}),
-  };
-}
-
-/** Readiness for `integrations` in a profile, or in a profile not created yet. */
 export function useIntegrationSetupState({
   profileId,
   integrations,
 }: {
-  profileId: string | undefined;
+  profileId: string;
   integrations: readonly IntegrationSummary[];
 }) {
-  const hasProfile = profileId !== undefined;
-  const secretsQuery = useQuery({
-    ...secretListQueryOptions({ kind: "profile", profileId: profileId ?? "" }),
-    enabled: hasProfile,
-  });
+  const secretsQuery = useQuery(secretListQueryOptions({ kind: "profile", profileId }));
   const oauthPresetsQuery = useQuery({
     ...oauthPresetsQueryOptions,
     refetchOnWindowFocus: "always",
   });
   const oauthLoginsQuery = useQuery({
-    ...profileOAuthLoginsQueryOptions(profileId ?? ""),
-    enabled: hasProfile,
+    ...profileOAuthLoginsQueryOptions(profileId),
     refetchOnWindowFocus: "always",
   });
   const cliStatusQuery = useQuery({
@@ -65,7 +47,7 @@ export function useIntegrationSetupState({
     for (const integration of integrations) {
       map.set(
         integrationKey(integration),
-        getIntegrationReadiness(hasProfile ? integration : withoutProfileCredentials(integration), {
+        getIntegrationReadiness(integration, {
           secrets,
           oauthLogins,
           cliStatuses,
@@ -74,13 +56,9 @@ export function useIntegrationSetupState({
     }
 
     return map;
-  }, [integrations, hasProfile, secrets, oauthLogins, cliStatuses]);
+  }, [integrations, secrets, oauthLogins, cliStatuses]);
 
-  const statusQueries = [
-    cliStatusQuery,
-    oauthPresetsQuery,
-    ...(hasProfile ? [secretsQuery, oauthLoginsQuery] : []),
-  ];
+  const statusQueries = [cliStatusQuery, oauthPresetsQuery, secretsQuery, oauthLoginsQuery];
 
   return {
     oauthPresets,

@@ -1,7 +1,12 @@
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { LlmProvider, LlmProviderStatus, ModelSelection } from "@tetherbox/core/app";
+import type {
+  LlmProvider,
+  LlmProviderStatus,
+  ModelSelection,
+  ProfileId,
+} from "@tetherbox/core/app";
 import { ArrowLeftIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -26,6 +31,8 @@ import { LlmProviderAuthPanel } from "./auth-setup/llm-provider-auth-panel.tsx";
 import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
 import { CreateProfileForm } from "./create-profile-form.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
+import { ProfileManager } from "./profile-manager/profile-manager.tsx";
+import type { ManagerView } from "./profile-manager/views.ts";
 import { ProviderIcon } from "./provider-icons.tsx";
 
 function connectionLabel(provider: LlmProviderStatus): string {
@@ -36,6 +43,12 @@ function connectionLabel(provider: LlmProviderStatus): string {
   return provider.hasApiKey ? "api-key" : "oauth";
 }
 
+type OnboardingStep =
+  | { kind: "providers" }
+  | { kind: "model" }
+  | { kind: "profile" }
+  | { kind: "integrations"; profileId: ProfileId; view: ManagerView };
+
 function OnboardingPage({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-svh items-center justify-center bg-background p-4">{children}</div>
@@ -45,10 +58,9 @@ function OnboardingPage({ children }: { children: ReactNode }) {
 export function OnboardingScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [step, setStep] = useState<"providers" | "model" | "profile">("providers");
+  const [step, setStep] = useState<OnboardingStep>({ kind: "providers" });
   const [activeProviderId, setActiveProviderId] = useState<LlmProvider | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelSelection | null>(null);
-  const [createdProfileId, setCreatedProfileId] = useState<string | null>(null);
 
   const llmStatusQuery = useQuery(llmStatusQueryOptions);
   const secretsQuery = useQuery(secretsQueryOptions);
@@ -71,7 +83,7 @@ export function OnboardingScreen() {
   ]);
 
   const completeMutation = useMutation({
-    mutationFn: async (_profileId: string | null) =>
+    mutationFn: async (_profileId: ProfileId | null) =>
       unwrapJson(
         await appClient.settings.$patch({
           json:
@@ -103,50 +115,58 @@ export function OnboardingScreen() {
     </Button>
   );
 
-  if (createdProfileId !== null) {
+  if (step.kind === "integrations") {
     return (
       <OnboardingPage>
-        <Card className="w-full max-w-md">
+        <Card className="flex max-h-[90svh] w-full max-w-2xl flex-col">
           <CardHeader>
-            <CardTitle>Profile created</CardTitle>
+            <CardTitle>4. Add integrations</CardTitle>
             <CardDescription>
-              {completeMutation.error === null
-                ? "Finishing setup…"
-                : "Your profile was created, but setup could not be finished."}
+              Search for what this profile should use and set each one up as you go. You can add
+              more later from the profile manager or by asking the agent.
             </CardDescription>
           </CardHeader>
-          {completeMutation.error !== null && (
-            <>
-              <CardContent>
-                <FieldError>{completeMutation.error.message}</FieldError>
-              </CardContent>
-              <CardFooter className="justify-end border-t pt-4">
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={completeMutation.isPending}
-                  onClick={() => completeMutation.mutate(createdProfileId)}
-                >
-                  Retry
-                </Button>
-              </CardFooter>
-            </>
-          )}
+          <CardContent className="min-h-0 flex-1 overflow-y-auto">
+            <ProfileManager
+              profileId={step.profileId}
+              view={step.view}
+              variant={{ kind: "onboarding" }}
+              onViewChange={(view) => setStep({ ...step, view })}
+            />
+          </CardContent>
+          <CardFooter className="justify-end gap-2 border-t pt-4">
+            {completeMutation.error !== null && (
+              <FieldError className="mr-auto">{completeMutation.error.message}</FieldError>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              disabled={completeMutation.isPending}
+              onClick={() => completeMutation.mutate(step.profileId)}
+            >
+              {completeMutation.isPending ? "Finishing…" : "Finish"}
+            </Button>
+          </CardFooter>
         </Card>
       </OnboardingPage>
     );
   }
 
-  if (step === "profile") {
+  if (step.kind === "profile") {
     return (
       <OnboardingPage>
-        <Card className="max-h-[90svh] w-full max-w-2xl px-4">
+        <Card className="max-h-[90svh] w-full max-w-md px-4">
           <CreateProfileForm
             idPrefix="onboarding-profile"
             title="3. Create your first profile"
             secondaryAction={
               <>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setStep("model")}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setStep({ kind: "model" })}
+                >
                   <ArrowLeftIcon className="size-3.5" />
                   <span>Back</span>
                 </Button>
@@ -165,17 +185,16 @@ export function OnboardingScreen() {
             renderFooter={(actions) => (
               <CardFooter className="-mx-4 justify-end gap-2">{actions}</CardFooter>
             )}
-            onCreated={(profileId) => {
-              setCreatedProfileId(profileId);
-              completeMutation.mutate(profileId);
-            }}
+            onCreated={(profileId) =>
+              setStep({ kind: "integrations", profileId, view: { kind: "add" } })
+            }
           />
         </Card>
       </OnboardingPage>
     );
   }
 
-  if (step === "model") {
+  if (step.kind === "model") {
     return (
       <OnboardingPage>
         <Card className="w-full max-w-md">
@@ -198,7 +217,12 @@ export function OnboardingScreen() {
             )}
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t pt-4">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("providers")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setStep({ kind: "providers" })}
+            >
               <ArrowLeftIcon className="size-3.5" />
               <span>Back</span>
             </Button>
@@ -209,7 +233,7 @@ export function OnboardingScreen() {
               disabled={effectiveDefaultModel === null}
               onClick={() => {
                 setSelectedModel(effectiveDefaultModel);
-                setStep("profile");
+                setStep({ kind: "profile" });
               }}
             >
               Next: Create a profile
@@ -328,7 +352,7 @@ export function OnboardingScreen() {
             disabled={models.length === 0}
             onClick={() => {
               setActiveProviderId(null);
-              setStep("model");
+              setStep({ kind: "model" });
             }}
           >
             Next: Choose a default model

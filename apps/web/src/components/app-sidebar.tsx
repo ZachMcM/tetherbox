@@ -35,7 +35,7 @@ import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
 import { CommandPalette } from "./command-palette.tsx";
-import { CreateProfileDialog } from "./create-profile-dialog.tsx";
+import { useProfileDialog } from "./profile-manager/use-profile-dialog.ts";
 import {
   SessionFilterPopover,
   STATUS_FILTER_LABELS,
@@ -205,7 +205,7 @@ export function AppSidebar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { preferences, updatePreferences } = usePreferences();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [createOpen, setCreateOpen] = useState(false);
+  const profileDialog = useProfileDialog();
 
   const profilesQuery = useQuery(profilesQueryOptions);
   const sessionsQuery = useQuery(sessionsQueryOptions);
@@ -340,12 +340,7 @@ export function AppSidebar() {
         onOpenChange={setPaletteOpen}
         profiles={profiles}
         sessions={sessions}
-        onNewProfile={() => setCreateOpen(true)}
-      />
-      <CreateProfileDialog
-        open={createOpen}
-        onOpenChange={setCreateOpen}
-        onCreated={(profileId) => void navigate({ to: "/", search: { profile: profileId } })}
+        onNewProfile={profileDialog.openCreate}
       />
     </>
   );

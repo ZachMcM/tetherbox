@@ -12,6 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from "@tetherbox/ui/components/command";
+import { useProfileDialog } from "./profile-manager/use-profile-dialog.ts";
 import { SETTINGS_NAV, type SettingsTab } from "./settings/types.ts";
 import { useTheme } from "./theme-provider.tsx";
 
@@ -31,6 +32,7 @@ export function CommandPalette({
   onNewProfile: () => void;
 }) {
   const navigate = useNavigate();
+  const profileDialog = useProfileDialog();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -118,11 +120,11 @@ export function CommandPalette({
               </CommandItem>,
               <CommandItem
                 key={`${profile.id}-settings`}
-                value={`${profile.name} ${profile.id} profile settings`}
-                onSelect={() => run(() => openSettings(`profile:${profile.id}`))}
+                value={`manage ${profile.name} ${profile.id} profile settings`}
+                onSelect={() => run(() => profileDialog.openManager(profile.id))}
               >
                 <Buddy {...profile.buddy} size={20} />
-                <span>{profile.name} settings</span>
+                <span>Manage {profile.name}</span>
               </CommandItem>,
             ])}
           </CommandGroup>

@@ -1,0 +1,239 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import type {
+  IntegrationSummary,
+  ProfileDetail,
+  ProfileMcpServerSummary,
+} from "@tetherbox/core/app";
+import { Button } from "@tetherbox/ui/components/button";
+import { FieldError } from "@tetherbox/ui/components/field";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
+import { appClient, unwrapJson } from "../../lib/api.ts";
+import {
+  INTEGRATION_GROUPS,
+  integrationGroup,
+  integrationHasSetup,
+  integrationKey,
+  type IntegrationReadiness,
+} from "../../lib/integration-readiness.ts";
+import { getIntegrationSetupState } from "../../lib/integration-steps.ts";
+import { invalidateSecretQueries } from "../../lib/queries.ts";
+import { useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
+import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
+import { IntegrationIcon } from "../integration-icons.tsx";
+import { IntegrationBadges } from "../integration-setup/integration-badges.tsx";
+import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
+import { RemoveRowButton, SettingGroup, SettingRow } from "../settings/shared.tsx";
+import { integrationStatusBadge } from "./integration-status-badge.tsx";
+import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-wizard.tsx";
+import { useApplyProfileUpdate } from "./use-profile-update.ts";
+import type { ManagerView } from "./views.ts";
+
+export function IntegrationList({
+  profile,
+  onOpen,
+}: {
+  profile: ProfileDetail;
+  onOpen: (view: ManagerView) => void;
+}) {
+  const queryClient = useQueryClient();
+  const profileId = profile.id;
+  const applyUpdate = useApplyProfileUpdate(profileId);
+  const { readinessByKey, installRunner, statusError } = useIntegrationSetupState({
+    profileId,
+    integrations: profile.integrations,
+  });
+
+  const removeIntegrationMutation = useMutation({
+    mutationFn: async (integration: IntegrationSummary) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].integrations[":kind"][":name"].$delete({
+          param: { profileId, kind: integration.kind, name: integration.id },
+        }),
+      ),
+    onSuccess: applyUpdate,
+  });
+
+  const removeMcpMutation = useMutation({
+    mutationFn: async (entry: ProfileMcpServerSummary) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].mcp[":name"].$delete({
+          param: { profileId, name: entry.name },
+        }),
+      ),
+    onSuccess: (data) => {
+      invalidateSecretQueries(queryClient, { kind: "profile", profileId });
+      applyUpdate(data);
+    },
+  });
+
+  const removing = removeIntegrationMutation.isPending || removeMcpMutation.isPending;
+  const error = statusError ?? removeIntegrationMutation.error ?? removeMcpMutation.error ?? null;
+
+  if (profile.integrations.length === 0 && profile.mcpServers.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
+        Nothing added yet. Add an MCP server, CLI, module, or skill, or ask the agent to write one.
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      {profile.mcpServers.length > 0 && (
+        <SettingGroup title="MCP servers">
+          {profile.mcpServers.map((entry) => (
+            <McpServerListRow
+              key={entry.name}
+              profileId={profileId}
+              entry={entry}
+              removing={removing}
+              onOpen={() => onOpen({ kind: "mcp", name: entry.name })}
+              onRemove={() => removeMcpMutation.mutate(entry)}
+            />
+          ))}
+        </SettingGroup>
+      )}
+
+      {INTEGRATION_GROUPS.map(({ group, label }) => {
+        const rows = profile.integrations.filter(
+          (integration) => integrationGroup(integration) === group,
+        );
+
+        return (
+          rows.length > 0 && (
+            <SettingGroup key={group} title={label}>
+              {rows.map((integration) => (
+                <IntegrationListRow
+                  key={integrationKey(integration)}
+                  profile={profile}
+                  integration={integration}
+                  readiness={readinessByKey.get(integrationKey(integration))}
+                  installRunner={installRunner}
+                  removing={removing}
+                  onOpen={() =>
+                    onOpen({
+                      kind: "integration",
+                      integrationKind: integration.kind,
+                      id: integration.id,
+                    })
+                  }
+                  onRemove={() => removeIntegrationMutation.mutate(integration)}
+                />
+              ))}
+            </SettingGroup>
+          )
+        );
+      })}
+
+      {error !== null && <FieldError>{error.message}</FieldError>}
+    </div>
+  );
+}
+
+function IntegrationListRow({
+  profile,
+  integration,
+  readiness,
+  installRunner,
+  removing,
+  onOpen,
+  onRemove,
+}: {
+  profile: ProfileDetail;
+  integration: IntegrationSummary;
+  readiness: IntegrationReadiness | undefined;
+  installRunner: CliInstallRunner;
+  removing: boolean;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const integrationConfig = profile.config.integrationConfig;
+  const cliId = readiness?.cliEntry?.integrationId;
+  const installStatus =
+    cliId === undefined
+      ? undefined
+      : isCliInstalling(installRunner, cliId)
+        ? "running"
+        : installRunner.jobs[cliId]?.status;
+  const setupState = getIntegrationSetupState({
+    integration,
+    added: true,
+    readiness,
+    integrationConfig,
+  });
+
+  return (
+    <SettingRow
+      leading={<IntegrationIcon integration={integration} />}
+      title={
+        <span className="flex items-center gap-2">
+          {integration.name}
+          <IntegrationBadges integration={integration} />
+        </span>
+      }
+      control={
+        <div className="flex items-center gap-2">
+          {integrationStatusBadge(integration, readiness, integrationConfig, installStatus)}
+          {integrationHasSetup(integration) && (
+            <Button
+              type="button"
+              variant={setupState.kind === "in-progress" ? "outline" : "ghost"}
+              size="xs"
+              onClick={onOpen}
+            >
+              {setupState.kind === "in-progress" ? "Finish setup" : "Manage"}
+            </Button>
+          )}
+          <RemoveRowButton
+            label={`Remove ${integration.name} from profile`}
+            disabled={removing}
+            onClick={onRemove}
+          />
+        </div>
+      }
+    />
+  );
+}
+
+function McpServerListRow({
+  profileId,
+  entry,
+  removing,
+  onOpen,
+  onRemove,
+}: {
+  profileId: string;
+  entry: ProfileMcpServerSummary;
+  removing: boolean;
+  onOpen: () => void;
+  onRemove: () => void;
+}) {
+  const starter = useMcpStarters().find((candidate) => candidate.id === entry.name);
+  const { loaded, connected } = useMcpConnection(profileId, entry.name, entry.server);
+
+  return (
+    <SettingRow
+      leading={<McpServerIcon starter={starter} />}
+      title={entry.name}
+      description={mcpServerDetail(entry.server)}
+      control={
+        <div className="flex items-center gap-2">
+          {connected ? (
+            <StatusBadge status="success">Connected</StatusBadge>
+          ) : (
+            loaded && <StatusBadge status="attention">Not connected</StatusBadge>
+          )}
+          <Button
+            type="button"
+            variant={loaded && !connected ? "outline" : "ghost"}
+            size="xs"
+            onClick={onOpen}
+          >
+            {loaded && !connected ? "Connect" : "Manage"}
+          </Button>
+          <RemoveRowButton label={`Remove ${entry.name}`} disabled={removing} onClick={onRemove} />
+        </div>
+      }
+    />
+  );
+}

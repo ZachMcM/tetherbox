@@ -5,8 +5,7 @@ export type SettingsTab =
   | "secrets"
   | "tools"
   | "profiles"
-  | "archived"
-  | `profile:${string}`;
+  | "archived";
 
 export const SETTINGS_NAV = [
   { tab: "general", label: "General" },
@@ -23,15 +22,5 @@ export function parseSettingsTab(value: unknown): SettingsTab | undefined {
     return undefined;
   }
 
-  const staticTab = SETTINGS_NAV.find((item) => item.tab === value)?.tab;
-
-  if (staticTab !== undefined) {
-    return staticTab;
-  }
-
-  if (value.startsWith("profile:") && value.length > "profile:".length) {
-    return `profile:${value.slice("profile:".length)}`;
-  }
-
-  return undefined;
+  return SETTINGS_NAV.find((item) => item.tab === value)?.tab;
 }
