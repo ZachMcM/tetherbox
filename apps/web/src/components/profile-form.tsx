@@ -1,6 +1,11 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { defaultBuddy, type Buddy as BuddyValue, type ProfileId } from "@tetherbox/core/app";
+import {
+  defaultBuddy,
+  type Buddy as BuddyValue,
+  type ProfileDetail,
+  type ProfileId,
+} from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
@@ -8,42 +13,58 @@ import { appClient, unwrapJson } from "../lib/api.ts";
 import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
 import { useApplyProfileUpdate } from "./profile-manager/use-profile-update.ts";
 
-export function CreateProfileForm({
+type ProfileFormMode = { kind: "create" } | { kind: "edit"; profile: ProfileDetail };
+
+export function ProfileForm({
   idPrefix,
   title,
+  mode,
   secondaryAction,
   renderHeader,
   renderFooter,
-  onCreated,
+  onSaved,
 }: {
   idPrefix: string;
   title: string;
+  mode: ProfileFormMode;
   secondaryAction: ReactNode;
   renderHeader: (heading: { title: string; description: string }) => ReactNode;
   renderFooter: (actions: ReactNode) => ReactNode;
-  onCreated: (profileId: ProfileId) => void;
+  onSaved: (profileId: ProfileId) => void;
 }) {
   const applyUpdate = useApplyProfileUpdate();
-  const [id, setId] = useState("");
-  const [name, setName] = useState("");
-  const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(null);
+  const editing = mode.kind === "edit" ? mode.profile : undefined;
+  const [id, setId] = useState(editing?.id ?? "");
+  const [name, setName] = useState(editing?.name ?? "");
+  const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(editing?.buddy ?? null);
   const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "profile");
 
   const mutation = useMutation({
     mutationFn: async () => {
       const trimmedId = id.trim();
+      const displayName = name.trim() || trimmedId;
 
       return unwrapJson(
-        await appClient.profiles.$post({
-          json: { id: trimmedId.toLowerCase(), name: name.trim() || trimmedId, buddy },
-        }),
+        editing === undefined
+          ? await appClient.profiles.$post({
+              json: { id: trimmedId.toLowerCase(), name: displayName, buddy },
+            })
+          : await appClient.profiles[":profileId"].$patch({
+              param: { profileId: editing.id },
+              json: { name: displayName, buddy },
+            }),
       );
     },
     onSuccess: (data) => {
       applyUpdate(data);
-      onCreated(data.profile.id);
+      onSaved(data.profile.id);
     },
   });
+
+  const submitLabel =
+    editing === undefined
+      ? { idle: "Create and add integrations", pending: "Creating…" }
+      : { idle: "Save and add integrations", pending: "Saving…" };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -55,7 +76,9 @@ export function CreateProfileForm({
       {renderHeader({
         title,
         description:
-          "Creates a git-backed profile directory. You add MCP servers, CLIs, modules, and skills next.",
+          editing === undefined
+            ? "Creates a git-backed profile directory. You add MCP servers, CLIs, modules, and skills next."
+            : "Change how this profile looks. Its ID is fixed once the profile exists.",
       })}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <fieldset disabled={mutation.isPending} className="min-w-0 space-y-4 pb-4">
@@ -71,7 +94,8 @@ export function CreateProfileForm({
                   onChange={(event) => setId(event.target.value)}
                   pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,62}"
                   title="Letters, numbers, and hyphens"
-                  autoFocus
+                  autoFocus={editing === undefined}
+                  disabled={editing !== undefined}
                   required
                 />
               </Field>
@@ -93,7 +117,7 @@ export function CreateProfileForm({
           <>
             {secondaryAction}
             <Button type="submit" disabled={mutation.isPending || id.trim() === ""}>
-              {mutation.isPending ? "Creating…" : "Create and add integrations"}
+              {mutation.isPending ? submitLabel.pending : submitLabel.idle}
             </Button>
           </>,
         )}

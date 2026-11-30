@@ -112,11 +112,11 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
       retry: 2,
     });
 
-    if (!settings.onboardingCompleted && location.pathname !== "/onboarding") {
+    if (settings.onboarding.step !== "completed" && location.pathname !== "/onboarding") {
       throw redirect({ to: "/onboarding" });
     }
 
-    if (settings.onboardingCompleted && location.pathname === "/onboarding") {
+    if (settings.onboarding.step === "completed" && location.pathname === "/onboarding") {
       throw redirect({ to: "/" });
     }
   },

@@ -95,16 +95,28 @@ export const updateSessionInputSchema = z.object({
 });
 export type UpdateSessionInput = z.infer<typeof updateSessionInputSchema>;
 
+export const onboardingStateSchema = z.discriminatedUnion("step", [
+  z.object({
+    step: z.enum(["providers", "model", "profile"]),
+    profileId: profileIdSchema.nullable(),
+  }),
+  z.object({ step: z.literal("integrations"), profileId: profileIdSchema }),
+  z.object({ step: z.literal("completed") }),
+]);
+export type OnboardingState = z.infer<typeof onboardingStateSchema>;
+
+export const initialOnboardingState: OnboardingState = { step: "providers", profileId: null };
+
 export const appSettingsSchema = z.object({
   defaultModel: modelSelectionSchema.nullable(),
-  onboardingCompleted: z.boolean(),
+  onboarding: onboardingStateSchema,
   timezone: timezoneSchema.nullable(),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
 export const updateAppSettingsInputSchema = z.object({
   defaultModel: modelSelectionSchema.nullable().optional(),
-  onboardingCompleted: z.boolean().optional(),
+  onboarding: onboardingStateSchema.optional(),
   timezone: timezoneSchema.optional(),
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;

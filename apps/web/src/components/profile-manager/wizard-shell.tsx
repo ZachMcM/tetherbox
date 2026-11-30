@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import { ArrowLeftIcon, CheckIcon } from "lucide-react";
+import { createContext, use, useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { cn } from "@tetherbox/ui/lib/utils";
 
 interface WizardStepPill {
@@ -32,15 +33,7 @@ export function stepPillSelect<K>({
   return done ? () => setSelected(key) : undefined;
 }
 
-export function WizardShell({
-  icon,
-  title,
-  description,
-  steps = [],
-  onBack,
-  footer,
-  children,
-}: {
+export interface WizardShellProps {
   icon: ReactNode;
   title: string;
   description?: string | undefined;
@@ -48,7 +41,27 @@ export function WizardShell({
   onBack: () => void;
   footer?: ReactNode;
   children: ReactNode;
-}) {
+}
+
+const WizardLayoutContext = createContext<ComponentType<WizardShellProps>>(InlineWizardLayout);
+
+export const WizardLayoutProvider = WizardLayoutContext.Provider;
+
+export function WizardShell(props: WizardShellProps) {
+  const Layout = use(WizardLayoutContext);
+
+  return <Layout {...props} />;
+}
+
+function InlineWizardLayout({
+  icon,
+  title,
+  description,
+  steps = [],
+  onBack,
+  footer,
+  children,
+}: WizardShellProps) {
   return (
     <div className="space-y-5">
       <div className="space-y-3">
@@ -71,33 +84,7 @@ export function WizardShell({
         )}
       </div>
 
-      {steps.length > 0 && (
-        <ol className="flex flex-wrap gap-1.5">
-          {steps.map((step, index) => (
-            <li key={step.key}>
-              <button
-                type="button"
-                disabled={step.onSelect === undefined}
-                onClick={step.onSelect}
-                aria-current={step.active ? "step" : undefined}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors enabled:cursor-pointer enabled:hover:bg-muted/60",
-                  step.active
-                    ? "border-primary/40 bg-primary/5 font-medium text-foreground"
-                    : "border-border text-muted-foreground",
-                )}
-              >
-                {step.done ? (
-                  <CheckIcon className="size-3 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <span className="tabular-nums">{index + 1}</span>
-                )}
-                <span>{step.label}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+      <WizardStepPills steps={steps} />
 
       <div className="space-y-4">{children}</div>
 
@@ -106,6 +93,49 @@ export function WizardShell({
       )}
     </div>
   );
+}
+
+export function WizardStepPills({ steps }: { steps: readonly WizardStepPill[] }) {
+  if (steps.length < 2) {
+    return null;
+  }
+
+  return (
+    <ol className="flex flex-wrap gap-1.5">
+      {steps.map((step) => (
+        <li key={step.key}>
+          <button
+            type="button"
+            disabled={step.active || step.onSelect === undefined}
+            onClick={step.onSelect}
+            aria-current={step.active ? "step" : undefined}
+            className={cn(
+              "rounded-4xl outline-none transition-opacity enabled:cursor-pointer focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              !step.active && "opacity-60 enabled:hover:opacity-100",
+            )}
+          >
+            <StatusBadge status={step.done ? "success" : "attention"}>{step.label}</StatusBadge>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function setupToastId(key: string): string {
+  return `integration-setup:${key}`;
+}
+
+export function useSetupCompletion(complete: boolean | undefined, onComplete: () => void) {
+  const previous = useRef(complete);
+
+  useEffect(() => {
+    if (complete === true && previous.current === false) {
+      onComplete();
+    }
+
+    previous.current = complete;
+  }, [complete, onComplete]);
 }
 
 export function CenteredSpinner() {

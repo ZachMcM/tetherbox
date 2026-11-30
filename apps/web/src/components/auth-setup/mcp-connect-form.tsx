@@ -5,6 +5,8 @@ import {
   mcpSecretKey,
   type EntryName,
   type McpServer,
+  type ProfileMcpServerSummary,
+  type SecretKey,
   type SecretListEntry,
   type VmSecretBinding,
 } from "@tetherbox/core/app";
@@ -12,7 +14,7 @@ import { LinkIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { appClient, unwrapJson } from "../../lib/api.ts";
+import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
 import {
@@ -356,4 +358,24 @@ function McpCredentialForm({
       <McpOAuthSignIn profileId={profileId} name={name} server={server} />
     </div>
   );
+}
+
+export function useMcpDisconnect(
+  profileId: string,
+  entry: ProfileMcpServerSummary,
+  secretKey: SecretKey,
+) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async () =>
+      entry.server.auth.kind === "api-key"
+        ? deleteSecret({ kind: "profile", profileId }, secretKey)
+        : expectOk(
+            await appClient.profiles[":profileId"].oauth[":target"].$delete({
+              param: { profileId, target: secretKey },
+            }),
+          ),
+    onSuccess: () => invalidateSecretQueries(queryClient, { kind: "profile", profileId }),
+  });
 }

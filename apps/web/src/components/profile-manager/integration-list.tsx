@@ -8,6 +8,7 @@ import type {
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
+import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import {
   INTEGRATION_GROUPS,
@@ -18,7 +19,7 @@ import {
 } from "../../lib/integration-readiness.ts";
 import { getIntegrationSetupState } from "../../lib/integration-steps.ts";
 import { invalidateSecretQueries } from "../../lib/queries.ts";
-import { useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
+import { useMcpConnection, useMcpDisconnect } from "../auth-setup/mcp-connect-form.tsx";
 import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationBadges } from "../integration-setup/integration-badges.tsx";
@@ -27,7 +28,7 @@ import { RemoveRowButton, SettingGroup, SettingRow } from "../settings/shared.ts
 import { integrationStatusBadge } from "./integration-status-badge.tsx";
 import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import type { ManagerView } from "./views.ts";
+import type { IntegrationFocus, ManagerView } from "./views.ts";
 
 export function IntegrationList({
   profile,
@@ -111,11 +112,12 @@ export function IntegrationList({
                   readiness={readinessByKey.get(integrationKey(integration))}
                   installRunner={installRunner}
                   removing={removing}
-                  onOpen={() =>
+                  onOpen={(focus) =>
                     onOpen({
                       kind: "integration",
                       integrationKind: integration.kind,
                       id: integration.id,
+                      ...(focus !== undefined && { focus }),
                     })
                   }
                   onRemove={() => removeIntegrationMutation.mutate(integration)}
@@ -145,7 +147,7 @@ function IntegrationListRow({
   readiness: IntegrationReadiness | undefined;
   installRunner: CliInstallRunner;
   removing: boolean;
-  onOpen: () => void;
+  onOpen: (focus?: IntegrationFocus) => void;
   onRemove: () => void;
 }) {
   const cliId = readiness?.cliEntry?.integrationId;
@@ -174,14 +176,19 @@ function IntegrationListRow({
       control={
         <div className="flex items-center gap-2">
           {integrationStatusBadge(integration, readiness, integrationConfig, installStatus)}
-          {integrationHasSetup(integration) && (
-            <Button
-              type="button"
-              variant={setupState.kind === "in-progress" ? "outline" : "ghost"}
-              size="xs"
-              onClick={onOpen}
-            >
-              {setupState.kind === "in-progress" ? "Finish setup" : "Manage"}
+          {setupState.kind === "in-progress" && integrationHasSetup(integration) && (
+            <Button type="button" variant="outline" size="xs" onClick={() => onOpen()}>
+              Finish setup
+            </Button>
+          )}
+          {setupState.kind === "ready" && integration.configFields.length > 0 && (
+            <Button type="button" variant="ghost" size="xs" onClick={() => onOpen("settings")}>
+              Settings
+            </Button>
+          )}
+          {setupState.kind === "ready" && integration.cli?.hasAuth === true && (
+            <Button type="button" variant="ghost" size="xs" onClick={() => onOpen("sign-in")}>
+              Reconnect
             </Button>
           )}
           <RemoveRowButton
@@ -209,7 +216,8 @@ function McpServerListRow({
   onRemove: () => void;
 }) {
   const starter = useMcpStarters().find((candidate) => candidate.id === entry.name);
-  const { loaded, connected } = useMcpConnection(profileId, entry.name, entry.server);
+  const { loaded, connected, secretKey } = useMcpConnection(profileId, entry.name, entry.server);
+  const disconnectMutation = useMcpDisconnect(profileId, entry, secretKey);
 
   return (
     <SettingRow
@@ -223,14 +231,32 @@ function McpServerListRow({
           ) : (
             loaded && <StatusBadge status="attention">Not connected</StatusBadge>
           )}
-          <Button
-            type="button"
-            variant={loaded && !connected ? "outline" : "ghost"}
-            size="xs"
-            onClick={onOpen}
-          >
-            {loaded && !connected ? "Connect" : "Manage"}
-          </Button>
+          {connected ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              disabled={disconnectMutation.isPending}
+              onClick={() =>
+                disconnectMutation.mutate(undefined, {
+                  onError: (error) =>
+                    toast.add({
+                      type: "error",
+                      title: `Couldn't disconnect ${starter?.name ?? entry.name}`,
+                      description: error.message,
+                    }),
+                })
+              }
+            >
+              Disconnect
+            </Button>
+          ) : (
+            loaded && (
+              <Button type="button" variant="outline" size="xs" onClick={onOpen}>
+                Connect
+              </Button>
+            )
+          )}
           <RemoveRowButton label={`Remove ${entry.name}`} disabled={removing} onClick={onRemove} />
         </div>
       }

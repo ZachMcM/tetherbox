@@ -65,7 +65,15 @@ const SCHEMA = `
   );
 `;
 
-const MIGRATIONS: readonly string[] = [SCHEMA];
+const MIGRATIONS: readonly string[] = [
+  SCHEMA,
+  `
+    INSERT INTO app_settings (key, value_json, updated_at)
+      SELECT 'onboarding', '{"step":"completed"}', updated_at FROM app_settings
+      WHERE key = 'onboarding_completed' AND value_json = 'true';
+    DELETE FROM app_settings WHERE key = 'onboarding_completed';
+  `,
+];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */
 export function migrateSchema(db: DatabaseSync): void {

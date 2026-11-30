@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import {
   entryNameSchema,
   MCP_STARTER_URL_KEY,
@@ -16,14 +16,19 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
-import { addStarter, deleteSecret, invalidateSecretQueries } from "../../lib/queries.ts";
+import { toast } from "@tetherbox/ui/components/toast";
+import { appClient, unwrapJson } from "../../lib/api.ts";
+import { addStarter } from "../../lib/queries.ts";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
-import { McpConnectForm, useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
+import {
+  McpConnectForm,
+  useMcpConnection,
+  useMcpDisconnect,
+} from "../auth-setup/mcp-connect-form.tsx";
 import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.tsx";
 import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { stepPillSelect, WizardShell } from "./wizard-shell.tsx";
+import { setupToastId, stepPillSelect, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
 
 type McpWizardStep = "add" | "connect";
 
@@ -38,16 +43,27 @@ export function McpServerWizard({
   name,
   onBack,
   onAddAnother,
+  onComplete,
 }: {
   profile: ProfileDetail;
   name: EntryName;
   onBack: () => void;
   onAddAnother: () => void;
+  onComplete?: (() => void) | undefined;
 }) {
   const starter = useMcpStarters().find((entry) => entry.id === name);
   const entry = profile.mcpServers.find((server) => server.name === name);
   const connection = useMcpConnection(profile.id, name, entry?.server);
   const [selectedKey, setSelectedKey] = useState<McpWizardStep | null>(null);
+
+  useSetupCompletion(connection.loaded ? connection.connected : undefined, () => {
+    toast.add({
+      id: setupToastId(name),
+      type: "success",
+      title: `Connected ${starter?.name ?? name}`,
+    });
+    onComplete?.();
+  });
 
   if (entry === undefined && starter === undefined) {
     return (
@@ -232,18 +248,7 @@ function McpConnectedStep({
   entry: ProfileMcpServerSummary;
   secretKey: SecretKey;
 }) {
-  const queryClient = useQueryClient();
-  const disconnectMutation = useMutation({
-    mutationFn: async () =>
-      entry.server.auth.kind === "api-key"
-        ? deleteSecret({ kind: "profile", profileId }, secretKey)
-        : expectOk(
-            await appClient.profiles[":profileId"].oauth[":target"].$delete({
-              param: { profileId, target: secretKey },
-            }),
-          ),
-    onSuccess: () => invalidateSecretQueries(queryClient, { kind: "profile", profileId }),
-  });
+  const disconnectMutation = useMcpDisconnect(profileId, entry, secretKey);
 
   return (
     <div className="space-y-2.5">

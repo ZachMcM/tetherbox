@@ -12,10 +12,18 @@ import {
   type SecretKey,
 } from "@tetherbox/core/app";
 
+export type IntegrationFocus = "settings" | "sign-in";
+
+const INTEGRATION_FOCUSES: readonly IntegrationFocus[] = ["settings", "sign-in"];
+
+function parseIntegrationFocus(raw: string | undefined): IntegrationFocus | undefined {
+  return INTEGRATION_FOCUSES.find((focus) => focus === raw);
+}
+
 export type ManagerView =
   | { kind: "home" }
   | { kind: "add" }
-  | { kind: "integration"; integrationKind: IntegrationKind; id: string }
+  | { kind: "integration"; integrationKind: IntegrationKind; id: string; focus?: IntegrationFocus }
   | { kind: "mcp"; name: EntryName }
   | { kind: "custom-mcp" }
   | { kind: "new-secret" }
@@ -44,7 +52,9 @@ function viewSegments(view: ManagerView): string[] {
     case "custom-oauth":
       return [view.kind];
     case "integration":
-      return [view.kind, view.integrationKind, view.id];
+      return view.focus === undefined
+        ? [view.kind, view.integrationKind, view.id]
+        : [view.kind, view.integrationKind, view.id, view.focus];
     case "mcp":
       return [view.kind, view.name];
     case "edit-secret":
@@ -60,7 +70,7 @@ function viewSegments(view: ManagerView): string[] {
 }
 
 function parseView(segments: readonly string[]): ManagerView | undefined {
-  const [kind, first, second] = segments;
+  const [kind, first, second, third] = segments;
 
   switch (kind) {
     case undefined:
@@ -73,9 +83,18 @@ function parseView(segments: readonly string[]): ManagerView | undefined {
     case "integration": {
       const integrationKind = integrationKindSchema.safeParse(first);
       const id = integrationIdSchema.safeParse(second);
+      const focus = parseIntegrationFocus(third);
 
-      return integrationKind.success && id.success && segments.length === 3
-        ? { kind, integrationKind: integrationKind.data, id: id.data }
+      if (!integrationKind.success || !id.success) {
+        return undefined;
+      }
+
+      if (segments.length === 3) {
+        return { kind, integrationKind: integrationKind.data, id: id.data };
+      }
+
+      return segments.length === 4 && focus !== undefined
+        ? { kind, integrationKind: integrationKind.data, id: id.data, focus }
         : undefined;
     }
     case "mcp": {

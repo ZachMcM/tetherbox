@@ -7,7 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@tetherbox/ui/components/dialog";
-import { CreateProfileForm } from "../create-profile-form.tsx";
+import { ProfileForm } from "../profile-form.tsx";
 import { ProfileManager } from "./profile-manager.tsx";
 import { useProfileDialog } from "./use-profile-dialog.ts";
 import type { ProfileDialogTarget } from "./views.ts";
@@ -26,9 +26,10 @@ export function ProfileDialog({ target }: { target: ProfileDialogTarget | undefi
     >
       {target?.kind === "create" && (
         <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-md">
-          <CreateProfileForm
+          <ProfileForm
             idPrefix="create-profile"
             title="New profile"
+            mode={{ kind: "create" }}
             secondaryAction={
               <Button type="button" variant="outline" onClick={profileDialog.close}>
                 Cancel
@@ -41,7 +42,7 @@ export function ProfileDialog({ target }: { target: ProfileDialogTarget | undefi
               </DialogHeader>
             )}
             renderFooter={(actions) => <DialogFooter>{actions}</DialogFooter>}
-            onCreated={profileDialog.showCreatedProfile}
+            onSaved={profileDialog.showCreatedProfile}
           />
         </DialogContent>
       )}

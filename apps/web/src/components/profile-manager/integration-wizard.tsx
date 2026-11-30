@@ -32,7 +32,14 @@ import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { CenteredSpinner, stepPillSelect, WizardShell } from "./wizard-shell.tsx";
+import type { IntegrationFocus } from "./views.ts";
+import {
+  CenteredSpinner,
+  setupToastId,
+  stepPillSelect,
+  useSetupCompletion,
+  WizardShell,
+} from "./wizard-shell.tsx";
 
 function findIntegration(
   integrations: readonly IntegrationSummary[],
@@ -68,18 +75,27 @@ function stepLabel(
   }
 }
 
+const FOCUSED_STEP_KEY: Record<IntegrationFocus, string> = {
+  settings: setupStepKey({ kind: "config" }),
+  "sign-in": setupStepKey({ kind: "cli-auth" }),
+};
+
 export function IntegrationWizard({
   profile,
   integrationKind,
   id,
+  focus,
   onBack,
   onAddAnother,
+  onComplete,
 }: {
   profile: ProfileDetail;
   integrationKind: IntegrationKind;
   id: string;
+  focus?: IntegrationFocus | undefined;
   onBack: () => void;
   onAddAnother: () => void;
+  onComplete?: (() => void) | undefined;
 }) {
   const startersQuery = useQuery(startersQueryOptions);
   const addedIntegration = findIntegration(profile.integrations, integrationKind, id);
@@ -93,9 +109,37 @@ export function IntegrationWizard({
     profileId: profile.id,
     integrations: integration === undefined ? [] : [integration],
   });
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(
+    focus === undefined ? null : FOCUSED_STEP_KEY[focus],
+  );
+  const readiness =
+    integration === undefined ? undefined : setup.readinessByKey.get(integrationKey(integration));
+  const state =
+    integration === undefined
+      ? undefined
+      : getIntegrationSetupState({
+          integration,
+          added: addedIntegration !== undefined,
+          readiness,
+          integrationConfig: profile.config.integrationConfig,
+        });
 
-  if (integration === undefined) {
+  const setupComplete =
+    state === undefined || state.kind === "loading" ? undefined : state.kind === "ready";
+
+  useSetupCompletion(setupComplete, () => {
+    if (integration !== undefined) {
+      toast.add({
+        id: setupToastId(integrationKey(integration)),
+        type: "success",
+        title: `${integration.name} is ready`,
+      });
+    }
+
+    onComplete?.();
+  });
+
+  if (integration === undefined || state === undefined) {
     return (
       <WizardShell icon={null} title="Integration not found" onBack={onBack}>
         {startersQuery.isPending ? (
@@ -110,13 +154,6 @@ export function IntegrationWizard({
   }
 
   const added = addedIntegration !== undefined;
-  const readiness = setup.readinessByKey.get(integrationKey(integration));
-  const state = getIntegrationSetupState({
-    integration,
-    added,
-    readiness,
-    integrationConfig: profile.config.integrationConfig,
-  });
   const steps = state.kind === "loading" ? [] : state.steps;
   const selected = steps.find((entry) => setupStepKey(entry.step) === selectedKey);
   const shown =
@@ -188,7 +225,13 @@ export function IntegrationWizard({
           oauthPresets={setup.oauthPresets}
           oauthLogins={setup.oauthLogins}
           installRunner={setup.installRunner}
-          onSaved={() => setSelectedKey(null)}
+          onSaved={() => {
+            if (state.kind === "ready") {
+              onBack();
+            } else {
+              setSelectedKey(null);
+            }
+          }}
         />
       )}
     </WizardShell>
@@ -310,6 +353,7 @@ function IntegrationConfigStep({
     onSuccess: (data) => {
       applyUpdate(data);
       toast.add({
+        id: setupToastId(integrationKey(integration)),
         type: "success",
         title: added ? `Updated ${integration.name} settings` : `Added ${integration.name}`,
       });

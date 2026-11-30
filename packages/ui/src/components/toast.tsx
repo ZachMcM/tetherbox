@@ -5,7 +5,7 @@ import { Toast as ToastPrimitive } from "@base-ui/react/toast"
 import { cn } from "cn"
 
 import { Button } from "@tetherbox/ui/components/button"
-import { XIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { XIcon, CheckCircle2Icon, InfoIcon, TriangleAlertIcon, AlertCircleIcon, Loader2Icon } from "lucide-react"
 
 const toast = ToastPrimitive.createToastManager()
 
@@ -137,7 +137,10 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
   if (type === "success") {
     icon = (
-      <CircleCheckIcon aria-hidden="true" />
+      <CheckCircle2Icon
+        className="text-emerald-600 dark:text-emerald-400"
+        aria-hidden="true"
+      />
     )
   }
 
@@ -155,7 +158,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
 
   if (type === "error") {
     icon = (
-      <OctagonXIcon className="text-destructive" aria-hidden="true" />
+      <AlertCircleIcon className="text-destructive" aria-hidden="true" />
     )
   }
 

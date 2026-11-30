@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ProfileDetail, SecretKey } from "@tetherbox/core/app";
 import { AlertCircleIcon, PlusIcon } from "lucide-react";
@@ -22,18 +23,22 @@ import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import { HOME_VIEW, type ManagerView } from "./views.ts";
 import { CenteredSpinner } from "./wizard-shell.tsx";
 
-type ProfileManagerVariant = { kind: "dialog"; onDeleted: () => void } | { kind: "onboarding" };
+type ProfileManagerVariant =
+  | { kind: "dialog"; onDeleted: () => void }
+  | { kind: "onboarding"; renderHome: (profile: ProfileDetail) => ReactNode };
 
 export function ProfileManager({
   profileId,
   view,
   variant,
   onViewChange,
+  onComplete,
 }: {
   profileId: string;
   view: ManagerView;
   variant: ProfileManagerVariant;
   onViewChange: (view: ManagerView) => void;
+  onComplete?: () => void;
 }) {
   const profileQuery = useQuery(profileDetailQueryOptions(profileId));
   const profile = profileQuery.data?.profile;
@@ -58,19 +63,21 @@ export function ProfileManager({
       return variant.kind === "dialog" ? (
         <ManagerHome profile={profile} onOpen={onViewChange} onDeleted={variant.onDeleted} />
       ) : (
-        <IntegrationsSection profile={profile} onOpen={onViewChange} />
+        variant.renderHome(profile)
       );
     case "add":
       return <AddView profile={profile} onOpen={onViewChange} onBack={goHome} />;
     case "integration":
       return (
         <IntegrationWizard
-          key={`${view.integrationKind}/${view.id}`}
+          key={`${view.integrationKind}/${view.id}/${view.focus ?? ""}`}
           profile={profile}
           integrationKind={view.integrationKind}
           id={view.id}
+          focus={view.focus}
           onBack={goHome}
           onAddAnother={goAdd}
+          onComplete={onComplete}
         />
       );
     case "mcp":
@@ -81,6 +88,7 @@ export function ProfileManager({
           name={view.name}
           onBack={goHome}
           onAddAnother={goAdd}
+          onComplete={onComplete}
         />
       );
     case "custom-mcp":

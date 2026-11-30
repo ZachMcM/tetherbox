@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import type {
   LlmProvider,
   LlmProviderStatus,
   ModelSelection,
-  ProfileId,
+  OnboardingState,
 } from "@tetherbox/core/app";
 import { ArrowLeftIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
@@ -20,19 +20,20 @@ import {
 } from "@tetherbox/ui/components/card";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { appClient, queryKeys, unwrapJson } from "../lib/api.ts";
+import { ApiError, appClient, queryKeys, unwrapJson } from "../lib/api.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
   llmStatusQueryOptions,
+  profileDetailQueryOptions,
   secretsQueryOptions,
 } from "../lib/queries.ts";
 import { LlmProviderAuthPanel } from "./auth-setup/llm-provider-auth-panel.tsx";
 import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
-import { CreateProfileForm } from "./create-profile-form.tsx";
+import { ProfileForm } from "./profile-form.tsx";
+import { CenteredSpinner } from "./profile-manager/wizard-shell.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
-import { ProfileManager } from "./profile-manager/profile-manager.tsx";
-import { type ManagerView } from "./profile-manager/views.ts";
+import { OnboardingIntegrationsStep } from "./onboarding-integrations-step.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
 
 function connectionLabel(provider: LlmProviderStatus): string {
@@ -43,27 +44,35 @@ function connectionLabel(provider: LlmProviderStatus): string {
   return provider.hasApiKey ? "api-key" : "oauth";
 }
 
-type OnboardingStep = "providers" | "model" | "profile";
-
 function OnboardingPage({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-svh items-center justify-center bg-background p-4">{children}</div>
   );
 }
 
+function isMissingProfileError(error: Error | null): boolean {
+  return error instanceof ApiError && error.status === 404;
+}
+
 export function OnboardingScreen() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const createdProfileId = useSearch({ from: "/onboarding", select: (search) => search.profile });
-  const [step, setStep] = useState<OnboardingStep>("providers");
-  const [managerView, setManagerView] = useState<ManagerView>({ kind: "add" });
   const [activeProviderId, setActiveProviderId] = useState<LlmProvider | null>(null);
   const [selectedModel, setSelectedModel] = useState<ModelSelection | null>(null);
 
   const llmStatusQuery = useQuery(llmStatusQueryOptions);
   const secretsQuery = useQuery(secretsQueryOptions);
   const llmModelsQuery = useQuery(llmModelsQueryOptions);
-  const settingsQuery = useQuery(appSettingsQueryOptions);
+  const { data: settings } = useSuspenseQuery(appSettingsQueryOptions);
+
+  const { onboarding } = settings;
+  const profileId = onboarding.step === "completed" ? null : onboarding.profileId;
+
+  const profileQuery = useQuery({
+    ...profileDetailQueryOptions(profileId ?? ""),
+    enabled: profileId !== null,
+  });
+  const profileMissing = isMissingProfileError(profileQuery.error);
 
   const providers = llmStatusQuery.data?.providers ?? [];
   const secrets = secretsQuery.data?.secrets ?? [];
@@ -77,20 +86,50 @@ export function OnboardingScreen() {
 
   const effectiveDefaultModel = resolveAvailableModel(models, [
     selectedModel,
-    settingsQuery.data?.defaultModel,
+    settings.defaultModel,
   ]);
 
+  const setCachedOnboarding = (next: OnboardingState) =>
+    queryClient.setQueryData(appSettingsQueryOptions.queryKey, (current) =>
+      current === undefined ? current : { ...current, onboarding: next },
+    );
+
+  const stepMutation = useMutation({
+    mutationFn: async (input: { onboarding: OnboardingState; defaultModel?: ModelSelection }) =>
+      unwrapJson(await appClient.settings.$patch({ json: input })),
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.settings });
+
+      const previous = queryClient.getQueryData(appSettingsQueryOptions.queryKey);
+
+      setCachedOnboarding(input.onboarding);
+
+      return { previous };
+    },
+    onError: (_error, _input, context) => {
+      if (context?.previous !== undefined) {
+        queryClient.setQueryData(appSettingsQueryOptions.queryKey, context.previous);
+      }
+    },
+    onSuccess: (data) => queryClient.setQueryData(appSettingsQueryOptions.queryKey, data),
+  });
+
+  const goTo = (next: OnboardingState, defaultModel?: ModelSelection) =>
+    stepMutation.mutate(
+      defaultModel === undefined ? { onboarding: next } : { onboarding: next, defaultModel },
+    );
+
   const completeMutation = useMutation({
-    mutationFn: async (_profileId: ProfileId | null) =>
+    mutationFn: async () =>
       unwrapJson(
         await appClient.settings.$patch({
-          json:
-            selectedModel !== null
-              ? { defaultModel: effectiveDefaultModel, onboardingCompleted: true }
-              : { onboardingCompleted: true },
+          json: {
+            ...(selectedModel !== null && { defaultModel: effectiveDefaultModel }),
+            onboarding: { step: "completed" },
+          },
         }),
       ),
-    onSuccess: (data, profileId) => {
+    onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.settings, data);
       void navigate({
         to: "/",
@@ -100,16 +139,11 @@ export function OnboardingScreen() {
     },
   });
 
-  const saveModelMutation = useMutation({
-    mutationFn: async (defaultModel: ModelSelection) =>
-      unwrapJson(await appClient.settings.$patch({ json: { defaultModel } })),
-    onSuccess: (data) => {
-      queryClient.setQueryData(queryKeys.settings, data);
-      setStep("profile");
-    },
-  });
+  const stepError = stepMutation.error ?? completeMutation.error;
 
-  const modelStepError = saveModelMutation.error ?? completeMutation.error;
+  if (onboarding.step === "completed") {
+    return null;
+  }
 
   const skipButton = (
     <Button
@@ -118,42 +152,32 @@ export function OnboardingScreen() {
       size="sm"
       className="mr-auto"
       disabled={completeMutation.isPending}
-      onClick={() => completeMutation.mutate(null)}
+      onClick={() => completeMutation.mutate()}
     >
       Skip for now
     </Button>
   );
 
-  if (createdProfileId !== undefined) {
+  if (
+    (onboarding.step === "profile" || onboarding.step === "integrations") &&
+    profileQuery.isError &&
+    !profileMissing
+  ) {
     return (
       <OnboardingPage>
-        <Card className="flex max-h-[90svh] w-full max-w-2xl flex-col">
+        <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>4. Add integrations</CardTitle>
-            <CardDescription>
-              Search for what this profile should use and set each one up as you go. You can add
-              more later from the profile manager or by asking the agent.
-            </CardDescription>
+            <CardTitle>Couldn't load your profile</CardTitle>
+            <CardDescription>{profileQuery.error.message}</CardDescription>
           </CardHeader>
-          <CardContent className="min-h-0 flex-1 overflow-y-auto">
-            <ProfileManager
-              profileId={createdProfileId}
-              view={managerView}
-              variant={{ kind: "onboarding" }}
-              onViewChange={setManagerView}
-            />
-          </CardContent>
-          <CardFooter className="justify-end gap-2 border-t pt-4">
-            {completeMutation.error !== null && (
-              <FieldError className="mr-auto">{completeMutation.error.message}</FieldError>
-            )}
+          <CardFooter className="justify-end border-t pt-4">
             <Button
               type="button"
               size="sm"
-              disabled={completeMutation.isPending}
-              onClick={() => completeMutation.mutate(createdProfileId)}
+              disabled={profileQuery.isFetching}
+              onClick={() => void profileQuery.refetch()}
             >
-              {completeMutation.isPending ? "Finishing…" : "Finish"}
+              Try again
             </Button>
           </CardFooter>
         </Card>
@@ -161,44 +185,80 @@ export function OnboardingScreen() {
     );
   }
 
-  if (step === "profile") {
+  if (onboarding.step === "integrations" && !profileMissing) {
+    const integrationsProfileId = onboarding.profileId;
+
+    return (
+      <OnboardingPage>
+        {profileQuery.isPending ? (
+          <CenteredSpinner />
+        ) : (
+          <OnboardingIntegrationsStep
+            profileId={integrationsProfileId}
+            finishError={stepError}
+            isFinishing={completeMutation.isPending}
+            onPreviousStep={() => goTo({ step: "profile", profileId: integrationsProfileId })}
+            onFinish={() => completeMutation.mutate()}
+          />
+        )}
+      </OnboardingPage>
+    );
+  }
+
+  if (onboarding.step === "profile" || onboarding.step === "integrations") {
+    const existingProfile = profileMissing ? undefined : profileQuery.data?.profile;
+
     return (
       <OnboardingPage>
         <Card className="max-h-[90svh] w-full max-w-md px-4">
-          <CreateProfileForm
-            idPrefix="onboarding-profile"
-            title="3. Create your first profile"
-            secondaryAction={
-              <>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setStep("model")}>
-                  <ArrowLeftIcon className="size-3.5" />
-                  <span>Back</span>
-                </Button>
-                {skipButton}
-              </>
-            }
-            renderHeader={({ title, description }) => (
-              <div className="space-y-1">
-                <CardTitle>{title}</CardTitle>
-                <CardDescription>{description}</CardDescription>
-                {completeMutation.error !== null && (
-                  <FieldError>{completeMutation.error.message}</FieldError>
-                )}
-              </div>
-            )}
-            renderFooter={(actions) => (
-              <CardFooter className="-mx-4 justify-end gap-2">{actions}</CardFooter>
-            )}
-            onCreated={(profileId) =>
-              void navigate({ to: "/onboarding", search: { profile: profileId }, replace: true })
-            }
-          />
+          {profileId !== null && profileQuery.isPending ? (
+            <CenteredSpinner />
+          ) : (
+            <ProfileForm
+              key={existingProfile?.id ?? "new"}
+              idPrefix="onboarding-profile"
+              title="3. Create your first profile"
+              mode={
+                existingProfile === undefined
+                  ? { kind: "create" }
+                  : { kind: "edit", profile: existingProfile }
+              }
+              secondaryAction={
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => goTo({ step: "model", profileId: existingProfile?.id ?? null })}
+                  >
+                    <ArrowLeftIcon className="size-3.5" />
+                    <span>Back</span>
+                  </Button>
+                  {skipButton}
+                </>
+              }
+              renderHeader={({ title, description }) => (
+                <div className="space-y-1">
+                  <CardTitle>{title}</CardTitle>
+                  <CardDescription>{description}</CardDescription>
+                  {stepError !== null && <FieldError>{stepError.message}</FieldError>}
+                </div>
+              )}
+              renderFooter={(actions) => (
+                <CardFooter className="-mx-4 justify-end gap-2">{actions}</CardFooter>
+              )}
+              onSaved={(savedProfileId) => {
+                setCachedOnboarding({ step: "profile", profileId: savedProfileId });
+                goTo({ step: "integrations", profileId: savedProfileId });
+              }}
+            />
+          )}
         </Card>
       </OnboardingPage>
     );
   }
 
-  if (step === "model") {
+  if (onboarding.step === "model") {
     return (
       <OnboardingPage>
         <Card className="w-full max-w-md">
@@ -216,10 +276,15 @@ export function OnboardingScreen() {
               onChange={setSelectedModel}
               placeholder="Choose a default model…"
             />
-            {modelStepError !== null && <FieldError>{modelStepError.message}</FieldError>}
+            {stepError !== null && <FieldError>{stepError.message}</FieldError>}
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t pt-4">
-            <Button type="button" variant="ghost" size="sm" onClick={() => setStep("providers")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => goTo({ step: "providers", profileId })}
+            >
               <ArrowLeftIcon className="size-3.5" />
               <span>Back</span>
             </Button>
@@ -227,10 +292,10 @@ export function OnboardingScreen() {
             <Button
               type="button"
               size="sm"
-              disabled={effectiveDefaultModel === null || saveModelMutation.isPending}
+              disabled={effectiveDefaultModel === null || stepMutation.isPending}
               onClick={() => {
                 if (effectiveDefaultModel !== null) {
-                  saveModelMutation.mutate(effectiveDefaultModel);
+                  goTo({ step: "profile", profileId }, effectiveDefaultModel);
                 }
               }}
             >
@@ -337,9 +402,7 @@ export function OnboardingScreen() {
             </div>
           )}
 
-          {completeMutation.error !== null && (
-            <FieldError>{completeMutation.error.message}</FieldError>
-          )}
+          {stepError !== null && <FieldError>{stepError.message}</FieldError>}
         </CardContent>
 
         <CardFooter className="justify-between border-t pt-4">
@@ -350,7 +413,7 @@ export function OnboardingScreen() {
             disabled={models.length === 0}
             onClick={() => {
               setActiveProviderId(null);
-              setStep("model");
+              goTo({ step: "model", profileId });
             }}
           >
             Next: Choose a default model

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
+import { initialOnboardingState } from "@tetherbox/core/app";
 import { EyeIcon, LayersIcon, LogOutIcon, Minimize2Icon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Tabs, TabsList, TabsTrigger } from "@tetherbox/ui/components/tabs";
@@ -87,7 +88,11 @@ export function GeneralSection({
 
   const rerunOnboardingMutation = useMutation({
     mutationFn: async () =>
-      unwrapJson(await appClient.settings.$patch({ json: { onboardingCompleted: false } })),
+      unwrapJson(
+        await appClient.settings.$patch({
+          json: { onboarding: initialOnboardingState },
+        }),
+      ),
     onSuccess: (data) => {
       queryClient.setQueryData(queryKeys.settings, data);
       void navigate({ to: "/onboarding" });

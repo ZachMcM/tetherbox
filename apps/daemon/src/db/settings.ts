@@ -1,6 +1,8 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  initialOnboardingState,
   modelSelectionSchema,
+  onboardingStateSchema,
   timezoneSchema,
   type AppSettings,
   type UpdateAppSettingsInput,
@@ -33,11 +35,11 @@ export class AppSettingsTable {
       raw: map.get("default_model"),
       fallback: null,
     });
-    const onboardingCompleted = parseJsonColumn({
-      column: "app_settings.onboarding_completed",
-      schema: z.boolean(),
-      raw: map.get("onboarding_completed"),
-      fallback: false,
+    const onboarding = parseJsonColumn({
+      column: "app_settings.onboarding",
+      schema: onboardingStateSchema,
+      raw: map.get("onboarding"),
+      fallback: initialOnboardingState,
     });
 
     const timezone = parseJsonColumn({
@@ -47,7 +49,7 @@ export class AppSettingsTable {
       fallback: null,
     });
 
-    return { defaultModel, onboardingCompleted, timezone };
+    return { defaultModel, onboarding, timezone };
   }
 
   userTimezone(): string {
@@ -68,8 +70,8 @@ export class AppSettingsTable {
       upsert.run("default_model", JSON.stringify(input.defaultModel), now);
     }
 
-    if (input.onboardingCompleted !== undefined) {
-      upsert.run("onboarding_completed", JSON.stringify(input.onboardingCompleted), now);
+    if (input.onboarding !== undefined) {
+      upsert.run("onboarding", JSON.stringify(input.onboarding), now);
     }
 
     if (input.timezone !== undefined) {
