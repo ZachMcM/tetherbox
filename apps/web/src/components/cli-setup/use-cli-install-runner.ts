@@ -8,9 +8,7 @@ import { upsertCliInstallJob, useCliInstallJobs } from "../../lib/live/cli-store
 export interface CliInstallRunner {
   readonly jobs: Readonly<Record<string, CliInstallJobState>>;
   readonly starting: Readonly<Record<string, boolean>>;
-  readonly isAnyRunning: boolean;
-  readonly installOne: (integrationId: string) => Promise<void>;
-  readonly installAll: (integrationIds: readonly string[]) => Promise<void>;
+  readonly retry: (integrationId: string) => Promise<void>;
 }
 
 export function isCliInstalled(
@@ -21,7 +19,18 @@ export function isCliInstalled(
     return false;
   }
 
-  return job === undefined ? entry.status.kind === "installed" : job.status === "completed";
+  return entry.status.kind === "installed" || job?.status === "completed";
+}
+
+export function canRetryInstall(
+  entry: IntegrationCliStatusEntry,
+  job: CliInstallJobState | undefined,
+): boolean {
+  if (!entry.hasInstall || job?.status === "running" || isCliInstalled(entry, job)) {
+    return false;
+  }
+
+  return job?.status === "failed" || entry.enabledInAnyProfile;
 }
 
 export function isCliInstalling(runner: CliInstallRunner, integrationId: string): boolean {
@@ -62,7 +71,7 @@ export function useCliInstallRunner(): CliInstallRunner {
     );
   }, [jobs, startedJobIds]);
 
-  const installOne = useCallback(
+  const retry = useCallback(
     async (integrationId: string) => {
       setStarting((prev) => ({ ...prev, [integrationId]: true }));
 
@@ -76,7 +85,7 @@ export function useCliInstallRunner(): CliInstallRunner {
       } catch (error) {
         toast.add({
           type: "error",
-          title: `Could not start ${integrationId} install`,
+          title: `Could not retry ${integrationId} install`,
           description: error instanceof Error ? error.message : String(error),
         });
       } finally {
@@ -86,16 +95,5 @@ export function useCliInstallRunner(): CliInstallRunner {
     [queryClient],
   );
 
-  const installAll = useCallback(
-    async (integrationIds: readonly string[]) => {
-      await Promise.all(integrationIds.map((id) => installOne(id)));
-    },
-    [installOne],
-  );
-
-  const isAnyRunning =
-    Object.values(jobs).some((job) => job.status === "running") ||
-    Object.values(starting).some((isStarting) => isStarting);
-
-  return { jobs, starting, isAnyRunning, installOne, installAll };
+  return { jobs, starting, retry };
 }

@@ -1,5 +1,5 @@
-import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
-import { ChevronDownIcon, ChevronRightIcon, DownloadIcon, LogInIcon } from "lucide-react";
+import type { CliInstallJobState, IntegrationCliStatusEntry } from "@tetherbox/core/app";
+import { ChevronDownIcon, ChevronRightIcon, LogInIcon, RotateCcwIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
@@ -11,34 +11,62 @@ import { CliOutputLog } from "./cli-output-log.tsx";
 import { CliResponseForm } from "./cli-response-form.tsx";
 import { useCliAuthFlow } from "./use-cli-auth-flow.ts";
 import {
+  canRetryInstall,
   isCliInstalled,
   isCliInstalling,
   type CliInstallRunner,
 } from "./use-cli-install-runner.ts";
 
 type AuthState = "none" | "unknown" | "authenticated" | "unauthenticated";
+type InstallState = "installing" | "failed" | "installed" | "missing";
+
+function installStateOf({
+  isInstalling,
+  isInstalled,
+  installJob,
+}: {
+  isInstalling: boolean;
+  isInstalled: boolean;
+  installJob: CliInstallJobState | undefined;
+}): InstallState {
+  if (isInstalling) {
+    return "installing";
+  }
+
+  if (isInstalled) {
+    return "installed";
+  }
+
+  return installJob?.status === "failed" ? "failed" : "missing";
+}
 
 function CliStatusBadge({
   entry,
-  isInstalled,
-  isInstalling,
+  installState,
   authState,
 }: {
   entry: IntegrationCliStatusEntry;
-  isInstalled: boolean;
-  isInstalling: boolean;
+  installState: InstallState;
   authState: AuthState;
 }) {
   if (entry.status.kind === "error") {
     return <StatusBadge status="error">Error</StatusBadge>;
   }
 
-  if (isInstalling) {
-    return <StatusBadge status="pending">Installing…</StatusBadge>;
-  }
+  switch (installState) {
+    case "installing":
+      return <StatusBadge status="pending">Installing…</StatusBadge>;
+    case "failed":
+      return <StatusBadge status="error">Install failed</StatusBadge>;
+    case "missing":
+      return <StatusBadge status="attention">Not installed</StatusBadge>;
+    case "installed":
+      break;
+    default: {
+      const exhaustive: never = installState;
 
-  if (!isInstalled) {
-    return entry.hasInstall ? null : <StatusBadge status="attention">Not installed</StatusBadge>;
+      return exhaustive;
+    }
   }
 
   if (authState === "authenticated") {
@@ -67,6 +95,9 @@ export function CliAuthFlowPanel({
   const installJob = installRunner.jobs[entry.integrationId];
   const isInstalling = isCliInstalling(installRunner, entry.integrationId);
   const isInstalled = !isInstalling && isCliInstalled(entry, installJob);
+  const installState = installStateOf({ isInstalling, isInstalled, installJob });
+  const failedInstall = installState === "failed" ? installJob : undefined;
+  const showRetry = !isInstalling && canRetryInstall(entry, installJob);
   const authState: AuthState =
     entry.status.kind === "installed"
       ? entry.status.auth
@@ -98,25 +129,19 @@ export function CliAuthFlowPanel({
 
         <div className="flex items-center gap-2">
           {showStatusBadge && (
-            <CliStatusBadge
-              entry={entry}
-              isInstalled={isInstalled}
-              isInstalling={isInstalling}
-              authState={authState}
-            />
+            <CliStatusBadge entry={entry} installState={installState} authState={authState} />
           )}
 
           {entry.status.kind === "error" ? null : !isInstalled ? (
-            entry.hasInstall &&
-            !isInstalling && (
+            showRetry && (
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => void installRunner.installOne(entry.integrationId)}
+                onClick={() => void installRunner.retry(entry.integrationId)}
               >
-                <DownloadIcon data-icon="inline-start" />
-                <span>Install</span>
+                <RotateCcwIcon data-icon="inline-start" />
+                <span>Retry</span>
               </Button>
             )
           ) : entry.hasAuth ? (
@@ -152,10 +177,14 @@ export function CliAuthFlowPanel({
         </div>
       </div>
 
-      {installJob?.status === "failed" && !isInstalled && (
+      {isInstalling && !showStatusBadge && (
+        <AuthorizationPendingAlert message={`Installing ${entry.binary}…`} />
+      )}
+
+      {failedInstall !== undefined && (
         <div className="space-y-1.5">
-          <FieldError>{installJob.error}</FieldError>
-          <CliOutputLog output={installJob.output} variant="error" />
+          <FieldError>{failedInstall.error}</FieldError>
+          <CliOutputLog output={failedInstall.output} variant="error" />
         </div>
       )}
 

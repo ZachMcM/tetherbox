@@ -13,7 +13,11 @@ export function createCliHandlers({
   cliAuthFlows: CliAuthFlows;
 }): CliHandlers {
   return {
-    listStatuses: () => cliStatus.list(),
+    listStatuses: async () =>
+      (await cliStatus.list()).map((entry) => ({
+        ...entry,
+        installJob: cliInstalls.latest(entry.integrationId),
+      })),
     startInstall: (integrationId) => cliInstalls.start(integrationId),
     getInstallJob: (jobId) => cliInstalls.get(jobId),
     startAuth: (integrationId) => cliAuthFlows.start(integrationId),

@@ -6,7 +6,6 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { clearSettledCliInstallJobs } from "../../lib/live/cli-store.ts";
 import { cliStatusQueryOptions } from "../../lib/queries.ts";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
-import { CliInstallCard } from "../cli-setup/cli-install-card.tsx";
 import { isCliInstalled, useCliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { SectionHeader } from "./shared.tsx";
 
@@ -18,10 +17,6 @@ export function CliToolsSection() {
   const installRunner = useCliInstallRunner();
 
   const clis = cliStatusQuery.data?.clis ?? [];
-  const missingOrInstalling = clis.filter(
-    (entry) =>
-      entry.status.kind === "missing" || installRunner.jobs[entry.integrationId] !== undefined,
-  );
   const installedCount = clis.filter((entry) =>
     isCliInstalled(entry, installRunner.jobs[entry.integrationId]),
   ).length;
@@ -30,7 +25,7 @@ export function CliToolsSection() {
     <div className="space-y-6">
       <SectionHeader
         title="CLI tools"
-        description={`User-space CLIs installed for the agent user (${installedCount}/${clis.length} installed). Binaries and logins are shared across all profiles.`}
+        description={`User-space CLIs installed for the agent user (${installedCount}/${clis.length} installed). Enabling an integration installs its CLI. Binaries and logins are shared across all profiles.`}
       />
 
       <div className="flex justify-end">
@@ -56,21 +51,15 @@ export function CliToolsSection() {
       ) : cliStatusQuery.error !== null ? (
         <FieldError>{cliStatusQuery.error.message}</FieldError>
       ) : (
-        <div className="space-y-4">
-          {missingOrInstalling.length > 0 && (
-            <CliInstallCard entries={missingOrInstalling} runner={installRunner} />
-          )}
-
-          <div className="space-y-3">
-            {clis.map((entry) => (
-              <div
-                key={entry.integrationId}
-                className="rounded-xl border border-border bg-card p-3.5"
-              >
-                <CliAuthFlowPanel entry={entry} installRunner={installRunner} />
-              </div>
-            ))}
-          </div>
+        <div className="space-y-3">
+          {clis.map((entry) => (
+            <div
+              key={entry.integrationId}
+              className="rounded-xl border border-border bg-card p-3.5"
+            >
+              <CliAuthFlowPanel entry={entry} installRunner={installRunner} />
+            </div>
+          ))}
         </div>
       )}
     </div>

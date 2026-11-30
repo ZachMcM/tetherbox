@@ -49,6 +49,7 @@ export async function serveDaemon(
     registry,
     copies: db.integrationCopies,
     records: db.profiles,
+    onCopied: (integration) => cliInstalls.startIfMissing(integration.id),
   });
   const agentRunner = new AgentProcessRunner(config.agent.user);
   const browserSessions = new BrowserSessions({
@@ -139,6 +140,7 @@ export async function serveDaemon(
     poller,
     reminders,
     catalog,
+    cliInstalls,
   });
   const publicServer = serve({
     fetch: createPublicServer({ registry, secrets, turns }).fetch,

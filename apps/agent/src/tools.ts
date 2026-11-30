@@ -412,7 +412,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "enable_integration",
     label: "Enable integration",
     description:
-      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, and CLI install or login options. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
+      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
     parameters: Type.Object({
       integrationId: Type.String({ pattern: SLUG_PATTERN }),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),
@@ -426,7 +426,19 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "enable_integration");
       }
 
-      return json(await response.json());
+      const result = await response.json();
+
+      if (result.status !== "enabled" || result.setup.cli?.installing !== true) {
+        return json(result);
+      }
+
+      const next = result.setup.cli.login
+        ? `Call request_auth with kind cli-login and integration "${params.integrationId}" next; the card shows install progress and then sign-in.`
+        : "It is ready once the install finishes.";
+
+      return text(
+        `${JSON.stringify(result, null, 2)}\n\nThe daemon started installing the ${result.name} CLI in the background. ${next}`,
+      );
     },
   });
 

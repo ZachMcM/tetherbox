@@ -8,6 +8,7 @@ import {
   type ProfileId,
 } from "../../ids.ts";
 import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
+import type { CliInstallJobState } from "../../cli.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
 import { oauthScopeModeSchema, type OAuthPreset, type OAuthProviderConfig } from "../../oauth.ts";
 import type { RegisteredPollJob } from "../../poll.ts";
@@ -195,7 +196,9 @@ export interface IntegrationCliStatusEntry {
   hasInstall: boolean;
   installDescription?: string;
   hasAuth: boolean;
+  enabledInAnyProfile: boolean;
   status: IntegrationCliStatus;
+  installJob: CliInstallJobState | null;
 }
 
 export interface LlmProviderStatus {

@@ -1,12 +1,13 @@
 import { useState } from "react";
 import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
-import { DownloadIcon, RotateCcwIcon, TerminalIcon } from "lucide-react";
+import { RotateCcwIcon, TerminalIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { CliOutputLog } from "./cli-output-log.tsx";
 import {
+  canRetryInstall,
   isCliInstalled,
   isCliInstalling,
   type CliInstallRunner,
@@ -25,48 +26,17 @@ export function CliInstallCard({
     return null;
   }
 
-  const installableMissing = entries.filter((entry) => {
-    if (!entry.hasInstall) {
-      return false;
-    }
-
-    const job = runner.jobs[entry.integrationId];
-
-    return (
-      entry.status.kind !== "error" && job?.status !== "running" && !isCliInstalled(entry, job)
-    );
-  });
-
   return (
     <div className="rounded-xl border border-border bg-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold">Install CLIs on VM</span>
-            <Badge variant="attribute">VM-wide · once</Badge>
-          </div>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Installs binaries into user space (<code>~/.local/bin</code>) for the agent user. Runs
-            in the background while you configure items below.
-          </p>
+      <div className="px-3.5 py-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold">CLIs to install</span>
+          <Badge variant="attribute">VM-wide · once</Badge>
         </div>
-        {installableMissing.length > 0 && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={runner.isAnyRunning}
-            onClick={() =>
-              void runner.installAll(installableMissing.map((entry) => entry.integrationId))
-            }
-          >
-            <DownloadIcon data-icon="inline-start" />
-            <span>
-              {installableMissing.length === 1
-                ? `Install ${installableMissing[0]?.binary}`
-                : `Install all (${installableMissing.length})`}
-            </span>
-          </Button>
-        )}
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          Installed into user space (<code>~/.local/bin</code>) for the agent user when the profile
+          is created.
+        </p>
       </div>
 
       <div className="divide-y divide-border border-t border-border">
@@ -74,7 +44,8 @@ export function CliInstallCard({
           const job = runner.jobs[entry.integrationId];
           const isRunning = isCliInstalling(runner, entry.integrationId);
           const isInstalled = !isRunning && isCliInstalled(entry, job);
-          const hasFailed = job?.status === "failed";
+          const hasFailed = !isInstalled && job?.status === "failed";
+          const showRetry = !isRunning && canRetryInstall(entry, job);
           const showLog = expandedLogs[entry.integrationId] === true || hasFailed;
 
           return (
@@ -114,20 +85,18 @@ export function CliInstallCard({
                     <StatusBadge status="success">Installed</StatusBadge>
                   ) : isRunning ? (
                     <StatusBadge status="pending">Installing…</StatusBadge>
-                  ) : entry.hasInstall ? (
+                  ) : showRetry ? (
                     <Button
                       type="button"
                       variant="outline"
                       size="xs"
-                      onClick={() => void runner.installOne(entry.integrationId)}
+                      onClick={() => void runner.retry(entry.integrationId)}
                     >
-                      {hasFailed ? (
-                        <RotateCcwIcon data-icon="inline-start" />
-                      ) : (
-                        <DownloadIcon data-icon="inline-start" />
-                      )}
-                      <span>{hasFailed ? "Retry" : "Install"}</span>
+                      <RotateCcwIcon data-icon="inline-start" />
+                      <span>Retry</span>
                     </Button>
+                  ) : entry.hasInstall ? (
+                    <StatusBadge status="attention">Not installed</StatusBadge>
                   ) : (
                     <StatusBadge status="attention">Manual install</StatusBadge>
                   )}

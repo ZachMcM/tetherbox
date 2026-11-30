@@ -4,6 +4,7 @@ import type { DaemonEventBus } from "../events.ts";
 import type { IntegrationCatalog } from "../profiles/integration-catalog.ts";
 import type { AgentProcessRunner } from "./agent-process.ts";
 import { appendOutput } from "./output.ts";
+import { probeBinary } from "./status.ts";
 import { TrackedRuns, type TrackedRun } from "./tracked-runs.ts";
 
 const INSTALL_TIMEOUT_MS = 5 * 60_000;
@@ -46,10 +47,10 @@ export class CliInstallJobs {
       throw new RpcError(400, `CLI "${cli.binary}" does not support automatic installation`);
     }
 
-    for (const [, existing] of this.#jobs.entries()) {
-      if (existing.state.integrationId === integrationId && existing.state.status === "running") {
-        return { ...existing.state };
-      }
+    const latest = this.latest(integrationId);
+
+    if (latest?.status === "running") {
+      return latest;
     }
 
     const id = randomUUID();
@@ -106,6 +107,32 @@ export class CliInstallJobs {
     });
 
     return { ...job.state };
+  }
+
+  async startIfMissing(integrationId: string): Promise<void> {
+    const cli = this.#catalog.getCli(integrationId);
+
+    if (cli?.install === undefined) {
+      return;
+    }
+
+    if ((await probeBinary(this.#runner, cli.binary)).kind === "missing") {
+      this.start(integrationId);
+    }
+  }
+
+  latest(integrationId: string): CliInstallJobState | null {
+    this.#jobs.prune();
+
+    let latest: CliInstallJobState | null = null;
+
+    for (const [, job] of this.#jobs.entries()) {
+      if (job.state.integrationId === integrationId) {
+        latest = job.state;
+      }
+    }
+
+    return latest === null ? null : { ...latest };
   }
 
   get(jobId: string): CliInstallJobState {

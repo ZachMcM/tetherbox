@@ -70,7 +70,7 @@ Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check
 
 The integration catalog is the built-in integrations plus every agent-written integration in any loaded profile. Agent-written entries have ids of the form `<profileId>/<name>`, so two profiles can each have their own `linear`. Each way of adding something to a profile has one pathway:
 
-- A user enables a built-in from profile settings. The daemon copies the template, validates its config fields, and records the id in `integrations`.
+- A user enables a built-in from profile settings. The daemon copies the template, validates its config fields, and records the id in `integrations`. Whenever the daemon copies an integration into a profile, it starts installing that integration's CLI if the CLI is missing and has an install command.
 - The agent enables a built-in in a turn with `enable_integration`. It calls the same daemon operation as settings and returns missing config fields or the integration's setup requirements for `request_auth`.
 - The agent follows `write-skill` for reusable workflows, `write-module` for modules, `wrap-cli` for CLI skills, and `profile-jobs` for cron jobs and webhooks.
 - The agent copies a skill, module, cron job, or webhook from another profile with `copy_integration`. Skill and module copies are exact, and the `integration_copies` table in SQLite records each one's source and the copy's hash, so a profile whose copy is unchanged while its source has changed shows an update in its settings. Job copies are file copies; a cron job drops its `sessionId`, and a webhook gets the target profile's URL.

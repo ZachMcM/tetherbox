@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import type { ProfileId, ProfileSummary } from "@tetherbox/core/app";
 import { appClient, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
+import { seedCliInstallJobs } from "./live/cli-store.ts";
 
 export const authQueryOptions = queryOptions({
   queryKey: queryKeys.auth,
@@ -28,7 +29,13 @@ export const integrationsQueryOptions = queryOptions({
 
 export const cliStatusQueryOptions = queryOptions({
   queryKey: queryKeys.cliStatus,
-  queryFn: async () => unwrapJson(await appClient.clis.status.$get()),
+  queryFn: async () => {
+    const result = await unwrapJson(await appClient.clis.status.$get());
+
+    seedCliInstallJobs(result.clis.flatMap((entry) => entry.installJob ?? []));
+
+    return result;
+  },
 });
 
 export const sessionsQueryOptions = queryOptions({

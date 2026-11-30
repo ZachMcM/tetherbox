@@ -220,7 +220,10 @@ export function countIncompleteVmItems(
       continue;
     }
 
-    if (readiness.needsBinaryInstall || readiness.cliEntry?.status.kind === "error") {
+    if (
+      (readiness.needsBinaryInstall && readiness.cliEntry?.hasInstall === false) ||
+      readiness.cliEntry?.status.kind === "error"
+    ) {
       count += 1;
     }
 

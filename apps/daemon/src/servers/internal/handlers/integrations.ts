@@ -6,6 +6,7 @@ import {
   type ProfileId,
   type RunIntegrationHandlers,
 } from "@tetherbox/core";
+import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import type {
   CatalogIntegration,
   IntegrationCatalog,
@@ -15,7 +16,13 @@ import { catalogJobs, copyJob, hasJob } from "../../../profiles/job-copy.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { requireProfile } from "../../app/handlers/require-profile.ts";
 
-function setupFor(integration: CatalogIntegration): IntegrationSetup {
+function setupFor({
+  integration,
+  cliInstalls,
+}: {
+  integration: CatalogIntegration;
+  cliInstalls: CliInstallJobs;
+}): IntegrationSetup {
   return {
     secrets: integration.secrets,
     oauthPreset: integration.oauthPreset ?? null,
@@ -24,6 +31,7 @@ function setupFor(integration: CatalogIntegration): IntegrationSetup {
         ? null
         : {
             install: integration.cli.install !== undefined,
+            installing: cliInstalls.latest(integration.id)?.status === "running",
             login: integration.cli.auth !== undefined,
           },
     setupNote: integration.setupNote ?? null,
@@ -34,10 +42,12 @@ export function createRunIntegrationHandlers({
   profilesDir,
   registry,
   catalog,
+  cliInstalls,
 }: {
   profilesDir: string;
   registry: ProfileRegistry;
   catalog: IntegrationCatalog;
+  cliInstalls: CliInstallJobs;
 }): RunIntegrationHandlers {
   const reloadRunProfile = async (profileId: ProfileId) => {
     const load = await registry.reload(profileId);
@@ -121,7 +131,7 @@ export function createRunIntegrationHandlers({
         status: "enabled",
         name: result.integration.name,
         path: integrationPath(result.integration),
-        setup: setupFor(result.integration),
+        setup: setupFor({ integration: result.integration, cliInstalls }),
       };
     },
     async disable(run, { integrationId }) {

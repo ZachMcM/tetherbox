@@ -38,19 +38,43 @@ function isNewlySettled<T extends CliInstallJobState | CliAuthFlowState>(
   );
 }
 
-export function upsertCliInstallJob(job: CliInstallJobState, queryClient: QueryClient): void {
-  const existing = cliInstallJobs.get(job.integrationId);
-
-  if (isStale(existing, job)) {
-    return;
+function storeInstallJob(job: CliInstallJobState): boolean {
+  if (isStale(cliInstallJobs.get(job.integrationId), job)) {
+    return false;
   }
 
   cliInstallJobs.set(job.integrationId, job);
+
+  return true;
+}
+
+export function upsertCliInstallJob(job: CliInstallJobState, queryClient: QueryClient): void {
+  const existing = cliInstallJobs.get(job.integrationId);
+
+  if (!storeInstallJob(job)) {
+    return;
+  }
+
   rebuildInstallSnapshot();
   emit();
 
   if (isNewlySettled(existing, job)) {
     void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
+  }
+}
+
+export function seedCliInstallJobs(jobs: readonly CliInstallJobState[]): void {
+  let changed = false;
+
+  for (const job of jobs) {
+    if (storeInstallJob(job)) {
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    rebuildInstallSnapshot();
+    emit();
   }
 }
 

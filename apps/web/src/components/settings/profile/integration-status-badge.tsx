@@ -38,6 +38,10 @@ export function integrationStatusBadge(
     return <StatusBadge status="pending">Installing…</StatusBadge>;
   }
 
+  if (installStatus === "failed" && readiness.needsBinaryInstall) {
+    return <StatusBadge status="error">Install failed</StatusBadge>;
+  }
+
   if (readiness.needsBinaryInstall && installStatus !== "completed") {
     return <StatusBadge status="attention">Needs install</StatusBadge>;
   }
