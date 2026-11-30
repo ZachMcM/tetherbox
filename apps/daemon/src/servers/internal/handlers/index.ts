@@ -1,4 +1,5 @@
 import type { InternalApiHandlers } from "@tetherbox/core";
+import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import type { LlmOAuth } from "../../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { IntegrationCatalog } from "../../../profiles/integration-catalog.ts";
@@ -24,6 +25,7 @@ export interface InternalHandlerDeps {
   poller: Poller;
   reminders: ReminderStore;
   catalog: IntegrationCatalog;
+  cliInstalls: CliInstallJobs;
 }
 
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {

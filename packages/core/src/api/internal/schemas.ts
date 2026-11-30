@@ -25,7 +25,7 @@ export type CopiedIntegration =
 export interface IntegrationSetup {
   secrets: IntegrationSecret[];
   oauthPreset: OAuthPresetId | null;
-  cli: { install: boolean; login: boolean } | null;
+  cli: { install: boolean; installing: boolean; login: boolean } | null;
   setupNote: string | null;
 }
 

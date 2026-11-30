@@ -53,7 +53,7 @@ Keep recipes short and verified against the installed version on the VM.
 
 ## Manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. It tells the web app how to install and sign in to the CLI when another profile adds this skill. Do not include `id` or `kind`; the directory path sets both.
+Write `skills/<name>/integration.json` next to `SKILL.md`. When another profile adds this skill, the daemon uses it to install the CLI and the web app uses it to sign in. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {

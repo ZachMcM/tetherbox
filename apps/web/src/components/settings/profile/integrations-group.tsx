@@ -12,7 +12,6 @@ import {
   INTEGRATION_CATEGORY_ORDER,
   isIntegrationConfigValid,
 } from "../../../lib/integration-readiness.ts";
-import { isCliInstalling } from "../../cli-setup/use-cli-install-runner.ts";
 import { SettingGroup } from "../shared.tsx";
 import { AddIntegrationDialog } from "./add-integration-dialog.tsx";
 import { IntegrationCatalogRow } from "./integration-catalog-row.tsx";
@@ -79,7 +78,6 @@ export function IntegrationsGroup({
       ),
     onSuccess: (data, { integration }) => {
       onUpdated(data);
-      installMissingCli(integration);
       toast.add({ type: "success", title: `Enabled ${integration.name}` });
     },
   });
@@ -94,7 +92,6 @@ export function IntegrationsGroup({
       ),
     onSuccess: (data, integration) => {
       onUpdated(data);
-      installMissingCli(integration);
       toast.add({ type: "success", title: `Copied ${integration.name}` });
     },
   });
@@ -132,19 +129,6 @@ export function IntegrationsGroup({
         (shown) => shown.id === integration.id && shown.kind === integration.kind,
       ),
   );
-
-  const installMissingCli = (integration: IntegrationSummary) => {
-    const readiness = readinessById.get(integration.catalogId);
-    const entry = readiness?.cliEntry;
-
-    if (
-      readiness?.needsBinaryInstall === true &&
-      entry?.hasInstall === true &&
-      !isCliInstalling(installRunner, entry.integrationId)
-    ) {
-      void installRunner.installOne(entry.integrationId);
-    }
-  };
 
   const needsAttention = (integration: IntegrationSummary) => {
     const readiness = readinessById.get(integration.catalogId);

@@ -88,7 +88,7 @@ export class CliStatusProbe {
     this.#catalog = catalog;
   }
 
-  async list(): Promise<IntegrationCliStatusEntry[]> {
+  async list(): Promise<Omit<IntegrationCliStatusEntry, "installJob">[]> {
     return Promise.all(
       this.#catalog.clis().map(async (integration) => ({
         integrationId: integration.id,
@@ -99,6 +99,7 @@ export class CliStatusProbe {
           ? { installDescription: integration.cli.install.description }
           : {}),
         hasAuth: integration.cli.auth !== undefined,
+        enabledInAnyProfile: this.#catalog.isInAnyProfile(integration.id),
         status: await inspectCli(this.#runner, integration.cli),
       })),
     );

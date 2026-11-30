@@ -114,20 +114,24 @@ export class IntegrationCatalog {
   readonly #registry: ProfileRegistry;
   readonly #copies: IntegrationCopyTable;
   readonly #records: ProfileTable;
+  readonly #onCopied: (integration: CatalogIntegration) => Promise<void>;
   #queue: Promise<void> = Promise.resolve();
 
   constructor({
     registry,
     copies,
     records,
+    onCopied,
   }: {
     registry: ProfileRegistry;
     copies: IntegrationCopyTable;
     records: ProfileTable;
+    onCopied: (integration: CatalogIntegration) => Promise<void>;
   }) {
     this.#registry = registry;
     this.#copies = copies;
     this.#records = records;
+    this.#onCopied = onCopied;
   }
 
   #serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -188,6 +192,12 @@ export class IntegrationCatalog {
     });
 
     return [...builtins, ...this.#authoredEntries(profile)];
+  }
+
+  isInAnyProfile(integrationId: string): boolean {
+    return this.#registry
+      .all()
+      .some((profile) => this.ownedBy(profile).some((owned) => owned.id === integrationId));
   }
 
   enabledIds(profile: LoadedProfile): string[] {
@@ -296,6 +306,8 @@ export class IntegrationCatalog {
         sourceHash: await hashDir(destination),
       });
     }
+
+    await this.#onCopied(integration);
   }
 
   copyInto(input: {

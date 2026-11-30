@@ -227,19 +227,6 @@ function CliLoginCard({
         (entry.status.auth === "authenticated" || entry.status.auth === "none");
   const label = entry?.name ?? request.integration;
   const installOnly = entry?.hasAuth === false;
-  const installStarted = useRef(false);
-  const { installOne } = installRunner;
-  const shouldInstall =
-    entry?.status.kind === "missing" &&
-    entry.hasInstall &&
-    installRunner.jobs[request.integration] === undefined;
-
-  useEffect(() => {
-    if (shouldInstall && !installStarted.current) {
-      installStarted.current = true;
-      void installOne(request.integration);
-    }
-  }, [shouldInstall, installOne, request.integration]);
 
   useNotifyWhenCompleted(
     done,
