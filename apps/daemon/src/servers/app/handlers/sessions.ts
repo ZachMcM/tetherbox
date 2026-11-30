@@ -171,10 +171,6 @@ export function createSessionHandlers({
         session = sessions.markRead(sessionId) ?? session;
       }
 
-      if (input.model !== undefined) {
-        session = sessions.updateModel(sessionId, input.model) ?? session;
-      }
-
       if (input.archived !== undefined) {
         session = sessions.setArchived(sessionId, input.archived) ?? session;
       }

@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { PencilIcon, XIcon } from "lucide-react";
-import type { LlmModelOption, ModelSelection } from "@tetherbox/core/app";
+import type { ModelSelection } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   PromptInput,
@@ -18,7 +18,6 @@ import {
 } from "./composer-attachments.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
-import { ModelPicker } from "./model-picker.tsx";
 
 export function SessionComposer({
   value,
@@ -28,10 +27,7 @@ export function SessionComposer({
   disabled,
   aborting = false,
   error = null,
-  models,
   model,
-  onModelChange,
-  onConfigureProviders,
   editing = null,
   onSend,
   onAbort,
@@ -43,10 +39,7 @@ export function SessionComposer({
   disabled: boolean;
   aborting?: boolean;
   error?: string | null;
-  models: readonly LlmModelOption[];
   model: ModelSelection | null;
-  onModelChange: (model: ModelSelection) => void;
-  onConfigureProviders: () => void;
   editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
   onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
@@ -121,16 +114,6 @@ export function SessionComposer({
               <AttachmentButton onFiles={attachments.add} />
             </PromptInputTools>
             <PromptInputActions>
-              <ModelPicker
-                variant="ghost"
-                side="top"
-                align="end"
-                models={models}
-                value={model}
-                disabled={running}
-                onChange={onModelChange}
-                onConfigureProviders={onConfigureProviders}
-              />
               <DictationButton
                 supported={dictation.supported}
                 listening={dictation.listening}
