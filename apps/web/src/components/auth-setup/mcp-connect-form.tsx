@@ -6,6 +6,7 @@ import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { openAuthWindow } from "../../lib/auth-window.ts";
+import { findMcpLogin } from "../../lib/auth-status.ts";
 import { profileOAuthLoginsQueryOptions } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
 import { SameAccountShortcut } from "./same-account-shortcut.tsx";
@@ -15,12 +16,13 @@ export function useMcpLogin(profileId: string, name: EntryName) {
     ...profileOAuthLoginsQueryOptions(profileId),
     refetchOnWindowFocus: "always",
   });
-  const secretKey = mcpSecretKey(name);
-  const login = loginsQuery.data?.logins.find(
-    (entry) => entry.kind === "mcp" && entry.secretKey === secretKey,
-  );
+  const logins = loginsQuery.data?.logins;
 
-  return { loaded: loginsQuery.data !== undefined, login, secretKey };
+  return {
+    loaded: logins !== undefined,
+    login: logins !== undefined ? findMcpLogin(logins, name) : undefined,
+    secretKey: mcpSecretKey(name),
+  };
 }
 
 export function McpConnectForm({ profileId, name }: { profileId: string; name: EntryName }) {

@@ -70,7 +70,7 @@ The user signs in to sites through `request_auth` with kind `browser-login`. The
 
 Every profile gets the agent's built-in tools (`web_search`, `web_fetch`, `check_secret`, `fetch_with_secret`, `validate_profile`, `request_auth`, `list_integrations`, `copy_integration`, `enable_integration`, `disable_integration`, `present_artifact`, `show_file`, `render_ui`, and the poll-job and reminder tools) and the built-in skills in `apps/agent/skills/` (memory, cron and webhook files, writing skills and modules, wrapping CLIs, reverse-engineering APIs, writing artifacts, using the profile browser, connecting remote MCP servers). They describe the Tetherbox contract and change with the runtime, so they are never copied into profiles.
 
-`packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it.
+`packages/starters` holds opt-in, profile-specific skills and modules (CLIs, coding harnesses, services). These are the built-in integrations. Enabling one copies it into the profile so the agent can patch it. A built-in for a service with a hosted MCP server (Linear, Notion, Sentry, Jira) is a skill with an `mcpServer` entry: enabling it also writes `mcp/<id>.json`, and its setup is the MCP sign-in.
 
 The integration catalog is the built-in integrations plus every agent-written integration in any loaded profile. Agent-written entries have ids of the form `<profileId>/<name>`, so two profiles can each have their own `linear`. Each way of adding something to a profile has one pathway:
 

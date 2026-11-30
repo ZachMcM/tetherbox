@@ -1,4 +1,5 @@
 import {
+  entryNameSchema,
   parseIntegrationConfig,
   type OAuthPresetId,
   type OAuthStatusEntry,
@@ -10,6 +11,7 @@ import {
   type IntegrationSummary,
   type CliInstallJobState,
 } from "@tetherbox/core/app";
+import { findMcpLogin } from "./auth-status.ts";
 
 export const INTEGRATION_CATEGORY_ORDER: readonly {
   category: IntegrationCategory;
@@ -42,6 +44,7 @@ export interface IntegrationReadinessInput {
 export interface IntegrationReadiness {
   readonly missingSecrets: readonly IntegrationSecret[];
   readonly missingOAuthPreset: OAuthPresetId | undefined;
+  readonly missingMcpLogin: boolean;
   readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
@@ -56,7 +59,9 @@ export function getIntegrationReadiness(
   input: IntegrationReadinessInput,
 ): IntegrationReadiness {
   const secretsLoaded = integration.secrets.length === 0 || input.secrets !== undefined;
-  const oauthLoaded = integration.oauthPreset === undefined || input.oauthLogins !== undefined;
+  const oauthLoaded =
+    (integration.oauthPreset === undefined && integration.mcpServer === undefined) ||
+    input.oauthLogins !== undefined;
   const cliLoaded = integration.cli === undefined || input.cliStatuses !== undefined;
   const isStatusLoaded = secretsLoaded && oauthLoaded && cliLoaded;
 
@@ -74,6 +79,12 @@ export function getIntegrationReadiness(
     !connectedPresets.has(integration.oauthPreset)
       ? integration.oauthPreset
       : undefined;
+  const mcpName = entryNameSchema.safeParse(integration.id);
+  const missingMcpLogin =
+    input.oauthLogins !== undefined &&
+    integration.mcpServer !== undefined &&
+    mcpName.success &&
+    findMcpLogin(input.oauthLogins, mcpName.data) === undefined;
   const cliEntry = input.cliStatuses?.find((entry) => entry.integrationId === integration.id);
   const needsBinaryInstall = cliEntry?.status.kind === "missing";
   const needsCliAuth =
@@ -88,11 +99,13 @@ export function getIntegrationReadiness(
   const hasVmRequirements =
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
+    integration.mcpServer !== undefined ||
     integration.cli !== undefined;
   const isVmReady =
     isStatusLoaded &&
     missingSecrets.length === 0 &&
     missingOAuthPreset === undefined &&
+    !missingMcpLogin &&
     !needsBinaryInstall &&
     !needsCliAuth &&
     cliEntry?.status.kind !== "error";
@@ -100,6 +113,7 @@ export function getIntegrationReadiness(
   return {
     missingSecrets,
     missingOAuthPreset,
+    missingMcpLogin,
     cliEntry,
     needsBinaryInstall,
     needsCliAuth,
@@ -233,7 +247,7 @@ export function countIncompleteVmItems(
 
     count += readiness.missingSecrets.length;
 
-    if (readiness.missingOAuthPreset !== undefined) {
+    if (readiness.missingOAuthPreset !== undefined || readiness.missingMcpLogin) {
       count += 1;
     }
   }

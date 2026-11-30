@@ -1,4 +1,5 @@
 import {
+  entryNameSchema,
   type OAuthPresetSummary,
   type OAuthProviderId,
   type OAuthStatusEntry,
@@ -6,7 +7,9 @@ import {
   type IntegrationSummary,
 } from "@tetherbox/core/app";
 import { OAuthPresetInlineCard, IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
+import { McpConnectForm } from "../auth-setup/mcp-connect-form.tsx";
 import { OAuthPresetCredentialsForm } from "../auth-setup/oauth-preset-forms.tsx";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { findPresetLogin } from "../../lib/auth-status.ts";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import { type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
@@ -44,6 +47,7 @@ export function IntegrationVmSetupPanels({
     integration.oauthPreset !== undefined
       ? findPresetLogin(oauthLogins, integration.oauthPreset)
       : undefined;
+  const mcpName = entryNameSchema.safeParse(integration.id);
   const showCliPanel =
     readiness?.cliEntry !== undefined &&
     (showAllClis ||
@@ -79,6 +83,20 @@ export function IntegrationVmSetupPanels({
           credentialsHandledExternally={sharedOAuthProviders?.has(oauthPreset.provider) === true}
           showStatusBadge={showStatusBadges}
         />
+      )}
+
+      {profileId !== undefined && mcpName.success && integration.mcpServer !== undefined && (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold">{integration.name} MCP server</span>
+            {showStatusBadges && readiness?.missingMcpLogin === false && (
+              <StatusBadge status="success">Connected</StatusBadge>
+            )}
+          </div>
+          {readiness?.missingMcpLogin === true && (
+            <McpConnectForm profileId={profileId} name={mcpName.data} />
+          )}
+        </div>
       )}
 
       {showCliPanel && readiness?.cliEntry !== undefined && (

@@ -88,6 +88,7 @@ export function CreateProfileForm({
     (integration) =>
       integration.secrets.length > 0 ||
       integration.oauthPreset !== undefined ||
+      integration.mcpServer !== undefined ||
       integration.cli?.hasAuth === true,
   );
 

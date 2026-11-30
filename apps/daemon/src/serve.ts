@@ -18,6 +18,7 @@ import { dropMovedMcpLogins } from "./credentials/mcp-logins.ts";
 import { migrateVmCredentialsToProfiles } from "./credentials/migrate-to-profiles.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
+import { replaceModuleStartersWithMcp } from "./profiles/mcp-starters.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
@@ -140,6 +141,7 @@ export async function serveDaemon(
   };
 
   await reloadAll();
+  await replaceModuleStartersWithMcp({ registry, catalog });
   await seedProfileHomes(
     agentRunner,
     registry.all().map((profile) => profile.id),

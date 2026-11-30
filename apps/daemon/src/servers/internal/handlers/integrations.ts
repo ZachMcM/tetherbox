@@ -26,6 +26,7 @@ function setupFor({
   return {
     secrets: integration.secrets,
     oauthPreset: integration.oauthPreset ?? null,
+    mcpServer: integration.mcpServer !== undefined ? integration.id : null,
     cli:
       integration.cli === undefined
         ? null

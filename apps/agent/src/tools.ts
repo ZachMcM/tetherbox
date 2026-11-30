@@ -418,7 +418,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "enable_integration",
     label: "Enable integration",
     description:
-      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
+      "Enable a built-in integration in this profile. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once enabled, the result describes its secret bindings, OAuth preset, MCP server (sign in with request_auth kind `mcp`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. The integration loads at the start of the next turn.",
     parameters: Type.Object({
       integrationId: Type.String({ pattern: SLUG_PATTERN }),
       config: Type.Optional(Type.Record(Type.String(), Type.String())),

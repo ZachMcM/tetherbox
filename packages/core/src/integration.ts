@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { mcpServerSchema } from "./mcp.ts";
 import { secretKeySchema, type ProfileId } from "./ids.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
@@ -125,6 +126,7 @@ export const integrationSchema = z
     secrets: z.array(integrationSecretSchema).default([]),
     oauthPreset: oauthPresetSchema.optional(),
     cli: integrationCliSchema.optional(),
+    mcpServer: mcpServerSchema.optional(),
     configFields: z.array(integrationConfigFieldSchema).default([]),
     connectionCheck: integrationConnectionCheckSchema.optional(),
     setupNote: z.string().min(1).optional(),

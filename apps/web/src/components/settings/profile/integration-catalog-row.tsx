@@ -97,6 +97,7 @@ export function IntegrationCatalogRow({
     hasConfigFields ||
     integration.secrets.length > 0 ||
     integration.oauthPreset !== undefined ||
+    integration.mcpServer !== undefined ||
     integration.cli !== undefined ||
     integration.setupNote !== undefined;
 

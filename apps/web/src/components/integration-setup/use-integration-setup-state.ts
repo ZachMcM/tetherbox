@@ -17,6 +17,7 @@ import {
 
 function withoutProfileCredentials({
   oauthPreset: _oauthPreset,
+  mcpServer: _mcpServer,
   cli,
   ...integration
 }: IntegrationSummary): IntegrationSummary {
