@@ -5,9 +5,36 @@ import { httpsUrlSchema } from "./oauth.ts";
 export const mcpExposureSchema = z.enum(["codemode", "deferred", "direct", "hidden"]);
 export type McpExposure = z.infer<typeof mcpExposureSchema>;
 
+const RESERVED_AUTHORIZATION_PARAMS = new Set([
+  "client_id",
+  "code_challenge",
+  "code_challenge_method",
+  "redirect_uri",
+  "resource",
+  "response_type",
+  "scope",
+  "state",
+]);
+
+const mcpSignInOptions = {
+  scopes: z.array(z.string().min(1)).nonempty().optional(),
+  authorizationParams: z
+    .record(
+      z
+        .string()
+        .min(1)
+        .refine(
+          (param) => !RESERVED_AUTHORIZATION_PARAMS.has(param),
+          "Tetherbox sets this parameter itself",
+        ),
+      z.string(),
+    )
+    .optional(),
+};
+
 export const mcpAuthSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal("oauth") }),
-  z.strictObject({ kind: z.literal("oauth-client") }),
+  z.strictObject({ kind: z.literal("oauth"), ...mcpSignInOptions }),
+  z.strictObject({ kind: z.literal("oauth-client"), ...mcpSignInOptions }),
   z.strictObject({ kind: z.literal("api-key") }),
 ]);
 export type McpAuth = z.infer<typeof mcpAuthSchema>;
@@ -17,11 +44,13 @@ export type McpOAuthStartResult =
   | { kind: "redirect"; authorizationUrl: string }
   | { kind: "client-required" };
 
+export const mcpServerUrlSchema = httpsUrlSchema.refine(
+  (value) => URL.parse(value)?.port === "",
+  "the secret proxy reaches only the default https port",
+);
+
 export const mcpServerSchema = z.strictObject({
-  url: httpsUrlSchema.refine(
-    (value) => URL.parse(value)?.port === "",
-    "the secret proxy reaches only the default https port",
-  ),
+  url: mcpServerUrlSchema,
   description: z.string().trim().min(1).max(300).optional(),
   auth: mcpAuthSchema.default({ kind: "oauth" }),
   exposure: mcpExposureSchema.default("codemode"),

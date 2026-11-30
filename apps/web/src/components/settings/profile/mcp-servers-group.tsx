@@ -2,11 +2,15 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   entryNameSchema,
+  MCP_STARTER_URL_KEY,
   mcpExposureSchema,
   mcpServerSchema,
+  resolveMcpStarterServer,
   type EntryName,
   type McpExposure,
   type McpServer,
+  type McpStarter,
+  type McpStarterUrl,
   type ProfileDetail,
   type ProfileMcpServerSummary,
 } from "@tetherbox/core/app";
@@ -24,6 +28,7 @@ import {
 } from "../../../lib/queries.ts";
 import { McpAuthKindSelect } from "../../auth-setup/mcp-auth-kind-select.tsx";
 import { McpConnectForm, useMcpConnection } from "../../auth-setup/mcp-connect-form.tsx";
+import { McpStarterUrlField } from "../../integration-setup/mcp-starter-url-field.tsx";
 import { AddStarterDialog } from "./add-starter-dialog.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../shared.tsx";
 
@@ -128,21 +133,25 @@ export function McpServersGroup({
   onUpdated: (data: { profile: ProfileDetail }) => void;
 }) {
   const [adding, setAdding] = useState(false);
+  const [urlPrompt, setUrlPrompt] = useState<PendingUrlPrompt | null>(null);
   const startersQuery = useQuery(startersQueryOptions);
   const owned = new Set(profile.mcpServers.map((entry) => entry.name));
-  const mcpStarters = (startersQuery.data?.starters ?? []).filter(
-    (starter) => starter.kind === "mcp" && !owned.has(starter.id),
+  const mcpStarters = (startersQuery.data?.starters ?? []).flatMap((starter) =>
+    starter.kind === "mcp" && !owned.has(starter.id) ? [starter] : [],
   );
 
   const addMutation = useMutation({
-    mutationFn: async (starterId: string) =>
+    mutationFn: async (input: { starterId: string; config: Record<string, string> }) =>
       unwrapJson(
         await appClient.profiles[":profileId"].starters[":starterId"].$post({
-          param: { profileId: profile.id, starterId },
-          json: { config: {} },
+          param: { profileId: profile.id, starterId: input.starterId },
+          json: { config: input.config },
         }),
       ),
-    onSuccess: onUpdated,
+    onSuccess: (data) => {
+      setUrlPrompt(null);
+      onUpdated(data);
+    },
   });
 
   return (
@@ -181,11 +190,94 @@ export function McpServersGroup({
         onOpenChange={setAdding}
         title="Add an MCP server"
         starters={mcpStarters}
-        onSelect={(starter) => addMutation.mutate(starter.id)}
+        onSelect={(starter) => {
+          addMutation.reset();
+
+          if (starter.url.kind === "prompt") {
+            setUrlPrompt({ starter, url: starter.url });
+          } else {
+            setUrlPrompt(null);
+            addMutation.mutate({ starterId: starter.id, config: {} });
+          }
+        }}
         other={{ label: "Any remote MCP server…", onSelect: onAddAny }}
       />
+      {urlPrompt !== null && (
+        <McpStarterUrlForm
+          key={urlPrompt.starter.id}
+          starter={urlPrompt.starter}
+          url={urlPrompt.url}
+          pending={addMutation.isPending}
+          onCancel={() => setUrlPrompt(null)}
+          onSubmit={(url) =>
+            addMutation.mutate({
+              starterId: urlPrompt.starter.id,
+              config: { [MCP_STARTER_URL_KEY]: url },
+            })
+          }
+        />
+      )}
       {addMutation.error !== null && <FieldError>{addMutation.error.message}</FieldError>}
     </>
+  );
+}
+
+interface PendingUrlPrompt {
+  starter: McpStarter;
+  url: Extract<McpStarterUrl, { kind: "prompt" }>;
+}
+
+function McpStarterUrlForm({
+  starter,
+  url,
+  pending,
+  onCancel,
+  onSubmit,
+}: PendingUrlPrompt & {
+  pending: boolean;
+  onCancel: () => void;
+  onSubmit: (url: string) => void;
+}) {
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | undefined>(undefined);
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+
+    const resolved = resolveMcpStarterServer(starter, { [MCP_STARTER_URL_KEY]: value });
+
+    if (!resolved.ok) {
+      setError(resolved.errors[MCP_STARTER_URL_KEY]);
+
+      return;
+    }
+
+    setError(undefined);
+    onSubmit(resolved.server.url);
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3"
+    >
+      <div className="text-sm font-semibold">Add {starter.name}</div>
+      <McpStarterUrlField
+        id={`mcp-starter-${starter.id}-url`}
+        url={url}
+        value={value}
+        error={error}
+        onChange={setValue}
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Adding…" : "Add server"}
+        </Button>
+      </div>
+    </form>
   );
 }
 

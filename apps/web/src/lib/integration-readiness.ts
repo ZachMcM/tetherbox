@@ -1,5 +1,8 @@
 import {
+  MCP_STARTER_URL_KEY,
   parseIntegrationConfig,
+  resolveMcpStarterServer,
+  type McpStarter,
   type OAuthPresetId,
   type OAuthStatusEntry,
   type SecretListEntry,
@@ -197,8 +200,35 @@ export function validateIntegrationFields(
   };
 }
 
-export function validateSelectedIntegrationConfig(
-  integrations: readonly IntegrationSummary[],
+function validateMcpStarterUrl(
+  starter: McpStarter,
+  draftConfig: IntegrationConfig,
+):
+  | { ok: true; values: Record<string, string> | undefined }
+  | { ok: false; errors: Record<string, string> } {
+  if (starter.url.kind === "fixed") {
+    return { ok: true, values: undefined };
+  }
+
+  const resolved = resolveMcpStarterServer(starter, draftConfig[starter.id] ?? {});
+
+  if (resolved.ok) {
+    return { ok: true, values: { [MCP_STARTER_URL_KEY]: resolved.server.url } };
+  }
+
+  return {
+    ok: false,
+    errors: Object.fromEntries(
+      Object.entries(resolved.errors).map(([fieldKey, message]) => [
+        integrationFieldKey(starter.id, fieldKey),
+        message,
+      ]),
+    ),
+  };
+}
+
+export function validateSelectedStarterConfig(
+  starters: readonly StarterSummary[],
   selectedIds: readonly string[],
   draftConfig: IntegrationConfig,
 ): { ok: true; config: IntegrationConfig } | { ok: false; errors: Record<string, string> } {
@@ -206,12 +236,15 @@ export function validateSelectedIntegrationConfig(
   const errors: Record<string, string> = {};
   const cleaned: Record<string, Record<string, string>> = {};
 
-  for (const integration of integrations) {
-    if (!selectedSet.has(integration.id)) {
+  for (const starter of starters) {
+    if (!selectedSet.has(starter.id)) {
       continue;
     }
 
-    const validation = validateIntegrationFields(integration, draftConfig);
+    const validation =
+      starter.kind === "mcp"
+        ? validateMcpStarterUrl(starter, draftConfig)
+        : validateIntegrationFields(starter, draftConfig);
 
     if (!validation.ok) {
       Object.assign(errors, validation.errors);
@@ -219,7 +252,7 @@ export function validateSelectedIntegrationConfig(
     }
 
     if (validation.values !== undefined) {
-      cleaned[integration.id] = validation.values;
+      cleaned[starter.id] = validation.values;
     }
   }
 

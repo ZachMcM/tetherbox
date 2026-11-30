@@ -291,7 +291,10 @@ function McpOAuthSignIn({
 function useMcpStarterNote(name: EntryName, server: McpServer): string | undefined {
   const startersQuery = useQuery(startersQueryOptions);
   const starter = startersQuery.data?.starters.find(
-    (entry) => entry.kind === "mcp" && entry.id === name && entry.server.url === server.url,
+    (entry) =>
+      entry.kind === "mcp" &&
+      entry.id === name &&
+      (entry.url.kind === "prompt" || entry.url.url === server.url),
   );
 
   return starter?.kind === "mcp" ? starter.setupNote : undefined;

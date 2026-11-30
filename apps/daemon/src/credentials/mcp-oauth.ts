@@ -12,6 +12,7 @@ export interface McpAuthState {
   client?: OAuthClientInformationMixed;
   tokens?: OAuthTokens;
   codeVerifier?: string;
+  scope?: string;
 }
 
 function createProvider(
@@ -73,13 +74,21 @@ export async function startMcpAuthorization({
   redirectUrl,
   state,
   client,
+  scopes,
+  authorizationParams = {},
 }: {
   serverUrl: string;
   redirectUrl: string;
   state: string;
   client: OAuthClientInformationMixed | undefined;
+  scopes?: readonly string[] | undefined;
+  authorizationParams?: Readonly<Record<string, string>> | undefined;
 }): Promise<{ authorizationUrl: string; auth: McpAuthState }> {
-  const auth: McpAuthState = client !== undefined ? { client } : {};
+  const scope = scopes?.join(" ");
+  const auth: McpAuthState = {
+    ...(client !== undefined && { client }),
+    ...(scope !== undefined && { scope }),
+  };
   let authorizationUrl: string | undefined;
   const result = await authorizeMcp(
     createProvider(auth, redirectUrl, {
@@ -95,10 +104,14 @@ export async function startMcpAuthorization({
         }
       },
       onRedirect(url) {
+        for (const [param, value] of Object.entries(authorizationParams)) {
+          url.searchParams.set(param, value);
+        }
+
         authorizationUrl = url.href;
       },
     }),
-    { serverUrl, skipRefresh: true },
+    { serverUrl, skipRefresh: true, ...(scope !== undefined && { scope }) },
   );
 
   if (result !== "REDIRECT" || authorizationUrl === undefined) {
@@ -125,6 +138,7 @@ export async function completeMcpAuthorization({
     serverUrl,
     authorizationCode: code,
     authorizationRedirectUrl: redirectUrl,
+    ...(auth.scope !== undefined && { scope: auth.scope }),
     ...(iss !== undefined && { iss }),
   });
 

@@ -2,6 +2,7 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   defaultBuddy,
+  resolveMcpStarterServer,
   type Buddy as BuddyValue,
   type OAuthPresetSummary,
   type OAuthProviderId,
@@ -38,7 +39,7 @@ import {
   integrationFieldKey,
   integrationKey,
   integrationNeedsSetupStep,
-  validateSelectedIntegrationConfig,
+  validateSelectedStarterConfig,
 } from "../lib/integration-readiness.ts";
 
 export function CreateProfileForm({
@@ -75,6 +76,7 @@ export function CreateProfileForm({
   const integrationStarters = starters.flatMap((starter) =>
     starter.kind === "mcp" ? [] : [starter],
   );
+  const mcpStarters = starters.flatMap((starter) => (starter.kind === "mcp" ? [starter] : []));
   const {
     oauthPresets,
     oauthLogins,
@@ -92,11 +94,15 @@ export function CreateProfileForm({
   const selectedSet = new Set(selectedStarters);
   const selectedSummaries = integrationStarters.filter((starter) => selectedSet.has(starter.id));
   const mcpServersToConnect: CustomMcpServer[] = [
-    ...starters.flatMap((starter) =>
-      starter.kind === "mcp" && selectedSet.has(starter.id)
-        ? [{ name: starter.id, server: starter.server }]
-        : [],
-    ),
+    ...mcpStarters.flatMap((starter) => {
+      if (!selectedSet.has(starter.id)) {
+        return [];
+      }
+
+      const resolved = resolveMcpStarterServer(starter, integrationConfig[starter.id] ?? {});
+
+      return resolved.ok ? [{ name: starter.id, server: resolved.server }] : [];
+    }),
     ...customMcpServers,
   ];
   const integrationsNeedingSetup = selectedSummaries.filter((integration) => {
@@ -144,11 +150,7 @@ export function CreateProfileForm({
   });
 
   const commitProfile = () => {
-    const validation = validateSelectedIntegrationConfig(
-      integrationStarters,
-      selectedStarters,
-      integrationConfig,
-    );
+    const validation = validateSelectedStarterConfig(starters, selectedStarters, integrationConfig);
 
     if (!validation.ok) {
       setFieldErrors(validation.errors);
@@ -162,6 +164,18 @@ export function CreateProfileForm({
 
   const handleSelectSubmit = (event: FormEvent) => {
     event.preventDefault();
+
+    const mcpValidation = validateSelectedStarterConfig(
+      mcpStarters,
+      selectedStarters,
+      integrationConfig,
+    );
+
+    if (!mcpValidation.ok) {
+      setFieldErrors(mcpValidation.errors);
+
+      return;
+    }
 
     if (integrationsNeedingSetup.length > 0) {
       setPrepareIntegrationIds(integrationsNeedingSetup.map((integration) => integration.id));
@@ -374,6 +388,7 @@ export function CreateProfileForm({
                   starters={starters}
                   selectedStarters={selectedStarters}
                   integrationConfig={integrationConfig}
+                  fieldErrors={fieldErrors}
                   readinessByKey={readinessByKey}
                   mcpExtras={
                     <CustomMcpServerFields

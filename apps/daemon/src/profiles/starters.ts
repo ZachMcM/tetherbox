@@ -6,6 +6,7 @@ import {
   mcpServerPath,
   parseIntegrationConfig,
   profileLayout,
+  resolveMcpStarterServer,
   RpcError,
   type Integration,
   type IntegrationSummary,
@@ -27,7 +28,7 @@ const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
 export type AddStarterOutcome =
   | { readonly ok: true; readonly starter: Starter }
-  | { readonly ok: false; readonly starter: Integration; readonly errors: Record<string, string> };
+  | { readonly ok: false; readonly starter: Starter; readonly errors: Record<string, string> };
 
 async function isCopied(path: string): Promise<boolean> {
   if (SKIPPED_NAMES.has(basename(path))) {
@@ -97,7 +98,7 @@ export class Starters {
     const starter = this.get(starterId);
     const outcome =
       starter.kind === "mcp"
-        ? await this.#addMcpServer(profileDir, starter)
+        ? await this.#addMcpServer(profileDir, starter, config)
         : await this.#addIntegration(profileDir, starter, config);
 
     if (outcome.ok) {
@@ -107,12 +108,22 @@ export class Starters {
     return outcome;
   }
 
-  async #addMcpServer(profileDir: string, starter: McpStarter): Promise<AddStarterOutcome> {
+  async #addMcpServer(
+    profileDir: string,
+    starter: McpStarter,
+    config: Readonly<Record<string, string>>,
+  ): Promise<AddStarterOutcome> {
     if (await pathExists(join(profileDir, mcpServerPath(starter.id)))) {
       throw new RpcError(409, `this profile already has an MCP server named "${starter.id}"`);
     }
 
-    await writeMcpServerFile(profileDir, starter.id, starter.server);
+    const resolved = resolveMcpStarterServer(starter, config);
+
+    if (!resolved.ok) {
+      return { ok: false, starter, errors: resolved.errors };
+    }
+
+    await writeMcpServerFile(profileDir, starter.id, resolved.server);
 
     return { ok: true, starter };
   }

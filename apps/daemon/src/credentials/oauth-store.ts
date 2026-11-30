@@ -673,6 +673,10 @@ export function createOAuthStore(dataDir: string, vmSecrets: SecretStore): OAuth
           redirectUrl: redirectUri,
           state,
           client: await registeredMcpClient(vmSecrets, server),
+          ...(server.auth.kind !== "api-key" && {
+            scopes: server.auth.scopes,
+            authorizationParams: server.auth.authorizationParams,
+          }),
         });
 
         mcpFlows.set(state, {

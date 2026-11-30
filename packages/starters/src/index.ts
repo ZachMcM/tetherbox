@@ -4,6 +4,7 @@ import {
   mcpStarterSchema,
   type IntegrationCliInstall,
   type IntegrationInput,
+  type McpAuth,
   type McpStarterInput,
   type SecretInjection,
   type Starter,
@@ -18,14 +19,6 @@ function proxySecret(
   inject: SecretInjection = { kind: "bearer" },
 ): IntegrationSecretInput {
   return { kind: "fixed", key, binding: { kind: "proxy", domains, inject } };
-}
-
-type PromptDomainSecretInput = Extract<IntegrationSecretInput, { kind: "prompt-domain" }>;
-
-function promptDomainProxySecret(
-  input: Omit<PromptDomainSecretInput, "kind" | "inject"> & { inject?: SecretInjection },
-): IntegrationSecretInput {
-  return { kind: "prompt-domain", inject: { kind: "bearer" }, ...input };
 }
 
 function npmUserInstall(packageName: string): IntegrationCliInstall {
@@ -198,62 +191,30 @@ const integrationStarterInputs = [
   },
   {
     kind: "module",
-    id: "t3code",
-    name: "T3 Code",
-    configFields: [
-      {
-        key: "endpointUrl",
-        kind: "url",
-        prompt: "T3 Code /mcp endpoint URL (from 'Use T3 Code in another app (MCP)')",
-        placeholder: "https://<environment-host>/mcp",
-      },
-    ],
-    connectionCheck: {
-      kind: "http",
-      urlField: "endpointUrl",
-    },
-    secrets: [
-      promptDomainProxySecret({
-        key: "T3CODE_TOKEN",
-        domainPrompt: "Hostname for your T3 Code /mcp endpoint",
-        domainPlaceholder: "<environment-host>",
-        fromConfigUrl: { integrationId: "t3code", key: "endpointUrl" },
-      }),
-    ],
-  },
-  {
-    kind: "module",
     id: "cursor",
     name: "Cursor",
     secrets: [proxySecret("CURSOR_API_KEY", ["api.cursor.com"])],
   },
-  {
-    kind: "module",
-    id: "gcal",
-    name: "Google Calendar",
-    oauthPreset: "gcal",
-  },
-  {
-    kind: "module",
-    id: "gdrive",
-    name: "Google Drive",
-    oauthPreset: "gdrive",
-  },
-  {
-    kind: "module",
-    id: "gmail",
-    name: "Gmail",
-    oauthPreset: "gmail",
-  },
 ] satisfies IntegrationInput[];
+
+const GOOGLE_WORKSPACE_SETUP_NOTE =
+  "Google's Workspace MCP servers are in developer preview. In Google Cloud, enable this product's MCP API, then create a Web application OAuth client with \"Use this client for an AI-powered agent\" checked. Add Tetherbox's redirect URI to the client, then paste its client ID and secret.";
+
+function googleWorkspaceAuth(scopes: [string, ...string[]]): McpAuth {
+  return {
+    kind: "oauth-client",
+    scopes,
+    authorizationParams: { access_type: "offline", prompt: "consent" },
+  };
+}
 
 const mcpStarterInputs = [
   {
     kind: "mcp",
     id: "linear",
     name: "Linear",
+    url: { kind: "fixed", url: "https://mcp.linear.app/mcp" },
     server: {
-      url: "https://mcp.linear.app/mcp",
       description: "Linear issues, projects, cycles, and comments",
     },
   },
@@ -261,8 +222,8 @@ const mcpStarterInputs = [
     kind: "mcp",
     id: "notion",
     name: "Notion",
+    url: { kind: "fixed", url: "https://mcp.notion.com/mcp" },
     server: {
-      url: "https://mcp.notion.com/mcp",
       description: "Search, read, create, and update Notion pages and databases",
     },
   },
@@ -270,8 +231,8 @@ const mcpStarterInputs = [
     kind: "mcp",
     id: "sentry",
     name: "Sentry",
+    url: { kind: "fixed", url: "https://mcp.sentry.dev/mcp" },
     server: {
-      url: "https://mcp.sentry.dev/mcp",
       description: "Sentry issues, events, traces, releases, and Seer analysis",
     },
   },
@@ -279,8 +240,8 @@ const mcpStarterInputs = [
     kind: "mcp",
     id: "slack",
     name: "Slack",
+    url: { kind: "fixed", url: "https://mcp.slack.com/mcp" },
     server: {
-      url: "https://mcp.slack.com/mcp",
       description: "Search and read Slack messages, channels, and users, and send messages",
       auth: { kind: "oauth-client" },
     },
@@ -291,8 +252,8 @@ const mcpStarterInputs = [
     kind: "mcp",
     id: "devin",
     name: "Devin",
+    url: { kind: "fixed", url: "https://mcp.devin.ai/mcp" },
     server: {
-      url: "https://mcp.devin.ai/mcp",
       description: "Devin sessions, playbooks, knowledge, and repository docs",
       auth: { kind: "api-key" },
     },
@@ -303,10 +264,70 @@ const mcpStarterInputs = [
     kind: "mcp",
     id: "jira",
     name: "Jira",
+    url: { kind: "fixed", url: "https://mcp.atlassian.com/v1/mcp" },
     server: {
-      url: "https://mcp.atlassian.com/v1/mcp",
       description: "Jira issues and Confluence pages through Atlassian Rovo",
     },
+  },
+  {
+    kind: "mcp",
+    id: "gmail",
+    name: "Gmail",
+    url: { kind: "fixed", url: "https://gmailmcp.googleapis.com/mcp/v1" },
+    server: {
+      description: "Search and read Gmail threads, draft replies, and manage labels",
+      auth: googleWorkspaceAuth([
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.compose",
+        "https://www.googleapis.com/auth/gmail.modify",
+      ]),
+    },
+    setupNote: GOOGLE_WORKSPACE_SETUP_NOTE,
+  },
+  {
+    kind: "mcp",
+    id: "gcal",
+    name: "Google Calendar",
+    url: { kind: "fixed", url: "https://calendarmcp.googleapis.com/mcp/v1" },
+    server: {
+      description: "List and manage Google Calendar events and find free time",
+      auth: googleWorkspaceAuth([
+        "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
+        "https://www.googleapis.com/auth/calendar.events.freebusy",
+        "https://www.googleapis.com/auth/calendar.events.readonly",
+        "https://www.googleapis.com/auth/calendar.events",
+      ]),
+    },
+    setupNote: GOOGLE_WORKSPACE_SETUP_NOTE,
+  },
+  {
+    kind: "mcp",
+    id: "gdrive",
+    name: "Google Drive",
+    url: { kind: "fixed", url: "https://drivemcp.googleapis.com/mcp/v1" },
+    server: {
+      description: "Search, read, and upload Google Drive files and manage sharing",
+      auth: googleWorkspaceAuth([
+        "https://www.googleapis.com/auth/drive.readonly",
+        "https://www.googleapis.com/auth/drive.file",
+      ]),
+    },
+    setupNote: GOOGLE_WORKSPACE_SETUP_NOTE,
+  },
+  {
+    kind: "mcp",
+    id: "t3code",
+    name: "T3 Code",
+    url: {
+      kind: "prompt",
+      prompt: "T3 Code /mcp endpoint URL (from 'Use T3 Code in another app (MCP)')",
+      placeholder: "https://<environment-host>/mcp",
+    },
+    server: {
+      description: "Tools from a T3 Code environment's /mcp endpoint",
+      auth: { kind: "api-key" },
+    },
+    setupNote: "Paste the token T3 Code issues for its /mcp endpoint as the API key.",
   },
 ] satisfies McpStarterInput[];
 

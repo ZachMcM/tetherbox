@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { entryNameSchema, secretKeySchema } from "./ids.ts";
-import { mcpServerSchema } from "./mcp.ts";
+import { mcpServerSchema, mcpServerUrlSchema, type McpServer } from "./mcp.ts";
 import { oauthPresetSchema } from "./oauth.ts";
 import { profileLayout } from "./paths.ts";
 import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
@@ -179,15 +179,59 @@ export const integrationSchema = z
 export type IntegrationInput = z.input<typeof integrationSchema>;
 export type Integration = z.infer<typeof integrationSchema>;
 
+export const mcpStarterUrlSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("fixed"), url: mcpServerUrlSchema }),
+  z.strictObject({
+    kind: z.literal("prompt"),
+    prompt: z.string().min(1),
+    placeholder: z.string().min(1),
+  }),
+]);
+export type McpStarterUrl = z.infer<typeof mcpStarterUrlSchema>;
+
 export const mcpStarterSchema = z.strictObject({
   kind: z.literal("mcp"),
   id: entryNameSchema,
   name: z.string().min(1),
-  server: mcpServerSchema,
+  url: mcpStarterUrlSchema,
+  server: mcpServerSchema.omit({ url: true }),
   setupNote: z.string().min(1).optional(),
 });
 export type McpStarter = z.infer<typeof mcpStarterSchema>;
 export type McpStarterInput = z.input<typeof mcpStarterSchema>;
+
+export const MCP_STARTER_URL_KEY = "url";
+
+export function mcpStarterConfigFields(starter: McpStarter): IntegrationConfigField[] {
+  return starter.url.kind === "prompt"
+    ? [
+        {
+          key: MCP_STARTER_URL_KEY,
+          kind: "url",
+          prompt: starter.url.prompt,
+          placeholder: starter.url.placeholder,
+        },
+      ]
+    : [];
+}
+
+export function resolveMcpStarterServer(
+  starter: McpStarter,
+  config: Readonly<Record<string, string>>,
+): { ok: true; server: McpServer } | { ok: false; errors: Record<string, string> } {
+  if (starter.url.kind === "fixed") {
+    return { ok: true, server: { ...starter.server, url: starter.url.url } };
+  }
+
+  const url = mcpServerUrlSchema.safeParse(config[MCP_STARTER_URL_KEY]?.trim() ?? "");
+
+  return url.success
+    ? { ok: true, server: { ...starter.server, url: url.data } }
+    : {
+        ok: false,
+        errors: { [MCP_STARTER_URL_KEY]: url.error.issues[0]?.message ?? "Enter an https:// URL" },
+      };
+}
 
 /** A template Tetherbox ships. Adding one creates that integration or MCP server in a profile. */
 export type Starter = Integration | McpStarter;

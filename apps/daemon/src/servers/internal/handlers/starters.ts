@@ -1,6 +1,7 @@
 import {
   integrationPath,
   mcpServerPath,
+  mcpStarterConfigFields,
   RpcError,
   type RunStarterHandlers,
   type Starter,
@@ -52,7 +53,10 @@ export function createRunStarterHandlers({
       if (!outcome.ok) {
         return {
           status: "needs_config",
-          fields: outcome.starter.configFields.flatMap((field) => {
+          fields: (outcome.starter.kind === "mcp"
+            ? mcpStarterConfigFields(outcome.starter)
+            : outcome.starter.configFields
+          ).flatMap((field) => {
             const error = outcome.errors[field.key];
 
             return error === undefined

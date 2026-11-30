@@ -26,6 +26,7 @@ Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or serve
    - `exposure` is `codemode` (the default), `deferred`, `direct`, or `hidden`. Keep `codemode` unless the user asks otherwise.
    - `toolExposure` optionally overrides single tools by name or `*` pattern, for example `{ "delete_*": "hidden" }`.
    - `auth` says how the server authenticates. Leave it out (or use `{ "kind": "oauth" }`) when the server lets clients register themselves; check its `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` when it only accepts an OAuth app the user registers with the vendor, such as Slack; the sign-in card collects the app's client ID and secret. Use `{ "kind": "api-key" }` when it takes a token as a bearer header; the card collects the key.
+   - Both OAuth kinds take optional `scopes` and `authorizationParams`. Without `scopes`, the sign-in asks for every scope the server's `/.well-known/oauth-protected-resource` lists, so set them to the smallest list that covers what the user wants. `authorizationParams` adds query parameters to the sign-in URL, for example `{ "access_type": "offline", "prompt": "consent" }` so Google issues a refresh token.
 
 2. Call `validate_profile`.
 3. Call `request_auth` with kind `mcp` and `server` set to `<name>`, then end your turn. The user signs in from the card, and the daemon stores the token for this profile.

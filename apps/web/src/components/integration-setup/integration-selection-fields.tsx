@@ -1,11 +1,17 @@
 import type { ReactNode } from "react";
-import type { IntegrationConfig, StarterSummary } from "@tetherbox/core/app";
+import {
+  MCP_STARTER_URL_KEY,
+  type IntegrationConfig,
+  type StarterSummary,
+} from "@tetherbox/core/app";
 import { CheckCircle2Icon } from "lucide-react";
 import { Checkbox } from "@tetherbox/ui/components/checkbox";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { IntegrationIcon } from "../integration-icons.tsx";
+import { McpStarterUrlField } from "./mcp-starter-url-field.tsx";
 import {
   INTEGRATION_GROUPS,
+  integrationFieldKey,
   integrationKey,
   starterGroup,
   type IntegrationReadiness,
@@ -22,6 +28,7 @@ export function StarterSelectionFields({
   starters,
   selectedStarters,
   integrationConfig,
+  fieldErrors,
   readinessByKey,
   mcpExtras,
   onChange,
@@ -30,6 +37,7 @@ export function StarterSelectionFields({
   starters: readonly StarterSummary[];
   selectedStarters: readonly string[];
   integrationConfig: IntegrationConfig;
+  fieldErrors: Readonly<Record<string, string>>;
   readinessByKey: ReadonlyMap<string, IntegrationReadiness>;
   mcpExtras: ReactNode;
   onChange: (next: { starters: string[]; integrationConfig: IntegrationConfig }) => void;
@@ -53,6 +61,16 @@ export function StarterSelectionFields({
     );
 
     onChange({ starters: nextStarters, integrationConfig: nextConfig });
+  };
+
+  const setMcpStarterUrl = (starterId: string, url: string) => {
+    onChange({
+      starters: [...selectedStarters],
+      integrationConfig: {
+        ...integrationConfig,
+        [starterId]: { ...integrationConfig[starterId], [MCP_STARTER_URL_KEY]: url },
+      },
+    });
   };
 
   return (
@@ -98,6 +116,20 @@ export function StarterSelectionFields({
                 );
               })}
             </div>
+            {members.map((starter) =>
+              starter.kind === "mcp" &&
+              starter.url.kind === "prompt" &&
+              selectedSet.has(starter.id) ? (
+                <McpStarterUrlField
+                  key={starter.id}
+                  id={`${idPrefix}-starter-${starter.id}-url`}
+                  url={starter.url}
+                  value={integrationConfig[starter.id]?.[MCP_STARTER_URL_KEY] ?? ""}
+                  error={fieldErrors[integrationFieldKey(starter.id, MCP_STARTER_URL_KEY)]}
+                  onChange={(url) => setMcpStarterUrl(starter.id, url)}
+                />
+              ) : null,
+            )}
             {group === "mcp" && mcpExtras}
           </div>
         );

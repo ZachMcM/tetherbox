@@ -7,6 +7,7 @@ import {
   integrationKindDirs,
   mcpServerPath,
   parseIntegrationConfig,
+  resolveMcpStarterServer,
   type CreateProfileInput,
   type EntryName,
   type Integration,
@@ -119,12 +120,11 @@ export async function createProfileOnDisk({
 
   for (const starterId of new Set(input.starters)) {
     const starter = starters.get(starterId);
-
-    if (starter.kind === "mcp") {
-      continue;
-    }
-
-    const parsed = parseIntegrationConfig(starter, input.integrationConfig[starterId] ?? {});
+    const config = input.integrationConfig[starterId] ?? {};
+    const parsed =
+      starter.kind === "mcp"
+        ? resolveMcpStarterServer(starter, config)
+        : parseIntegrationConfig(starter, config);
 
     if (!parsed.ok) {
       throw new RpcError(400, describeConfigErrors(starterId, parsed.errors));
