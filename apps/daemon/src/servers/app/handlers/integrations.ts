@@ -104,7 +104,7 @@ export function createIntegrationHandlers({
 
         await writeMcpServer(dir, name, server);
         if (isNew) {
-          profileIntegrations.setForAllProfiles(integrationKey({ kind: "mcp", name }));
+          profileIntegrations.setInitialEnablement(integrationKey({ kind: "mcp", name }));
         }
       });
 

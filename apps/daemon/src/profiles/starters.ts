@@ -9,7 +9,6 @@ import {
   resolveMcpStarterServer,
   RpcError,
   type Integration,
-  type IntegrationRef,
   type IntegrationSummary,
   type McpStarter,
   type Starter,
@@ -69,12 +68,6 @@ export function requireStarter(starterId: string): Starter {
   }
 
   return starter;
-}
-
-export function starterRef(starter: Starter): IntegrationRef {
-  return starter.kind === "mcp"
-    ? { kind: "mcp", name: starter.id }
-    : { kind: starter.kind, id: starter.id };
 }
 
 export async function installStarter({

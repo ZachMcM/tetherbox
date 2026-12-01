@@ -5,7 +5,6 @@ import {
   type IntegrationRef,
   type InstalledIntegration,
   type McpStarter,
-  type StarterSummary,
 } from "@tetherbox/core/app";
 import { getIntegrationReadiness } from "../../lib/integration-readiness.ts";
 import { integrationHasUnfinishedSteps } from "../../lib/integration-steps.ts";
@@ -16,10 +15,6 @@ import { findMcpStarter, McpServerIcon, useMcpStarters } from "./mcp-server-info
 
 export function installedRef(entry: InstalledIntegration): IntegrationRef {
   return entry.kind === "mcp" ? entry : entry.integration;
-}
-
-export function starterRef(starter: StarterSummary): IntegrationRef {
-  return starter.kind === "mcp" ? { kind: "mcp", name: starter.id } : starter;
 }
 
 export function integrationParams(ref: IntegrationRef) {

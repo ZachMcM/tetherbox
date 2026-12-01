@@ -56,7 +56,7 @@ export class ProfileIntegrationTable {
     return new Set(rows.map((row) => integrationKey(keyRow.parse(row))));
   }
 
-  setForAllProfiles(key: IntegrationKey, onlyProfile?: ProfileId): void {
+  setInitialEnablement(key: IntegrationKey, onlyProfile?: ProfileId): void {
     this.#db
       .prepare(
         `INSERT INTO profile_integrations (profile_id, integration_key, enabled)

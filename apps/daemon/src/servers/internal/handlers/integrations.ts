@@ -2,6 +2,7 @@ import {
   integrationKey,
   mcpSecretKey,
   parseIntegrationConfig,
+  starterRef,
   type AgentIntegrationHandlers,
   type Integration,
   type EntryName,
@@ -13,7 +14,6 @@ import type { CliStatusProbe } from "../../../clis/status.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
-import { starterRef } from "../../../profiles/starters.ts";
 
 export function createAgentIntegrationHandlers({
   integrations,

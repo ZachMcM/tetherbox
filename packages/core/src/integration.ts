@@ -293,6 +293,14 @@ export type RemoveIntegrationArgs = z.infer<typeof removeIntegrationArgsSchema>;
 
 export type IntegrationKey = `${IntegrationKind}/${IntegrationId}` | `mcp/${EntryName}`;
 
+export function starterRef(
+  starter: Pick<Integration, "kind" | "id"> | Pick<McpStarter, "kind" | "id">,
+): IntegrationRef {
+  return starter.kind === "mcp"
+    ? { kind: "mcp", name: starter.id }
+    : { kind: starter.kind, id: starter.id };
+}
+
 export function integrationKey(ref: IntegrationRef): IntegrationKey {
   return ref.kind === "mcp" ? `mcp/${ref.name}` : `${ref.kind}/${ref.id}`;
 }

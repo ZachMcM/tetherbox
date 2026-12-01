@@ -7,6 +7,7 @@ import {
   integrationsLayout,
   mcpServerSchema,
   RpcError,
+  starterRef,
   type EntryName,
   type Integration,
   type IntegrationConfig,
@@ -23,7 +24,7 @@ import { createKeyedLock, pathExists } from "../file-store.ts";
 import { initRepo, commitAll } from "./git-repo.ts";
 import { describe, loadEntries, loadIntegrationDirs } from "./registry.ts";
 import { readIntegrationConfig, readIntegrationJson } from "./integration-files.ts";
-import { installStarter, requireStarter, starterRef } from "./starters.ts";
+import { installStarter, requireStarter } from "./starters.ts";
 
 export interface LoadedIntegrations {
   integrations: Integration[];
@@ -229,7 +230,7 @@ export class IntegrationRegistry {
     const ref = starterRef(starter);
     const loaded = await this.change(`Install ${starterId}`, async () => {
       await installStarter({ dir: this.dir, starter, config });
-      this.#table.setForAllProfiles(integrationKey(ref), onlyProfile);
+      this.#table.setInitialEnablement(integrationKey(ref), onlyProfile);
     });
 
     return { loaded, ref };
@@ -240,13 +241,11 @@ export class IntegrationRegistry {
     profile: ProfileId,
     enabled: boolean,
   ): Promise<LoadedIntegrations> {
-    const action = enabled ? "Enable" : "Disable";
+    const key = integrationKey(ref);
 
     return this.change(
-      `${action} ${integrationKey(ref)} in ${profile}`,
+      `${enabled ? "Enable" : "Disable"} ${key} in ${profile}`,
       async (loaded) => {
-        const key = integrationKey(ref);
-
         if (!refs(loaded).some((entry) => integrationKey(entry) === key)) {
           throw new RpcError(404, `No integration ${key}`);
         }

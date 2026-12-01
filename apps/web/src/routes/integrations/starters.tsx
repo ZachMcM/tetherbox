@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { integrationKey } from "@tetherbox/core/app";
+import { integrationKey, starterRef } from "@tetherbox/core/app";
 import { AlertCircleIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Button } from "@tetherbox/ui/components/button";
@@ -14,7 +14,6 @@ import { InstallStarter } from "../../components/integrations/install-starter.ts
 import {
   findInstalled,
   integrationParams,
-  starterRef,
 } from "../../components/integrations/installed-integration.tsx";
 import { IntegrationDialog } from "../../components/integrations/integration-dialog.tsx";
 import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";

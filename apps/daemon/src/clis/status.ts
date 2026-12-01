@@ -104,7 +104,7 @@ export class CliStatusProbe {
           : {}),
         hasAuth: integration.cli.auth !== undefined,
         installed: this.#clis.isInstalled(integration.id),
-        status: await this.inspect(integration.cli),
+        status: await inspectCli(this.#runner, integration.cli),
       })),
     );
   }

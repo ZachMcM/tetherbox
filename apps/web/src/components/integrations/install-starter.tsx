@@ -4,6 +4,7 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   MCP_STARTER_URL_KEY,
   resolveMcpStarterServer,
+  starterRef,
   type StarterSummary,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
@@ -22,7 +23,7 @@ import {
 import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.tsx";
-import { integrationParams, starterRef } from "./installed-integration.tsx";
+import { integrationParams } from "./installed-integration.tsx";
 import { IntegrationDialog } from "./integration-dialog.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
 

@@ -4,6 +4,7 @@ import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-ro
 import {
   integrationKey,
   integrationRefSchema,
+  starterRef,
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
@@ -31,7 +32,6 @@ import {
   installedName,
   installedRef,
   integrationParams,
-  starterRef,
   useIntegrationSetupState,
 } from "../../components/integrations/installed-integration.tsx";
 import { integrationStatusBadge } from "../../components/integrations/integration-status-badge.tsx";
