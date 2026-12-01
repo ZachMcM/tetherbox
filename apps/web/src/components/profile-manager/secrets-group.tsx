@@ -32,7 +32,6 @@ import {
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { parseDomainsList } from "../../lib/lists.ts";
 import {
   deleteProfileSecret,
@@ -43,6 +42,7 @@ import {
 import { describeSecretBinding } from "../../lib/auth-status.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
@@ -333,14 +333,15 @@ export function SecretsGroup({
                 <AlertDialogTrigger
                   render={
                     <Button
-                      variant="ghost"
+                      variant="destructive"
                       size="icon-xs"
                       aria-label={`Delete ${entry.key}`}
+                      title={`Delete ${entry.key}`}
                       disabled={deleteMutation.isPending}
                     />
                   }
                 >
-                  <Trash2Icon className="size-3.5 text-muted-foreground" />
+                  <Trash2Icon />
                 </AlertDialogTrigger>
                 <AlertDialogContent>
                   <AlertDialogHeader>
@@ -370,11 +371,7 @@ export function SecretsGroup({
   );
 
   if (secretsQuery.isPending) {
-    content = (
-      <div className="flex justify-center p-6">
-        <Spinner className="size-4 text-muted-foreground" />
-      </div>
-    );
+    content = <CenteredSpinner />;
   } else if (secretsQuery.error !== null) {
     content = (
       <div className="px-4 py-4 text-xs text-destructive">{secretsQuery.error.message}</div>

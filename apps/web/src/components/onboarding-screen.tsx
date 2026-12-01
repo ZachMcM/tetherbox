@@ -19,7 +19,6 @@ import {
   CardTitle,
 } from "@tetherbox/ui/components/card";
 import { FieldError } from "@tetherbox/ui/components/field";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ApiError, appClient, queryKeys, unwrapJson } from "../lib/api.ts";
 import {
   appSettingsQueryOptions,
@@ -31,10 +30,11 @@ import {
 import { LlmProviderAuthPanel } from "./auth-setup/llm-provider-auth-panel.tsx";
 import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
 import { ProfileForm } from "./profile-form.tsx";
-import { CenteredSpinner } from "./profile-manager/wizard-shell.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
 import { OnboardingIntegrationsStep } from "./onboarding-integrations-step.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
+import { CenteredSpinner } from "./centered-spinner.tsx";
+import { BackButton } from "./settings/shared.tsx";
 
 function connectionLabel(provider: LlmProviderStatus): string {
   if (provider.hasApiKey && provider.oauthExpires !== undefined) {
@@ -312,16 +312,7 @@ export function OnboardingScreen() {
       <Card className="w-full max-w-xl">
         <CardHeader>
           {activeProvider !== undefined && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="-ml-2 mb-3 w-fit text-muted-foreground"
-              onClick={() => setActiveProviderId(null)}
-            >
-              <ArrowLeftIcon className="size-3.5" />
-              <span>Back</span>
-            </Button>
+            <BackButton className="mb-3" onClick={() => setActiveProviderId(null)} />
           )}
           <CardTitle>
             {activeProvider !== undefined ? (
@@ -357,9 +348,7 @@ export function OnboardingScreen() {
               </div>
 
               {llmStatusQuery.isPending ? (
-                <div className="flex justify-center py-6">
-                  <Spinner className="size-4 text-muted-foreground" />
-                </div>
+                <CenteredSpinner />
               ) : llmStatusQuery.error !== null ? (
                 <FieldError>{llmStatusQuery.error.message}</FieldError>
               ) : (

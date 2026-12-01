@@ -21,7 +21,7 @@ export function IntegrationConfigFields({
   integration,
   values,
   fieldErrors,
-  canTestConnection = true,
+  canTestConnection,
   onChange,
 }: {
   idPrefix: string;
@@ -29,7 +29,7 @@ export function IntegrationConfigFields({
   integration: IntegrationSummary;
   values: Readonly<Record<string, string>>;
   fieldErrors: Readonly<Record<string, string>>;
-  canTestConnection?: boolean;
+  canTestConnection: boolean;
   onChange: (fieldKey: string, value: string) => void;
 }) {
   const valuesSignature = JSON.stringify(values);

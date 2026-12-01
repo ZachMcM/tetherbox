@@ -18,7 +18,6 @@ import {
 } from "@tetherbox/ui/components/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
 import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
 import { parseDomainsList, splitList } from "../../lib/lists.ts";
@@ -31,6 +30,7 @@ import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-a
 import { OAuthRedirectUriField } from "../auth-setup/oauth-redirect-uri-field.tsx";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 export function CustomOAuthView({
   profileId,
@@ -326,9 +326,7 @@ export function ConnectionsGroup({
         {loginsQuery.error !== null ? (
           <div className="px-4 py-4 text-xs text-destructive">{loginsQuery.error.message}</div>
         ) : (
-          <div className="flex justify-center p-6">
-            <Spinner className="size-4 text-muted-foreground" />
-          </div>
+          <CenteredSpinner />
         )}
       </SettingGroup>
     );

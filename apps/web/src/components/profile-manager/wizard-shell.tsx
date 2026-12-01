@@ -16,37 +16,6 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@tetherbox/ui/components/responsive-dialog";
-import { Spinner } from "@tetherbox/ui/components/spinner";
-import { StatusBadge } from "@tetherbox/ui/components/status-badge";
-import { cn } from "@tetherbox/ui/lib/utils";
-
-interface WizardStepPill {
-  readonly key: string;
-  readonly label: string;
-  readonly done: boolean;
-  readonly active: boolean;
-  readonly onSelect: (() => void) | undefined;
-}
-
-export function stepPillSelect<K>({
-  key,
-  isCurrent,
-  isPinned,
-  done,
-  setSelected,
-}: {
-  key: K;
-  isCurrent: boolean;
-  isPinned: boolean;
-  done: boolean;
-  setSelected: (key: K | null) => void;
-}): (() => void) | undefined {
-  if (isCurrent || isPinned) {
-    return () => setSelected(null);
-  }
-
-  return done ? () => setSelected(key) : undefined;
-}
 
 export type WizardPresentation = "card" | "dialog";
 
@@ -59,7 +28,6 @@ interface WizardShellProps {
   title: string;
   status?: ReactNode;
   description?: string | undefined;
-  steps?: readonly WizardStepPill[];
   onBack: () => void;
   headerAction?: ReactNode;
   footer?: ReactNode;
@@ -71,7 +39,6 @@ export function WizardShell({
   title,
   status,
   description,
-  steps = [],
   onBack,
   headerAction,
   footer,
@@ -95,10 +62,7 @@ export function WizardShell({
           )}
         </ResponsiveDialogHeader>
         {headerAction}
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-          <WizardStepPills steps={steps} />
-          {children}
-        </div>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">{children}</div>
         {footer !== undefined && <ResponsiveDialogFooter>{footer}</ResponsiveDialogFooter>}
       </>
     );
@@ -117,10 +81,7 @@ export function WizardShell({
         {description !== undefined && <CardDescription>{description}</CardDescription>}
         {headerAction !== undefined && <CardAction>{headerAction}</CardAction>}
       </CardHeader>
-      <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto">
-        <WizardStepPills steps={steps} />
-        {children}
-      </CardContent>
+      <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto">{children}</CardContent>
       <CardFooter className="flex-wrap gap-2">
         <Button type="button" variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeftIcon className="size-3.5" />
@@ -131,33 +92,6 @@ export function WizardShell({
         )}
       </CardFooter>
     </Card>
-  );
-}
-
-function WizardStepPills({ steps }: { steps: readonly WizardStepPill[] }) {
-  if (steps.length < 2) {
-    return null;
-  }
-
-  return (
-    <ol className="flex flex-wrap gap-1.5">
-      {steps.map((step) => (
-        <li key={step.key}>
-          <button
-            type="button"
-            disabled={step.active || step.onSelect === undefined}
-            onClick={step.onSelect}
-            aria-current={step.active ? "step" : undefined}
-            className={cn(
-              "rounded-4xl outline-none transition-opacity enabled:cursor-pointer focus-visible:ring-[3px] focus-visible:ring-ring/50",
-              !step.active && "opacity-60 enabled:hover:opacity-100",
-            )}
-          >
-            <StatusBadge status={step.done ? "success" : "attention"}>{step.label}</StatusBadge>
-          </button>
-        </li>
-      ))}
-    </ol>
   );
 }
 
@@ -175,12 +109,4 @@ export function useSetupCompletion(complete: boolean | undefined, onComplete: ()
 
     previous.current = complete;
   }, [complete, onComplete]);
-}
-
-export function CenteredSpinner() {
-  return (
-    <div className="flex justify-center py-6">
-      <Spinner className="size-4 text-muted-foreground" />
-    </div>
-  );
 }

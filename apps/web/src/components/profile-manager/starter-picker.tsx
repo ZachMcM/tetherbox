@@ -26,7 +26,7 @@ import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { ManagerView } from "./views.ts";
-import { CenteredSpinner } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 const STARTER_GROUPS: readonly { group: StarterGroup; label: string }[] = [
   { group: "mcp", label: "MCP servers" },
@@ -66,12 +66,7 @@ export function StarterPickerDialog({
       description="Search MCP servers, CLIs, modules, and skills"
       className="sm:max-w-xl"
     >
-      <StarterPicker
-        profile={profile}
-        onOpen={onOpen}
-        onAdded={onClose}
-        listClassName="max-h-[min(60vh,420px)]"
-      />
+      <StarterPicker profile={profile} onOpen={onOpen} onAdded={onClose} />
     </CommandDialog>
   );
 }
@@ -80,12 +75,10 @@ function StarterPicker({
   profile,
   onOpen,
   onAdded,
-  listClassName,
 }: {
   profile: ProfileDetail;
   onOpen: (view: ManagerView) => void;
   onAdded: () => void;
-  listClassName: string;
 }) {
   const applyUpdate = useApplyProfileUpdate();
   const startersQuery = useQuery(startersQueryOptions);
@@ -130,7 +123,7 @@ function StarterPicker({
   return (
     <Command>
       <CommandInput placeholder="Search MCP servers, CLIs, modules, and skills…" autoFocus />
-      <CommandList className={listClassName}>
+      <CommandList className="max-h-[min(60vh,420px)]">
         {startersQuery.isPending ? (
           <CenteredSpinner />
         ) : (

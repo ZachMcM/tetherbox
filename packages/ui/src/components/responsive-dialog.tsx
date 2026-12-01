@@ -39,15 +39,11 @@ function ResponsiveDialog({
   return (
     <ResponsiveDialogContext.Provider value={isMobile}>
       {isMobile ? (
-        <Drawer
-          open={open}
-          onOpenChange={(next) => onOpenChange(next)}
-          showSwipeHandle
-        >
+        <Drawer open={open} onOpenChange={onOpenChange} showSwipeHandle>
           {children}
         </Drawer>
       ) : (
-        <Dialog open={open} onOpenChange={(next) => onOpenChange(next)}>
+        <Dialog open={open} onOpenChange={onOpenChange}>
           {children}
         </Dialog>
       )}
@@ -55,10 +51,6 @@ function ResponsiveDialog({
   )
 }
 
-/**
- * `className` styles the content box in both modes. `dialogClassName` applies only to the
- * centered dialog and `drawerClassName` only to the drawer popup, for sizing and positioning.
- */
 function ResponsiveDialogContent({
   className,
   dialogClassName,
@@ -157,5 +149,4 @@ export {
   ResponsiveDialogFooter,
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
-  useIsDrawer,
 }

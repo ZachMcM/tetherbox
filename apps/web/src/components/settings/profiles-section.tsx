@@ -19,13 +19,13 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@tetherbox/ui/components/responsive-dialog";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { profilesQueryOptions } from "../../lib/queries.ts";
 import { ProfileForm } from "../profile-form.tsx";
 import { ProfileManager, SettingsManagerHome } from "../profile-manager/profile-manager.tsx";
 import { useProfileNavigation } from "../profile-manager/use-profile-navigation.ts";
 import { parseManageTarget } from "../profile-manager/views.ts";
 import { SectionHeader, SettingGroup } from "./shared.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 const settingsTabRoute = getRouteApi("/settings/$tab");
 
@@ -115,11 +115,7 @@ function ProfileList() {
   );
 
   if (profilesQuery.isPending) {
-    content = (
-      <div className="flex justify-center p-6">
-        <Spinner className="size-4 text-muted-foreground" />
-      </div>
-    );
+    content = <CenteredSpinner />;
   } else if (profilesQuery.error !== null) {
     content = (
       <div className="px-4 py-4 text-xs text-destructive">{profilesQuery.error.message}</div>

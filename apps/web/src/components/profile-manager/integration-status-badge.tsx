@@ -1,19 +1,29 @@
-import type {
-  CliInstallJobState,
-  IntegrationConfig,
-  IntegrationSummary,
-} from "@tetherbox/core/app";
+import type { IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import {
   isIntegrationConfigValid,
   type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
+import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
+
+function cliInstallStatus(
+  readiness: IntegrationReadiness,
+  installRunner: CliInstallRunner,
+): "running" | "completed" | "failed" | undefined {
+  const cliId = readiness.cliEntry?.integrationId;
+
+  if (cliId === undefined) {
+    return undefined;
+  }
+
+  return isCliInstalling(installRunner, cliId) ? "running" : installRunner.jobs[cliId]?.status;
+}
 
 export function integrationStatusBadge(
   integration: IntegrationSummary,
   readiness: IntegrationReadiness | undefined,
   integrationConfig: IntegrationConfig,
-  installStatus: CliInstallJobState["status"] | undefined,
+  installRunner: CliInstallRunner,
 ) {
   if (readiness === undefined) {
     return null;
@@ -22,6 +32,8 @@ export function integrationStatusBadge(
   if (!readiness.isStatusLoaded) {
     return <StatusBadge status="pending">Checking…</StatusBadge>;
   }
+
+  const installStatus = cliInstallStatus(readiness, installRunner);
 
   if (readiness.cliEntry?.status.kind === "error") {
     return <StatusBadge status="error">Error</StatusBadge>;

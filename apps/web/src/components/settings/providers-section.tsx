@@ -5,7 +5,6 @@ import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Card, CardContent } from "@tetherbox/ui/components/card";
 import { FieldError } from "@tetherbox/ui/components/field";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
   appSettingsQueryOptions,
@@ -18,6 +17,7 @@ import { findProviderApiKey, isProviderConnected } from "../../lib/auth-status.t
 import { ModelPicker } from "../model-picker.tsx";
 import { ProviderIcon } from "../provider-icons.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 export function ProvidersSection() {
   const queryClient = useQueryClient();
@@ -118,11 +118,7 @@ export function ProvidersSection() {
   );
 
   if (llmQuery.isPending) {
-    content = (
-      <div className="flex justify-center p-6">
-        <Spinner className="size-4 text-muted-foreground" />
-      </div>
-    );
+    content = <CenteredSpinner />;
   } else if (llmQuery.error !== null) {
     content = <div className="px-4 py-4 text-xs text-destructive">{llmQuery.error.message}</div>;
   }
@@ -136,16 +132,14 @@ export function ProvidersSection() {
 
       <section className="space-y-2">
         <div>
-          <h3 className="text-sm font-semibold">Default model</h3>
+          <h3 className="text-sm font-medium">Default model</h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Used for new conversations, cron jobs, webhooks, reminders, and poll jobs unless
             overridden in the composer.
           </p>
         </div>
         {modelsQuery.isPending || settingsQuery.isPending ? (
-          <div className="flex justify-center py-2">
-            <Spinner className="size-4 text-muted-foreground" />
-          </div>
+          <CenteredSpinner />
         ) : (
           <ModelPicker
             models={models}

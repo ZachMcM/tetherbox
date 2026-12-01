@@ -21,13 +21,10 @@ import { CustomMcpWizard, McpServerWizard } from "./mcp-wizard.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import { HOME_VIEW, type ManagerView } from "./views.ts";
-import {
-  CenteredSpinner,
-  WizardPresentationProvider,
-  type WizardPresentation,
-} from "./wizard-shell.tsx";
+import { WizardPresentationProvider, type WizardPresentation } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
-export interface ManagerHomeProps {
+interface ManagerHomeProps {
   profile: ProfileDetail;
   onOpen: (view: ManagerView) => void;
   onAdd: () => void;

@@ -64,6 +64,11 @@ export const sessionsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.sessions.$get({ query: {} })),
 });
 
+export const activeSessionsQueryOptions = queryOptions({
+  ...sessionsQueryOptions,
+  select: (data) => data.sessions.filter((session) => session.archivedAt === null),
+});
+
 export const secretsQueryOptions = queryOptions({
   queryKey: queryKeys.secrets,
   queryFn: async () => unwrapJson(await appClient.secrets.$get()),

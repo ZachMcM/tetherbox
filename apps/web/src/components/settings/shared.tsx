@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import { cn } from "@tetherbox/ui/lib/utils";
 import {
   Select,
   SelectContent,
@@ -10,13 +11,13 @@ import {
   SelectValue,
 } from "@tetherbox/ui/components/select";
 
-function BackButton({ onClick }: { onClick: () => void }) {
+export function BackButton({ className, onClick }: { className?: string; onClick: () => void }) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="xs"
-      className="-ml-2 w-fit text-muted-foreground"
+      className={cn("-ml-2 w-fit text-muted-foreground", className)}
       onClick={onClick}
     >
       <ArrowLeftIcon className="size-3.5" />
@@ -126,7 +127,7 @@ export function RemoveRowButton({
   );
 }
 
-export interface SettingOption<T extends string> {
+interface SettingOption<T extends string> {
   value: T;
   label: string;
 }

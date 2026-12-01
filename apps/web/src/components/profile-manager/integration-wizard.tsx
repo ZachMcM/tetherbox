@@ -1,9 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { IntegrationKind, IntegrationSummary, ProfileDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
@@ -11,20 +10,18 @@ import {
   integrationFieldKey,
   integrationKey,
   validateIntegrationFields,
-  type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
 import { getIntegrationSetupState } from "../../lib/integration-steps.ts";
 import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
-import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
+import { integrationStatusBadge } from "./integration-status-badge.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { CenteredSpinner, setupToastId, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
-
-type SetupState = ReturnType<typeof getIntegrationSetupState>;
+import { setupToastId, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 function findIntegration(
   integrations: readonly IntegrationSummary[],
@@ -34,55 +31,6 @@ function findIntegration(
   return integrations.find(
     (integration) => integration.kind === integrationKind && integration.id === id,
   );
-}
-
-function setupStatusBadge(
-  state: SetupState,
-  readiness: IntegrationReadiness | undefined,
-  installRunner: CliInstallRunner,
-): ReactNode {
-  switch (state.kind) {
-    case "loading":
-      return null;
-    case "ready":
-      return <StatusBadge status="success">Ready</StatusBadge>;
-    case "in-progress":
-      break;
-    default: {
-      const exhaustive: never = state;
-
-      return exhaustive;
-    }
-  }
-
-  const current = state.current;
-
-  switch (current.kind) {
-    case "config":
-      return <StatusBadge status="attention">Not added</StatusBadge>;
-    case "secret":
-      return <StatusBadge status="attention">Needs {current.secret.key}</StatusBadge>;
-    case "cli-install": {
-      const cliId = readiness?.cliEntry?.integrationId;
-
-      if (cliId !== undefined && isCliInstalling(installRunner, cliId)) {
-        return <StatusBadge status="pending">Installing…</StatusBadge>;
-      }
-
-      return installRunner.jobs[cliId ?? ""]?.status === "failed" ? (
-        <StatusBadge status="error">Install failed</StatusBadge>
-      ) : (
-        <StatusBadge status="attention">Not installed</StatusBadge>
-      );
-    }
-    case "cli-auth":
-      return <StatusBadge status="attention">Needs sign-in</StatusBadge>;
-    default: {
-      const exhaustive: never = current;
-
-      return exhaustive;
-    }
-  }
 }
 
 export function IntegrationWizard({
@@ -135,8 +83,9 @@ export function IntegrationWizard({
             }),
           )
         : addStarter({ profileId: profile.id, starterId: id, config }),
-    onSuccess: (data) => {
+    onSuccess: (data, config) => {
       applyUpdate(data);
+      setValues(config);
 
       if (integration !== undefined) {
         toast.add({
@@ -171,7 +120,7 @@ export function IntegrationWizard({
     return (
       <WizardShell icon={null} title="Integration not found" onBack={onBack}>
         {startersQuery.isPending ? (
-          <Spinner className="size-4 text-muted-foreground" />
+          <CenteredSpinner />
         ) : (
           <p className="text-sm text-muted-foreground">
             This profile has no {integrationKind} named {id}, and no starter has that name.
@@ -215,7 +164,12 @@ export function IntegrationWizard({
 
   const primaryAction =
     !added || configDirty ? (
-      <Button type="submit" form={formId} size="sm" disabled={saveMutation.isPending}>
+      <Button
+        type="submit"
+        form={formId}
+        size="sm"
+        disabled={state.kind === "loading" || saveMutation.isPending}
+      >
         {saveMutation.isPending ? "Saving…" : added ? "Save changes" : `Add ${integration.name}`}
       </Button>
     ) : (
@@ -228,7 +182,18 @@ export function IntegrationWizard({
     <WizardShell
       icon={<IntegrationIcon integration={integration} />}
       title={added ? integration.name : `Add ${integration.name}`}
-      status={setupStatusBadge(state, readiness, setup.installRunner)}
+      status={
+        added ? (
+          integrationStatusBadge(
+            integration,
+            readiness,
+            profile.config.integrationConfig,
+            setup.installRunner,
+          )
+        ) : (
+          <StatusBadge status="attention">Not added</StatusBadge>
+        )
+      }
       description="Settings and sign-ins here apply to this profile only."
       onBack={onBack}
       footer={primaryAction}
@@ -286,7 +251,6 @@ export function IntegrationWizard({
               profileId={profile.id}
               entry={cliEntry}
               installRunner={setup.installRunner}
-              showStatusBadge={false}
             />
           )}
         </div>

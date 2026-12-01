@@ -7,7 +7,6 @@ import {
   resolveMcpStarterServer,
   type EntryName,
   type McpServer,
-  type McpStarter,
   type ProfileDetail,
   type ProfileMcpServerSummary,
   type SecretKey,
@@ -15,7 +14,7 @@ import {
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { Spinner } from "@tetherbox/ui/components/spinner";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { addStarter } from "../../lib/queries.ts";
@@ -26,17 +25,15 @@ import {
   useMcpDisconnect,
 } from "../auth-setup/mcp-connect-form.tsx";
 import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.tsx";
-import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
+import {
+  mcpConnectionBadge,
+  McpServerIcon,
+  mcpServerDetail,
+  useMcpStarters,
+} from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import { setupToastId, stepPillSelect, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
-
-type McpWizardStep = "add" | "connect";
-
-interface McpWizardPill {
-  key: McpWizardStep;
-  label: string;
-  done: boolean;
-}
+import { setupToastId, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
 
 export function McpServerWizard({
   profile,
@@ -47,17 +44,25 @@ export function McpServerWizard({
   name: EntryName;
   onBack: () => void;
 }) {
+  const applyUpdate = useApplyProfileUpdate();
   const starter = useMcpStarters().find((entry) => entry.id === name);
   const entry = profile.mcpServers.find((server) => server.name === name);
   const connection = useMcpConnection(profile.id, name, entry?.server);
-  const [selectedKey, setSelectedKey] = useState<McpWizardStep | null>(null);
+  const [url, setUrl] = useState("");
+  const [urlError, setUrlError] = useState<string | undefined>(undefined);
+  const displayName = starter?.name ?? name;
+
+  const addMutation = useMutation({
+    mutationFn: (config: Record<string, string>) =>
+      addStarter({ profileId: profile.id, starterId: name, config }),
+    onSuccess: (data) => {
+      applyUpdate(data);
+      toast.add({ id: setupToastId(name), type: "success", title: `Added ${displayName}` });
+    },
+  });
 
   useSetupCompletion(connection.loaded ? connection.connected : undefined, () => {
-    toast.add({
-      id: setupToastId(name),
-      type: "success",
-      title: `Connected ${starter?.name ?? name}`,
-    });
+    toast.add({ id: setupToastId(name), type: "success", title: `Connected ${displayName}` });
     onBack();
   });
 
@@ -75,158 +80,79 @@ export function McpServerWizard({
     );
   }
 
-  const connectStep: McpWizardPill = {
-    key: "connect",
-    label: "Connect",
-    done: connection.connected,
-  };
-  const steps: McpWizardPill[] =
-    entry === undefined || starter?.url.kind === "prompt"
-      ? [
-          {
-            key: "add",
-            label: starter?.url.kind === "prompt" ? "Server URL" : "Add",
-            done: entry !== undefined,
-          },
-          connectStep,
-        ]
-      : [connectStep];
-  const currentKey = steps.find((step) => !step.done)?.key;
-  const shownKey = selectedKey ?? currentKey;
+  const formId = `mcp-starter-${name}`;
 
-  return (
-    <WizardShell
-      icon={<McpServerIcon starter={starter} />}
-      title={entry !== undefined ? (starter?.name ?? name) : `Add ${starter?.name ?? name}`}
-      description={entry === undefined ? undefined : mcpServerDetail(entry.server)}
-      onBack={onBack}
-      steps={steps.map((step) => ({
-        ...step,
-        active: step.key === shownKey,
-        onSelect: stepPillSelect({
-          key: step.key,
-          isCurrent: step.key === currentKey,
-          isPinned: step.key === selectedKey,
-          done: step.done,
-          setSelected: setSelectedKey,
-        }),
-      }))}
-      footer={
-        currentKey === undefined ? (
-          <Button type="button" size="sm" onClick={onBack}>
-            Done
-          </Button>
-        ) : (
-          <Button type="button" variant="outline" size="sm" onClick={onBack}>
-            Finish later
-          </Button>
-        )
-      }
-    >
-      {shownKey === "add" && starter !== undefined && (
-        <McpStarterAddStep
-          profileId={profile.id}
-          starter={starter}
-          added={entry}
-          onAdded={() => setSelectedKey(null)}
-        />
-      )}
-      {shownKey === "connect" &&
-        (entry === undefined ? (
-          <p className="text-sm text-muted-foreground">Add the server first.</p>
-        ) : !connection.loaded ? (
-          <Spinner className="size-4 text-muted-foreground" />
-        ) : connection.connected ? (
-          <McpConnectedStep profileId={profile.id} entry={entry} secretKey={connection.secretKey} />
-        ) : (
-          <McpConnectForm profileId={profile.id} name={entry.name} server={entry.server} />
-        ))}
-      {shownKey === undefined && (
-        <p className="text-sm text-muted-foreground">
-          {starter?.name ?? name} is connected. Agent runs in this profile can use it. Pick a step
-          above to review it or disconnect.
-        </p>
-      )}
-    </WizardShell>
-  );
-}
-
-function McpStarterAddStep({
-  profileId,
-  starter,
-  added,
-  onAdded,
-}: {
-  profileId: string;
-  starter: McpStarter;
-  added: ProfileMcpServerSummary | undefined;
-  onAdded: () => void;
-}) {
-  const applyUpdate = useApplyProfileUpdate();
-  const [value, setValue] = useState(added?.server.url ?? "");
-  const [error, setError] = useState<string | undefined>(undefined);
-
-  const addMutation = useMutation({
-    mutationFn: (config: Record<string, string>) =>
-      addStarter({ profileId, starterId: starter.id, config }),
-    onSuccess: (data) => {
-      applyUpdate(data);
-      onAdded();
-    },
-  });
-
-  if (added !== undefined) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {starter.name} connects to <code>{added.server.url}</code>. Remove and add it again to
-        change the URL.
-      </p>
-    );
-  }
-
-  const handleSubmit = (event: FormEvent) => {
+  const handleAdd = (event: FormEvent) => {
     event.preventDefault();
 
-    if (starter.url.kind === "fixed") {
+    if (starter === undefined || starter.url.kind === "fixed") {
       addMutation.mutate({});
 
       return;
     }
 
-    const resolved = resolveMcpStarterServer(starter, { [MCP_STARTER_URL_KEY]: value });
+    const resolved = resolveMcpStarterServer(starter, { [MCP_STARTER_URL_KEY]: url });
 
     if (!resolved.ok) {
-      setError(resolved.errors[MCP_STARTER_URL_KEY]);
+      setUrlError(resolved.errors[MCP_STARTER_URL_KEY]);
 
       return;
     }
 
-    setError(undefined);
+    setUrlError(undefined);
     addMutation.mutate({ [MCP_STARTER_URL_KEY]: resolved.server.url });
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      {starter.url.kind === "prompt" ? (
-        <McpStarterUrlField
-          id={`mcp-starter-${starter.id}-url`}
-          url={starter.url}
-          value={value}
-          error={error}
-          onChange={setValue}
-        />
+    <WizardShell
+      icon={<McpServerIcon starter={starter} />}
+      title={entry === undefined ? `Add ${displayName}` : displayName}
+      status={
+        entry === undefined ? (
+          <StatusBadge status="attention">Not added</StatusBadge>
+        ) : (
+          mcpConnectionBadge(connection)
+        )
+      }
+      description={entry === undefined ? undefined : mcpServerDetail(entry.server)}
+      onBack={onBack}
+      footer={
+        entry === undefined ? (
+          <Button type="submit" form={formId} size="sm" disabled={addMutation.isPending}>
+            {addMutation.isPending ? "Adding…" : `Add ${displayName}`}
+          </Button>
+        ) : (
+          <Button type="button" size="sm" onClick={onBack}>
+            Done
+          </Button>
+        )
+      }
+    >
+      {entry === undefined && starter !== undefined ? (
+        <form id={formId} onSubmit={handleAdd} className="space-y-3">
+          {starter.url.kind === "prompt" ? (
+            <McpStarterUrlField
+              id={`${formId}-url`}
+              url={starter.url}
+              value={url}
+              error={urlError}
+              onChange={setUrl}
+            />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Adds {starter.name} at <code>{starter.url.url}</code> to this profile.
+            </p>
+          )}
+          {addMutation.error !== null && <FieldError>{addMutation.error.message}</FieldError>}
+        </form>
+      ) : entry === undefined ? null : !connection.loaded ? (
+        <CenteredSpinner />
+      ) : connection.connected ? (
+        <McpConnectedStep profileId={profile.id} entry={entry} secretKey={connection.secretKey} />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          Adds {starter.name} at <code>{starter.url.url}</code> to this profile.
-        </p>
+        <McpConnectForm profileId={profile.id} name={entry.name} server={entry.server} />
       )}
-      {addMutation.error !== null && <FieldError>{addMutation.error.message}</FieldError>}
-      <div className="flex justify-end">
-        <Button type="submit" disabled={addMutation.isPending}>
-          {addMutation.isPending ? "Adding…" : "Add server"}
-        </Button>
-      </div>
-    </form>
+    </WizardShell>
   );
 }
 
@@ -333,12 +259,13 @@ export function CustomMcpWizard({
       title="Add a remote MCP server"
       description="The daemon keeps the server's token or API key. Agent runs reach the server through the secret proxy, so the credential never reaches the agent."
       onBack={onBack}
-      steps={[
-        { key: "server", label: "Server", done: false, active: true, onSelect: undefined },
-        { key: "connect", label: "Connect", done: false, active: false, onSelect: undefined },
-      ]}
+      footer={
+        <Button type="submit" form="custom-mcp-form" size="sm" disabled={mutation.isPending}>
+          {mutation.isPending ? "Adding…" : "Add server"}
+        </Button>
+      }
     >
-      <form onSubmit={handleSubmit} className="space-y-3">
+      <form id="custom-mcp-form" onSubmit={handleSubmit} className="space-y-3">
         <Field>
           <FieldLabel htmlFor="custom-mcp-name">Name</FieldLabel>
           <Input
@@ -369,11 +296,6 @@ export function CustomMcpWizard({
         </Field>
         {validationError !== null && <FieldError>{validationError}</FieldError>}
         {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
-        <div className="flex justify-end">
-          <Button type="submit" disabled={mutation.isPending}>
-            {mutation.isPending ? "Adding…" : "Add server"}
-          </Button>
-        </div>
       </form>
     </WizardShell>
   );

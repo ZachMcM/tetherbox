@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { ProfileId } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
@@ -8,8 +8,15 @@ import {
   IntegrationList,
 } from "./profile-manager/integration-list.tsx";
 import { ProfileManager } from "./profile-manager/profile-manager.tsx";
-import { HOME_VIEW, type ManagerView } from "./profile-manager/views.ts";
+import {
+  HOME_VIEW,
+  manageSearch,
+  parseManageTarget,
+  type ManagerView,
+} from "./profile-manager/views.ts";
 import { WizardShell } from "./profile-manager/wizard-shell.tsx";
+
+const onboardingRoute = getRouteApi("/onboarding");
 
 export function OnboardingIntegrationsStep({
   profileId,
@@ -24,7 +31,15 @@ export function OnboardingIntegrationsStep({
   onPreviousStep: () => void;
   onFinish: () => void;
 }) {
-  const [view, setView] = useState<ManagerView>(HOME_VIEW);
+  const navigate = useNavigate();
+  const target = onboardingRoute.useSearch({ select: parseManageTarget });
+  const view = target?.profileId === profileId ? target.view : HOME_VIEW;
+  const setView = (next: ManagerView) =>
+    void navigate({
+      to: "/onboarding",
+      search: next.kind === "home" ? {} : manageSearch({ profileId, view: next }),
+      replace: true,
+    });
 
   return (
     <div className="flex max-h-[90svh] w-full max-w-xl flex-col">

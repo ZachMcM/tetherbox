@@ -14,7 +14,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@tetherbox/ui/components/command";
-import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
+import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
 import { useProfileNavigation } from "./profile-manager/use-profile-navigation.ts";
 import { SETTINGS_NAV } from "./settings/types.ts";
 import { useOpenSettings } from "./settings/use-open-settings.ts";
@@ -31,7 +31,7 @@ export function useOpenCommandPalette() {
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const profilesQuery = useQuery(profilesQueryOptions);
-  const sessionsQuery = useQuery(sessionsQueryOptions);
+  const sessionsQuery = useQuery(activeSessionsQueryOptions);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -53,9 +53,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
         open={open}
         onOpenChange={setOpen}
         profiles={profilesQuery.data?.profiles ?? []}
-        sessions={(sessionsQuery.data?.sessions ?? []).filter(
-          (session) => session.archivedAt === null,
-        )}
+        sessions={sessionsQuery.data ?? []}
       />
     </OpenCommandPaletteContext>
   );

@@ -14,7 +14,7 @@ import { profileEntryParam, profileIdParam, profileSecretKeyParam } from "../../
 
 export interface OAuthRedirect {
   readonly origin: string;
-  readonly returnTo: string | undefined;
+  readonly returnTo: string;
 }
 
 export interface OAuthHandlers {

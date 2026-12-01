@@ -7,12 +7,12 @@ export const httpsUrlSchema = z
   .url()
   .refine((value) => URL.parse(value)?.protocol === "https:", "expected an https:// URL");
 
-export const appReturnPathSchema = z
+const appReturnPathSchema = z
   .string()
   .max(2048)
-  .regex(/^\/(?![/\\])/, "expected a path inside the app");
+  .regex(/^\/(?![/\\])[^\p{Cc}]*$/u, "expected a path inside the app");
 
-export const oauthStartQuerySchema = z.object({ returnTo: appReturnPathSchema.optional() });
+export const oauthStartQuerySchema = z.object({ returnTo: appReturnPathSchema });
 
 const nonEmptyHostnamesSchema = z.tuple([hostnameSchema], hostnameSchema);
 const nonEmptyStringsSchema = z.tuple([z.string().min(1)], z.string().min(1));

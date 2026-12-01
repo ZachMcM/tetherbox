@@ -75,7 +75,7 @@ const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 
 interface PendingMcpLogin {
   readonly profileId: ProfileId;
-  readonly returnTo: string | undefined;
+  readonly returnTo: string;
   readonly secretKey: SecretKey;
   readonly serverUrl: string;
   readonly redirectUri: string;
@@ -226,9 +226,9 @@ export interface CompletedOAuthLogin {
   readonly summary: OAuthLoginSummary;
 }
 
-export interface WebLoginRedirect {
+interface WebLoginRedirect {
   readonly redirectUri: string;
-  readonly returnTo: string | undefined;
+  readonly returnTo: string;
 }
 
 export interface OAuthStore {
@@ -242,7 +242,6 @@ export interface OAuthStore {
     server: { name: EntryName; url: string; auth: McpAuth },
     redirect: WebLoginRedirect,
   ): Promise<McpOAuthStartResult>;
-  /** The app path the user started a pending web login from, so the callback page can link back to it. */
   webLoginReturnPath(state: string | null): string | undefined;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
   logout(profileId: ProfileId, key: SecretKey): Promise<void>;
@@ -386,7 +385,7 @@ async function prepareCustomFlow(
 
 interface PendingOAuthLogin {
   readonly profileId: ProfileId;
-  readonly returnTo: string | undefined;
+  readonly returnTo: string;
   readonly buildCredential: (tokens: OAuthTokenBundle) => StoredOAuthCredential;
 }
 

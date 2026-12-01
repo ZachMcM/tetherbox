@@ -30,7 +30,7 @@ import {
 } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { EMPTY_SESSION_FILTER, usePreferences, type SessionFilter } from "../lib/preferences.ts";
-import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
+import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
 import { useOpenCommandPalette } from "./command-palette.tsx";
@@ -203,7 +203,7 @@ export function AppSidebar() {
   const { preferences, updatePreferences } = usePreferences();
   const openCommandPalette = useOpenCommandPalette();
   const profilesQuery = useQuery(profilesQueryOptions);
-  const sessionsQuery = useQuery(sessionsQueryOptions);
+  const sessionsQuery = useQuery(activeSessionsQueryOptions);
 
   const setArchived = useSetSessionArchived();
   const archiveSession = (session: SessionRecord) => {
@@ -220,9 +220,7 @@ export function AppSidebar() {
   };
 
   const profiles = profilesQuery.data?.profiles ?? [];
-  const sessions = (sessionsQuery.data?.sessions ?? []).filter(
-    (session) => session.archivedAt === null,
-  );
+  const sessions = sessionsQuery.data ?? [];
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
   const storedFilter = preferences.sessionFilter;
   const filter = profilesQuery.isSuccess

@@ -257,12 +257,7 @@ function CliLoginCard({
       done={done}
     >
       {entry !== undefined ? (
-        <CliAuthFlowPanel
-          profileId={profileId}
-          entry={entry}
-          installRunner={installRunner}
-          showStatusBadge={false}
-        />
+        <CliAuthFlowPanel profileId={profileId} entry={entry} installRunner={installRunner} />
       ) : (
         <p className="text-xs text-muted-foreground">
           No integration named {request.integration} has a CLI.

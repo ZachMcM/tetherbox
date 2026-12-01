@@ -1,4 +1,4 @@
-export type OAuthCallbackOutcome = "connected" | "failed";
+type OAuthCallbackOutcome = "connected" | "failed";
 
 function escapeHtml(text: string): string {
   return text
