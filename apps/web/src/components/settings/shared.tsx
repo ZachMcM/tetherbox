@@ -10,6 +10,21 @@ import {
   SelectValue,
 } from "@tetherbox/ui/components/select";
 
+function BackButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      className="-ml-2 w-fit text-muted-foreground"
+      onClick={onClick}
+    >
+      <ArrowLeftIcon className="size-3.5" />
+      <span>Back</span>
+    </Button>
+  );
+}
+
 export function SectionHeader({
   title,
   description,
@@ -21,18 +36,7 @@ export function SectionHeader({
 }) {
   return (
     <div className="space-y-4">
-      {onBack !== undefined && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="-ml-2 text-muted-foreground"
-          onClick={onBack}
-        >
-          <ArrowLeftIcon className="size-3.5" />
-          <span>Back</span>
-        </Button>
-      )}
+      {onBack !== undefined && <BackButton onClick={onBack} />}
       <div>
         <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
         <p className="mt-1 text-sm text-muted-foreground">{description}</p>
@@ -44,21 +48,25 @@ export function SectionHeader({
 export function SettingGroup({
   title,
   action,
+  empty,
   children,
 }: {
   title: string;
   action?: ReactNode;
-  children: ReactNode;
+  empty?: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <section className="space-y-2">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex min-h-7 items-center justify-between gap-4">
         <h3 className="text-sm font-medium">{title}</h3>
-        {action}
+        {empty === undefined && action}
       </div>
-      <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-        {children}
-      </div>
+      {empty ?? (
+        <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+          {children}
+        </div>
+      )}
     </section>
   );
 }

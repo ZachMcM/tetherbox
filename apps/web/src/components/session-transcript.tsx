@@ -460,7 +460,7 @@ export function SessionTranscript({
   if (items.length === 0 && session.status !== "running") {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
-        <Empty className="max-w-md border">
+        <Empty className="max-w-md">
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <MessageSquareIcon />

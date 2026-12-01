@@ -5,6 +5,7 @@ import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -42,6 +43,7 @@ export function ProfilesSection() {
           key={target.profileId}
           profileId={target.profileId}
           view={target.view}
+          wizardPresentation="dialog"
           onViewChange={(view) => profileNav.showView(target.profileId, view)}
           renderHome={(props) => (
             <SettingsManagerHome
@@ -122,9 +124,17 @@ function ProfileList() {
     content = (
       <div className="px-4 py-4 text-xs text-destructive">{profilesQuery.error.message}</div>
     );
-  } else if (profiles.length === 0) {
-    content = (
-      <Empty className="py-8">
+  }
+
+  const newProfileButton = (
+    <Button size="sm" onClick={profileNav.openCreate}>
+      <PlusIcon data-icon="inline-start" />
+      <span>New profile</span>
+    </Button>
+  );
+  const empty =
+    profilesQuery.isSuccess && profiles.length === 0 ? (
+      <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <BoxIcon />
@@ -134,9 +144,9 @@ function ProfileList() {
             Each profile keeps its own memory, integrations, and conversations.
           </EmptyDescription>
         </EmptyHeader>
+        <EmptyContent>{newProfileButton}</EmptyContent>
       </Empty>
-    );
-  }
+    ) : undefined;
 
   return (
     <div className="space-y-6">
@@ -144,15 +154,7 @@ function ProfileList() {
         title="Profiles"
         description="Each profile has its own memory, integrations, modules, cron jobs, and sessions."
       />
-      <SettingGroup
-        title="All profiles"
-        action={
-          <Button size="sm" onClick={profileNav.openCreate}>
-            <PlusIcon data-icon="inline-start" />
-            <span>New profile</span>
-          </Button>
-        }
-      >
+      <SettingGroup title="All profiles" action={newProfileButton} empty={empty}>
         {content}
       </SettingGroup>
     </div>

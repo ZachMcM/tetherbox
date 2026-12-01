@@ -42,14 +42,10 @@ export function McpServerWizard({
   profile,
   name,
   onBack,
-  onAddAnother,
-  onComplete,
 }: {
   profile: ProfileDetail;
   name: EntryName;
   onBack: () => void;
-  onAddAnother: () => void;
-  onComplete?: (() => void) | undefined;
 }) {
   const starter = useMcpStarters().find((entry) => entry.id === name);
   const entry = profile.mcpServers.find((server) => server.name === name);
@@ -62,7 +58,7 @@ export function McpServerWizard({
       type: "success",
       title: `Connected ${starter?.name ?? name}`,
     });
-    onComplete?.();
+    onBack();
   });
 
   if (entry === undefined && starter === undefined) {
@@ -117,14 +113,9 @@ export function McpServerWizard({
       }))}
       footer={
         currentKey === undefined ? (
-          <>
-            <Button type="button" variant="outline" size="sm" onClick={onAddAnother}>
-              Add another
-            </Button>
-            <Button type="button" size="sm" onClick={onBack}>
-              Done
-            </Button>
-          </>
+          <Button type="button" size="sm" onClick={onBack}>
+            Done
+          </Button>
         ) : (
           <Button type="button" variant="outline" size="sm" onClick={onBack}>
             Finish later

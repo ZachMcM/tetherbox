@@ -1,20 +1,19 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { integrationConfigFieldSchemas, type IntegrationSummary } from "@tetherbox/core/app";
-import { Badge } from "@tetherbox/ui/components/badge";
-import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
-import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { integrationFieldKey } from "../../lib/integration-readiness.ts";
 import { CliOutputLog } from "../cli-setup/cli-output-log.tsx";
 
-export type IntegrationConnectionState = "idle" | "checking" | "connected" | "failed";
+type ConnectionState = "idle" | "checking" | "connected" | "failed";
 
 /** A starter not yet added is checked by its definition; an added one in the profile's HOME. */
-export type ConnectionCheckTarget = { kind: "starter" } | { kind: "profile"; profileId: string };
+type ConnectionCheckTarget = { kind: "starter" } | { kind: "profile"; profileId: string };
+
+const CHECK_DEBOUNCE_MS = 600;
 
 export function IntegrationConfigFields({
   idPrefix,
@@ -23,8 +22,6 @@ export function IntegrationConfigFields({
   values,
   fieldErrors,
   canTestConnection = true,
-  refreshNonce = 0,
-  onConnectionStateChange,
   onChange,
 }: {
   idPrefix: string;
@@ -33,13 +30,10 @@ export function IntegrationConfigFields({
   values: Readonly<Record<string, string>>;
   fieldErrors: Readonly<Record<string, string>>;
   canTestConnection?: boolean;
-  refreshNonce?: number;
-  onConnectionStateChange?: (state: IntegrationConnectionState) => void;
   onChange: (fieldKey: string, value: string) => void;
 }) {
   const valuesSignature = JSON.stringify(values);
   const [touchedFields, setTouchedFields] = useState<ReadonlySet<string>>(() => new Set());
-  const lastRefreshNonceRef = useRef(refreshNonce);
 
   const checkMutation = useMutation({
     mutationFn: async (input: { signature: string; config: Record<string, string> }) => ({
@@ -61,10 +55,12 @@ export function IntegrationConfigFields({
       ),
     }),
   });
+  const runCheck = checkMutation.mutate;
 
   const allFieldsValid = integration.configFields.every(
     (field) => integrationConfigFieldSchemas[field.kind].safeParse(values[field.key] ?? "").success,
   );
+  const shouldCheck = integration.hasConnectionCheck && allFieldsValid && canTestConnection;
   const isCurrentMutation = checkMutation.variables?.signature === valuesSignature;
   const activeCheck =
     checkMutation.data?.signature === valuesSignature ? checkMutation.data.result : null;
@@ -75,77 +71,28 @@ export function IntegrationConfigFields({
         ? activeCheck.error
         : null;
 
-  const connectionState: IntegrationConnectionState =
-    isCurrentMutation && checkMutation.isPending
-      ? "checking"
-      : checkError !== null
-        ? "failed"
-        : activeCheck?.ok === true
-          ? "connected"
-          : "idle";
+  const connectionState: ConnectionState = !shouldCheck
+    ? "idle"
+    : checkError !== null
+      ? "failed"
+      : activeCheck?.ok === true
+        ? "connected"
+        : "checking";
 
   useEffect(() => {
-    onConnectionStateChange?.(connectionState);
-  }, [connectionState, onConnectionStateChange]);
-
-  useEffect(() => {
-    if (refreshNonce === lastRefreshNonceRef.current) {
+    if (!shouldCheck) {
       return;
     }
 
-    lastRefreshNonceRef.current = refreshNonce;
+    const timer = setTimeout(() => {
+      runCheck({ signature: valuesSignature, config: JSON.parse(valuesSignature) });
+    }, CHECK_DEBOUNCE_MS);
 
-    if (integration.hasConnectionCheck && allFieldsValid && canTestConnection) {
-      checkMutation.reset();
-      checkMutation.mutate({
-        signature: valuesSignature,
-        config: { ...values },
-      });
-    }
-  }, [
-    refreshNonce,
-    integration.hasConnectionCheck,
-    allFieldsValid,
-    canTestConnection,
-    valuesSignature,
-    values,
-    checkMutation,
-  ]);
+    return () => clearTimeout(timer);
+  }, [shouldCheck, valuesSignature, runCheck]);
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold">Profile settings</span>
-          <Badge variant="attribute">This profile only</Badge>
-        </div>
-        {integration.hasConnectionCheck && (
-          <div className="flex items-center gap-2">
-            {onConnectionStateChange === undefined && connectionState === "connected" && (
-              <StatusBadge status="success">Connected</StatusBadge>
-            )}
-            {onConnectionStateChange === undefined && connectionState === "failed" && (
-              <StatusBadge status="error">Connection failed</StatusBadge>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={!allFieldsValid || !canTestConnection || checkMutation.isPending}
-              onClick={() => {
-                checkMutation.reset();
-                checkMutation.mutate({
-                  signature: valuesSignature,
-                  config: { ...values },
-                });
-              }}
-            >
-              {checkMutation.isPending && <Spinner className="size-3" />}
-              <span>{checkMutation.isPending ? "Testing…" : "Test connection"}</span>
-            </Button>
-          </div>
-        )}
-      </div>
       {integration.configFields.map((field) => {
         const key = integrationFieldKey(integration.id, field.key);
         const inputId = `${idPrefix}-cfg-${integration.id}-${field.key}`;
@@ -180,6 +127,10 @@ export function IntegrationConfigFields({
           </Field>
         );
       })}
+      {connectionState === "checking" && (
+        <StatusBadge status="pending">Checking connection…</StatusBadge>
+      )}
+      {connectionState === "connected" && <StatusBadge status="success">Connected</StatusBadge>}
       {checkError !== null &&
         (checkError.includes("\n") ? (
           <CliOutputLog output={checkError} variant="error" />

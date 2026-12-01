@@ -1,7 +1,6 @@
 import { Fragment } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProfileDetail, StarterSummary } from "@tetherbox/core/app";
-import { CheckCircle2Icon } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -25,7 +24,6 @@ import {
 } from "../../lib/integration-readiness.ts";
 import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
-import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { ManagerView } from "./views.ts";
 import { CenteredSpinner } from "./wizard-shell.tsx";
@@ -98,10 +96,6 @@ function StarterPicker({
   const available = (startersQuery.data?.starters ?? []).filter((starter) =>
     starter.kind === "mcp" ? !ownedKeys.has(starter.id) : !ownedKeys.has(integrationKey(starter)),
   );
-  const { readinessByKey } = useIntegrationSetupState({
-    profileId: profile.id,
-    integrations: available.flatMap((starter) => (starter.kind === "mcp" ? [] : [starter])),
-  });
 
   const addMutation = useMutation({
     mutationFn: (starter: StarterSummary) =>
@@ -133,13 +127,6 @@ function StarterPicker({
     members: available.filter((starter) => starterGroup(starter) === group),
   })).filter(({ members }) => members.length > 0);
 
-  const isVmReady = (starter: StarterSummary) => {
-    const readiness =
-      starter.kind === "mcp" ? undefined : readinessByKey.get(integrationKey(starter));
-
-    return readiness !== undefined && readiness.hasVmRequirements && readiness.isVmReady;
-  };
-
   return (
     <Command>
       <CommandInput placeholder="Search MCP servers, CLIs, modules, and skills…" autoFocus />
@@ -162,15 +149,8 @@ function StarterPicker({
                 >
                   <IntegrationIcon integration={starter} />
                   <span className="min-w-0 flex-1 truncate">{starter.name}</span>
-                  {addMutation.isPending && addMutation.variables.id === starter.id ? (
+                  {addMutation.isPending && addMutation.variables.id === starter.id && (
                     <Spinner className="size-3.5 text-muted-foreground" />
-                  ) : (
-                    isVmReady(starter) && (
-                      <CheckCircle2Icon
-                        className="size-3.5 text-emerald-600 dark:text-emerald-400"
-                        aria-label="Ready on this VM"
-                      />
-                    )
                   )}
                 </CommandItem>
               ))}

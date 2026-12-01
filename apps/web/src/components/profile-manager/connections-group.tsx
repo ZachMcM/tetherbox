@@ -10,6 +10,7 @@ import { LinkIcon, PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -335,30 +336,35 @@ export function ConnectionsGroup({
 
   const customLogins = loginsQuery.data.logins.filter((entry) => entry.kind === "custom");
 
+  const addCustomButton = (
+    <Button size="sm" onClick={onAddCustom}>
+      <PlusIcon data-icon="inline-start" />
+      <span>Add custom OAuth2</span>
+    </Button>
+  );
+
   return (
     <>
       <SettingGroup
         title="Connected accounts"
-        action={
-          <Button size="sm" variant="ghost" onClick={onAddCustom}>
-            <PlusIcon data-icon="inline-start" />
-            <span>Add custom OAuth2</span>
-          </Button>
+        action={addCustomButton}
+        empty={
+          customLogins.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <LinkIcon />
+                </EmptyMedia>
+                <EmptyTitle>No custom OAuth2 connections</EmptyTitle>
+                <EmptyDescription>
+                  Sign in to a service that isn't an MCP server with your own OAuth app.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent>{addCustomButton}</EmptyContent>
+            </Empty>
+          ) : undefined
         }
       >
-        {customLogins.length === 0 && (
-          <Empty className="py-8">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <LinkIcon />
-              </EmptyMedia>
-              <EmptyTitle>No custom OAuth2 connections</EmptyTitle>
-              <EmptyDescription>
-                Sign in to a service that isn't an MCP server with your own OAuth app.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        )}
         {customLogins.map((entry) => (
           <SettingRow
             key={entry.secretKey}

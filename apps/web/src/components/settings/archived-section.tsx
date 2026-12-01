@@ -48,7 +48,7 @@ export function ArchivedSection() {
       />
 
       {archived.length === 0 ? (
-        <Empty className="border">
+        <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <ArchiveIcon />
@@ -75,7 +75,7 @@ export function ArchivedSection() {
           </InputGroup>
 
           {matches.length === 0 ? (
-            <Empty className="border">
+            <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon">
                   <SearchIcon />

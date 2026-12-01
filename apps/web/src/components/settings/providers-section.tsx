@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { LlmProvider, ModelSelection } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import { Card, CardContent } from "@tetherbox/ui/components/card";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
@@ -58,11 +59,15 @@ export function ProvidersSection() {
           }
           description="Credentials are stored by the daemon and injected through the LLM proxy."
         />
-        <LlmProviderAuthPanel
-          key={activeProvider.provider}
-          provider={activeProvider}
-          boundApiKey={findProviderApiKey(secrets, activeProvider.provider)}
-        />
+        <Card>
+          <CardContent>
+            <LlmProviderAuthPanel
+              key={activeProvider.provider}
+              provider={activeProvider}
+              boundApiKey={findProviderApiKey(secrets, activeProvider.provider)}
+            />
+          </CardContent>
+        </Card>
       </div>
     );
   }

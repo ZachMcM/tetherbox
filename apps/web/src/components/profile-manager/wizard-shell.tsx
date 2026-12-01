@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import {
@@ -10,6 +10,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@tetherbox/ui/components/card";
+import {
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@tetherbox/ui/components/responsive-dialog";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { cn } from "@tetherbox/ui/lib/utils";
@@ -42,9 +48,16 @@ export function stepPillSelect<K>({
   return done ? () => setSelected(key) : undefined;
 }
 
+export type WizardPresentation = "card" | "dialog";
+
+const WizardPresentationContext = createContext<WizardPresentation>("card");
+
+export const WizardPresentationProvider = WizardPresentationContext.Provider;
+
 interface WizardShellProps {
   icon: ReactNode;
   title: string;
+  status?: ReactNode;
   description?: string | undefined;
   steps?: readonly WizardStepPill[];
   onBack: () => void;
@@ -56,6 +69,7 @@ interface WizardShellProps {
 export function WizardShell({
   icon,
   title,
+  status,
   description,
   steps = [],
   onBack,
@@ -63,13 +77,43 @@ export function WizardShell({
   footer,
   children,
 }: WizardShellProps) {
+  const presentation = useContext(WizardPresentationContext);
+
+  if (presentation === "dialog") {
+    return (
+      <>
+        <ResponsiveDialogHeader className="pr-8">
+          <div className="flex min-w-0 items-center gap-2">
+            <ResponsiveDialogTitle className="flex min-w-0 items-center gap-2">
+              {icon}
+              <span className="truncate">{title}</span>
+            </ResponsiveDialogTitle>
+            {status}
+          </div>
+          {description !== undefined && (
+            <ResponsiveDialogDescription>{description}</ResponsiveDialogDescription>
+          )}
+        </ResponsiveDialogHeader>
+        {headerAction}
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+          <WizardStepPills steps={steps} />
+          {children}
+        </div>
+        {footer !== undefined && <ResponsiveDialogFooter>{footer}</ResponsiveDialogFooter>}
+      </>
+    );
+  }
+
   return (
     <Card className="mx-auto min-h-0 w-full max-w-2xl">
       <CardHeader>
-        <CardTitle className="flex min-w-0 items-center gap-2">
-          {icon}
-          <span className="truncate">{title}</span>
-        </CardTitle>
+        <div className="flex min-w-0 items-center gap-2">
+          <CardTitle className="flex min-w-0 items-center gap-2">
+            {icon}
+            <span className="truncate">{title}</span>
+          </CardTitle>
+          {status}
+        </div>
         {description !== undefined && <CardDescription>{description}</CardDescription>}
         {headerAction !== undefined && <CardAction>{headerAction}</CardAction>}
       </CardHeader>

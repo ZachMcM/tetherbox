@@ -169,7 +169,7 @@ function HomePage() {
 
       <div className="flex flex-1 items-center justify-center p-6">
         {profilesQuery.isPending ? null : activeProfile === undefined ? (
-          <Empty className="max-w-md border">
+          <Empty className="max-w-md">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <MessageSquarePlusIcon />

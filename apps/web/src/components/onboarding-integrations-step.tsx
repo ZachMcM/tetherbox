@@ -32,7 +32,6 @@ export function OnboardingIntegrationsStep({
         profileId={profileId}
         view={view}
         onViewChange={setView}
-        onComplete={() => setView(HOME_VIEW)}
         renderHome={({ profile, onOpen, onAdd }) => (
           <WizardShell
             icon={null}
@@ -40,9 +39,7 @@ export function OnboardingIntegrationsStep({
             description="Add what this profile should use and set each one up as you go. You can add more later from Settings or by asking the agent."
             onBack={onPreviousStep}
             headerAction={
-              hasIntegrations(profile) ? (
-                <AddIntegrationButton variant="outline" onClick={onAdd} />
-              ) : undefined
+              hasIntegrations(profile) ? <AddIntegrationButton onClick={onAdd} /> : undefined
             }
             footer={
               <>

@@ -23,6 +23,7 @@ import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -290,9 +291,15 @@ export function SecretsGroup({
 
   const secrets = secretsQuery.data?.secrets ?? [];
 
-  let content =
-    secrets.length === 0 ? (
-      <Empty className="py-8">
+  const addSecretButton = (
+    <Button size="sm" onClick={onAdd}>
+      <PlusIcon data-icon="inline-start" />
+      <span>Add secret</span>
+    </Button>
+  );
+  const empty =
+    secretsQuery.isSuccess && secrets.length === 0 ? (
+      <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <KeyRoundIcon />
@@ -303,61 +310,64 @@ export function SecretsGroup({
             value.
           </EmptyDescription>
         </EmptyHeader>
+        <EmptyContent>{addSecretButton}</EmptyContent>
       </Empty>
-    ) : (
-      <>
-        {secrets.map((entry) => (
-          <SettingRow
-            key={entry.key}
-            title={entry.key}
-            description={describeSecretBinding(entry.binding)}
-            control={
-              <div className="flex items-center gap-2">
-                <Badge variant="attribute">{entry.binding.kind}</Badge>
-                {entry.binding.kind !== "mcp-client" && (
-                  <Button variant="ghost" size="xs" onClick={() => onEdit(entry)}>
-                    Edit
-                  </Button>
-                )}
-                <AlertDialog>
-                  <AlertDialogTrigger
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        aria-label={`Delete ${entry.key}`}
-                        disabled={deleteMutation.isPending}
-                      />
-                    }
-                  >
-                    <Trash2Icon className="size-3.5 text-muted-foreground" />
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Delete {entry.key}?</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        Modules or webhooks that reference <code>{entry.key}</code> will fail until
-                        a replacement secret is stored.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction
-                        variant="destructive"
-                        onClick={() => deleteMutation.mutate(entry.key)}
-                        disabled={deleteMutation.isPending}
-                      >
-                        Delete secret
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              </div>
-            }
-          />
-        ))}
-      </>
-    );
+    ) : undefined;
+
+  let content = (
+    <>
+      {secrets.map((entry) => (
+        <SettingRow
+          key={entry.key}
+          title={entry.key}
+          description={describeSecretBinding(entry.binding)}
+          control={
+            <div className="flex items-center gap-2">
+              <Badge variant="attribute">{entry.binding.kind}</Badge>
+              {entry.binding.kind !== "mcp-client" && (
+                <Button variant="ghost" size="xs" onClick={() => onEdit(entry)}>
+                  Edit
+                </Button>
+              )}
+              <AlertDialog>
+                <AlertDialogTrigger
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label={`Delete ${entry.key}`}
+                      disabled={deleteMutation.isPending}
+                    />
+                  }
+                >
+                  <Trash2Icon className="size-3.5 text-muted-foreground" />
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete {entry.key}?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      Modules or webhooks that reference <code>{entry.key}</code> will fail until a
+                      replacement secret is stored.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                      variant="destructive"
+                      onClick={() => deleteMutation.mutate(entry.key)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      Delete secret
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
+          }
+        />
+      ))}
+    </>
+  );
 
   if (secretsQuery.isPending) {
     content = (
@@ -373,15 +383,7 @@ export function SecretsGroup({
 
   return (
     <>
-      <SettingGroup
-        title="Secrets"
-        action={
-          <Button size="sm" onClick={onAdd}>
-            <PlusIcon data-icon="inline-start" />
-            <span>Add secret</span>
-          </Button>
-        }
-      >
+      <SettingGroup title="Secrets" action={addSecretButton} empty={empty}>
         {content}
       </SettingGroup>
       {deleteMutation.error !== null && <FieldError>{deleteMutation.error.message}</FieldError>}

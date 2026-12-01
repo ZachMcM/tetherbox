@@ -37,21 +37,15 @@ import { RemoveRowButton, SettingGroup, SettingRow } from "../settings/shared.ts
 import { integrationStatusBadge } from "./integration-status-badge.tsx";
 import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-info.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import type { IntegrationFocus, ManagerView } from "./views.ts";
+import type { ManagerView } from "./views.ts";
 
 export function hasIntegrations(profile: ProfileDetail): boolean {
   return profile.integrations.length > 0 || profile.mcpServers.length > 0;
 }
 
-export function AddIntegrationButton({
-  variant,
-  onClick,
-}: {
-  variant: "default" | "outline";
-  onClick: () => void;
-}) {
+export function AddIntegrationButton({ onClick }: { onClick: () => void }) {
   return (
-    <Button type="button" variant={variant} size="sm" onClick={onClick}>
+    <Button type="button" size="sm" onClick={onClick}>
       <PlusIcon data-icon="inline-start" />
       <span>
         Add<span className="max-sm:hidden"> integration</span>
@@ -105,7 +99,7 @@ export function IntegrationList({
 
   if (!hasIntegrations(profile)) {
     return (
-      <Empty className="border">
+      <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <BlocksIcon />
@@ -116,7 +110,7 @@ export function IntegrationList({
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
-          <AddIntegrationButton variant="default" onClick={onAdd} />
+          <AddIntegrationButton onClick={onAdd} />
         </EmptyContent>
       </Empty>
     );
@@ -155,12 +149,11 @@ export function IntegrationList({
                   readiness={readinessByKey.get(integrationKey(integration))}
                   installRunner={installRunner}
                   removing={removing}
-                  onOpen={(focus) =>
+                  onOpen={() =>
                     onOpen({
                       kind: "integration",
                       integrationKind: integration.kind,
                       id: integration.id,
-                      ...(focus !== undefined && { focus }),
                     })
                   }
                   onRemove={() => removeIntegrationMutation.mutate(integration)}
@@ -190,7 +183,7 @@ function IntegrationListRow({
   readiness: IntegrationReadiness | undefined;
   installRunner: CliInstallRunner;
   removing: boolean;
-  onOpen: (focus?: IntegrationFocus) => void;
+  onOpen: () => void;
   onRemove: () => void;
 }) {
   const cliId = readiness?.cliEntry?.integrationId;
@@ -220,18 +213,13 @@ function IntegrationListRow({
       control={
         <div className="flex items-center gap-2">
           {setupState.kind === "in-progress" && integrationHasSetup(integration) && (
-            <Button type="button" variant="outline" size="xs" onClick={() => onOpen()}>
+            <Button type="button" variant="outline" size="xs" onClick={onOpen}>
               Finish setup
             </Button>
           )}
-          {setupState.kind === "ready" && integration.configFields.length > 0 && (
-            <Button type="button" variant="ghost" size="xs" onClick={() => onOpen("settings")}>
-              Settings
-            </Button>
-          )}
-          {setupState.kind === "ready" && integration.cli?.hasAuth === true && (
-            <Button type="button" variant="ghost" size="xs" onClick={() => onOpen("sign-in")}>
-              Reconnect
+          {setupState.kind === "ready" && integrationHasSetup(integration) && (
+            <Button type="button" variant="ghost" size="xs" onClick={onOpen}>
+              Manage
             </Button>
           )}
           <RemoveRowButton

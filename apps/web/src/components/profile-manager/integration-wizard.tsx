@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { IntegrationKind, IntegrationSummary, ProfileDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import {
@@ -12,27 +13,18 @@ import {
   validateIntegrationFields,
   type IntegrationReadiness,
 } from "../../lib/integration-readiness.ts";
-import {
-  getIntegrationSetupState,
-  setupStepKey,
-  type IntegrationSetupStep,
-} from "../../lib/integration-steps.ts";
+import { getIntegrationSetupState } from "../../lib/integration-steps.ts";
 import { addStarter, startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
-import type { CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
+import { isCliInstalling, type CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationIcon } from "../integration-icons.tsx";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
-import type { IntegrationFocus } from "./views.ts";
-import {
-  CenteredSpinner,
-  setupToastId,
-  stepPillSelect,
-  useSetupCompletion,
-  WizardShell,
-} from "./wizard-shell.tsx";
+import { CenteredSpinner, setupToastId, useSetupCompletion, WizardShell } from "./wizard-shell.tsx";
+
+type SetupState = ReturnType<typeof getIntegrationSetupState>;
 
 function findIntegration(
   integrations: readonly IntegrationSummary[],
@@ -44,46 +36,67 @@ function findIntegration(
   );
 }
 
-function stepLabel(step: IntegrationSetupStep, integration: IntegrationSummary): string {
-  switch (step.kind) {
-    case "config":
-      return integration.configFields.length > 0 ? "Settings" : "Add";
-    case "secret":
-      return step.secret.key;
-    case "cli-install":
-      return `Install ${step.binary}`;
-    case "cli-auth":
-      return "Sign in";
+function setupStatusBadge(
+  state: SetupState,
+  readiness: IntegrationReadiness | undefined,
+  installRunner: CliInstallRunner,
+): ReactNode {
+  switch (state.kind) {
+    case "loading":
+      return null;
+    case "ready":
+      return <StatusBadge status="success">Ready</StatusBadge>;
+    case "in-progress":
+      break;
     default: {
-      const exhaustive: never = step;
+      const exhaustive: never = state;
+
+      return exhaustive;
+    }
+  }
+
+  const current = state.current;
+
+  switch (current.kind) {
+    case "config":
+      return <StatusBadge status="attention">Not added</StatusBadge>;
+    case "secret":
+      return <StatusBadge status="attention">Needs {current.secret.key}</StatusBadge>;
+    case "cli-install": {
+      const cliId = readiness?.cliEntry?.integrationId;
+
+      if (cliId !== undefined && isCliInstalling(installRunner, cliId)) {
+        return <StatusBadge status="pending">Installing…</StatusBadge>;
+      }
+
+      return installRunner.jobs[cliId ?? ""]?.status === "failed" ? (
+        <StatusBadge status="error">Install failed</StatusBadge>
+      ) : (
+        <StatusBadge status="attention">Not installed</StatusBadge>
+      );
+    }
+    case "cli-auth":
+      return <StatusBadge status="attention">Needs sign-in</StatusBadge>;
+    default: {
+      const exhaustive: never = current;
 
       return exhaustive;
     }
   }
 }
 
-const FOCUSED_STEP_KEY: Record<IntegrationFocus, string> = {
-  settings: setupStepKey({ kind: "config" }),
-  "sign-in": setupStepKey({ kind: "cli-auth" }),
-};
-
 export function IntegrationWizard({
   profile,
   integrationKind,
   id,
-  focus,
   onBack,
-  onAddAnother,
-  onComplete,
 }: {
   profile: ProfileDetail;
   integrationKind: IntegrationKind;
   id: string;
-  focus?: IntegrationFocus | undefined;
   onBack: () => void;
-  onAddAnother: () => void;
-  onComplete?: (() => void) | undefined;
 }) {
+  const applyUpdate = useApplyProfileUpdate();
   const startersQuery = useQuery(startersQueryOptions);
   const addedIntegration = findIntegration(profile.integrations, integrationKind, id);
   const starter = findIntegration(
@@ -92,13 +105,14 @@ export function IntegrationWizard({
     id,
   );
   const integration = addedIntegration ?? starter;
+  const added = addedIntegration !== undefined;
   const setup = useIntegrationSetupState({
     profileId: profile.id,
     integrations: integration === undefined ? [] : [integration],
   });
-  const [selectedKey, setSelectedKey] = useState<string | null>(
-    focus === undefined ? null : FOCUSED_STEP_KEY[focus],
-  );
+  const savedConfig = profile.config.integrationConfig[id] ?? {};
+  const [values, setValues] = useState<Record<string, string>>(savedConfig);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const readiness =
     integration === undefined ? undefined : setup.readinessByKey.get(integrationKey(integration));
   const state =
@@ -106,25 +120,52 @@ export function IntegrationWizard({
       ? undefined
       : getIntegrationSetupState({
           integration,
-          added: addedIntegration !== undefined,
+          added,
           readiness,
           integrationConfig: profile.config.integrationConfig,
         });
 
-  const setupComplete =
-    state === undefined || state.kind === "loading" ? undefined : state.kind === "ready";
+  const saveMutation = useMutation({
+    mutationFn: async (config: Record<string, string>) =>
+      added
+        ? unwrapJson(
+            await appClient.profiles[":profileId"].$patch({
+              param: { profileId: profile.id },
+              json: { integrationConfig: { [id]: config } },
+            }),
+          )
+        : addStarter({ profileId: profile.id, starterId: id, config }),
+    onSuccess: (data) => {
+      applyUpdate(data);
 
-  useSetupCompletion(setupComplete, () => {
-    if (integration !== undefined) {
-      toast.add({
-        id: setupToastId(integrationKey(integration)),
-        type: "success",
-        title: `${integration.name} is ready`,
-      });
-    }
+      if (integration !== undefined) {
+        toast.add({
+          id: setupToastId(integrationKey(integration)),
+          type: "success",
+          title: added ? `Saved ${integration.name} settings` : `Added ${integration.name}`,
+        });
+      }
 
-    onComplete?.();
+      if (added) {
+        onBack();
+      }
+    },
   });
+
+  useSetupCompletion(
+    state === undefined || state.kind === "loading" ? undefined : state.kind === "ready",
+    () => {
+      if (integration !== undefined) {
+        toast.add({
+          id: setupToastId(integrationKey(integration)),
+          type: "success",
+          title: `${integration.name} is ready`,
+        });
+      }
+
+      onBack();
+    },
+  );
 
   if (integration === undefined || state === undefined) {
     return (
@@ -140,200 +181,25 @@ export function IntegrationWizard({
     );
   }
 
-  const added = addedIntegration !== undefined;
+  const formId = `integration-config-${integration.id}`;
+  const showConfig = !added || integration.configFields.length > 0;
+  const configDirty = integration.configFields.some(
+    (field) => (values[field.key] ?? "") !== (savedConfig[field.key] ?? ""),
+  );
   const steps = state.kind === "loading" ? [] : state.steps;
-  const selected = steps.find((entry) => setupStepKey(entry.step) === selectedKey);
-  const shown =
-    selected ?? (state.kind === "in-progress" ? { step: state.current, done: false } : undefined);
-  const shownKey = shown === undefined ? undefined : setupStepKey(shown.step);
-  const currentKey = state.kind === "in-progress" ? setupStepKey(state.current) : undefined;
-
-  return (
-    <WizardShell
-      icon={<IntegrationIcon integration={integration} />}
-      title={added ? integration.name : `Add ${integration.name}`}
-      onBack={onBack}
-      steps={steps.map((entry) => {
-        const key = setupStepKey(entry.step);
-
-        return {
-          key,
-          label: stepLabel(entry.step, integration),
-          done: entry.done,
-          active: key === shownKey,
-          onSelect: stepPillSelect({
-            key,
-            isCurrent: key === currentKey,
-            isPinned: key === selectedKey,
-            done: entry.done,
-            setSelected: setSelectedKey,
-          }),
-        };
-      })}
-      footer={
-        state.kind === "ready" ? (
-          <>
-            <Button type="button" variant="outline" size="sm" onClick={onAddAnother}>
-              Add another
-            </Button>
-            <Button type="button" size="sm" onClick={onBack}>
-              Done
-            </Button>
-          </>
-        ) : (
-          <Button type="button" variant="outline" size="sm" onClick={onBack}>
-            Finish later
-          </Button>
-        )
-      }
-    >
-      {integration.setupNote !== undefined && (
-        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          {integration.setupNote}
-        </p>
-      )}
-      {setup.statusError !== null && <FieldError>{setup.statusError.message}</FieldError>}
-      {state.kind === "loading" ? (
-        <CenteredSpinner />
-      ) : shown === undefined ? (
-        <p className="text-sm text-muted-foreground">
-          {integration.name} is ready. Agent runs in this profile can use it.
-          {steps.length > 0 && " Pick a step above to review or change it."}
-        </p>
-      ) : (
-        <IntegrationStepBody
-          key={shownKey}
-          profile={profile}
-          integration={integration}
-          added={added}
-          step={shown.step}
-          done={shown.done}
-          readiness={readiness}
-          installRunner={setup.installRunner}
-          onSaved={() => {
-            if (state.kind === "ready") {
-              onBack();
-            } else {
-              setSelectedKey(null);
-            }
-          }}
-        />
-      )}
-    </WizardShell>
+  const missingSecrets = steps.flatMap((entry) =>
+    entry.step.kind === "secret" && !entry.done ? [entry.step.secret] : [],
   );
-}
-
-function IntegrationStepBody({
-  profile,
-  integration,
-  added,
-  step,
-  done,
-  readiness,
-  installRunner,
-  onSaved,
-}: {
-  profile: ProfileDetail;
-  integration: IntegrationSummary;
-  added: boolean;
-  step: IntegrationSetupStep;
-  done: boolean;
-  readiness: IntegrationReadiness | undefined;
-  installRunner: CliInstallRunner;
-  onSaved: () => void;
-}) {
-  switch (step.kind) {
-    case "config":
-      return (
-        <IntegrationConfigStep
-          profile={profile}
-          integration={integration}
-          added={added}
-          canTestConnection={readiness?.needsBinaryInstall !== true}
-          onSaved={onSaved}
-        />
-      );
-    case "secret":
-      return (
-        <IntegrationSecretInlineCard
-          profileId={profile.id}
-          secret={step.secret}
-          integrationConfig={profile.config.integrationConfig}
-          isConfigured={done}
-        />
-      );
-    case "cli-install":
-    case "cli-auth":
-      return readiness?.cliEntry === undefined ? (
-        <p className="text-sm text-muted-foreground">Add {integration.name} first.</p>
-      ) : (
-        <div className="space-y-2.5">
-          <CliAuthFlowPanel
-            profileId={profile.id}
-            entry={readiness.cliEntry}
-            installRunner={installRunner}
-          />
-          {step.kind === "cli-install" && !done && (
-            <p className="text-xs text-muted-foreground">
-              The install keeps running if you close this. Come back to sign in when it finishes.
-            </p>
-          )}
-        </div>
-      );
-    default: {
-      const exhaustive: never = step;
-
-      return exhaustive;
-    }
-  }
-}
-
-function IntegrationConfigStep({
-  profile,
-  integration,
-  added,
-  canTestConnection,
-  onSaved,
-}: {
-  profile: ProfileDetail;
-  integration: IntegrationSummary;
-  added: boolean;
-  canTestConnection: boolean;
-  onSaved: () => void;
-}) {
-  const applyUpdate = useApplyProfileUpdate();
-  const integrationConfig = profile.config.integrationConfig;
-  const [values, setValues] = useState<Record<string, string>>(
-    () => integrationConfig[integration.id] ?? {},
-  );
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-
-  const saveMutation = useMutation({
-    mutationFn: async (config: Record<string, string>) =>
-      added
-        ? unwrapJson(
-            await appClient.profiles[":profileId"].$patch({
-              param: { profileId: profile.id },
-              json: { integrationConfig: { [integration.id]: config } },
-            }),
-          )
-        : addStarter({ profileId: profile.id, starterId: integration.id, config }),
-    onSuccess: (data) => {
-      applyUpdate(data);
-      toast.add({
-        id: setupToastId(integrationKey(integration)),
-        type: "success",
-        title: added ? `Updated ${integration.name} settings` : `Added ${integration.name}`,
-      });
-      onSaved();
-    },
-  });
+  const cliEntry = readiness?.cliEntry;
+  const cliInstallDone = steps.some((entry) => entry.step.kind === "cli-install" && entry.done);
+  const showCli =
+    added && cliEntry !== undefined && (!cliInstallDone || integration.cli?.hasAuth === true);
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
 
     const validation = validateIntegrationFields(integration, {
-      ...integrationConfig,
+      ...profile.config.integrationConfig,
       [integration.id]: values,
     });
 
@@ -347,37 +213,84 @@ function IntegrationConfigStep({
     saveMutation.mutate(validation.values ?? {});
   };
 
-  const submitLabel = added ? "Save settings" : `Add ${integration.name}`;
+  const primaryAction =
+    !added || configDirty ? (
+      <Button type="submit" form={formId} size="sm" disabled={saveMutation.isPending}>
+        {saveMutation.isPending ? "Saving…" : added ? "Save changes" : `Add ${integration.name}`}
+      </Button>
+    ) : (
+      <Button type="button" size="sm" onClick={onBack}>
+        Done
+      </Button>
+    );
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
-      {integration.configFields.length > 0 ? (
-        <IntegrationConfigFields
-          idPrefix={`profile-${profile.id}`}
-          checkTarget={added ? { kind: "profile", profileId: profile.id } : { kind: "starter" }}
-          integration={integration}
-          values={values}
-          fieldErrors={fieldErrors}
-          canTestConnection={canTestConnection}
-          onChange={(fieldKey, value) => {
-            const { [integrationFieldKey(integration.id, fieldKey)]: _cleared, ...rest } =
-              fieldErrors;
-
-            setFieldErrors(rest);
-            setValues((prev) => ({ ...prev, [fieldKey]: value }));
-          }}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          Adds a copy of {integration.name} to this profile. The agent can change its copy.
+    <WizardShell
+      icon={<IntegrationIcon integration={integration} />}
+      title={added ? integration.name : `Add ${integration.name}`}
+      status={setupStatusBadge(state, readiness, setup.installRunner)}
+      description="Settings and sign-ins here apply to this profile only."
+      onBack={onBack}
+      footer={primaryAction}
+    >
+      {integration.setupNote !== undefined && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+          {integration.setupNote}
         </p>
       )}
-      {saveMutation.error !== null && <FieldError>{saveMutation.error.message}</FieldError>}
-      <div className="flex justify-end">
-        <Button type="submit" disabled={saveMutation.isPending}>
-          {saveMutation.isPending ? "Saving…" : submitLabel}
-        </Button>
-      </div>
-    </form>
+      {setup.statusError !== null && <FieldError>{setup.statusError.message}</FieldError>}
+      {state.kind === "loading" ? (
+        <CenteredSpinner />
+      ) : (
+        <div className="flex flex-col gap-5 [&>*+*]:border-t [&>*+*]:pt-5">
+          {showConfig && (
+            <form id={formId} onSubmit={handleSubmit} className="space-y-3">
+              {integration.configFields.length > 0 ? (
+                <IntegrationConfigFields
+                  idPrefix={`profile-${profile.id}`}
+                  checkTarget={
+                    added ? { kind: "profile", profileId: profile.id } : { kind: "starter" }
+                  }
+                  integration={integration}
+                  values={values}
+                  fieldErrors={fieldErrors}
+                  canTestConnection={readiness?.needsBinaryInstall !== true}
+                  onChange={(fieldKey, value) => {
+                    const { [integrationFieldKey(integration.id, fieldKey)]: _cleared, ...rest } =
+                      fieldErrors;
+
+                    setFieldErrors(rest);
+                    setValues((prev) => ({ ...prev, [fieldKey]: value }));
+                  }}
+                />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Adds a copy of {integration.name} to this profile. The agent can change its copy.
+                </p>
+              )}
+              {saveMutation.error !== null && <FieldError>{saveMutation.error.message}</FieldError>}
+            </form>
+          )}
+          {added &&
+            missingSecrets.map((secret) => (
+              <IntegrationSecretInlineCard
+                key={secret.key}
+                profileId={profile.id}
+                secret={secret}
+                integrationConfig={profile.config.integrationConfig}
+                isConfigured={false}
+              />
+            ))}
+          {showCli && (
+            <CliAuthFlowPanel
+              profileId={profile.id}
+              entry={cliEntry}
+              installRunner={setup.installRunner}
+              showStatusBadge={false}
+            />
+          )}
+        </div>
+      )}
+    </WizardShell>
   );
 }
