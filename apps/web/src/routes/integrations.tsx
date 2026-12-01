@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/react-query";
+import { integrationKey } from "@tetherbox/core/app";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ChevronRightIcon } from "lucide-react";
@@ -7,14 +9,21 @@ import {
   IntegrationsSidebar,
   INTEGRATIONS_NAV,
 } from "../components/integrations/integrations-sidebar.tsx";
+import { installedName, installedRef } from "../components/integrations/installed-integration.tsx";
+import { useMcpStarters } from "../components/integrations/mcp-server-info.tsx";
+import { integrationsQueryOptions } from "../lib/queries.ts";
 import { usePreferences } from "../lib/preferences.ts";
 
 function IntegrationsLayout() {
   const pathname = useLocation({ select: (location) => location.pathname });
+  const { data } = useQuery(integrationsQueryOptions);
+  const mcpStarters = useMcpStarters();
+  const entry = data?.integrations.find(
+    (integration) => pathname === `/integrations/${integrationKey(installedRef(integration))}`,
+  );
   const name =
     INTEGRATIONS_NAV.find((item) => item.to === pathname)?.label ??
-    pathname.split("/").at(-1) ??
-    "";
+    (entry === undefined ? pathname.split("/").at(-1) : installedName(entry, mcpStarters));
   const { preferences, updatePreferences } = usePreferences();
 
   useEffect(() => {
@@ -32,7 +41,7 @@ function IntegrationsLayout() {
             className="mr-2 data-vertical:h-4 data-vertical:self-center"
           />
           <span className="text-sm text-muted-foreground">Integrations</span>
-          {name !== "" && (
+          {name !== undefined && name !== "" && (
             <>
               <ChevronRightIcon className="size-3.5 text-muted-foreground/60" />
               <span className="truncate text-sm font-medium">{name}</span>

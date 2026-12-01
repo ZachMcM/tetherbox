@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { integrationKey, type InstalledIntegration, type ProfileId } from "@tetherbox/core/app";
 import { Switch } from "@tetherbox/ui/components/switch";
 import { toast } from "@tetherbox/ui/components/toast";
@@ -18,7 +18,13 @@ export function IntegrationSwitch({
   const queryClient = useQueryClient();
   const ref = installedRef(entry);
   const { kind, id: name } = integrationParams(ref);
+  const mutationKey = ["integration-enablement", integrationKey(ref), profileId];
+  const pending = useMutationState({
+    filters: { mutationKey, exact: true, status: "pending" },
+    select: ({ state }) => state.variables,
+  }).at(-1);
   const mutation = useMutation({
+    mutationKey,
     mutationFn: async (enabled: boolean) =>
       unwrapJson(
         await appClient.integrations[":kind"][":name"].profiles[":profileId"].$put({
@@ -57,10 +63,8 @@ export function IntegrationSwitch({
   return (
     <Switch
       aria-label={label}
-      checked={
-        mutation.isPending ? mutation.variables : entry.enabledProfileIds.includes(profileId)
-      }
-      disabled={mutation.isPending}
+      checked={typeof pending === "boolean" ? pending : entry.enabledProfileIds.includes(profileId)}
+      disabled={typeof pending === "boolean"}
       onCheckedChange={(enabled) => mutation.mutate(enabled)}
     />
   );

@@ -556,7 +556,6 @@ export function SessionTranscript({
                       {visibleBlocks.map((block, index) => (
                         <AssistantBlockView
                           key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
-
                           sessionId={session.id}
                           block={block}
                           streaming={streaming}

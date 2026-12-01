@@ -22,7 +22,6 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@tetherbox/ui/components/empty";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { toast } from "@tetherbox/ui/components/toast";
-import { McpConnectForm, useMcpDisconnect } from "../../components/auth-setup/mcp-connect-form.tsx";
 import { CenteredSpinner } from "../../components/centered-spinner.tsx";
 import { useCliInstallRunner } from "../../components/cli-setup/use-cli-install-runner.ts";
 import { InstallStarter } from "../../components/integrations/install-starter.tsx";
@@ -43,6 +42,7 @@ import {
   mcpServerDetail,
   useMcpStarters,
 } from "../../components/integrations/mcp-server-info.tsx";
+import { McpServerWizard } from "../../components/integrations/mcp-wizard.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../../components/settings/shared.tsx";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { integrationKindLabel } from "../../lib/integration-readiness.ts";
@@ -141,23 +141,7 @@ function InstalledPage({
         <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
       )}
       {isMcp && "connection" in setup ? (
-        <SettingGroup title="Connection">
-          {setup.connection.loaded ? (
-            setup.connection.connected && setup.connection.secretKey !== undefined ? (
-              <DisconnectMcp entry={entry} secretKey={setup.connection.secretKey} />
-            ) : (
-              <div className="px-4 py-3.5">
-                <McpConnectForm name={entry.name} server={entry.server} />
-              </div>
-            )
-          ) : setup.connection.error ? (
-            <div className="px-4 py-4 text-xs text-destructive">
-              {setup.connection.error.message}
-            </div>
-          ) : (
-            <CenteredSpinner />
-          )}
-        </SettingGroup>
+        <McpServerWizard entry={entry} connection={setup.connection} />
       ) : !isMcp && "readiness" in setup ? (
         <IntegrationWizard
           integration={entry.integration}
@@ -169,37 +153,6 @@ function InstalledPage({
       ) : null}
       <EnabledProfiles entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />
-    </div>
-  );
-}
-
-function DisconnectMcp({
-  entry,
-  secretKey,
-}: {
-  entry: Parameters<typeof useMcpDisconnect>[0];
-  secretKey: Parameters<typeof useMcpDisconnect>[1];
-}) {
-  const mutation = useMcpDisconnect(entry, secretKey);
-
-  return (
-    <div>
-      <SettingRow
-        title="Connected"
-        control={
-          <Button
-            size="sm"
-            variant="destructive-outline"
-            disabled={mutation.isPending}
-            onClick={() => mutation.mutate()}
-          >
-            Disconnect
-          </Button>
-        }
-      />
-      {mutation.error !== null && (
-        <FieldError className="px-4 pb-3.5">{mutation.error.message}</FieldError>
-      )}
     </div>
   );
 }

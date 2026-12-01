@@ -119,14 +119,19 @@ export function BrowserSignInPanel({
             not to the assistant.
           </p>
           {notice !== null && <p className="text-xs text-muted-foreground">{notice}</p>}
-          <Button
-            size="sm"
-            disabled={startMutation.isPending}
-            onClick={() => startMutation.mutate()}
-          >
-            {startMutation.isPending && <Spinner data-icon="inline-start" className="size-3.5" />}
-            <span>{startMutation.isPending ? "Opening browser…" : "Open browser"}</span>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              disabled={startMutation.isPending}
+              onClick={() => startMutation.mutate()}
+            >
+              {startMutation.isPending && <Spinner data-icon="inline-start" className="size-3.5" />}
+              <span>{startMutation.isPending ? "Opening browser…" : "Open browser"}</span>
+            </Button>
+            <Button size="sm" variant="ghost" disabled={startMutation.isPending} onClick={onClose}>
+              Cancel
+            </Button>
+          </div>
           {startMutation.error !== null && <FieldError>{startMutation.error.message}</FieldError>}
         </>
       ) : (

@@ -70,7 +70,10 @@ function BrowserPage() {
             setDraft(active);
             if (url !== undefined) void navigate({ search: {}, replace: true });
           }}
-          onClose={() => setActive(undefined)}
+          onClose={() => {
+            setActive(undefined);
+            if (url !== undefined) void navigate({ search: {}, replace: true });
+          }}
         />
       )}
     </div>

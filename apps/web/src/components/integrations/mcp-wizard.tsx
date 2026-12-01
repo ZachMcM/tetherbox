@@ -12,6 +12,13 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/c
 import { Input } from "@tetherbox/ui/components/input";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { integrationsQueryOptions, invalidateIntegrations } from "../../lib/queries.ts";
+import {
+  McpConnectForm,
+  useMcpConnection,
+  useMcpDisconnect,
+} from "../auth-setup/mcp-connect-form.tsx";
+import { CenteredSpinner } from "../centered-spinner.tsx";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 import { McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
@@ -121,5 +128,62 @@ export function CustomMcpWizard({
         {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
       </form>
     </WizardShell>
+  );
+}
+
+export function McpServerWizard({
+  entry,
+  connection,
+}: {
+  entry: Extract<InstalledIntegration, { kind: "mcp" }>;
+  connection: ReturnType<typeof useMcpConnection>;
+}) {
+  return (
+    <SettingGroup title="Connection">
+      {connection.loaded ? (
+        connection.connected && connection.secretKey !== undefined ? (
+          <DisconnectMcp entry={entry} secretKey={connection.secretKey} />
+        ) : (
+          <div className="px-4 py-3.5">
+            <McpConnectForm name={entry.name} server={entry.server} />
+          </div>
+        )
+      ) : connection.error !== null ? (
+        <div className="px-4 py-4 text-xs text-destructive">{connection.error.message}</div>
+      ) : (
+        <CenteredSpinner />
+      )}
+    </SettingGroup>
+  );
+}
+
+function DisconnectMcp({
+  entry,
+  secretKey,
+}: {
+  entry: Parameters<typeof useMcpDisconnect>[0];
+  secretKey: Parameters<typeof useMcpDisconnect>[1];
+}) {
+  const mutation = useMcpDisconnect(entry, secretKey);
+
+  return (
+    <div>
+      <SettingRow
+        title="Connected"
+        control={
+          <Button
+            size="sm"
+            variant="destructive-outline"
+            disabled={mutation.isPending}
+            onClick={() => mutation.mutate()}
+          >
+            Disconnect
+          </Button>
+        }
+      />
+      {mutation.error !== null && (
+        <FieldError className="px-4 pb-3.5">{mutation.error.message}</FieldError>
+      )}
+    </div>
   );
 }
