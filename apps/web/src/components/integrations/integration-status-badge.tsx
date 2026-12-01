@@ -21,14 +21,10 @@ function cliInstallStatus(
 
 export function integrationStatusBadge(
   integration: IntegrationSummary,
-  readiness: IntegrationReadiness | undefined,
+  readiness: IntegrationReadiness,
   integrationConfig: IntegrationConfig,
   installRunner: CliInstallRunner,
 ) {
-  if (readiness === undefined) {
-    return null;
-  }
-
   if (!readiness.isStatusLoaded) {
     return <StatusBadge status="pending">Checking…</StatusBadge>;
   }

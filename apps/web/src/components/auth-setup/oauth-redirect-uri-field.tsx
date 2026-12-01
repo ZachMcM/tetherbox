@@ -20,7 +20,7 @@ export function OAuthRedirectUriField() {
           className="font-mono text-xs text-muted-foreground"
           onFocus={(event) => event.currentTarget.select()}
         />
-        <InputGroupAddon align="inline-end">
+        <InputGroupAddon align="inline-end" className="has-[>button]:mr-0">
           <CodeBlockCopyButton value={redirectUri} />
         </InputGroupAddon>
       </InputGroup>

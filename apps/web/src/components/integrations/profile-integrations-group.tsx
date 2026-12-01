@@ -15,9 +15,9 @@ import { CenteredSpinner } from "../centered-spinner.tsx";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import {
   InstalledIcon,
-  installedName,
+  installedByName,
   installedRef,
-  useIntegrationNeedsSetup,
+  useIntegrationSetupState,
 } from "./installed-integration.tsx";
 import { IntegrationSwitch } from "./integration-switch.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
@@ -33,7 +33,7 @@ function ProfileIntegrationRow({
   config: IntegrationConfig;
   profileId: ProfileId;
 }) {
-  const { needsSetup } = useIntegrationNeedsSetup(entry, config);
+  const { needsSetup } = useIntegrationSetupState(entry, config);
 
   return (
     <SettingRow
@@ -70,18 +70,15 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
       ) : query.error !== null ? (
         <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>
       ) : query.data.integrations.length > 0 ? (
-        query.data.integrations
-          .map((entry) => ({ entry, name: installedName(entry, starters) }))
-          .toSorted((a, b) => a.name.localeCompare(b.name))
-          .map(({ entry, name }) => (
-            <ProfileIntegrationRow
-              key={integrationKey(installedRef(entry))}
-              entry={entry}
-              name={name}
-              config={query.data.config}
-              profileId={profileId}
-            />
-          ))
+        installedByName(query.data.integrations, starters).map(({ entry, name }) => (
+          <ProfileIntegrationRow
+            key={integrationKey(installedRef(entry))}
+            entry={entry}
+            name={name}
+            config={query.data.config}
+            profileId={profileId}
+          />
+        ))
       ) : (
         <Empty>
           <EmptyHeader>

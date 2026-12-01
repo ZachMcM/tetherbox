@@ -24,10 +24,10 @@ import { integrationsQueryOptions } from "../../lib/queries.ts";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 import {
   InstalledIcon,
-  installedName,
+  installedByName,
   installedRef,
   integrationParams,
-  useIntegrationNeedsSetup,
+  useIntegrationSetupState,
 } from "./installed-integration.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
 
@@ -48,7 +48,7 @@ function InstalledMenuItem({
   name: string;
   pathname: string;
 }) {
-  const { needsSetup } = useIntegrationNeedsSetup(entry, config);
+  const { needsSetup } = useIntegrationSetupState(entry, config);
   const ref = installedRef(entry);
 
   return (
@@ -73,9 +73,7 @@ export function IntegrationsSidebar({ pathname }: { pathname: string }) {
   const navigate = useNavigate();
   const query = useQuery(integrationsQueryOptions);
   const starters = useMcpStarters();
-  const installed = (query.data?.integrations ?? [])
-    .map((entry) => ({ entry, name: installedName(entry, starters) }))
-    .toSorted((a, b) => a.name.localeCompare(b.name));
+  const installed = installedByName(query.data?.integrations ?? [], starters);
 
   return (
     <Sidebar>

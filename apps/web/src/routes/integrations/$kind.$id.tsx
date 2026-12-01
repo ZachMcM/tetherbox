@@ -6,6 +6,7 @@ import {
   integrationRefSchema,
   type IntegrationConfig,
   type InstalledIntegration,
+  type McpStarter,
 } from "@tetherbox/core/app";
 import {
   AlertDialog,
@@ -23,7 +24,10 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@tetherbox/ui/comp
 import { FieldError } from "@tetherbox/ui/components/field";
 import { toast } from "@tetherbox/ui/components/toast";
 import { CenteredSpinner } from "../../components/centered-spinner.tsx";
-import { useCliInstallRunner } from "../../components/cli-setup/use-cli-install-runner.ts";
+import {
+  type CliInstallRunner,
+  useCliInstallRunner,
+} from "../../components/cli-setup/use-cli-install-runner.ts";
 import { InstallStarter } from "../../components/integrations/install-starter.tsx";
 import {
   findInstalled,
@@ -32,7 +36,7 @@ import {
   installedRef,
   integrationParams,
   starterRef,
-  useIntegrationNeedsSetup,
+  useIntegrationSetupState,
 } from "../../components/integrations/installed-integration.tsx";
 import { integrationStatusBadge } from "../../components/integrations/integration-status-badge.tsx";
 import { IntegrationSwitch } from "../../components/integrations/integration-switch.tsx";
@@ -43,10 +47,9 @@ import {
   mcpServerDetail,
   useMcpStarters,
 } from "../../components/integrations/mcp-server-info.tsx";
-import { McpServerWizard } from "../../components/integrations/mcp-wizard.tsx";
+import { McpConnectionGroup } from "../../components/integrations/mcp-wizard.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "../../components/settings/shared.tsx";
 import { appClient, unwrapJson } from "../../lib/api.ts";
-import { integrationKindLabel } from "../../lib/integration-readiness.ts";
 import {
   integrationsQueryOptions,
   invalidateCredentialQueries,
@@ -62,7 +65,7 @@ function IntegrationPage() {
   const { id } = integrationParams(ref);
   const query = useQuery(integrationsQueryOptions);
   const entry = findInstalled(query.data?.integrations ?? [], ref);
-  const starters = useQuery({ ...startersQueryOptions, enabled: entry === undefined });
+  const starters = useQuery(startersQueryOptions);
   const starter = starters.data?.starters.find(
     (item) => integrationKey(starterRef(item)) === integrationKey(ref),
   );
@@ -116,20 +119,14 @@ function InstalledPage({
 }) {
   const starters = useMcpStarters();
   const name = installedName(entry, starters);
-  const setup = useIntegrationNeedsSetup(entry, config);
+  const setup = useIntegrationSetupState(entry, config);
   const runner = useCliInstallRunner();
-  const starter = setup.kind === "mcp" ? findMcpStarter(starters, setup.entry.name) : undefined;
-  const note =
-    setup.kind === "file"
-      ? setup.integration.setupNote
-      : starter !== undefined &&
-          (starter.url.kind === "prompt" || starter.url.url === setup.entry.server.url)
-        ? starter.setupNote
-        : undefined;
-  const status =
-    setup.kind === "mcp"
-      ? mcpConnectionBadge(setup.connection)
-      : integrationStatusBadge(setup.integration, setup.readiness, config, runner);
+  const { description, note, status, body } = integrationDisplay({
+    setup,
+    config,
+    runner,
+    starters,
+  });
 
   return (
     <div className="space-y-6">
@@ -141,30 +138,66 @@ function InstalledPage({
             {status}
           </span>
         }
-        description={
-          setup.kind === "mcp"
-            ? `MCP server · ${mcpServerDetail(setup.entry.server)}`
-            : `${integrationKindLabel(setup.integration)} · ${setup.integration.id}`
-        }
+        description={description}
       />
       {note !== undefined && (
         <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
       )}
-      {setup.kind === "mcp" ? (
-        <McpServerWizard entry={setup.entry} connection={setup.connection} />
-      ) : (
-        <IntegrationSetup
-          integration={setup.integration}
-          config={config}
-          readiness={setup.readiness}
-          error={setup.error}
-          installRunner={runner}
-        />
-      )}
+      {body}
       <EnabledProfiles entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />
     </div>
   );
+}
+
+function integrationDisplay({
+  setup,
+  config,
+  runner,
+  starters,
+}: {
+  setup: ReturnType<typeof useIntegrationSetupState>;
+  config: IntegrationConfig;
+  runner: CliInstallRunner;
+  starters: readonly McpStarter[];
+}) {
+  switch (setup.kind) {
+    case "mcp": {
+      const { entry, connection } = setup;
+      const starter = findMcpStarter(starters, entry.name);
+      const matchesServer = starter?.url.kind === "prompt" || starter?.url.url === entry.server.url;
+
+      return {
+        description: `MCP server · ${mcpServerDetail(entry.server)}`,
+        note: matchesServer ? starter?.setupNote : undefined,
+        status: mcpConnectionBadge(connection),
+        body: <McpConnectionGroup entry={entry} connection={connection} />,
+      };
+    }
+    case "file": {
+      const { integration, readiness, error } = setup;
+
+      return {
+        description: `${integration.kind === "skill" ? "Skill" : "Module"} · ${integration.id}`,
+        note: integration.setupNote,
+        status: integrationStatusBadge(integration, readiness, config, runner),
+        body: (
+          <IntegrationSetup
+            integration={integration}
+            config={config}
+            readiness={readiness}
+            error={error}
+            installRunner={runner}
+          />
+        ),
+      };
+    }
+    default: {
+      const exhaustive: never = setup;
+
+      return exhaustive;
+    }
+  }
 }
 
 function EnabledProfiles({ entry, name }: { entry: InstalledIntegration; name: string }) {

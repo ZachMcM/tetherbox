@@ -35,9 +35,9 @@ function isPinnedTo(entry: SecretListEntry | undefined, host: string): boolean {
   return entry?.binding.kind === "proxy" && entry.binding.domains.includes(host);
 }
 
-export function useMcpConnection(
-  entry: Extract<InstalledIntegration, { kind: "mcp" }> | undefined,
-) {
+export type InstalledMcpServer = Extract<InstalledIntegration, { kind: "mcp" }>;
+
+export function useMcpConnection(entry: InstalledMcpServer | undefined) {
   const server = entry?.server;
   const isApiKey = server?.auth.kind === "api-key";
   const loginsQuery = useQuery({
@@ -54,7 +54,7 @@ export function useMcpConnection(
     return { loaded: false, connected: false, error: null };
   }
 
-  const { name, server: activeServer } = entry;
+  const { name } = entry;
   const secretKey = mcpSecretKey(name);
 
   if (isApiKey) {
@@ -65,7 +65,7 @@ export function useMcpConnection(
       error: secretsQuery.error,
       connected: isPinnedTo(
         secrets?.find((secret) => secret.key === secretKey),
-        serverHost(activeServer),
+        serverHost(entry.server),
       ),
     };
   }
@@ -294,7 +294,7 @@ export function McpConnectForm({ name, server }: { name: EntryName; server: McpS
   );
 }
 
-export function useMcpDisconnect(entry: Extract<InstalledIntegration, { kind: "mcp" }>) {
+export function useMcpDisconnect(entry: InstalledMcpServer) {
   const queryClient = useQueryClient();
   const secretKey = mcpSecretKey(entry.name);
 

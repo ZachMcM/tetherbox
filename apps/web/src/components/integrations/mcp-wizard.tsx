@@ -15,6 +15,7 @@ import { integrationsQueryOptions, invalidateIntegrations } from "../../lib/quer
 import {
   McpConnectForm,
   useMcpConnection,
+  type InstalledMcpServer,
   useMcpDisconnect,
 } from "../auth-setup/mcp-connect-form.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
@@ -131,11 +132,11 @@ export function CustomMcpWizard({
   );
 }
 
-export function McpServerWizard({
+export function McpConnectionGroup({
   entry,
   connection,
 }: {
-  entry: Extract<InstalledIntegration, { kind: "mcp" }>;
+  entry: InstalledMcpServer;
   connection: ReturnType<typeof useMcpConnection>;
 }) {
   return (
@@ -157,7 +158,7 @@ export function McpServerWizard({
   );
 }
 
-function DisconnectMcp({ entry }: { entry: Parameters<typeof useMcpDisconnect>[0] }) {
+function DisconnectMcp({ entry }: { entry: InstalledMcpServer }) {
   const mutation = useMcpDisconnect(entry);
 
   return (

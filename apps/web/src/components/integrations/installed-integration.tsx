@@ -36,6 +36,15 @@ export function installedName(entry: InstalledIntegration, starters: readonly Mc
     : entry.integration.name;
 }
 
+export function installedByName(
+  entries: readonly InstalledIntegration[],
+  starters: readonly McpStarter[],
+) {
+  return entries
+    .map((entry) => ({ entry, name: installedName(entry, starters) }))
+    .toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
 export function InstalledIcon({
   entry,
   className,
@@ -52,7 +61,7 @@ export function InstalledIcon({
   );
 }
 
-export function useIntegrationNeedsSetup(entry: InstalledIntegration, config: IntegrationConfig) {
+export function useIntegrationSetupState(entry: InstalledIntegration, config: IntegrationConfig) {
   const integration = entry.kind === "mcp" ? undefined : entry.integration;
   const secrets = useQuery({
     ...secretsQueryOptions,
@@ -74,18 +83,16 @@ export function useIntegrationNeedsSetup(entry: InstalledIntegration, config: In
     };
   }
 
-  const { integration: fileIntegration } = entry;
-
-  const readiness = getIntegrationReadiness(fileIntegration, {
+  const readiness = getIntegrationReadiness(entry.integration, {
     secrets: secrets.data?.secrets,
     cliStatuses: statuses.data?.clis,
   });
 
   return {
     kind: "file" as const,
-    integration: fileIntegration,
+    integration: entry.integration,
     needsSetup: integrationHasUnfinishedSteps({
-      integration: fileIntegration,
+      integration: entry.integration,
       readiness,
       integrationConfig: config,
     }),

@@ -69,7 +69,7 @@ export function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClos
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (input: { key: string; value: string; binding: SecretBinding }) => putSecret(input),
+    mutationFn: putSecret,
     onSuccess: () => {
       invalidateCredentialQueries(queryClient);
       onClose();
@@ -271,7 +271,7 @@ export function SecretsGroup({
   const secretsQuery = useQuery(secretsQueryOptions);
 
   const deleteMutation = useMutation({
-    mutationFn: (key: SecretListEntry["key"]) => deleteSecret(key),
+    mutationFn: deleteSecret,
     onSuccess: () => {
       invalidateCredentialQueries(queryClient);
     },
