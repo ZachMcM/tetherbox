@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   integrationKey,
+  integrationPagePath,
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
-import { ArrowLeftIcon, GlobeIcon, KeyRoundIcon, LayoutGridIcon } from "lucide-react";
+import { ArrowLeftIcon, KeyRoundIcon, LayoutGridIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +34,6 @@ import { useMcpStarters } from "./mcp-server-info.tsx";
 
 export const INTEGRATIONS_NAV = [
   { to: "/integrations/starters", label: "Starters", Icon: LayoutGridIcon },
-  { to: "/integrations/browser", label: "Browser sign-ins", Icon: GlobeIcon },
   { to: "/integrations/credentials", label: "Credentials", Icon: KeyRoundIcon },
 ] as const;
 
@@ -54,7 +54,7 @@ function InstalledMenuItem({
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
-        isActive={pathname === `/integrations/${integrationKey(ref)}`}
+        isActive={pathname === integrationPagePath(ref)}
         render={<Link to="/integrations/$kind/$id" params={integrationParams(ref)} />}
       >
         <InstalledIcon entry={entry} />

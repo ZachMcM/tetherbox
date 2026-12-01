@@ -113,8 +113,8 @@ function ProfileList() {
     );
   }
 
-  const newProfileButton = (
-    <Button size="sm" onClick={profileNav.openCreate}>
+  const newProfileButton = (variant: "default" | "outline") => (
+    <Button size="sm" variant={variant} onClick={profileNav.openCreate}>
       <PlusIcon data-icon="inline-start" />
       <span>New profile</span>
     </Button>
@@ -129,7 +129,7 @@ function ProfileList() {
           <EmptyTitle>No profiles yet</EmptyTitle>
           <EmptyDescription>Each profile keeps its own memory and conversations.</EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>{newProfileButton}</EmptyContent>
+        <EmptyContent>{newProfileButton("outline")}</EmptyContent>
       </Empty>
     ) : undefined;
 
@@ -139,7 +139,7 @@ function ProfileList() {
         title="Profiles"
         description="Each profile has its own memory, cron jobs, and sessions, and chooses which integrations it loads."
       />
-      <SettingGroup title="All profiles" action={newProfileButton} empty={empty}>
+      <SettingGroup title="All profiles" action={newProfileButton("default")} empty={empty}>
         {content}
       </SettingGroup>
     </div>

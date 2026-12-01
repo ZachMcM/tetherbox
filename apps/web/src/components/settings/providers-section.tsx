@@ -5,6 +5,7 @@ import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Card, CardContent } from "@tetherbox/ui/components/card";
 import { FieldError } from "@tetherbox/ui/components/field";
+import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
   appSettingsQueryOptions,
@@ -130,29 +131,31 @@ export function ProvidersSection() {
         description="Connect LLM providers and choose the default model for new conversations and background runs."
       />
 
-      <section className="space-y-2">
-        <div>
-          <h3 className="text-sm font-medium">Default model</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Used for new conversations, cron jobs, webhooks, reminders, and poll jobs unless
-            overridden in the composer.
-          </p>
-        </div>
-        {modelsQuery.isPending || settingsQuery.isPending ? (
-          <CenteredSpinner />
-        ) : (
-          <ModelPicker
-            models={models}
-            value={defaultModel}
-            disabled={defaultModelMutation.isPending}
-            onChange={saveDefaultModel}
-            placeholder="Choose default model…"
-          />
-        )}
-        {defaultModelMutation.error !== null && (
-          <FieldError>{defaultModelMutation.error.message}</FieldError>
-        )}
-      </section>
+      <SettingGroup title="Defaults">
+        <SettingRow
+          title="Default model"
+          description="Used for new conversations, cron jobs, webhooks, reminders, and poll jobs unless overridden in the composer."
+          control={
+            modelsQuery.isPending || settingsQuery.isPending ? (
+              <Spinner className="size-4 text-muted-foreground" />
+            ) : (
+              <div className="w-48 sm:w-64">
+                <ModelPicker
+                  models={models}
+                  value={defaultModel}
+                  disabled={defaultModelMutation.isPending}
+                  onChange={saveDefaultModel}
+                  align="end"
+                  placeholder="Choose default model…"
+                />
+              </div>
+            )
+          }
+        />
+      </SettingGroup>
+      {defaultModelMutation.error !== null && (
+        <FieldError>{defaultModelMutation.error.message}</FieldError>
+      )}
 
       <SettingGroup title="Providers">{content}</SettingGroup>
     </div>

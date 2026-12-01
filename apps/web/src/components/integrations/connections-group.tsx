@@ -319,8 +319,8 @@ export function ConnectionsGroup({ onAddCustom }: { onAddCustom: () => void }) {
 
   const customLogins = loginsQuery.data.logins.filter((entry) => entry.kind === "custom");
 
-  const addCustomButton = (
-    <Button size="sm" onClick={onAddCustom}>
+  const addCustomButton = (variant: "default" | "outline") => (
+    <Button size="sm" variant={variant} onClick={onAddCustom}>
       <PlusIcon data-icon="inline-start" />
       <span>Add custom OAuth2</span>
     </Button>
@@ -330,7 +330,7 @@ export function ConnectionsGroup({ onAddCustom }: { onAddCustom: () => void }) {
     <>
       <SettingGroup
         title="Connected accounts"
-        action={addCustomButton}
+        action={addCustomButton("default")}
         empty={
           customLogins.length === 0 ? (
             <Empty>
@@ -343,7 +343,7 @@ export function ConnectionsGroup({ onAddCustom }: { onAddCustom: () => void }) {
                   Sign in to a service that isn't an MCP server with your own OAuth app.
                 </EmptyDescription>
               </EmptyHeader>
-              <EmptyContent>{addCustomButton}</EmptyContent>
+              <EmptyContent>{addCustomButton("outline")}</EmptyContent>
             </Empty>
           ) : undefined
         }

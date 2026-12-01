@@ -76,7 +76,7 @@ export function LlmOAuthFlowPanel({ provider }: { provider: LlmProviderStatus })
               key={activeFlow.id}
               userCode={deviceCode.userCode}
               verificationUri={deviceCode.verificationUri}
-              message="Open the verification page and enter this code to finish signing in:"
+              message="Open the verification page and enter this one-time code:"
             />
           ) : activeFlow.status === "waiting_input" && activeFlow.prompt.kind === "text" ? (
             <CodePastePrompt

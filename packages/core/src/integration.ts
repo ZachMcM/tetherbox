@@ -104,6 +104,7 @@ export const integrationSchema = z
     id: integrationIdSchema,
     kind: integrationKindSchema,
     name: z.string().min(1),
+    description: z.string().trim().min(1).max(300).optional(),
     secrets: z.array(integrationSecretSchema).default([]),
     cli: integrationCliSchema.optional(),
     configFields: z.array(integrationConfigFieldSchema).default([]),
@@ -286,4 +287,8 @@ export type IntegrationKey = `${IntegrationKind}/${IntegrationId}` | `mcp/${Entr
 
 export function integrationKey(ref: IntegrationRef): IntegrationKey {
   return ref.kind === "mcp" ? `mcp/${ref.name}` : `${ref.kind}/${ref.id}`;
+}
+
+export function integrationPagePath(ref: IntegrationRef): string {
+  return `/integrations/${integrationKey(ref)}`;
 }

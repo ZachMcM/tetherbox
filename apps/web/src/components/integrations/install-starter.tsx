@@ -28,10 +28,10 @@ import { WizardShell } from "./wizard-shell.tsx";
 
 export function InstallStarter({
   starter,
-  variant = "outline",
+  variant = "default",
 }: {
   starter: StarterSummary;
-  variant?: "outline" | "default";
+  variant?: "default" | "outline";
 }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();

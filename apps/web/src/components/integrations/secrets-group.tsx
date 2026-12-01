@@ -281,8 +281,8 @@ export function SecretsGroup({
     (entry) => entry.binding.kind !== "llm",
   );
 
-  const addSecretButton = (
-    <Button size="sm" onClick={onAdd}>
+  const addSecretButton = (variant: "default" | "outline") => (
+    <Button size="sm" variant={variant} onClick={onAdd}>
       <PlusIcon data-icon="inline-start" />
       <span>Add secret</span>
     </Button>
@@ -300,7 +300,7 @@ export function SecretsGroup({
             value.
           </EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>{addSecretButton}</EmptyContent>
+        <EmptyContent>{addSecretButton("outline")}</EmptyContent>
       </Empty>
     ) : undefined;
 
@@ -370,7 +370,7 @@ export function SecretsGroup({
 
   return (
     <>
-      <SettingGroup title="Secrets" action={addSecretButton} empty={empty}>
+      <SettingGroup title="Secrets" action={addSecretButton("default")} empty={empty}>
         {content}
       </SettingGroup>
       {deleteMutation.error !== null && <FieldError>{deleteMutation.error.message}</FieldError>}

@@ -52,6 +52,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "gh",
     name: "GitHub CLI",
+    description: "Issues, pull requests, and checks through the GitHub CLI",
     cli: {
       binary: "gh",
       install: {
@@ -77,6 +78,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "orca",
     name: "Orca",
+    description: "Dispatch and monitor Orca worktrees and coding agents on your workstation",
     configFields: [
       {
         key: "target",
@@ -106,6 +108,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "rex",
     name: "Rex",
+    description: "Drive terminal sessions and coding agents on your workstation through Rex",
     cli: {
       binary: "rex",
       install: {
@@ -131,6 +134,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "paseo",
     name: "Paseo",
+    description: "Dispatch and monitor coding agent sessions on a Paseo daemon",
     cli: {
       binary: "paseo",
       install: npmUserInstall("@getpaseo/cli"),
@@ -155,6 +159,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "opencode",
     name: "OpenCode",
+    description: "Dispatch and monitor coding sessions on an OpenCode server",
     cli: {
       binary: "opencode",
       install: npmUserInstall("opencode-ai"),
@@ -178,6 +183,7 @@ const integrationStarterInputs = [
     kind: "skill",
     id: "claude",
     name: "Claude Code",
+    description: "Dispatch and monitor Claude Code Cloud sessions",
     cli: {
       binary: "claude",
       install: npmUserInstall("@anthropic-ai/claude-code"),
@@ -191,9 +197,10 @@ const integrationStarterInputs = [
     kind: "module",
     id: "cursor",
     name: "Cursor",
+    description: "Launch and monitor Cursor Cloud Agents",
     secrets: [proxySecret("CURSOR_API_KEY", ["api.cursor.com"])],
   },
-] satisfies IntegrationInput[];
+] satisfies (IntegrationInput & { description: string })[];
 
 const GOOGLE_WORKSPACE_SETUP_NOTE =
   "Google's Workspace MCP servers are in developer preview. In Google Cloud, enable this product's MCP API, then create a Web application OAuth client with \"Use this client for an AI-powered agent\" checked. Add Tetherbox's redirect URI to the client, then paste its client ID and secret.";
@@ -314,6 +321,17 @@ const mcpStarterInputs = [
   },
   {
     kind: "mcp",
+    id: "granola",
+    name: "Granola",
+    url: { kind: "fixed", url: "https://mcp.granola.ai/mcp" },
+    server: {
+      description: "Search and read Granola meeting notes and transcripts",
+    },
+    setupNote:
+      "Free Granola plans see notes from the last 30 days and can't read transcripts or edit notes. Paid plans unlock both.",
+  },
+  {
+    kind: "mcp",
     id: "t3code",
     name: "T3 Code",
     url: {
@@ -325,7 +343,7 @@ const mcpStarterInputs = [
       description: "Tools from a T3 Code environment's /mcp endpoint",
     },
   },
-] satisfies McpStarterInput[];
+] satisfies (McpStarterInput & { server: { description: string } })[];
 
 export const starters: readonly Starter[] = [
   ...integrationStarterInputs.map((starter) => integrationSchema.parse(starter)),

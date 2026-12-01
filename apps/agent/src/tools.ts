@@ -15,7 +15,7 @@ import {
   RENDER_UI_TOOL_NAME,
   SHOW_SETUP_LINK_TOOL_NAME,
   showSetupLinkArgsSchema,
-  setupLinkPath,
+  integrationPagePath,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
   TETHERBOX_UI_COMPONENT_NAMES,
@@ -158,9 +158,13 @@ function createSetupLinkTool(): ToolDefinition {
     }),
     async execute(_id, params) {
       const { target } = showSetupLinkArgsSchema.parse(params);
+      const shown =
+        target.kind === "integration"
+          ? `a setup link to ${integrationPagePath(target.ref)}`
+          : `a browser to sign in at ${target.url}`;
 
       return text(
-        `Showed the user a setup link to ${setupLinkPath(target)}. End your turn now. The user's next message will say when setup is done.`,
+        `Showed the user ${shown}. End your turn now. The user's next message will say when setup is done.`,
       );
     },
   });

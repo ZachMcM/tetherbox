@@ -131,7 +131,6 @@ export function CliAuthFlowPanel({
               userCode={auth.deviceCode.userCode}
               verificationUri={auth.deviceCode.verificationUri}
               message="Open the verification page and enter this one-time code:"
-              variant="compact"
             />
           ) : activeFlow.prompt !== null ? (
             <CodePastePrompt
@@ -146,7 +145,6 @@ export function CliAuthFlowPanel({
               pending={auth.isResponding}
               authUrl={auth.authUrl}
               requireValue={false}
-              variant="compact"
               onChange={auth.setResponseInput}
               onSubmit={auth.respond}
             />

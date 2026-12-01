@@ -99,11 +99,11 @@ function IntegrationPage() {
       </EmptyHeader>
       <EmptyContent>
         {starter === undefined ? (
-          <Button nativeButton={false} render={<Link to={startersPath} />}>
+          <Button variant="outline" nativeButton={false} render={<Link to={startersPath} />}>
             Browse starters
           </Button>
         ) : (
-          <InstallStarter starter={starter} variant="default" />
+          <InstallStarter starter={starter} variant="outline" />
         )}
       </EmptyContent>
     </Empty>

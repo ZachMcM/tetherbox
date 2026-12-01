@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { integrationKey } from "@tetherbox/core/app";
+import { integrationPagePath } from "@tetherbox/core/app";
 import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ChevronRightIcon } from "lucide-react";
@@ -19,7 +19,7 @@ function IntegrationsLayout() {
   const { data } = useQuery(integrationsQueryOptions);
   const mcpStarters = useMcpStarters();
   const entry = data?.integrations.find(
-    (integration) => pathname === `/integrations/${integrationKey(installedRef(integration))}`,
+    (integration) => pathname === integrationPagePath(installedRef(integration)),
   );
   const name =
     INTEGRATIONS_NAV.find((item) => item.to === pathname)?.label ??

@@ -6,8 +6,16 @@ import {
   type InstalledIntegration,
   type ProfileId,
 } from "@tetherbox/core/app";
+import { BlocksIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
-import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@tetherbox/ui/components/empty";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { integrationKindLabel } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions } from "../../lib/queries.ts";
@@ -50,26 +58,45 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
   const query = useQuery(integrationsQueryOptions);
   const starters = useMcpStarters();
 
+  const empty =
+    query.isSuccess && query.data.integrations.length === 0 ? (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BlocksIcon />
+          </EmptyMedia>
+          <EmptyTitle>No integrations installed</EmptyTitle>
+          <EmptyDescription>Install a starter, or ask an agent to build one.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button
+            size="sm"
+            variant="outline"
+            nativeButton={false}
+            render={<Link to="/integrations/starters" />}
+          >
+            Browse starters
+          </Button>
+        </EmptyContent>
+      </Empty>
+    ) : undefined;
+
   return (
     <SettingGroup
       title="Integrations"
       description="Choose what this profile loads. Manage installs and sign-ins in Integrations."
       action={
-        <Button
-          size="sm"
-          variant="outline"
-          nativeButton={false}
-          render={<Link to="/integrations" />}
-        >
+        <Button size="sm" nativeButton={false} render={<Link to="/integrations" />}>
           Manage
         </Button>
       }
+      empty={empty}
     >
       {query.isPending ? (
         <CenteredSpinner />
       ) : query.error !== null ? (
         <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>
-      ) : query.data.integrations.length > 0 ? (
+      ) : (
         installedByName(query.data.integrations, starters).map(({ entry, name }) => (
           <ProfileIntegrationRow
             key={integrationKey(installedRef(entry))}
@@ -79,17 +106,6 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
             profileId={profileId}
           />
         ))
-      ) : (
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>No integrations installed</EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button size="sm" nativeButton={false} render={<Link to="/integrations/starters" />}>
-              Browse starters
-            </Button>
-          </EmptyContent>
-        </Empty>
       )}
     </SettingGroup>
   );

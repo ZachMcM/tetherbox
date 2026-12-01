@@ -34,7 +34,7 @@ A click that opens a new tab leaves you on the old one. Run `agent-browser tab` 
 Never ask for a password or one-time code in chat, and never type credentials yourself. When a site shows a login page, a consent screen, or a CAPTCHA:
 
 1. Call `show_setup_link` with `target: { kind: "browser-login", url }` and a one-sentence `reason`. Use the URL where the user should sign in.
-2. End your turn. The user completes setup on Integrations → Browser and tells you when they are done.
+2. End your turn. The user signs in from the browser view in chat and tells you when they are done.
 3. Open the page again and continue.
 
 Check whether the site is already signed in before asking. Open the page and look at the snapshot first.

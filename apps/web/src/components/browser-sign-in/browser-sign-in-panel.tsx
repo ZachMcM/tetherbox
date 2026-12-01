@@ -40,15 +40,7 @@ function viewportFor(containerWidth: number): BrowserViewport {
  * signed in. The login lands in that browser's cookies, so nothing is saved here. A view the user
  * walks away from is ended by the daemon.
  */
-export function BrowserSignInPanel({
-  url,
-  onStarted,
-  onClose,
-}: {
-  url: string;
-  onStarted: () => void;
-  onClose: () => void;
-}) {
+export function BrowserSignInPanel({ url, onClose }: { url: string; onClose: () => void }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
   const open = useOpenSignIn(url);
@@ -68,7 +60,6 @@ export function BrowserSignInPanel({
     onSuccess: (opened) => {
       setNotice(null);
       setOpenSignIn(url, opened);
-      onStarted();
     },
   });
   const attempted = useRef(false);
@@ -83,10 +74,8 @@ export function BrowserSignInPanel({
 
     if (open === undefined) {
       start();
-    } else {
-      onStarted();
     }
-  }, [open, start, onStarted]);
+  }, [open, start]);
 
   const endMutation = useMutation({
     mutationFn: async ({ signInId }: OpenSignIn) => {

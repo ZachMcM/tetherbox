@@ -1,24 +1,15 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { integrationKey } from "@tetherbox/core/app";
 import { AlertCircleIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
-import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import { Card } from "@tetherbox/ui/components/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@tetherbox/ui/components/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemTitle,
-} from "@tetherbox/ui/components/item";
 import { CenteredSpinner } from "../../components/centered-spinner.tsx";
 import { IntegrationIcon, McpIcon } from "../../components/integration-icons.tsx";
-import { IntegrationBadges } from "../../components/integration-setup/integration-badges.tsx";
 import { InstallStarter } from "../../components/integrations/install-starter.tsx";
 import {
   findInstalled,
@@ -28,15 +19,37 @@ import {
 import { IntegrationDialog } from "../../components/integrations/integration-dialog.tsx";
 import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";
 import { SectionHeader } from "../../components/settings/shared.tsx";
-import {
-  INTEGRATION_GROUPS,
-  integrationKindLabel,
-  starterGroup,
-} from "../../lib/integration-readiness.ts";
+import { INTEGRATION_GROUPS, starterGroup } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions, startersQueryOptions } from "../../lib/queries.ts";
 
 const STARTER_GROUPS = [{ group: "mcp", label: "MCP servers" }, ...INTEGRATION_GROUPS] as const;
 const groupHeading = "font-heading text-sm font-semibold text-muted-foreground mb-2";
+const cardGrid = "grid grid-cols-1 gap-3 sm:grid-cols-2";
+
+function StarterCard({
+  icon,
+  title,
+  description,
+  action,
+}: {
+  icon: ReactNode;
+  title: string;
+  description: string | undefined;
+  action: ReactNode;
+}) {
+  return (
+    <Card className="h-full flex-row items-center gap-3 px-3 py-2.5">
+      <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background dark:border-input dark:bg-input/30">
+        {icon}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{title}</div>
+        <p className="line-clamp-2 min-h-[2lh] text-xs text-muted-foreground">{description}</p>
+      </div>
+      <div className="flex shrink-0 flex-col items-end gap-1">{action}</div>
+    </Card>
+  );
+}
 
 function StartersPage() {
   const navigate = useNavigate();
@@ -107,37 +120,26 @@ function StartersPage() {
               return (
                 <section key={group}>
                   <h3 className={groupHeading}>{label}</h3>
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className={cardGrid}>
                     {members.map((starter) => {
                       const ref = starterRef(starter);
                       const exists =
                         findInstalled(installed.data?.integrations ?? [], ref) !== undefined;
 
                       return (
-                        <Item variant="outline" key={integrationKey(ref)}>
-                          <ItemMedia variant="icon">
-                            <IntegrationIcon integration={starter} />
-                          </ItemMedia>
-                          <ItemContent className="min-w-0">
-                            <ItemTitle className="flex-wrap">
-                              {exists && <Badge variant="secondary">Installed</Badge>}
-                              <span className="break-all">{starter.name}</span>
-                              {starter.kind !== "mcp" && (
-                                <IntegrationBadges integration={starter} />
-                              )}
-                            </ItemTitle>
-                            <ItemDescription className="line-clamp-2">
-                              {starter.setupNote ??
-                                (starter.kind === "mcp"
-                                  ? "MCP server"
-                                  : integrationKindLabel(starter))}
-                            </ItemDescription>
-                          </ItemContent>
-                          <ItemActions>
-                            {exists ? (
+                        <StarterCard
+                          key={integrationKey(ref)}
+                          icon={<IntegrationIcon integration={starter} className="size-4" />}
+                          title={starter.name}
+                          description={
+                            starter.kind === "mcp"
+                              ? starter.server.description
+                              : starter.description
+                          }
+                          action={
+                            exists ? (
                               <Button
                                 size="sm"
-                                variant="ghost"
                                 nativeButton={false}
                                 render={
                                   <Link
@@ -150,9 +152,9 @@ function StartersPage() {
                               </Button>
                             ) : (
                               <InstallStarter starter={starter} />
-                            )}
-                          </ItemActions>
-                        </Item>
+                            )
+                          }
+                        />
                       );
                     })}
                   </div>
@@ -162,20 +164,18 @@ function StartersPage() {
             {(filter === "" || matches.length > 0) && (
               <section>
                 <h3 className={groupHeading}>Other</h3>
-                <Item variant="outline">
-                  <ItemMedia variant="icon">
-                    <McpIcon className="size-4" />
-                  </ItemMedia>
-                  <ItemContent className="min-w-0">
-                    <ItemTitle>Any remote MCP server</ItemTitle>
-                    <ItemDescription>Connect an MCP server by URL.</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
-                      Add
-                    </Button>
-                  </ItemActions>
-                </Item>
+                <div className={cardGrid}>
+                  <StarterCard
+                    icon={<McpIcon className="size-4" />}
+                    title="Any remote MCP server"
+                    description="Connect an MCP server by URL."
+                    action={
+                      <Button size="sm" onClick={() => setCustomOpen(true)}>
+                        Add
+                      </Button>
+                    }
+                  />
+                </div>
               </section>
             )}
           </div>

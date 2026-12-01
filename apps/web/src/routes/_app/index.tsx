@@ -181,7 +181,7 @@ function HomePage() {
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button onClick={profileNav.openCreate}>
+              <Button variant="outline" onClick={profileNav.openCreate}>
                 <PlusIcon data-icon="inline-start" />
                 <span>New profile</span>
               </Button>
