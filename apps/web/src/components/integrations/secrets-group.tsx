@@ -214,7 +214,7 @@ export function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClos
               </FieldDescription>
             </Field>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="secret-inject-kind">Injection</FieldLabel>
                 <NativeSelect

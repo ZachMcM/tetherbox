@@ -209,7 +209,7 @@ export function CustomOAuthView({ onClose }: { onClose: () => void }) {
             required
           />
         </Field>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="custom-oauth-domains">Pinned API domains</FieldLabel>
             <Input
@@ -231,7 +231,7 @@ export function CustomOAuthView({ onClose }: { onClose: () => void }) {
             />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="custom-oauth-cid-key">Client ID secret key</FieldLabel>
             <Input
@@ -251,7 +251,7 @@ export function CustomOAuthView({ onClose }: { onClose: () => void }) {
             />
           </Field>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="custom-oauth-csec-key">Client secret key (optional)</FieldLabel>
             <Input

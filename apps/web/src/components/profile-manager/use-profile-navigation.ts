@@ -1,6 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import type { ProfileId } from "@tetherbox/core/app";
-import { profileIdSchema } from "@tetherbox/core/app";
+import { profileIdSchema, type ProfileId } from "@tetherbox/core/app";
 
 export function validateProfileSearch(search: Record<string, unknown>) {
   const profile = profileIdSchema.safeParse(search.manage);

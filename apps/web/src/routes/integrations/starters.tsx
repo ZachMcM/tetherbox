@@ -100,7 +100,9 @@ function StartersPage() {
             {STARTER_GROUPS.map(({ group, label }) => {
               const members = matches.filter((starter) => starterGroup(starter) === group);
 
-              if (members.length === 0) return null;
+              if (members.length === 0) {
+                return null;
+              }
 
               return (
                 <section key={group}>
@@ -157,23 +159,25 @@ function StartersPage() {
                 </section>
               );
             })}
-            <section>
-              <h3 className={groupHeading}>Other</h3>
-              <Item variant="outline">
-                <ItemMedia variant="icon">
-                  <McpIcon className="size-4" />
-                </ItemMedia>
-                <ItemContent className="min-w-0">
-                  <ItemTitle>Any remote MCP server</ItemTitle>
-                  <ItemDescription>Connect an MCP server by URL.</ItemDescription>
-                </ItemContent>
-                <ItemActions>
-                  <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
-                    Add
-                  </Button>
-                </ItemActions>
-              </Item>
-            </section>
+            {(filter === "" || matches.length > 0) && (
+              <section>
+                <h3 className={groupHeading}>Other</h3>
+                <Item variant="outline">
+                  <ItemMedia variant="icon">
+                    <McpIcon className="size-4" />
+                  </ItemMedia>
+                  <ItemContent className="min-w-0">
+                    <ItemTitle>Any remote MCP server</ItemTitle>
+                    <ItemDescription>Connect an MCP server by URL.</ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
+                      Add
+                    </Button>
+                  </ItemActions>
+                </Item>
+              </section>
+            )}
           </div>
         )}
       </div>

@@ -10,24 +10,19 @@ import { SectionHeader } from "../../components/settings/shared.tsx";
 function BrowserPage() {
   const { url } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const [draft, setDraft] = useState<string>();
+  const [draft, setDraft] = useState(url ?? "");
   const [active, setActive] = useState(url);
   const [error, setError] = useState<string | null>(null);
-  const [previousUrl, setPreviousUrl] = useState(url);
 
-  if (previousUrl !== url) {
-    setPreviousUrl(url);
+  const clearSearch = () => {
     if (url !== undefined) {
-      setDraft(url);
-      setActive(url);
-      setError(null);
+      void navigate({ search: {}, replace: true });
     }
-  }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (active !== undefined) return;
-    const result = browserLoginUrlSchema.safeParse((draft ?? url ?? "").trim());
+    const result = browserLoginUrlSchema.safeParse(draft.trim());
 
     if (!result.success) {
       setError(result.error.issues[0]?.message ?? "Enter a valid sign-in URL.");
@@ -52,7 +47,7 @@ function BrowserPage() {
             className="min-w-0"
             aria-label="Sign-in URL"
             placeholder="https://example.com/login"
-            value={draft ?? url ?? ""}
+            value={draft}
             onChange={(event) => setDraft(event.target.value)}
             required
           />
@@ -66,13 +61,10 @@ function BrowserPage() {
         <BrowserSignInPanel
           key={active}
           url={active}
-          onStarted={() => {
-            setDraft(active);
-            if (url !== undefined) void navigate({ search: {}, replace: true });
-          }}
+          onStarted={clearSearch}
           onClose={() => {
             setActive(undefined);
-            if (url !== undefined) void navigate({ search: {}, replace: true });
+            clearSearch();
           }}
         />
       )}

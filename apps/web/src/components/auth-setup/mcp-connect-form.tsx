@@ -6,7 +6,6 @@ import {
   type EntryName,
   type McpServer,
   type InstalledIntegration,
-  type SecretKey,
   type SecretListEntry,
   type SecretBinding,
 } from "@tetherbox/core/app";
@@ -51,8 +50,10 @@ export function useMcpConnection(
     enabled: isApiKey,
   });
 
-  if (entry === undefined)
-    return { loaded: false, connected: false, secretKey: undefined, error: null };
+  if (entry === undefined) {
+    return { loaded: false, connected: false, error: null };
+  }
+
   const { name, server: activeServer } = entry;
   const secretKey = mcpSecretKey(name);
 
@@ -66,7 +67,6 @@ export function useMcpConnection(
         secrets?.find((secret) => secret.key === secretKey),
         serverHost(activeServer),
       ),
-      secretKey,
     };
   }
 
@@ -76,7 +76,6 @@ export function useMcpConnection(
     loaded: logins !== undefined,
     error: loginsQuery.error,
     connected: logins !== undefined && findMcpLogin(logins, name) !== undefined,
-    secretKey,
   };
 }
 
@@ -295,11 +294,9 @@ export function McpConnectForm({ name, server }: { name: EntryName; server: McpS
   );
 }
 
-export function useMcpDisconnect(
-  entry: Extract<InstalledIntegration, { kind: "mcp" }>,
-  secretKey: SecretKey,
-) {
+export function useMcpDisconnect(entry: Extract<InstalledIntegration, { kind: "mcp" }>) {
   const queryClient = useQueryClient();
+  const secretKey = mcpSecretKey(entry.name);
 
   return useMutation({
     mutationFn: async () =>

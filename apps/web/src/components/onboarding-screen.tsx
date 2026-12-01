@@ -6,6 +6,7 @@ import type {
   LlmProviderStatus,
   ModelSelection,
   OnboardingState,
+  ProfileId,
 } from "@tetherbox/core/app";
 import { ArrowLeftIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
@@ -42,6 +43,10 @@ function connectionLabel(provider: LlmProviderStatus): string {
 
   return provider.hasApiKey ? "api-key" : "oauth";
 }
+
+type OnboardingCompletion =
+  | { kind: "profile-saved"; profileId: ProfileId }
+  | { kind: "skip"; profileId: ProfileId | null };
 
 function OnboardingPage({ children }: { children: ReactNode }) {
   return (
@@ -119,16 +124,25 @@ export function OnboardingScreen() {
     );
 
   const completeMutation = useMutation({
-    mutationFn: async (_savedProfileId: string | null) =>
-      unwrapJson(
+    mutationFn: async (completion: OnboardingCompletion) => {
+      if (completion.kind === "profile-saved") {
+        await unwrapJson(
+          await appClient.settings.$patch({
+            json: { onboarding: { step: "profile", profileId: completion.profileId } },
+          }),
+        );
+      }
+
+      return unwrapJson(
         await appClient.settings.$patch({
           json: {
             ...(selectedModel !== null && { defaultModel: effectiveDefaultModel }),
             onboarding: { step: "completed" },
           },
         }),
-      ),
-    onSuccess: (data, savedProfileId) => {
+      );
+    },
+    onSuccess: (data, { profileId: savedProfileId }) => {
       queryClient.setQueryData(queryKeys.settings, data);
       void navigate({
         to: "/",
@@ -151,7 +165,7 @@ export function OnboardingScreen() {
       size="sm"
       className="mr-auto"
       disabled={completeMutation.isPending}
-      onClick={() => completeMutation.mutate(profileId)}
+      onClick={() => completeMutation.mutate({ kind: "skip", profileId })}
     >
       Skip for now
     </Button>
@@ -224,7 +238,7 @@ export function OnboardingScreen() {
               )}
               onSaved={(savedProfileId) => {
                 setCachedOnboarding({ step: "profile", profileId: savedProfileId });
-                completeMutation.mutate(savedProfileId);
+                completeMutation.mutate({ kind: "profile-saved", profileId: savedProfileId });
               }}
             />
           )}

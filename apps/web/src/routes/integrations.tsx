@@ -27,7 +27,9 @@ function IntegrationsLayout() {
   const { preferences, updatePreferences } = usePreferences();
 
   useEffect(() => {
-    if (!preferences.integrationsVisited) updatePreferences({ integrationsVisited: true });
+    if (!preferences.integrationsVisited) {
+      updatePreferences({ integrationsVisited: true });
+    }
   }, [preferences.integrationsVisited, updatePreferences]);
 
   return (

@@ -32,23 +32,8 @@ export function IntegrationSwitch({
           json: { enabled },
         }),
       ),
-    onSuccess: (_data, enabled) => {
-      queryClient.setQueryData(integrationsQueryOptions.queryKey, (current) =>
-        current === undefined
-          ? undefined
-          : {
-              ...current,
-              integrations: current.integrations.map((item) => {
-                if (integrationKey(installedRef(item)) !== integrationKey(ref)) return item;
-                const enabledProfileIds = new Set(item.enabledProfileIds);
-
-                if (enabled) enabledProfileIds.add(profileId);
-                else enabledProfileIds.delete(profileId);
-
-                return { ...item, enabledProfileIds: [...enabledProfileIds] };
-              }),
-            },
-      );
+    onSuccess: (data) => {
+      queryClient.setQueryData(integrationsQueryOptions.queryKey, data);
       invalidateIntegrations(queryClient);
     },
     onError: (error) => {

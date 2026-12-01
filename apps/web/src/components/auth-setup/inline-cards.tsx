@@ -7,10 +7,10 @@ import {
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
-import { SettingRow } from "../settings/shared.tsx";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
+import { SettingRow } from "../settings/shared.tsx";
 import { SecretValueForm, type SecretValueBinding } from "./secret-value-form.tsx";
 
 function domainFromIntegrationConfig(

@@ -16,9 +16,7 @@ export const INTEGRATION_GROUPS: readonly { group: IntegrationGroup; label: stri
   { group: "skill", label: "Skills" },
 ];
 
-export function integrationGroup(
-  integration: Pick<IntegrationSummary, "kind" | "cli">,
-): IntegrationGroup {
+function integrationGroup(integration: Pick<IntegrationSummary, "kind" | "cli">): IntegrationGroup {
   if (integration.cli !== undefined) {
     return "cli";
   }

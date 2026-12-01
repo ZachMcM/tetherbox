@@ -36,8 +36,9 @@ import {
 } from "../../components/integrations/installed-integration.tsx";
 import { integrationStatusBadge } from "../../components/integrations/integration-status-badge.tsx";
 import { IntegrationSwitch } from "../../components/integrations/integration-switch.tsx";
-import { IntegrationWizard } from "../../components/integrations/integration-wizard.tsx";
+import { IntegrationSetup } from "../../components/integrations/integration-setup.tsx";
 import {
+  findMcpStarter,
   mcpConnectionBadge,
   mcpServerDetail,
   useMcpStarters,
@@ -66,14 +67,25 @@ function IntegrationPage() {
     (item) => integrationKey(starterRef(item)) === integrationKey(ref),
   );
 
-  if (query.isPending) return <CenteredSpinner />;
-  if (query.error !== null)
+  if (query.isPending) {
+    return <CenteredSpinner />;
+  }
+
+  if (query.error !== null) {
     return <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>;
-  if (entry !== undefined)
+  }
+
+  if (entry !== undefined) {
     return <InstalledPage key={integrationKey(ref)} entry={entry} config={query.data.config} />;
-  if (starters.isPending) return <CenteredSpinner />;
-  if (starters.error !== null)
+  }
+
+  if (starters.isPending) {
+    return <CenteredSpinner />;
+  }
+
+  if (starters.error !== null) {
     return <div className="px-4 py-4 text-xs text-destructive">{starters.error.message}</div>;
+  }
 
   return (
     <Empty>
@@ -88,7 +100,7 @@ function IntegrationPage() {
             Browse starters
           </Button>
         ) : (
-          <InstallStarter starter={starter} primary />
+          <InstallStarter starter={starter} variant="default" />
         )}
       </EmptyContent>
     </Empty>
@@ -106,20 +118,18 @@ function InstalledPage({
   const name = installedName(entry, starters);
   const setup = useIntegrationNeedsSetup(entry, config);
   const runner = useCliInstallRunner();
-  const isMcp = entry.kind === "mcp";
-  const note = isMcp
-    ? starters.find(
-        (starter) =>
-          starter.id === entry.name &&
-          (starter.url.kind === "prompt" || starter.url.url === entry.server.url),
-      )?.setupNote
-    : entry.integration.setupNote;
+  const starter = setup.kind === "mcp" ? findMcpStarter(starters, setup.entry.name) : undefined;
+  const note =
+    setup.kind === "file"
+      ? setup.integration.setupNote
+      : starter !== undefined &&
+          (starter.url.kind === "prompt" || starter.url.url === setup.entry.server.url)
+        ? starter.setupNote
+        : undefined;
   const status =
-    isMcp && "connection" in setup
+    setup.kind === "mcp"
       ? mcpConnectionBadge(setup.connection)
-      : !isMcp && "readiness" in setup
-        ? integrationStatusBadge(entry.integration, setup.readiness, config, runner)
-        : null;
+      : integrationStatusBadge(setup.integration, setup.readiness, config, runner);
 
   return (
     <div className="space-y-6">
@@ -132,25 +142,25 @@ function InstalledPage({
           </span>
         }
         description={
-          isMcp
-            ? `MCP server · ${mcpServerDetail(entry.server)}`
-            : `${integrationKindLabel(entry.integration)} · ${entry.integration.id}`
+          setup.kind === "mcp"
+            ? `MCP server · ${mcpServerDetail(setup.entry.server)}`
+            : `${integrationKindLabel(setup.integration)} · ${setup.integration.id}`
         }
       />
       {note !== undefined && (
         <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
       )}
-      {isMcp && "connection" in setup ? (
-        <McpServerWizard entry={entry} connection={setup.connection} />
-      ) : !isMcp && "readiness" in setup ? (
-        <IntegrationWizard
-          integration={entry.integration}
+      {setup.kind === "mcp" ? (
+        <McpServerWizard entry={setup.entry} connection={setup.connection} />
+      ) : (
+        <IntegrationSetup
+          integration={setup.integration}
           config={config}
           readiness={setup.readiness}
-          error={setup.error ?? null}
+          error={setup.error}
           installRunner={runner}
         />
-      ) : null}
+      )}
       <EnabledProfiles entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />
     </div>
@@ -194,7 +204,7 @@ function EnabledProfiles({ entry, name }: { entry: InstalledIntegration; name: s
 function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name: string }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const client = useQueryClient();
+  const queryClient = useQueryClient();
   const { kind, id } = integrationParams(installedRef(entry));
   const description =
     kind === "mcp"
@@ -206,8 +216,11 @@ function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name:
         await appClient.integrations[":kind"][":name"].$delete({ param: { kind, name: id } }),
       ),
     onSuccess: () => {
-      invalidateIntegrations(client);
-      if (kind === "mcp") invalidateCredentialQueries(client);
+      invalidateIntegrations(queryClient);
+      if (kind === "mcp") {
+        invalidateCredentialQueries(queryClient);
+      }
+
       toast.add({ type: "success", title: `Removed ${name}` });
       void navigate({ to: startersPath });
     },
@@ -224,7 +237,9 @@ function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name:
             onOpenChange={(next) => {
               if (!mutation.isPending) {
                 setOpen(next);
-                if (next) mutation.reset();
+                if (next) {
+                  mutation.reset();
+                }
               }
             }}
           >
@@ -259,7 +274,9 @@ export const Route = createFileRoute("/integrations/$kind/$id")({
   loader: ({ params: { kind, id } }) => {
     const ref = integrationRefSchema.safeParse(kind === "mcp" ? { kind, name: id } : { kind, id });
 
-    if (!ref.success) throw redirect({ to: startersPath, replace: true });
+    if (!ref.success) {
+      throw redirect({ to: startersPath, replace: true });
+    }
 
     return ref.data;
   },

@@ -141,8 +141,8 @@ export function McpServerWizard({
   return (
     <SettingGroup title="Connection">
       {connection.loaded ? (
-        connection.connected && connection.secretKey !== undefined ? (
-          <DisconnectMcp entry={entry} secretKey={connection.secretKey} />
+        connection.connected ? (
+          <DisconnectMcp entry={entry} />
         ) : (
           <div className="px-4 py-3.5">
             <McpConnectForm name={entry.name} server={entry.server} />
@@ -157,14 +157,8 @@ export function McpServerWizard({
   );
 }
 
-function DisconnectMcp({
-  entry,
-  secretKey,
-}: {
-  entry: Parameters<typeof useMcpDisconnect>[0];
-  secretKey: Parameters<typeof useMcpDisconnect>[1];
-}) {
-  const mutation = useMcpDisconnect(entry, secretKey);
+function DisconnectMcp({ entry }: { entry: Parameters<typeof useMcpDisconnect>[0] }) {
+  const mutation = useMcpDisconnect(entry);
 
   return (
     <div>

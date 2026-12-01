@@ -4,6 +4,7 @@ import {
   type IntegrationConfig,
   type IntegrationRef,
   type InstalledIntegration,
+  type McpStarter,
   type StarterSummary,
 } from "@tetherbox/core/app";
 import { getIntegrationReadiness } from "../../lib/integration-readiness.ts";
@@ -11,7 +12,7 @@ import { integrationHasUnfinishedSteps } from "../../lib/integration-steps.ts";
 import { cliStatusQueryOptions, secretsQueryOptions } from "../../lib/queries.ts";
 import { useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
 import { IntegrationIcon } from "../integration-icons.tsx";
-import { McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
+import { findMcpStarter, McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
 
 export function installedRef(entry: InstalledIntegration): IntegrationRef {
   return entry.kind === "mcp" ? entry : entry.integration;
@@ -29,12 +30,9 @@ export function findInstalled(entries: readonly InstalledIntegration[], ref: Int
   return entries.find((entry) => integrationKey(installedRef(entry)) === integrationKey(ref));
 }
 
-export function installedName(
-  entry: InstalledIntegration,
-  starters: ReturnType<typeof useMcpStarters>,
-) {
+export function installedName(entry: InstalledIntegration, starters: readonly McpStarter[]) {
   return entry.kind === "mcp"
-    ? (starters.find((starter) => starter.id === entry.name)?.name ?? entry.name)
+    ? (findMcpStarter(starters, entry.name)?.name ?? entry.name)
     : entry.integration.name;
 }
 
@@ -48,10 +46,7 @@ export function InstalledIcon({
   const starters = useMcpStarters();
 
   return entry.kind === "mcp" ? (
-    <McpServerIcon
-      starter={starters.find((starter) => starter.id === entry.name)}
-      className={className}
-    />
+    <McpServerIcon starter={findMcpStarter(starters, entry.name)} className={className} />
   ) : (
     <IntegrationIcon integration={entry.integration} className={className} />
   );
@@ -70,18 +65,27 @@ export function useIntegrationNeedsSetup(entry: InstalledIntegration, config: In
   });
   const connection = useMcpConnection(entry.kind === "mcp" ? entry : undefined);
 
-  if (integration === undefined) {
-    return { needsSetup: connection.loaded && !connection.connected, connection };
+  if (entry.kind === "mcp") {
+    return {
+      kind: "mcp" as const,
+      entry,
+      needsSetup: connection.loaded && !connection.connected,
+      connection,
+    };
   }
 
-  const readiness = getIntegrationReadiness(integration, {
+  const { integration: fileIntegration } = entry;
+
+  const readiness = getIntegrationReadiness(fileIntegration, {
     secrets: secrets.data?.secrets,
     cliStatuses: statuses.data?.clis,
   });
 
   return {
+    kind: "file" as const,
+    integration: fileIntegration,
     needsSetup: integrationHasUnfinishedSteps({
-      integration,
+      integration: fileIntegration,
       readiness,
       integrationConfig: config,
     }),

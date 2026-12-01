@@ -20,45 +20,44 @@ import {
 } from "./integrations/installed-integration.tsx";
 import { useMcpStarters } from "./integrations/mcp-server-info.tsx";
 
-export function SetupLinkCard({ args: { target, reason } }: { args: ShowSetupLinkArgs }) {
-  const href = setupLinkPath(target);
+function useSetupLinkDisplay(target: ShowSetupLinkArgs["target"]) {
   const query = useQuery({ ...integrationsQueryOptions, enabled: target.kind === "integration" });
   const starters = useMcpStarters();
-  const entry =
-    target.kind === "integration"
-      ? findInstalled(query.data?.integrations ?? [], target.ref)
-      : undefined;
-  const title =
-    target.kind === "integration"
-      ? `Set up ${entry === undefined ? integrationParams(target.ref).id : installedName(entry, starters)}`
-      : `Sign in at ${new URL(target.url).host}`;
+
+  switch (target.kind) {
+    case "browser-login":
+      return { icon: <GlobeIcon />, title: `Sign in at ${new URL(target.url).host}` };
+    case "integration": {
+      const entry = findInstalled(query.data?.integrations ?? [], target.ref);
+      const name =
+        entry === undefined ? integrationParams(target.ref).id : installedName(entry, starters);
+
+      return {
+        title: `Set up ${name}`,
+        icon: entry === undefined ? <BlocksIcon /> : <InstalledIcon entry={entry} />,
+      };
+    }
+    default: {
+      const exhaustive: never = target;
+
+      return exhaustive;
+    }
+  }
+}
+
+export function SetupLinkCard({ args: { target, reason } }: { args: ShowSetupLinkArgs }) {
+  const href = setupLinkPath(target);
+  const { icon, title } = useSetupLinkDisplay(target);
 
   return (
     <Item variant="outline">
-      <ItemMedia variant="icon">
-        {target.kind === "browser-login" ? (
-          <GlobeIcon />
-        ) : entry === undefined ? (
-          <BlocksIcon />
-        ) : (
-          <InstalledIcon entry={entry} />
-        )}
-      </ItemMedia>
+      <ItemMedia variant="icon">{icon}</ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="break-all">{title}</ItemTitle>
         <ItemDescription className="line-clamp-none wrap-break-word">{reason}</ItemDescription>
       </ItemContent>
       <ItemActions>
-        <Button
-          size="sm"
-          nativeButton={false}
-          render={
-            <Link
-              to={target.kind === "browser-login" ? "/integrations/browser" : href}
-              href={href}
-            />
-          }
-        >
+        <Button size="sm" nativeButton={false} render={<Link to={href} href={href} />}>
           Open
         </Button>
       </ItemActions>

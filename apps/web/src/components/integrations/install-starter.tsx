@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import {
   MCP_STARTER_URL_KEY,
@@ -14,6 +14,7 @@ import {
   validateIntegrationFields,
 } from "../../lib/integration-readiness.ts";
 import {
+  cliStatusQueryOptions,
   installStarter,
   integrationsQueryOptions,
   invalidateIntegrations,
@@ -27,20 +28,20 @@ import { WizardShell } from "./wizard-shell.tsx";
 
 export function InstallStarter({
   starter,
-  primary = false,
+  variant = "outline",
 }: {
   starter: StarterSummary;
-  primary?: boolean;
+  variant?: "outline" | "default";
 }) {
   const navigate = useNavigate();
-  const client = useQueryClient();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const mutation = useMutation({
     mutationFn: (config: Record<string, string>) =>
       installStarter({ starterId: starter.id, config }),
     onSuccess: (data) => {
-      client.setQueryData(integrationsQueryOptions.queryKey, data);
-      invalidateIntegrations(client);
+      queryClient.setQueryData(integrationsQueryOptions.queryKey, data);
+      invalidateIntegrations(queryClient);
       setOpen(false);
       void navigate({
         to: "/integrations/$kind/$id",
@@ -53,13 +54,15 @@ export function InstallStarter({
     <>
       <Button
         size="sm"
-        variant={primary ? "default" : "outline"}
+        variant={variant}
         disabled={mutation.isPending}
         onClick={() => {
           if (starterNeedsConfigToAdd(starter)) {
             mutation.reset();
             setOpen(true);
-          } else mutation.mutate({});
+          } else {
+            mutation.mutate({});
+          }
         }}
       >
         {mutation.isPending && <Spinner data-icon="inline-start" />}Install
@@ -92,11 +95,15 @@ function InstallForm({
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const { data: cliStatuses } = useQuery({
+    ...cliStatusQueryOptions,
+    enabled: starter.kind !== "mcp" && starter.hasConnectionCheck && starter.cli !== undefined,
+  });
+  const cliStatus = cliStatuses?.clis.find((entry) => entry.integrationId === starter.id);
   const url = values[MCP_STARTER_URL_KEY] ?? "";
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (pending) return;
 
     if (starter.kind === "mcp") {
       const result = resolveMcpStarterServer(starter, values);
@@ -148,7 +155,7 @@ function InstallForm({
         ) : (
           <IntegrationConfigFields
             idPrefix="starter"
-            canTestConnection
+            canTestConnection={cliStatus?.status.kind !== "missing"}
             checkTarget={{ kind: "starter" }}
             integration={starter}
             values={values}

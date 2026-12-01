@@ -24,9 +24,14 @@ export function SettingsManagerHome({
   const query = useQuery(profileDetailQueryOptions(profileId));
   const applyUpdate = useApplyProfileUpdate();
 
-  if (query.isPending) return <CenteredSpinner />;
-  if (query.error !== null)
+  if (query.isPending) {
+    return <CenteredSpinner />;
+  }
+
+  if (query.error !== null) {
     return <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>;
+  }
+
   const { profile } = query.data;
 
   return (

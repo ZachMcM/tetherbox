@@ -17,7 +17,9 @@ export function IntegrationDialog({
     <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) onClose();
+        if (!next) {
+          onClose();
+        }
       }}
     >
       <ResponsiveDialogContent dialogClassName="flex max-h-[85vh] flex-col sm:max-w-xl">

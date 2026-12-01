@@ -1,9 +1,9 @@
-import { cn } from "@tetherbox/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
-import type { McpServer, McpStarter } from "@tetherbox/core/app";
+import type { EntryName, McpServer, McpStarter } from "@tetherbox/core/app";
+import { StatusBadge } from "@tetherbox/ui/components/status-badge";
+import { cn } from "@tetherbox/ui/lib/utils";
 import { startersQueryOptions } from "../../lib/queries.ts";
 import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
-import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 
 export function useMcpStarters(): readonly McpStarter[] {
   const startersQuery = useQuery(startersQueryOptions);
@@ -11,6 +11,10 @@ export function useMcpStarters(): readonly McpStarter[] {
   return (startersQuery.data?.starters ?? []).flatMap((starter) =>
     starter.kind === "mcp" ? [starter] : [],
   );
+}
+
+export function findMcpStarter(starters: readonly McpStarter[], name: EntryName) {
+  return starters.find((starter) => starter.id === name);
 }
 
 export function McpServerIcon({
@@ -31,7 +35,15 @@ export function mcpServerDetail(server: McpServer): string {
   return server.url;
 }
 
-export function mcpConnectionBadge(connection: { loaded: boolean; connected: boolean }) {
+export function mcpConnectionBadge(connection: {
+  loaded: boolean;
+  connected: boolean;
+  error: Error | null;
+}) {
+  if (connection.error !== null && !connection.loaded) {
+    return <StatusBadge status="error">Check failed</StatusBadge>;
+  }
+
   if (!connection.loaded) {
     return <StatusBadge status="pending">Checking…</StatusBadge>;
   }

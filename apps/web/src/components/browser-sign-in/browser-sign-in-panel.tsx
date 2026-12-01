@@ -49,10 +49,9 @@ export function BrowserSignInPanel({
   onStarted: () => void;
   onClose: () => void;
 }) {
-  const storeKey = url;
   const containerRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
-  const open = useOpenSignIn(storeKey);
+  const open = useOpenSignIn(url);
   const [notice, setNotice] = useState<string | null>(null);
 
   const startMutation = useMutation({
@@ -68,7 +67,7 @@ export function BrowserSignInPanel({
     },
     onSuccess: (opened) => {
       setNotice(null);
-      setOpenSignIn(storeKey, opened);
+      setOpenSignIn(url, opened);
       onStarted();
     },
   });
@@ -76,11 +75,17 @@ export function BrowserSignInPanel({
   const start = startMutation.mutate;
 
   useEffect(() => {
-    if (attempted.current) return;
+    if (attempted.current) {
+      return;
+    }
+
     attempted.current = true;
 
-    if (open === undefined) start();
-    else onStarted();
+    if (open === undefined) {
+      start();
+    } else {
+      onStarted();
+    }
   }, [open, start, onStarted]);
 
   const endMutation = useMutation({
@@ -92,7 +97,7 @@ export function BrowserSignInPanel({
       );
     },
     onSuccess: () => {
-      setOpenSignIn(storeKey, undefined);
+      setOpenSignIn(url, undefined);
       onClose();
     },
     onSettled: () => {
@@ -103,11 +108,11 @@ export function BrowserSignInPanel({
   const handleEnd = useCallback(
     (end: BrowserStreamEnd) => {
       if (!finishingRef.current) {
-        setOpenSignIn(storeKey, undefined);
+        setOpenSignIn(url, undefined);
         setNotice(END_NOTICES[end]);
       }
     },
-    [storeKey],
+    [url],
   );
 
   return (

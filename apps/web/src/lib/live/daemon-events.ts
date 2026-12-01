@@ -7,13 +7,13 @@ import {
   type TranscriptEntry,
 } from "@tetherbox/core/app";
 import { getAuthStatus, queryKeys } from "../api.ts";
+import { invalidateIntegrations } from "../queries.ts";
 import {
   clearCliState,
   resyncActiveCliState,
   upsertCliAuthFlow,
   upsertCliInstallJob,
 } from "./cli-store.ts";
-import { invalidateIntegrations } from "../queries.ts";
 import { applyTurnEvent, clearAllTurns, clearTurn, startTurn } from "./turn-store.ts";
 
 function upsertSessionInCache(queryClient: QueryClient, updated: SessionRecord): void {

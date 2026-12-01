@@ -42,15 +42,8 @@ function ConfigurationForm({
           json: { config: next },
         }),
       ),
-    onSuccess: (result) => {
-      queryClient.setQueryData(integrationsQueryOptions.queryKey, (current) =>
-        current === undefined
-          ? current
-          : {
-              ...current,
-              config: { ...current.config, [integration.id]: result.config[integration.id] ?? {} },
-            },
-      );
+    onSuccess: (data) => {
+      queryClient.setQueryData(integrationsQueryOptions.queryKey, data);
       setDraft(null);
       invalidateIntegrations(queryClient);
     },
@@ -58,7 +51,6 @@ function ConfigurationForm({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!dirty || mutation.isPending) return;
     const parsed = validateIntegrationFields(integration, { [integration.id]: values });
 
     if (!parsed.ok) {
@@ -97,7 +89,7 @@ function ConfigurationForm({
   );
 }
 
-export function IntegrationWizard({
+export function IntegrationSetup({
   integration,
   config,
   readiness,

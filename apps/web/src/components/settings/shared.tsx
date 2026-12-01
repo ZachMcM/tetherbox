@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
+import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { cn } from "@tetherbox/ui/lib/utils";
 import {
@@ -107,30 +107,6 @@ export function SettingRow({
         {control}
       </div>
     </div>
-  );
-}
-
-export function RemoveRowButton({
-  label,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  disabled?: boolean | undefined;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant="destructive"
-      size="icon-xs"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <Trash2Icon />
-    </Button>
   );
 }
 

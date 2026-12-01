@@ -157,7 +157,6 @@ function ToolBlockView({
   defaultOpen,
   activeArtifactId,
   onToggleArtifact,
-
   questionnaire,
 }: {
   sessionId: string;
@@ -165,13 +164,14 @@ function ToolBlockView({
   defaultOpen: boolean;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-
   questionnaire: QuestionnaireState;
 }) {
   if (tool.toolName === SHOW_SETUP_LINK_TOOL_NAME && tool.status !== "error") {
     const args = showSetupLinkArgsSchema.safeParse(tool.args);
 
-    if (args.success) return <SetupLinkCard args={args.data} />;
+    if (args.success) {
+      return <SetupLinkCard args={args.data} />;
+    }
   }
 
   const renderUi =
@@ -241,7 +241,6 @@ function AssistantBlockView({
   verbosity,
   activeArtifactId,
   onToggleArtifact,
-
   questionnaire,
 }: {
   sessionId: string;
@@ -251,7 +250,6 @@ function AssistantBlockView({
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-
   questionnaire: QuestionnaireState;
 }) {
   const expandTraces = verbosity === "verbose";
@@ -287,7 +285,6 @@ function AssistantBlockView({
           defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
-
           questionnaire={questionnaire}
         />
       );
@@ -419,7 +416,6 @@ export function SessionTranscript({
   onToggleArtifact,
   canEditMessages,
   busy,
-
   onQuestionnaireSubmit,
   onUndoMessage,
   onEditMessage,
@@ -430,7 +426,6 @@ export function SessionTranscript({
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
   busy: boolean;
-
   onQuestionnaireSubmit: QuestionnaireSubmitHandler;
   onUndoMessage: (item: UserMessageTarget) => void;
   onEditMessage: (item: UserMessageTarget) => void;
@@ -563,7 +558,6 @@ export function SessionTranscript({
                           verbosity={preferences.verbosity}
                           activeArtifactId={activeArtifactId}
                           onToggleArtifact={onToggleArtifact}
-
                           questionnaire={questionnaire}
                         />
                       ))}
