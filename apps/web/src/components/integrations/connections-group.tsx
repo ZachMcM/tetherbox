@@ -22,9 +22,9 @@ import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
 import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
 import { parseDomainsList, splitList } from "../../lib/lists.ts";
 import {
-  invalidateProfileSecretQueries,
-  profileOAuthLoginsQueryOptions,
-  putProfileSecret,
+  invalidateCredentialQueries,
+  oauthLoginsQueryOptions,
+  putSecret,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "../auth-setup/oauth-redirect-uri-field.tsx";
@@ -32,13 +32,7 @@ import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 
-export function CustomOAuthView({
-  profileId,
-  onClose,
-}: {
-  profileId: string;
-  onClose: () => void;
-}) {
+export function CustomOAuthView({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const [secretKey, setSecretKey] = useState("");
   const [authorizationUrl, setAuthorizationUrl] = useState("");
@@ -60,20 +54,19 @@ export function CustomOAuthView({
     }) => {
       for (const entry of [input.clientIdSecret, input.clientSecret]) {
         if (entry !== undefined) {
-          await putProfileSecret(profileId, { ...entry, binding: { kind: "daemon" } });
+          await putSecret({ ...entry, binding: { kind: "daemon" } });
         }
       }
 
       return unwrapJson(
-        await appClient.profiles[":profileId"].oauth.custom.start.$post({
-          param: { profileId },
+        await appClient.oauth.custom.start.$post({
           query: { returnTo: currentAppPath() },
           json: input.payload,
         }),
       );
     },
     onSuccess: (data) => {
-      invalidateProfileSecretQueries(queryClient, profileId);
+      invalidateCredentialQueries(queryClient);
       setAuthUrl(data.authorizationUrl);
       openAuthWindow(data.authorizationUrl);
     },
@@ -170,8 +163,7 @@ export function CustomOAuthView({
     <WizardShell
       icon={<LinkIcon className="size-4 text-muted-foreground" />}
       title="Add custom OAuth2 integration"
-      description="Register the redirect URI below with your provider before authorizing. The client ID, client secret, and token all belong to this profile."
-      onBack={onClose}
+      description="Register the redirect URI below with your provider before authorizing. Tetherbox saves the connection on this VM."
       footer={
         <>
           {authUrl !== null && (
@@ -281,8 +273,7 @@ export function CustomOAuthView({
           </Field>
         </div>
         <FieldDescription>
-          Provide values above to store them as daemon-only secrets in this profile before
-          redirecting.
+          Provide values above to store them as daemon-only secrets on this VM before redirecting.
         </FieldDescription>
 
         {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
@@ -294,29 +285,23 @@ export function CustomOAuthView({
   );
 }
 
-export function ConnectionsGroup({
-  profileId,
-  onAddCustom,
-}: {
-  profileId: string;
-  onAddCustom: () => void;
-}) {
+export function ConnectionsGroup({ onAddCustom }: { onAddCustom: () => void }) {
   const queryClient = useQueryClient();
   const loginsQuery = useQuery({
-    ...profileOAuthLoginsQueryOptions(profileId),
+    ...oauthLoginsQueryOptions,
     refetchOnWindowFocus: "always",
   });
 
   const logoutMutation = useMutation({
     mutationFn: async (key: SecretKey) => {
       await expectOk(
-        await appClient.profiles[":profileId"].oauth[":key"].$delete({
-          param: { profileId, key },
+        await appClient.oauth[":key"].$delete({
+          param: { key },
         }),
       );
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.oauthLogins });
     },
   });
 

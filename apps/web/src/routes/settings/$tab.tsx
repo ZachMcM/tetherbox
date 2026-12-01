@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { validateProfileSearch } from "../../components/profile-manager/views.ts";
+import { validateProfileSearch } from "../../components/profile-manager/use-profile-navigation.ts";
 import { AppearanceSection } from "../../components/settings/appearance-section.tsx";
 import { ArchivedSection } from "../../components/settings/archived-section.tsx";
 import { GeneralSection } from "../../components/settings/general-section.tsx";

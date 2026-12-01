@@ -5,6 +5,7 @@ import {
   ActivityIcon,
   ArchiveIcon,
   BellIcon,
+  BlocksIcon,
   ClockIcon,
   PlusIcon,
   SearchIcon,
@@ -299,6 +300,19 @@ export function AppSidebar() {
 
       <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/integrations")}
+              aria-label={preferences.integrationsVisited ? undefined : "Integrations, new"}
+              onClick={() => void navigate({ to: "/integrations" })}
+            >
+              <BlocksIcon className="size-4" />
+              <span>Integrations</span>
+              {!preferences.integrationsVisited && (
+                <span className="ml-auto size-1.5 rounded-full bg-primary" aria-hidden />
+              )}
+            </SidebarMenuButton>
+          </SidebarMenuItem>
           <SidebarMenuItem>
             <SidebarMenuButton
               isActive={pathname.startsWith("/settings")}

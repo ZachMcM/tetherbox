@@ -5,10 +5,10 @@ import {
   mcpSecretKey,
   type EntryName,
   type McpServer,
-  type ProfileMcpServerSummary,
+  type InstalledIntegration,
   type SecretKey,
   type SecretListEntry,
-  type ProfileSecretBinding,
+  type SecretBinding,
 } from "@tetherbox/core/app";
 import { LinkIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
@@ -18,16 +18,14 @@ import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
 import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
 import {
-  deleteProfileSecret,
-  invalidateProfileSecretQueries,
-  profileOAuthLoginsQueryOptions,
-  profileSecretsQueryOptions,
-  putProfileSecret,
-  startersQueryOptions,
+  deleteSecret,
+  invalidateCredentialQueries,
+  oauthLoginsQueryOptions,
+  secretsQueryOptions,
+  putSecret,
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "./oauth-redirect-uri-field.tsx";
-import { SameAccountShortcut } from "./same-account-shortcut.tsx";
 import { SecretValueForm } from "./secret-value-form.tsx";
 
 function serverHost(server: McpServer): string {
@@ -39,34 +37,34 @@ function isPinnedTo(entry: SecretListEntry | undefined, host: string): boolean {
 }
 
 export function useMcpConnection(
-  profileId: string,
-  name: EntryName,
-  server: McpServer | undefined,
+  entry: Extract<InstalledIntegration, { kind: "mcp" }> | undefined,
 ) {
+  const server = entry?.server;
   const isApiKey = server?.auth.kind === "api-key";
   const loginsQuery = useQuery({
-    ...profileOAuthLoginsQueryOptions(profileId),
+    ...oauthLoginsQueryOptions,
     enabled: server !== undefined && !isApiKey,
     refetchOnWindowFocus: "always",
   });
   const secretsQuery = useQuery({
-    ...profileSecretsQueryOptions(profileId),
+    ...secretsQueryOptions,
     enabled: isApiKey,
   });
-  const secretKey = mcpSecretKey(name);
 
-  if (server === undefined) {
-    return { loaded: false, connected: false, secretKey };
-  }
+  if (entry === undefined)
+    return { loaded: false, connected: false, secretKey: undefined, error: null };
+  const { name, server: activeServer } = entry;
+  const secretKey = mcpSecretKey(name);
 
   if (isApiKey) {
     const secrets = secretsQuery.data?.secrets;
 
     return {
       loaded: secrets !== undefined,
+      error: secretsQuery.error,
       connected: isPinnedTo(
-        secrets?.find((entry) => entry.key === secretKey),
-        serverHost(server),
+        secrets?.find((secret) => secret.key === secretKey),
+        serverHost(activeServer),
       ),
       secretKey,
     };
@@ -76,24 +74,25 @@ export function useMcpConnection(
 
   return {
     loaded: logins !== undefined,
+    error: loginsQuery.error,
     connected: logins !== undefined && findMcpLogin(logins, name) !== undefined,
     secretKey,
   };
 }
 
 function McpSignInButton(
-  props: { profileId: string; name: EntryName } & (
+  props: { name: EntryName } & (
     | { useExistingClient: true }
     | { useExistingClient: false; onClientRequired: () => void }
   ),
 ) {
-  const { profileId, name, useExistingClient } = props;
+  const { name, useExistingClient } = props;
   const [authUrl, setAuthUrl] = useState<string | null>(null);
   const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.profiles[":profileId"].mcp[":name"].oauth.start.$post({
-          param: { profileId, name },
+        await appClient.integrations.mcp[":name"].oauth.start.$post({
+          param: { name },
           query: {
             returnTo: currentAppPath(),
             ...(useExistingClient && { client: "existing" as const }),
@@ -136,12 +135,10 @@ function McpSignInButton(
 }
 
 function McpAppCredentialsForm({
-  profileId,
   name,
   host,
   onSaved,
 }: {
-  profileId: string;
   name: EntryName;
   host: string;
   onSaved: () => void;
@@ -150,20 +147,20 @@ function McpAppCredentialsForm({
   const keys = mcpClientSecretKeys(name);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
-  const binding: ProfileSecretBinding = { kind: "mcp-client", host };
+  const binding: SecretBinding = { kind: "mcp-client", host };
 
   const mutation = useMutation({
     mutationFn: async ({ id, secret }: { id: string; secret: string }) => {
-      await putProfileSecret(profileId, { key: keys.clientId, value: id, binding });
+      await putSecret({ key: keys.clientId, value: id, binding });
 
       if (secret !== "") {
-        await putProfileSecret(profileId, { key: keys.clientSecret, value: secret, binding });
+        await putSecret({ key: keys.clientSecret, value: secret, binding });
       } else {
-        await deleteProfileSecret(profileId, keys.clientSecret);
+        await deleteSecret(keys.clientSecret);
       }
     },
     onSuccess: () => {
-      invalidateProfileSecretQueries(queryClient, profileId);
+      invalidateCredentialQueries(queryClient);
       onSaved();
     },
   });
@@ -176,7 +173,7 @@ function McpAppCredentialsForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-2.5">
       <p className="text-xs text-muted-foreground">
-        Add this redirect URI to your OAuth app, then save the app's credentials. This profile keeps
+        Add this redirect URI to your OAuth app, then save the app's credentials. Tetherbox keeps
         them and sends them only to {host}.
       </p>
       <OAuthRedirectUriField />
@@ -210,18 +207,10 @@ function McpAppCredentialsForm({
   );
 }
 
-function McpAppSignIn({
-  profileId,
-  name,
-  server,
-}: {
-  profileId: string;
-  name: EntryName;
-  server: McpServer;
-}) {
+function McpAppSignIn({ name, server }: { name: EntryName; server: McpServer }) {
   const host = serverHost(server);
   const keys = mcpClientSecretKeys(name);
-  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
+  const secretsQuery = useQuery(secretsQueryOptions);
   const [editing, setEditing] = useState(false);
   const saved = secretsQuery.data?.secrets.some(
     (entry) =>
@@ -239,19 +228,12 @@ function McpAppSignIn({
   }
 
   if (!saved || editing) {
-    return (
-      <McpAppCredentialsForm
-        profileId={profileId}
-        name={name}
-        host={host}
-        onSaved={() => setEditing(false)}
-      />
-    );
+    return <McpAppCredentialsForm name={name} host={host} onSaved={() => setEditing(false)} />;
   }
 
   return (
     <div className="space-y-2.5">
-      <McpSignInButton profileId={profileId} name={name} useExistingClient />
+      <McpSignInButton name={name} useExistingClient />
       <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
         Change OAuth app credentials
       </Button>
@@ -259,18 +241,10 @@ function McpAppSignIn({
   );
 }
 
-function McpOAuthSignIn({
-  profileId,
-  name,
-  server,
-}: {
-  profileId: string;
-  name: EntryName;
-  server: McpServer;
-}) {
+function McpOAuthSignIn({ name, server }: { name: EntryName; server: McpServer }) {
   const [clientRequired, setClientRequired] = useState(false);
   const [showExistingClient, setShowExistingClient] = useState(false);
-  const appSignIn = <McpAppSignIn profileId={profileId} name={name} server={server} />;
+  const appSignIn = <McpAppSignIn name={name} server={server} />;
 
   if (clientRequired || server.auth.kind === "oauth-client") {
     return (
@@ -286,7 +260,6 @@ function McpOAuthSignIn({
   return (
     <div className="space-y-2.5">
       <McpSignInButton
-        profileId={profileId}
         name={name}
         useExistingClient={false}
         onClientRequired={() => setClientRequired(true)}
@@ -301,61 +274,13 @@ function McpOAuthSignIn({
   );
 }
 
-function useMcpStarterNote(name: EntryName, server: McpServer): string | undefined {
-  const startersQuery = useQuery(startersQueryOptions);
-  const starter = startersQuery.data?.starters.find(
-    (entry) =>
-      entry.kind === "mcp" &&
-      entry.id === name &&
-      (entry.url.kind === "prompt" || entry.url.url === server.url),
-  );
-
-  return starter?.kind === "mcp" ? starter.setupNote : undefined;
-}
-
-export function McpConnectForm({
-  profileId,
-  name,
-  server,
-}: {
-  profileId: string;
-  name: EntryName;
-  server: McpServer;
-}) {
-  const setupNote = useMcpStarterNote(name, server);
-
-  return (
-    <div className="space-y-2.5">
-      {setupNote !== undefined && (
-        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
-          {setupNote}
-        </p>
-      )}
-      <McpCredentialForm profileId={profileId} name={name} server={server} />
-    </div>
-  );
-}
-
-function McpCredentialForm({
-  profileId,
-  name,
-  server,
-}: {
-  profileId: string;
-  name: EntryName;
-  server: McpServer;
-}) {
+export function McpConnectForm({ name, server }: { name: EntryName; server: McpServer }) {
   const secretKey = mcpSecretKey(name);
 
   if (server.auth.kind === "api-key") {
     return (
       <div className="space-y-2.5">
-        <SameAccountShortcut
-          profileId={profileId}
-          credential={{ kind: "secret", key: secretKey }}
-        />
         <SecretValueForm
-          profileId={profileId}
           secretKey={secretKey}
           binding={{ kind: "proxy", domains: [serverHost(server)], inject: { kind: "bearer" } }}
         />
@@ -365,15 +290,13 @@ function McpCredentialForm({
 
   return (
     <div className="space-y-2.5">
-      <SameAccountShortcut profileId={profileId} credential={{ kind: "oauth", key: secretKey }} />
-      <McpOAuthSignIn profileId={profileId} name={name} server={server} />
+      <McpOAuthSignIn name={name} server={server} />
     </div>
   );
 }
 
 export function useMcpDisconnect(
-  profileId: string,
-  entry: ProfileMcpServerSummary,
+  entry: Extract<InstalledIntegration, { kind: "mcp" }>,
   secretKey: SecretKey,
 ) {
   const queryClient = useQueryClient();
@@ -381,12 +304,12 @@ export function useMcpDisconnect(
   return useMutation({
     mutationFn: async () =>
       entry.server.auth.kind === "api-key"
-        ? deleteProfileSecret(profileId, secretKey)
+        ? deleteSecret(secretKey)
         : expectOk(
-            await appClient.profiles[":profileId"].oauth[":key"].$delete({
-              param: { profileId, key: secretKey },
+            await appClient.oauth[":key"].$delete({
+              param: { key: secretKey },
             }),
           ),
-    onSuccess: () => invalidateProfileSecretQueries(queryClient, profileId),
+    onSuccess: () => invalidateCredentialQueries(queryClient),
   });
 }

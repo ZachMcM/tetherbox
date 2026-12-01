@@ -39,7 +39,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
   const composerRef = useRef<ComposerEditorHandle>(null);
-  const pendingAuthMessages = useRef(new Set<string>());
   const seenArtifactIds = useRef<Set<string> | null>(null);
 
   const sessionQuery = useQuery({
@@ -219,17 +218,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }
         canEditMessages={canEditMessages}
         busy={sendMutation.isPending || rewindMutation.isPending}
-        onAuthComplete={(message) => {
-          if (activeModel === null || pendingAuthMessages.current.has(message)) {
-            return;
-          }
-
-          pendingAuthMessages.current.add(message);
-          void sendMutation
-            .mutateAsync({ text: message, model: activeModel })
-            .catch(() => undefined)
-            .finally(() => pendingAuthMessages.current.delete(message));
-        }}
         onQuestionnaireSubmit={async (message) => {
           if (activeModel === null) {
             return;

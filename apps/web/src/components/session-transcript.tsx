@@ -15,8 +15,8 @@ import {
   ASK_QUESTIONNAIRE_TOOL_NAME,
   parseRenderUiArgs,
   RENDER_UI_TOOL_NAME,
-  REQUEST_AUTH_TOOL_NAME,
-  type ProfileId,
+  SHOW_SETUP_LINK_TOOL_NAME,
+  showSetupLinkArgsSchema,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -71,11 +71,7 @@ import {
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
 import { InlineImageArtifact } from "./inline-image-artifact.tsx";
-import {
-  AuthRequestCard,
-  parseRequestAuthArgs,
-  type AuthCompletionHandler,
-} from "./auth-request-card.tsx";
+import { SetupLinkCard } from "./setup-link-card.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
 import {
@@ -156,38 +152,26 @@ function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultO
 }
 
 function ToolBlockView({
-  profileId,
   sessionId,
   tool,
   defaultOpen,
   activeArtifactId,
   onToggleArtifact,
-  onAuthComplete,
+
   questionnaire,
 }: {
-  profileId: ProfileId;
   sessionId: string;
   tool: DisplayToolBlock;
   defaultOpen: boolean;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  onAuthComplete: AuthCompletionHandler;
+
   questionnaire: QuestionnaireState;
 }) {
-  const authArgs =
-    tool.toolName === REQUEST_AUTH_TOOL_NAME && tool.status !== "error"
-      ? parseRequestAuthArgs(tool.args)
-      : undefined;
+  if (tool.toolName === SHOW_SETUP_LINK_TOOL_NAME && tool.status !== "error") {
+    const args = showSetupLinkArgsSchema.safeParse(tool.args);
 
-  if (authArgs !== undefined) {
-    return (
-      <AuthRequestCard
-        args={authArgs}
-        profileId={profileId}
-        answered={questionnaire.answerText !== undefined}
-        onComplete={onAuthComplete}
-      />
-    );
+    if (args.success) return <SetupLinkCard args={args.data} />;
   }
 
   const renderUi =
@@ -250,7 +234,6 @@ function AssistantText({
 }
 
 function AssistantBlockView({
-  profileId,
   sessionId,
   block,
   streaming,
@@ -258,10 +241,9 @@ function AssistantBlockView({
   verbosity,
   activeArtifactId,
   onToggleArtifact,
-  onAuthComplete,
+
   questionnaire,
 }: {
-  profileId: ProfileId;
   sessionId: string;
   block: AssistantBlock;
   streaming: boolean;
@@ -269,7 +251,7 @@ function AssistantBlockView({
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  onAuthComplete: AuthCompletionHandler;
+
   questionnaire: QuestionnaireState;
 }) {
   const expandTraces = verbosity === "verbose";
@@ -300,13 +282,12 @@ function AssistantBlockView({
     case "tool":
       return (
         <ToolBlockView
-          profileId={profileId}
           sessionId={sessionId}
           tool={block}
           defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
-          onAuthComplete={onAuthComplete}
+
           questionnaire={questionnaire}
         />
       );
@@ -438,7 +419,7 @@ export function SessionTranscript({
   onToggleArtifact,
   canEditMessages,
   busy,
-  onAuthComplete,
+
   onQuestionnaireSubmit,
   onUndoMessage,
   onEditMessage,
@@ -449,7 +430,7 @@ export function SessionTranscript({
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
   busy: boolean;
-  onAuthComplete: AuthCompletionHandler;
+
   onQuestionnaireSubmit: QuestionnaireSubmitHandler;
   onUndoMessage: (item: UserMessageTarget) => void;
   onEditMessage: (item: UserMessageTarget) => void;
@@ -575,7 +556,7 @@ export function SessionTranscript({
                       {visibleBlocks.map((block, index) => (
                         <AssistantBlockView
                           key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
-                          profileId={session.profileId}
+
                           sessionId={session.id}
                           block={block}
                           streaming={streaming}
@@ -583,7 +564,7 @@ export function SessionTranscript({
                           verbosity={preferences.verbosity}
                           activeArtifactId={activeArtifactId}
                           onToggleArtifact={onToggleArtifact}
-                          onAuthComplete={onAuthComplete}
+
                           questionnaire={questionnaire}
                         />
                       ))}

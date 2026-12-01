@@ -26,11 +26,6 @@ export function integrationGroup(
   return integration.kind;
 }
 
-/** Skills and modules may share an id, so the kind is part of the key. */
-export function integrationKey(integration: Pick<IntegrationSummary, "kind" | "id">): string {
-  return `${integration.kind}/${integration.id}`;
-}
-
 const KIND_LABELS: Readonly<Record<IntegrationGroup, string>> = {
   cli: "CLI",
   module: "Module",
@@ -47,15 +42,6 @@ export type StarterGroup = IntegrationGroup | "mcp";
 
 export function starterGroup(starter: StarterSummary): StarterGroup {
   return starter.kind === "mcp" ? "mcp" : integrationGroup(starter);
-}
-
-export function integrationHasSetup(integration: IntegrationSummary): boolean {
-  return (
-    integration.configFields.length > 0 ||
-    integration.secrets.length > 0 ||
-    integration.cli !== undefined ||
-    integration.setupNote !== undefined
-  );
 }
 
 export function starterNeedsConfigToAdd(starter: StarterSummary): boolean {
@@ -76,9 +62,7 @@ export interface IntegrationReadiness {
   readonly cliEntry: IntegrationCliStatusEntry | undefined;
   readonly needsBinaryInstall: boolean;
   readonly needsCliAuth: boolean;
-  readonly hasVmRequirements: boolean;
   readonly isStatusLoaded: boolean;
-  readonly isVmReady: boolean;
 }
 
 export function getIntegrationReadiness(
@@ -101,22 +85,13 @@ export function getIntegrationReadiness(
     cliEntry !== undefined &&
     (cliEntry.status.kind === "missing" ||
       (cliEntry.status.kind === "installed" && cliEntry.status.auth === "unauthenticated"));
-  const hasVmRequirements = integration.secrets.length > 0 || integration.cli !== undefined;
-  const isVmReady =
-    isStatusLoaded &&
-    missingSecrets.length === 0 &&
-    !needsBinaryInstall &&
-    !needsCliAuth &&
-    cliEntry?.status.kind !== "error";
 
   return {
     missingSecrets,
     cliEntry,
     needsBinaryInstall,
     needsCliAuth,
-    hasVmRequirements,
     isStatusLoaded,
-    isVmReady,
   };
 }
 

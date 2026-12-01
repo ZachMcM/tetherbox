@@ -37,6 +37,7 @@ export interface UiPreferences {
   sendShortcut: SendShortcut;
   textSize: TranscriptTextSize;
   sessionFilter: SessionFilter;
+  integrationsVisited: boolean;
 }
 
 const DEFAULT_PREFERENCES: UiPreferences = {
@@ -44,6 +45,7 @@ const DEFAULT_PREFERENCES: UiPreferences = {
   sendShortcut: "enter",
   textSize: "medium",
   sessionFilter: EMPTY_SESSION_FILTER,
+  integrationsVisited: false,
 };
 
 function isUpdatedWithin(value: unknown): value is UpdatedWithin {
@@ -109,6 +111,7 @@ function readPreferences(): UiPreferences {
       verbosity: parseVerbosity("verbosity" in parsed ? parsed.verbosity : undefined),
       sendShortcut: parseSendShortcut("sendShortcut" in parsed ? parsed.sendShortcut : undefined),
       textSize: parseTextSize("textSize" in parsed ? parsed.textSize : undefined),
+      integrationsVisited: "integrationsVisited" in parsed && parsed.integrationsVisited === true,
       sessionFilter: parseSessionFilter(
         "sessionFilter" in parsed ? parsed.sessionFilter : undefined,
       ),

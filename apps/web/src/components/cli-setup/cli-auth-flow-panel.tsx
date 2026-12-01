@@ -3,7 +3,6 @@ import { ChevronDownIcon, ChevronRightIcon, LogInIcon, RotateCcwIcon } from "luc
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
-import { SameAccountShortcut } from "../auth-setup/same-account-shortcut.tsx";
 import { CodePastePrompt } from "../auth-setup/code-paste-prompt.tsx";
 import { DeviceCodePrompt } from "../auth-setup/device-code-prompt.tsx";
 import { CliOutputLog } from "./cli-output-log.tsx";
@@ -19,15 +18,13 @@ import {
 type AuthState = "none" | "unknown" | "authenticated" | "unauthenticated";
 
 export function CliAuthFlowPanel({
-  profileId,
   entry,
   installRunner,
 }: {
-  profileId: string;
   entry: IntegrationCliStatusEntry;
   installRunner: CliInstallRunner;
 }) {
-  const auth = useCliAuthFlow(entry, profileId);
+  const auth = useCliAuthFlow(entry);
   const canSignIn = entry.hasAuth;
   const { activeFlow, flow } = auth;
 
@@ -110,13 +107,6 @@ export function CliAuthFlowPanel({
           ) : null}
         </div>
       </div>
-
-      {canSignIn && isInstalled && authState !== "authenticated" && activeFlow === null && (
-        <SameAccountShortcut
-          profileId={profileId}
-          credential={{ kind: "cli", integrationId: entry.integrationId }}
-        />
-      )}
 
       {isInstalling && <AuthorizationPendingAlert message={`Installing ${entry.binary}…`} />}
 

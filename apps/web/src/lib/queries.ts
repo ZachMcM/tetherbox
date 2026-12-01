@@ -1,12 +1,5 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
-import type {
-  ProfileDetail,
-  ProfileId,
-  ProfileSecretBinding,
-  ProfileSummary,
-  SecretKey,
-  SecretListEntry,
-} from "@tetherbox/core/app";
+import type { ProfileId, SecretBinding, ProfileSummary, SecretKey } from "@tetherbox/core/app";
 import { appClient, expectOk, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
 import { seedCliInstallJobs } from "./live/cli-store.ts";
 
@@ -42,22 +35,21 @@ export const startersQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.starters.$get()),
 });
 
-export function cliStatusQueryOptions(profileId: string) {
-  return queryOptions({
-    queryKey: [...queryKeys.cliStatus, profileId] as const,
-    queryFn: async () => {
-      const result = await unwrapJson(
-        await appClient.clis.status.$get({
-          query: { profileId },
-        }),
-      );
+export const integrationsQueryOptions = queryOptions({
+  queryKey: queryKeys.integrations,
+  queryFn: async () => unwrapJson(await appClient.integrations.$get()),
+});
 
-      seedCliInstallJobs(result.clis.flatMap((entry) => entry.installJob ?? []));
+export const cliStatusQueryOptions = queryOptions({
+  queryKey: queryKeys.cliStatus,
+  queryFn: async () => {
+    const result = await unwrapJson(await appClient.clis.status.$get());
 
-      return result;
-    },
-  });
-}
+    seedCliInstallJobs(result.clis.flatMap((entry) => entry.installJob ?? []));
+
+    return result;
+  },
+});
 
 export const sessionsQueryOptions = queryOptions({
   queryKey: queryKeys.sessions,
@@ -84,58 +76,42 @@ export const llmModelsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.llm.models.$get()),
 });
 
-export function profileOAuthLoginsQueryOptions(profileId: string) {
-  return queryOptions({
-    queryKey: queryKeys.profileOAuthLogins(profileId),
-    queryFn: async () =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].oauth.logins.$get({ param: { profileId } }),
-      ),
-  });
-}
+export const oauthLoginsQueryOptions = queryOptions({
+  queryKey: queryKeys.oauthLogins,
+  queryFn: async () => unwrapJson(await appClient.oauth.logins.$get()),
+});
 
-export function profileSecretsQueryOptions(profileId: string) {
-  return queryOptions({
-    queryKey: queryKeys.profileSecrets(profileId),
-    queryFn: async (): Promise<{ secrets: SecretListEntry[] }> =>
-      unwrapJson(await appClient.profiles[":profileId"].secrets.$get({ param: { profileId } })),
-  });
-}
-
-export async function addStarter(input: {
-  profileId: string;
-  starterId: string;
-  config: Record<string, string>;
-}): Promise<{ profile: ProfileDetail }> {
+export async function installStarter(input: { starterId: string; config: Record<string, string> }) {
   return unwrapJson(
-    await appClient.profiles[":profileId"].starters[":starterId"].$post({
-      param: { profileId: input.profileId, starterId: input.starterId },
+    await appClient.integrations.starters[":starterId"].$post({
+      param: { starterId: input.starterId },
       json: { config: input.config },
     }),
   );
 }
 
-export async function putProfileSecret(
-  profileId: string,
-  input: { key: string; value: string; binding: ProfileSecretBinding },
-): Promise<void> {
+export async function putSecret(input: { key: string; value: string; binding: SecretBinding }) {
   await unwrapJson(
-    await appClient.profiles[":profileId"].secrets[":key"].$put({
-      param: { profileId, key: input.key },
+    await appClient.secrets[":key"].$put({
+      param: { key: input.key },
       json: { value: input.value, binding: input.binding },
     }),
   );
 }
 
-export async function deleteProfileSecret(profileId: string, key: SecretKey): Promise<void> {
-  await expectOk(
-    await appClient.profiles[":profileId"].secrets[":key"].$delete({ param: { profileId, key } }),
-  );
+export async function deleteSecret(key: SecretKey) {
+  await expectOk(await appClient.secrets[":key"].$delete({ param: { key } }));
 }
 
-export function invalidateProfileSecretQueries(queryClient: QueryClient, profileId: string): void {
-  void queryClient.invalidateQueries({ queryKey: queryKeys.profileSecrets(profileId) });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.profileOAuthLogins(profileId) });
+export function invalidateCredentialQueries(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.secrets });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.oauthLogins });
+}
+
+export function invalidateIntegrations(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
 }
 
 export function invalidateLlmCredentialQueries(queryClient: QueryClient): void {

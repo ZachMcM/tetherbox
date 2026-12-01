@@ -40,7 +40,7 @@ export function SectionHeader({
       {onBack !== undefined && <BackButton onClick={onBack} />}
       <div>
         <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{description}</p>
+        <p className="mt-1 text-sm wrap-break-word text-muted-foreground">{description}</p>
       </div>
     </div>
   );
@@ -48,11 +48,13 @@ export function SectionHeader({
 
 export function SettingGroup({
   title,
+  description,
   action,
   empty,
   children,
 }: {
   title: string;
+  description?: string;
   action?: ReactNode;
   empty?: ReactNode;
   children?: ReactNode;
@@ -60,7 +62,12 @@ export function SettingGroup({
   return (
     <section className="space-y-2">
       <div className="flex min-h-7 items-center justify-between gap-4">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <div className="min-w-0">
+          <h3 className="text-sm font-medium">{title}</h3>
+          {description !== undefined && (
+            <p className="mt-0.5 text-xs wrap-break-word text-muted-foreground">{description}</p>
+          )}
+        </div>
         {empty === undefined && action}
       </div>
       {empty ?? (
@@ -89,9 +96,9 @@ export function SettingRow({
     <div className="flex items-center gap-3 px-4 py-3.5">
       {leading}
       <div className="min-w-0 flex-1">
-        <div className="text-sm font-medium">{title}</div>
+        <div className="text-sm wrap-break-word font-medium">{title}</div>
         {description !== undefined && (
-          <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>
+          <div className="mt-0.5 text-xs wrap-break-word text-muted-foreground">{description}</div>
         )}
         {status !== undefined && <div className="mt-1.5 sm:hidden">{status}</div>}
       </div>

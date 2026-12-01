@@ -21,9 +21,8 @@ import {
 } from "@tetherbox/ui/components/responsive-dialog";
 import { profilesQueryOptions } from "../../lib/queries.ts";
 import { ProfileForm } from "../profile-form.tsx";
-import { ProfileManager, SettingsManagerHome } from "../profile-manager/profile-manager.tsx";
+import { SettingsManagerHome } from "../profile-manager/profile-manager.tsx";
 import { useProfileNavigation } from "../profile-manager/use-profile-navigation.ts";
-import { parseManageTarget } from "../profile-manager/views.ts";
 import { SectionHeader, SettingGroup } from "./shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 
@@ -31,27 +30,19 @@ const settingsTabRoute = getRouteApi("/settings/$tab");
 
 export function ProfilesSection() {
   const profileNav = useProfileNavigation();
-  const target = settingsTabRoute.useSearch({ select: parseManageTarget });
+  const profileId = settingsTabRoute.useSearch({ select: (search) => search.manage });
   const creating = settingsTabRoute.useSearch({ select: (search) => search.newProfile === true });
 
   return (
     <>
-      {target === undefined ? (
+      {profileId === undefined ? (
         <ProfileList />
       ) : (
-        <ProfileManager
-          key={target.profileId}
-          profileId={target.profileId}
-          view={target.view}
-          wizardPresentation="dialog"
-          onViewChange={(view) => profileNav.showView(target.profileId, view)}
-          renderHome={(props) => (
-            <SettingsManagerHome
-              {...props}
-              onBack={profileNav.showProfiles}
-              onDeleted={profileNav.showProfiles}
-            />
-          )}
+        <SettingsManagerHome
+          key={profileId}
+          profileId={profileId}
+          onBack={profileNav.showProfiles}
+          onDeleted={profileNav.showProfiles}
         />
       )}
       <ResponsiveDialog
@@ -136,9 +127,7 @@ function ProfileList() {
             <BoxIcon />
           </EmptyMedia>
           <EmptyTitle>No profiles yet</EmptyTitle>
-          <EmptyDescription>
-            Each profile keeps its own memory, integrations, and conversations.
-          </EmptyDescription>
+          <EmptyDescription>Each profile keeps its own memory and conversations.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>{newProfileButton}</EmptyContent>
       </Empty>
@@ -148,7 +137,7 @@ function ProfileList() {
     <div className="space-y-6">
       <SectionHeader
         title="Profiles"
-        description="Each profile has its own memory, integrations, modules, cron jobs, and sessions."
+        description="Each profile has its own memory, cron jobs, and sessions, and chooses which integrations it loads."
       />
       <SettingGroup title="All profiles" action={newProfileButton} empty={empty}>
         {content}

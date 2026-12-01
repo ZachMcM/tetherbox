@@ -30,7 +30,7 @@ export function canRetryInstall(
     return false;
   }
 
-  return job?.status === "failed" || entry.enabledInAnyProfile;
+  return job?.status === "failed" || entry.installed;
 }
 
 export function isCliInstalling(runner: CliInstallRunner, integrationId: string): boolean {

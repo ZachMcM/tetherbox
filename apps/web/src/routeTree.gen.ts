@@ -10,15 +10,26 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as IntegrationsRouteImport } from './routes/integrations'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as IntegrationsIndexRouteImport } from './routes/integrations/index'
+import { Route as IntegrationsBrowserRouteImport } from './routes/integrations/browser'
+import { Route as IntegrationsCredentialsRouteImport } from './routes/integrations/credentials'
+import { Route as IntegrationsStartersRouteImport } from './routes/integrations/starters'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsTabRouteImport } from './routes/settings/$tab'
 import { Route as AppSessionsSessionIdRouteImport } from './routes/_app/sessions/$sessionId'
+import { Route as IntegrationsKindIdRouteImport } from './routes/integrations/$kind.$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntegrationsRoute = IntegrationsRouteImport.update({
+  id: '/integrations',
+  path: '/integrations',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OnboardingRoute = OnboardingRouteImport.update({
@@ -36,6 +47,26 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const IntegrationsIndexRoute = IntegrationsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => IntegrationsRoute,
+} as any)
+const IntegrationsBrowserRoute = IntegrationsBrowserRouteImport.update({
+  id: '/browser',
+  path: '/browser',
+  getParentRoute: () => IntegrationsRoute,
+} as any)
+const IntegrationsCredentialsRoute = IntegrationsCredentialsRouteImport.update({
+  id: '/credentials',
+  path: '/credentials',
+  getParentRoute: () => IntegrationsRoute,
+} as any)
+const IntegrationsStartersRoute = IntegrationsStartersRouteImport.update({
+  id: '/starters',
+  path: '/starters',
+  getParentRoute: () => IntegrationsRoute,
+} as any)
 const SettingsIndexRoute = SettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -51,61 +82,101 @@ const AppSessionsSessionIdRoute = AppSessionsSessionIdRouteImport.update({
   path: '/sessions/$sessionId',
   getParentRoute: () => AppRoute,
 } as any)
+const IntegrationsKindIdRoute = IntegrationsKindIdRouteImport.update({
+  id: '/$kind/$id',
+  path: '/$kind/$id',
+  getParentRoute: () => IntegrationsRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
+  '/integrations': typeof IntegrationsRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/integrations/browser': typeof IntegrationsBrowserRoute
+  '/integrations/credentials': typeof IntegrationsCredentialsRoute
+  '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
+  '/integrations/': typeof IntegrationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
+  '/integrations/$kind/$id': typeof IntegrationsKindIdRoute
 }
 export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
+  '/integrations/browser': typeof IntegrationsBrowserRoute
+  '/integrations/credentials': typeof IntegrationsCredentialsRoute
+  '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
   '/': typeof AppIndexRoute
+  '/integrations': typeof IntegrationsIndexRoute
   '/settings': typeof SettingsIndexRoute
   '/sessions/$sessionId': typeof AppSessionsSessionIdRoute
+  '/integrations/$kind/$id': typeof IntegrationsKindIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_app': typeof AppRouteWithChildren
+  '/integrations': typeof IntegrationsRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/settings': typeof SettingsRouteWithChildren
+  '/integrations/browser': typeof IntegrationsBrowserRoute
+  '/integrations/credentials': typeof IntegrationsCredentialsRoute
+  '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
   '/_app/': typeof AppIndexRoute
+  '/integrations/': typeof IntegrationsIndexRoute
   '/settings/': typeof SettingsIndexRoute
   '/_app/sessions/$sessionId': typeof AppSessionsSessionIdRoute
+  '/integrations/$kind/$id': typeof IntegrationsKindIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/integrations'
     | '/onboarding'
     | '/settings'
+    | '/integrations/browser'
+    | '/integrations/credentials'
+    | '/integrations/starters'
     | '/settings/$tab'
+    | '/integrations/'
     | '/settings/'
     | '/sessions/$sessionId'
+    | '/integrations/$kind/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/onboarding'
+    | '/integrations/browser'
+    | '/integrations/credentials'
+    | '/integrations/starters'
     | '/settings/$tab'
     | '/'
+    | '/integrations'
     | '/settings'
     | '/sessions/$sessionId'
+    | '/integrations/$kind/$id'
   id:
     | '__root__'
     | '/_app'
+    | '/integrations'
     | '/onboarding'
     | '/settings'
+    | '/integrations/browser'
+    | '/integrations/credentials'
+    | '/integrations/starters'
     | '/settings/$tab'
     | '/_app/'
+    | '/integrations/'
     | '/settings/'
     | '/_app/sessions/$sessionId'
+    | '/integrations/$kind/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
+  IntegrationsRoute: typeof IntegrationsRouteWithChildren
   OnboardingRoute: typeof OnboardingRoute
   SettingsRoute: typeof SettingsRouteWithChildren
 }
@@ -117,6 +188,13 @@ declare module '@tanstack/react-router' {
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/integrations': {
+      id: '/integrations'
+      path: '/integrations'
+      fullPath: '/integrations'
+      preLoaderRoute: typeof IntegrationsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -140,6 +218,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/integrations/': {
+      id: '/integrations/'
+      path: '/'
+      fullPath: '/integrations/'
+      preLoaderRoute: typeof IntegrationsIndexRouteImport
+      parentRoute: typeof IntegrationsRoute
+    }
+    '/integrations/browser': {
+      id: '/integrations/browser'
+      path: '/browser'
+      fullPath: '/integrations/browser'
+      preLoaderRoute: typeof IntegrationsBrowserRouteImport
+      parentRoute: typeof IntegrationsRoute
+    }
+    '/integrations/credentials': {
+      id: '/integrations/credentials'
+      path: '/credentials'
+      fullPath: '/integrations/credentials'
+      preLoaderRoute: typeof IntegrationsCredentialsRouteImport
+      parentRoute: typeof IntegrationsRoute
+    }
+    '/integrations/starters': {
+      id: '/integrations/starters'
+      path: '/starters'
+      fullPath: '/integrations/starters'
+      preLoaderRoute: typeof IntegrationsStartersRouteImport
+      parentRoute: typeof IntegrationsRoute
+    }
     '/settings/': {
       id: '/settings/'
       path: '/'
@@ -161,6 +267,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSessionsSessionIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/integrations/$kind/$id': {
+      id: '/integrations/$kind/$id'
+      path: '/$kind/$id'
+      fullPath: '/integrations/$kind/$id'
+      preLoaderRoute: typeof IntegrationsKindIdRouteImport
+      parentRoute: typeof IntegrationsRoute
+    }
   }
 }
 
@@ -175,6 +288,26 @@ const AppRouteChildren: AppRouteChildren = {
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
+interface IntegrationsRouteChildren {
+  IntegrationsBrowserRoute: typeof IntegrationsBrowserRoute
+  IntegrationsCredentialsRoute: typeof IntegrationsCredentialsRoute
+  IntegrationsStartersRoute: typeof IntegrationsStartersRoute
+  IntegrationsIndexRoute: typeof IntegrationsIndexRoute
+  IntegrationsKindIdRoute: typeof IntegrationsKindIdRoute
+}
+
+const IntegrationsRouteChildren: IntegrationsRouteChildren = {
+  IntegrationsBrowserRoute: IntegrationsBrowserRoute,
+  IntegrationsCredentialsRoute: IntegrationsCredentialsRoute,
+  IntegrationsStartersRoute: IntegrationsStartersRoute,
+  IntegrationsIndexRoute: IntegrationsIndexRoute,
+  IntegrationsKindIdRoute: IntegrationsKindIdRoute,
+}
+
+const IntegrationsRouteWithChildren = IntegrationsRoute._addFileChildren(
+  IntegrationsRouteChildren,
+)
 
 interface SettingsRouteChildren {
   SettingsTabRoute: typeof SettingsTabRoute
@@ -192,6 +325,7 @@ const SettingsRouteWithChildren = SettingsRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
+  IntegrationsRoute: IntegrationsRouteWithChildren,
   OnboardingRoute: OnboardingRoute,
   SettingsRoute: SettingsRouteWithChildren,
 }

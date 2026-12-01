@@ -1,6 +1,5 @@
 import {
   createAppClient,
-  type CredentialRef,
   uploadSessionAttachmentsResponseSchema,
   type UploadedAttachment,
 } from "@tetherbox/core/app";
@@ -30,10 +29,8 @@ export const queryKeys = {
   secrets: ["secrets"] as const,
   llmStatus: ["llm", "status"] as const,
   llmModels: ["llm", "models"] as const,
-  profileSecrets: (profileId: string) => ["profiles", profileId, "secrets"] as const,
-  profileOAuthLogins: (profileId: string) => ["profiles", profileId, "oauth-logins"] as const,
-  credentialSources: (profileId: string, credential: CredentialRef) =>
-    ["profiles", profileId, "credential-sources", credential] as const,
+  integrations: ["integrations"] as const,
+  oauthLogins: ["oauth", "logins"] as const,
 };
 
 let onUnauthorized: (() => void) | undefined;

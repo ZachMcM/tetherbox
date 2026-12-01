@@ -13,6 +13,7 @@ import {
   upsertCliAuthFlow,
   upsertCliInstallJob,
 } from "./cli-store.ts";
+import { invalidateIntegrations } from "../queries.ts";
 import { applyTurnEvent, clearAllTurns, clearTurn, startTurn } from "./turn-store.ts";
 
 function upsertSessionInCache(queryClient: QueryClient, updated: SessionRecord): void {
@@ -67,8 +68,7 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
         .finally(() => {
           clearTurn(event.sessionId, event.runId);
         });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile(event.profileId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
+      invalidateIntegrations(queryClient);
       break;
     case "cli_install_updated":
       upsertCliInstallJob(event.job, queryClient);
@@ -114,8 +114,7 @@ export function useDaemonEvents(enabled: boolean): void {
 
       if (hasConnectedOnce) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
+        invalidateIntegrations(queryClient);
         void resyncActiveCliState(queryClient);
       }
 

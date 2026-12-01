@@ -1,0 +1,55 @@
+import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { Separator } from "@tetherbox/ui/components/separator";
+import { SidebarInset, SidebarTrigger } from "@tetherbox/ui/components/sidebar";
+import {
+  IntegrationsSidebar,
+  INTEGRATIONS_NAV,
+} from "../components/integrations/integrations-sidebar.tsx";
+import { usePreferences } from "../lib/preferences.ts";
+
+function IntegrationsLayout() {
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const name =
+    INTEGRATIONS_NAV.find((item) => item.to === pathname)?.label ??
+    pathname.split("/").at(-1) ??
+    "";
+  const { preferences, updatePreferences } = usePreferences();
+
+  useEffect(() => {
+    if (!preferences.integrationsVisited) updatePreferences({ integrationsVisited: true });
+  }, [preferences.integrationsVisited, updatePreferences]);
+
+  return (
+    <>
+      <IntegrationsSidebar pathname={pathname} />
+      <SidebarInset className="min-h-0 overflow-hidden">
+        <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-center"
+          />
+          <span className="text-sm text-muted-foreground">Integrations</span>
+          {name !== "" && (
+            <>
+              <ChevronRightIcon className="size-3.5 text-muted-foreground/60" />
+              <span className="truncate text-sm font-medium">{name}</span>
+            </>
+          )}
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <div className="mx-auto w-full max-w-4xl px-4 pt-2 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-10 md:pt-4">
+            <Outlet />
+          </div>
+        </div>
+      </SidebarInset>
+    </>
+  );
+}
+
+export const Route = createFileRoute("/integrations")({
+  component: IntegrationsLayout,
+});

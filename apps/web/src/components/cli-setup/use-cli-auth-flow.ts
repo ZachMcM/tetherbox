@@ -14,7 +14,7 @@ function cancelFlowRequest(flowId: string) {
   return appClient.clis.auth.flows[":flowId"].cancel.$post({ param: { flowId } });
 }
 
-export function useCliAuthFlow(entry: IntegrationCliStatusEntry, profileId: string) {
+export function useCliAuthFlow(entry: IntegrationCliStatusEntry) {
   const queryClient = useQueryClient();
   const [flowId, setFlowId] = useState<string | null>(null);
   const flow = useLiveCliAuthFlow(flowId);
@@ -28,8 +28,8 @@ export function useCliAuthFlow(entry: IntegrationCliStatusEntry, profileId: stri
   const startMutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.profiles[":profileId"].clis[":integrationId"].auth.start.$post({
-          param: { profileId, integrationId: entry.integrationId },
+        await appClient.clis[":integrationId"].auth.start.$post({
+          param: { integrationId: entry.integrationId },
         }),
       ),
     onSuccess: (data) => {

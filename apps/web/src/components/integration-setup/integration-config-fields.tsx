@@ -10,8 +10,7 @@ import { CliOutputLog } from "../cli-setup/cli-output-log.tsx";
 
 type ConnectionState = "idle" | "checking" | "connected" | "failed";
 
-/** A starter not yet added is checked by its definition; an added one in the profile's HOME. */
-type ConnectionCheckTarget = { kind: "starter" } | { kind: "profile"; profileId: string };
+type ConnectionCheckTarget = { kind: "starter" } | { kind: "installed" };
 
 const CHECK_DEBOUNCE_MS = 600;
 
@@ -44,9 +43,8 @@ export function IntegrationConfigFields({
               param: { starterId: integration.id },
               json: { config: input.config },
             })
-          : await appClient.profiles[":profileId"].integrations[":kind"][":name"].check.$post({
+          : await appClient.integrations[":kind"][":name"].check.$post({
               param: {
-                profileId: checkTarget.profileId,
                 kind: integration.kind,
                 name: integration.id,
               },

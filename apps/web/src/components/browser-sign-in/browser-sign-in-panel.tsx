@@ -1,6 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { BrowserViewport, ProfileId } from "@tetherbox/core/app";
+import type { BrowserViewport } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
@@ -36,20 +36,20 @@ function viewportFor(containerWidth: number): BrowserViewport {
 }
 
 /**
- * Opens the sign-in page in the profile's browser and shows it live until the user says they are
+ * Opens the sign-in page in the VM browser and shows it live until the user says they are
  * signed in. The login lands in that browser's cookies, so nothing is saved here. A view the user
  * walks away from is ended by the daemon.
  */
 export function BrowserSignInPanel({
-  profileId,
   url,
-  onSignedIn,
+  onStarted,
+  onClose,
 }: {
-  profileId: ProfileId;
   url: string;
-  onSignedIn: () => void;
+  onStarted: () => void;
+  onClose: () => void;
 }) {
-  const storeKey = `${profileId} ${url}`;
+  const storeKey = url;
   const containerRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
   const open = useOpenSignIn(storeKey);
@@ -59,8 +59,7 @@ export function BrowserSignInPanel({
     mutationFn: async (): Promise<OpenSignIn> => {
       const viewport = viewportFor(containerRef.current?.clientWidth ?? MAX_VIEWPORT_WIDTH);
       const { signIn } = await unwrapJson(
-        await appClient.profiles[":profileId"].browser["sign-ins"].$post({
-          param: { profileId },
+        await appClient.browser["sign-ins"].$post({
           json: { url, viewport },
         }),
       );
@@ -70,22 +69,31 @@ export function BrowserSignInPanel({
     onSuccess: (opened) => {
       setNotice(null);
       setOpenSignIn(storeKey, opened);
+      onStarted();
     },
   });
+  const attempted = useRef(false);
+  const start = startMutation.mutate;
+
+  useEffect(() => {
+    if (attempted.current) return;
+    attempted.current = true;
+
+    if (open === undefined) start();
+    else onStarted();
+  }, [open, start, onStarted]);
+
   const endMutation = useMutation({
-    mutationFn: async ({ signInId }: OpenSignIn & { signedIn: boolean }) => {
+    mutationFn: async ({ signInId }: OpenSignIn) => {
       finishingRef.current = true;
 
       return expectOk(
         await appClient.browser["sign-ins"][":signInId"].$delete({ param: { signInId } }),
       );
     },
-    onSuccess: (_result, { signedIn }) => {
+    onSuccess: () => {
       setOpenSignIn(storeKey, undefined);
-
-      if (signedIn) {
-        onSignedIn();
-      }
+      onClose();
     },
     onSettled: () => {
       finishingRef.current = false;
@@ -107,8 +115,8 @@ export function BrowserSignInPanel({
       {open === undefined ? (
         <>
           <p className="text-xs text-muted-foreground">
-            This opens the page in this profile's browser and shows it here. What you type goes to
-            the site, not to the assistant.
+            This opens the page in the VM browser and shows it here. What you type goes to the site,
+            not to the assistant.
           </p>
           {notice !== null && <p className="text-xs text-muted-foreground">{notice}</p>}
           <Button
@@ -131,14 +139,14 @@ export function BrowserSignInPanel({
                 variant="ghost"
                 size="sm"
                 disabled={endMutation.isPending}
-                onClick={() => endMutation.mutate({ ...open, signedIn: false })}
+                onClick={() => endMutation.mutate(open)}
               >
                 Cancel
               </Button>
               <Button
                 size="sm"
                 disabled={endMutation.isPending}
-                onClick={() => endMutation.mutate({ ...open, signedIn: true })}
+                onClick={() => endMutation.mutate(open)}
               >
                 I'm signed in
               </Button>

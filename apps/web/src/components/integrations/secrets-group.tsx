@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   secretInjectionSchema,
   secretKeySchema,
-  type ProfileSecretBinding,
+  type SecretBinding,
   type SecretInjection,
   type SecretListEntry,
 } from "@tetherbox/core/app";
@@ -34,10 +34,10 @@ import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
 import { parseDomainsList } from "../../lib/lists.ts";
 import {
-  deleteProfileSecret,
-  invalidateProfileSecretQueries,
-  profileSecretsQueryOptions,
-  putProfileSecret,
+  deleteSecret,
+  invalidateCredentialQueries,
+  secretsQueryOptions,
+  putSecret,
 } from "../../lib/queries.ts";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
@@ -46,17 +46,9 @@ import { CenteredSpinner } from "../centered-spinner.tsx";
 
 type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
-type FormBindingKind = Extract<ProfileSecretBinding["kind"], "daemon" | "proxy">;
+type FormBindingKind = Extract<SecretBinding["kind"], "daemon" | "proxy">;
 
-export function SecretFormView({
-  profileId,
-  mode,
-  onClose,
-}: {
-  profileId: string;
-  mode: SecretViewMode;
-  onClose: () => void;
-}) {
+export function SecretFormView({ mode, onClose }: { mode: SecretViewMode; onClose: () => void }) {
   const queryClient = useQueryClient();
   const existingBinding = mode.kind === "edit" ? mode.entry.binding : null;
   const existingProxy = existingBinding?.kind === "proxy" ? existingBinding : null;
@@ -77,10 +69,9 @@ export function SecretFormView({
   const [validationError, setValidationError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: (input: { key: string; value: string; binding: ProfileSecretBinding }) =>
-      putProfileSecret(profileId, input),
+    mutationFn: (input: { key: string; value: string; binding: SecretBinding }) => putSecret(input),
     onSuccess: () => {
-      invalidateProfileSecretQueries(queryClient, profileId);
+      invalidateCredentialQueries(queryClient);
       onClose();
     },
   });
@@ -106,7 +97,7 @@ export function SecretFormView({
       return;
     }
 
-    let binding: ProfileSecretBinding;
+    let binding: SecretBinding;
 
     switch (bindingKind) {
       case "daemon":
@@ -155,15 +146,14 @@ export function SecretFormView({
     <WizardShell
       icon={<KeyRoundIcon className="size-4 text-muted-foreground" />}
       title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
-      description="Secrets are write-only and belong to this profile. Saving replaces the stored credential."
-      onBack={onClose}
+      description="Saving replaces the stored credential on this VM."
       footer={
-        <Button type="submit" form="profile-secret-form" size="sm" disabled={mutation.isPending}>
+        <Button type="submit" form="secret-form" size="sm" disabled={mutation.isPending}>
           {mutation.isPending ? "Saving…" : "Save secret"}
         </Button>
       }
     >
-      <form id="profile-secret-form" onSubmit={handleSubmit} className="space-y-4">
+      <form id="secret-form" onSubmit={handleSubmit} className="space-y-4">
         <Field>
           <FieldLabel htmlFor="secret-key">Key name</FieldLabel>
           <Input
@@ -271,25 +261,25 @@ export function SecretFormView({
 }
 
 export function SecretsGroup({
-  profileId,
   onAdd,
   onEdit,
 }: {
-  profileId: string;
   onAdd: () => void;
   onEdit: (entry: SecretListEntry) => void;
 }) {
   const queryClient = useQueryClient();
-  const secretsQuery = useQuery(profileSecretsQueryOptions(profileId));
+  const secretsQuery = useQuery(secretsQueryOptions);
 
   const deleteMutation = useMutation({
-    mutationFn: (key: SecretListEntry["key"]) => deleteProfileSecret(profileId, key),
+    mutationFn: (key: SecretListEntry["key"]) => deleteSecret(key),
     onSuccess: () => {
-      invalidateProfileSecretQueries(queryClient, profileId);
+      invalidateCredentialQueries(queryClient);
     },
   });
 
-  const secrets = secretsQuery.data?.secrets ?? [];
+  const secrets = (secretsQuery.data?.secrets ?? []).filter(
+    (entry) => entry.binding.kind !== "llm",
+  );
 
   const addSecretButton = (
     <Button size="sm" onClick={onAdd}>
@@ -319,7 +309,7 @@ export function SecretsGroup({
       {secrets.map((entry) => (
         <SettingRow
           key={entry.key}
-          title={entry.key}
+          title={<span className="break-all">{entry.key}</span>}
           description={describeSecretBinding(entry.binding)}
           control={
             <div className="flex items-center gap-2">

@@ -1,3 +1,4 @@
+import { cn } from "@tetherbox/ui/lib/utils";
 import { useQuery } from "@tanstack/react-query";
 import type { McpServer, McpStarter } from "@tetherbox/core/app";
 import { startersQueryOptions } from "../../lib/queries.ts";
@@ -12,16 +13,22 @@ export function useMcpStarters(): readonly McpStarter[] {
   );
 }
 
-export function McpServerIcon({ starter }: { starter: McpStarter | undefined }) {
+export function McpServerIcon({
+  starter,
+  className,
+}: {
+  starter: McpStarter | undefined;
+  className?: string | undefined;
+}) {
   return starter !== undefined ? (
-    <IntegrationIcon integration={starter} />
+    <IntegrationIcon integration={starter} className={className} />
   ) : (
-    <McpIcon className="size-4 shrink-0 text-muted-foreground" />
+    <McpIcon className={cn("size-4 shrink-0 text-muted-foreground", className)} />
   );
 }
 
 export function mcpServerDetail(server: McpServer): string {
-  return server.description ?? new URL(server.url).host;
+  return server.url;
 }
 
 export function mcpConnectionBadge(connection: { loaded: boolean; connected: boolean }) {
