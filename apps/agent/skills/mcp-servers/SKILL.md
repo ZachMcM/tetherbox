@@ -5,7 +5,7 @@ description: Connect a remote MCP server with an `mcp/<name>.json` file in the i
 
 # Remote MCP servers
 
-Use a vendor's hosted MCP server when no starter covers the service. The daemon manages sign-in based on the server file's `auth` field.
+Call `list_integrations` first. Use `install_starter` when a starter covers the service. Otherwise, use the vendor's hosted MCP server. The daemon manages sign-in based on the server file's `auth` field.
 
 Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or servers that only speak SSE.
 
@@ -25,15 +25,15 @@ Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or serve
    - `description` is one sentence. It lists the server in the system prompt and ranks its tools in `searchTools()`.
    - `exposure` is `codemode` (the default), `deferred`, `direct`, or `hidden`. Keep `codemode` unless the user asks otherwise.
    - `toolExposure` optionally overrides single tools by name or `*` pattern, for example `{ "delete_*": "hidden" }`.
-   - `auth` says how the server authenticates. Leave it out (or use `{ "kind": "oauth" }`) when the server lets clients register themselves; check its `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` when it only accepts an OAuth app the user registers with the vendor, such as Slack; the integration page collects the app's client ID and secret. Use `{ "kind": "api-key" }` when it takes a token as a bearer header; the integration page collects the key.
+   - `auth` says how the server authenticates. Omit it or use `{ "kind": "oauth" }` when the server supports dynamic registration. Check `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` for a user-registered OAuth app, or `{ "kind": "api-key" }` for a bearer token. The setup card collects credentials.
    - Both OAuth kinds take optional `scopes` and `authorizationParams`. Without `scopes`, the sign-in asks for every scope the server's `/.well-known/oauth-protected-resource` lists, so set them to the smallest list that covers what the user wants. `authorizationParams` adds query parameters to the sign-in URL, for example `{ "access_type": "offline", "prompt": "consent" }` so Google issues a refresh token.
 
-2. Run `validate_profile` and fix any reported issues. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "mcp", name: "<name>" } }` and a one-sentence `reason`. End your turn.
+2. Run `validate_profile` and fix any reported issues. Call `request_setup` with `target: { kind: "integration", ref: { kind: "mcp", name: "<name>" } }` and a one-sentence `reason`. End your turn.
 3. When the user confirms setup, test a read-only MCP tool. The tools load on the next turn as `mcp__<name>__<tool>`. In codemode, use `searchTools()` or `describeNamespace("mcp__<name>")`.
 
 ## When calls fail
 
-- For a 401 or missing sign-in, show the setup link again.
-- If the server rejects client registration, change `auth` to `oauth-client`, validate, and show the setup link again.
+- For a 401 or missing sign-in, call `request_setup` again.
+- If the server rejects client registration, change `auth` to `oauth-client`, validate, and call `request_setup` again.
 
-The user can disconnect or remove the server from its integration page.
+Use `set_integration_enabled` to change whether this profile loads the server. To remove it from the VM, call `remove_integration` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`, then end your turn.

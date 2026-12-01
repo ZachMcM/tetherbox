@@ -32,4 +32,4 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. Declare any `secrets`
 }
 ```
 
-Check the frontmatter, run `validate_profile`, and fix any issues. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`. End your turn. After the user confirms setup, verify any proxy-backed credentials with `check_secret` and a read-only `fetch_with_secret` request.
+Check the frontmatter, run `validate_profile`, and fix any issues. Call `request_setup` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`. End your turn. After the user confirms setup, verify any proxy-backed credentials with `check_secret` and a read-only `fetch_with_secret` request.

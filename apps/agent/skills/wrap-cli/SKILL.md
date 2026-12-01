@@ -5,13 +5,13 @@ description: Wrap a mature CLI as a markdown skill invoked through bash.
 
 # Wrapping a CLI as a skill
 
-Write `skills/<name>/SKILL.md` in the integrations directory for a headless CLI when neither a starter nor a hosted MCP server fits.
+Call `list_integrations` and check for a starter before wrapping a CLI. Write `skills/<name>/SKILL.md` for a headless CLI when no starter or hosted MCP server fits.
 
 If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service only exposes an HTTP API, write a TypeScript module instead (see the `write-module` skill).
 
 ## Inspect the CLI first
 
-1. Check for the binary with `command -v <bin>`. Install a missing binary in `$HOME/.local/bin` or use the package's user-space installer. If it needs root or a system package, ask the user to install it on the VM.
+1. Check for the binary with `command -v <bin>`. If it is missing, find the vendor's user-space install command for the manifest. If it needs root or a system package, use `setupNote` to explain what the user should install on the VM.
 2. Read `<bin> --help` and each subcommand's `--help` instead of guessing flags.
 3. Prefer non-interactive and machine-readable flags (`--json`, `--format json`, `--yes`, `--no-input`, `--non-interactive`). Avoid commands that open a pager or editor; pass `--no-pager` or set `PAGER=cat` when needed.
 
@@ -34,7 +34,7 @@ description: <one-line summary of when to use this CLI>
 ## Auth
 
 - Check: `<bin> auth status`
-- If login is missing or expired, show the integration setup link and end the turn.
+- If login is missing or expired, call `request_setup` and end the turn.
 
 ## Common commands
 
@@ -64,7 +64,7 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to
 }
 ```
 
-- `install.command` must be the exact user-space install you ran. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
+- `install.command` is the user-space command run when the user clicks Install. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
 - Omit `auth` when the CLI has no login. `checkCommand` must exit 0 only when signed in.
 - Declare required non-secret values such as remote hosts in `configFields`. Field kinds are `string`, `host-port`, and `url`. Read the values from the prompt's integration config.
 - Declare any daemon-managed `secrets` and a `connectionCheck` if the CLI can verify the connection.
@@ -72,5 +72,5 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to
 ## Finish setup
 
 1. Run `validate_profile` and fix any reported issues.
-2. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`, then end your turn.
+2. Call `request_setup` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`, then end your turn. The user can install and sign in from the card.
 3. After the user confirms setup, test with the CLI status check or a read-only command. If the skill uses a proxy-backed API secret, confirm it with `check_secret` and test it with `fetch_with_secret`.

@@ -5,7 +5,7 @@ description: Write a TypeScript module for a service's HTTP API, including rever
 
 # Writing a TypeScript module
 
-Write `modules/<name>/index.ts` in the integrations directory when a service has no suitable starter, hosted MCP server, or headless CLI. Keep credentials behind the daemon's domain-pinned proxy.
+Call `list_integrations` to check for a starter. Write `modules/<name>/index.ts` when no starter, hosted MCP server, or headless CLI fits. Keep credentials behind the daemon's domain-pinned proxy.
 
 If the API is undocumented, learn the hostname and auth scheme from vendor docs, OpenAPI specs, or unauthenticated responses. Write the initial module and manifest, then finish setup before probing authenticated endpoints.
 
@@ -43,7 +43,7 @@ export default {
         if (!(await ctx.hasSecret(SECRET_KEY))) {
           return {
             kind: "text",
-            text: `Missing ${SECRET_KEY}. Call show_setup_link for module/example.`,
+            text: `Missing ${SECRET_KEY}. Call request_setup for module/example.`,
           };
         }
 
@@ -125,6 +125,6 @@ Write `modules/<name>/integration.json` next to `index.ts`. The integration page
 ## Finish setup
 
 1. Check that Node can import the module. Run `validate_profile` and fix any reported issues.
-2. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "module", id: "<name>" } }` and a one-sentence `reason`. End your turn.
-3. When the user confirms setup, call `check_secret` for each required key and confirm its binding is `proxy` or `oauth`. Test a read-only HTTPS endpoint with `fetch_with_secret`. If the binding or pinned host is wrong, show the setup link again.
+2. Call `request_setup` with `target: { kind: "integration", ref: { kind: "module", id: "<name>" } }` and a one-sentence `reason`. End your turn.
+3. When the user confirms setup, call `check_secret` for each required key and confirm its binding is `proxy` or `oauth`. Test a read-only HTTPS endpoint with `fetch_with_secret`. If the binding or pinned host is wrong, call `request_setup` again.
 4. Check status codes, pagination, and response shapes. For redirects, inspect the `location` header since the proxy leaves redirects to you. Fix the module when responses differ from what it expects.

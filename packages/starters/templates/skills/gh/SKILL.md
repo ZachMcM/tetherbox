@@ -12,7 +12,7 @@ Use `gh` through bash for GitHub repositories, issues, pull requests, and CI che
 `gh` stores its credentials in the agent user's shared `HOME`.
 
 - Check auth with `gh auth status`.
-- If `gh` is missing, signed out, or needs more scopes, call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "gh" } }` and a one-sentence `reason`, then end your turn.
+- If `gh` is missing, signed out, or needs more scopes, call `request_setup` with `target: { kind: "integration", ref: { kind: "skill", id: "gh" } }` and a one-sentence `reason`, then end your turn.
 
 ## Common commands
 

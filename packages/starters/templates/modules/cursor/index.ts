@@ -92,7 +92,7 @@ async function cursorRequest(
   if (!(await ctx.hasSecret(SECRET_KEY))) {
     return {
       kind: "text",
-      text: `Missing ${SECRET_KEY}. Call show_setup_link for module/cursor.`,
+      text: `Missing ${SECRET_KEY}. Call request_setup for module/cursor.`,
     };
   }
 
