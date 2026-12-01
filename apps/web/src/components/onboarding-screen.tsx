@@ -220,7 +220,7 @@ export function OnboardingScreen() {
                 </div>
               )}
               renderFooter={(actions) => (
-                <CardFooter className="-mx-4 justify-end gap-2">{actions}</CardFooter>
+                <CardFooter className="-mx-4 flex-wrap justify-end gap-2">{actions}</CardFooter>
               )}
               onSaved={(savedProfileId) => {
                 setCachedOnboarding({ step: "profile", profileId: savedProfileId });

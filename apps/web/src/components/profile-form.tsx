@@ -63,8 +63,8 @@ export function ProfileForm({
 
   const submitLabel =
     editing === undefined
-      ? { idle: "Create and add integrations", pending: "Creating…" }
-      : { idle: "Save and add integrations", pending: "Saving…" };
+      ? { idle: "Create profile", pending: "Creating…" }
+      : { idle: "Save changes", pending: "Saving…" };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
@@ -77,7 +77,7 @@ export function ProfileForm({
         title,
         description:
           editing === undefined
-            ? "Creates a git-backed profile directory. You add MCP servers, CLIs, modules, and skills next."
+            ? "Choose an ID and display name for your profile."
             : "Change how this profile looks. Its ID is fixed once the profile exists.",
       })}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
