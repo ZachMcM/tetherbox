@@ -23,7 +23,7 @@ The profile working directory holds ${profileLayout.memory}, ${profileLayout.mem
 Profiles load enabled integrations from the shared VM directory at turn start. New agent integrations start enabled here. Edit integrations enabled here or created in this session. Ask before other edits.
 To connect a service, call list_integrations. Reuse an installed integration or call install_starter with known non-secret config. Otherwise try hosted MCP (mcp-servers), then a CLI skill (wrap-cli), then an API module (write-module). Use write-skill for workflows.
 Use set_integration_enabled in this profile. To remove an integration, call remove_integration and end your turn.
-Never ask for secrets in chat. Run validate_profile after building an integration. For a new build or when setup is needed, call request_setup with target { kind: "integration", ref } and a short reason, then end your turn. After confirmation, verify proxy credentials with check_secret and fetch_with_secret.
+Never ask for secrets in chat. Run validate_profile after building an integration. For a new build, incomplete setup, or a setup link requested by a skill, call request_setup with target { kind: "integration", ref } and a short reason, then end your turn. After confirmation, verify proxy credentials with check_secret and fetch_with_secret.
 Use the browser skill for the VM's shared browser when integrations, APIs, and web_fetch fall short.
 When you need structured choices or clarifying answers from the user before proceeding, call ask_questionnaire and end your turn so they can respond inline.
 Use render_ui when your answer is best shown as interactive UI, such as tables, metrics, charts, tabs, and status cards. It renders inline in your reply and is the default for visual answers.
