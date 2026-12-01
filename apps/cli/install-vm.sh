@@ -67,8 +67,8 @@ if [ "${ID:-}" = ubuntu ] && [ "$browser" = /usr/bin/chromium-browser ] &&
   dpkg-query -W chromium-browser >/dev/null 2>&1; then
   fail 'The Ubuntu Chromium Snap requires a login session. Put a native Chromium binary under /usr/local/bin, /usr/bin, or /bin.'
 fi
-case "$browser" in
-  /snap/bin/*) fail 'Put a native Chromium binary on PATH to use it from the daemon.' ;;
+case "$(readlink -f "$browser")" in
+  /usr/bin/snap|/snap/*) fail 'Put a native Chromium binary on PATH to use it from the daemon.' ;;
 esac
 
 release="$base/releases/$version"
@@ -142,9 +142,9 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT
 
-activate() {
-  ln -s "$1" "$temp/current"
-  mv -Tf "$temp/current" "$base/current"
+point_release() {
+  ln -s "$2" "$temp/$1"
+  mv -Tf "$temp/$1" "$base/$1"
 }
 
 ready() {
@@ -153,14 +153,15 @@ ready() {
     sudo -u tetherbox-agent -- test -w /run/tetherbox/internal.sock
 }
 
-previous=$(readlink "$base/current" || true)
-if [ "$previous" != "$release" ] ||
+current=$(readlink "$base/current" || true)
+if [ "$current" != "$release" ] ||
   ! cmp -s "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service || ! ready; then
   install -m 0644 "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service
   systemctl daemon-reload
-  activate "$release"
+  systemctl stop tetherbox
+  point_release current "$release"
 
-  if systemctl restart tetherbox; then
+  if systemctl start tetherbox; then
     attempts=0
     until ready 2>/dev/null; do
       attempts=$((attempts + 1))
@@ -170,15 +171,16 @@ if [ "$previous" != "$release" ] ||
   fi
   if ! ready; then
     journalctl -u tetherbox -n 25 --no-pager >&2 || true
-    if [ -n "$previous" ] && [ "$previous" != "$release" ]; then
-      activate "$previous"
-      systemctl restart tetherbox || true
-    else
-      systemctl stop tetherbox || true
+    systemctl stop tetherbox
+    last_good=$(readlink "$base/last-good" || true)
+    if [ -n "$last_good" ] && [ "$last_good" != "$release" ]; then
+      point_release current "$last_good"
+      systemctl start tetherbox || true
     fi
     fail 'Tetherbox did not start. Check journalctl -u tetherbox and rerun the installer.'
   fi
 fi
+point_release last-good "$release"
 systemctl enable tetherbox
 
 if ! command -v tailscale >/dev/null; then

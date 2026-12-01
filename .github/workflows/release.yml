@@ -118,4 +118,12 @@ jobs:
           npm install --global npm@11
           tag=latest
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then tag=next; fi
-          npm publish cli/*.tgz --access public --tag "$tag"
+          if ! npm publish cli/*.tgz --access public --tag "$tag"; then
+            expected=$(node -e '
+              const { createHash } = require("node:crypto")
+              const { readFileSync } = require("node:fs")
+              console.log("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))
+            ' cli/*.tgz)
+            published=$(npm view "@tetherbox/cli@${GITHUB_REF_NAME#v}" dist.integrity --prefer-online)
+            test "$published" = "$expected"
+          fi
