@@ -86,13 +86,13 @@ export function CliAuthFlowPanel({
   installRunner,
   showStatusBadge = true,
 }: {
-  profileId: string | undefined;
+  profileId: string;
   entry: IntegrationCliStatusEntry;
   installRunner: CliInstallRunner;
   showStatusBadge?: boolean;
 }) {
   const auth = useCliAuthFlow(entry, profileId);
-  const canSignIn = entry.hasAuth && profileId !== undefined;
+  const canSignIn = entry.hasAuth;
   const { activeFlow, flow } = auth;
 
   const installJob = installRunner.jobs[entry.integrationId];

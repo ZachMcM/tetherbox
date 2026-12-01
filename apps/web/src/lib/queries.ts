@@ -42,13 +42,13 @@ export const startersQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.starters.$get()),
 });
 
-export function cliStatusQueryOptions(profileId: string | undefined) {
+export function cliStatusQueryOptions(profileId: string) {
   return queryOptions({
-    queryKey: [...queryKeys.cliStatus, profileId ?? null] as const,
+    queryKey: [...queryKeys.cliStatus, profileId] as const,
     queryFn: async () => {
       const result = await unwrapJson(
         await appClient.clis.status.$get({
-          query: profileId !== undefined ? { profileId } : {},
+          query: { profileId },
         }),
       );
 

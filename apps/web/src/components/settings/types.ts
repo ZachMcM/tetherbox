@@ -1,19 +1,21 @@
-export type SettingsTab =
-  | "general"
-  | "appearance"
-  | "providers"
-  | "tools"
-  | "profiles"
-  | "archived";
+import {
+  ArchiveIcon,
+  BoxIcon,
+  PaletteIcon,
+  SlidersHorizontalIcon,
+  SparklesIcon,
+  type LucideIcon,
+} from "lucide-react";
+
+export type SettingsTab = "general" | "appearance" | "providers" | "profiles" | "archived";
 
 export const SETTINGS_NAV = [
-  { tab: "general", label: "General" },
-  { tab: "appearance", label: "Appearance" },
-  { tab: "providers", label: "Models & Providers" },
-  { tab: "tools", label: "CLI tools" },
-  { tab: "profiles", label: "Profiles" },
-  { tab: "archived", label: "Archived chats" },
-] as const;
+  { tab: "general", label: "General", Icon: SlidersHorizontalIcon },
+  { tab: "appearance", label: "Appearance", Icon: PaletteIcon },
+  { tab: "providers", label: "Models & Providers", Icon: SparklesIcon },
+  { tab: "profiles", label: "Profiles", Icon: BoxIcon },
+  { tab: "archived", label: "Archived chats", Icon: ArchiveIcon },
+] as const satisfies readonly { tab: SettingsTab; label: string; Icon: LucideIcon }[];
 
 export function parseSettingsTab(value: unknown): SettingsTab | undefined {
   if (typeof value !== "string") {
@@ -21,4 +23,8 @@ export function parseSettingsTab(value: unknown): SettingsTab | undefined {
   }
 
   return SETTINGS_NAV.find((item) => item.tab === value)?.tab;
+}
+
+export function settingsTabLabel(tab: SettingsTab): string {
+  return SETTINGS_NAV.find((item) => item.tab === tab)?.label ?? tab;
 }

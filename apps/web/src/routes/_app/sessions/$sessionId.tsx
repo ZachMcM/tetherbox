@@ -14,20 +14,23 @@ import {
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import { ArtifactPanel } from "../../components/artifact-panel.tsx";
-import { resolveAvailableModel } from "../../components/model-picker.tsx";
-import type { ComposerEditorHandle } from "../../components/composer-editor.tsx";
-import { SessionComposer } from "../../components/session-composer.tsx";
-import { SessionTranscript, type UserMessageTarget } from "../../components/session-transcript.tsx";
-import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
-import { extractPanelArtifacts } from "../../lib/artifacts.ts";
-import { useLiveTurn } from "../../lib/live/turn-store.ts";
+import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
+import { resolveAvailableModel } from "../../../components/model-picker.tsx";
+import type { ComposerEditorHandle } from "../../../components/composer-editor.tsx";
+import { SessionComposer } from "../../../components/session-composer.tsx";
+import {
+  SessionTranscript,
+  type UserMessageTarget,
+} from "../../../components/session-transcript.tsx";
+import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../../lib/api.ts";
+import { extractPanelArtifacts } from "../../../lib/artifacts.ts";
+import { useLiveTurn } from "../../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
   profilesQueryOptions,
-} from "../../lib/queries.ts";
-import { buildDisplayItems, leafBefore } from "../../lib/transcript.ts";
+} from "../../../lib/queries.ts";
+import { buildDisplayItems, leafBefore } from "../../../lib/transcript.ts";
 
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
@@ -369,6 +372,6 @@ function SessionPage() {
   return <SessionView key={sessionId} sessionId={sessionId} />;
 }
 
-export const Route = createFileRoute("/sessions/$sessionId")({
+export const Route = createFileRoute("/_app/sessions/$sessionId")({
   component: SessionPage,
 });

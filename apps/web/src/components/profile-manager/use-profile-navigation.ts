@@ -1,22 +1,12 @@
 import { useNavigate } from "@tanstack/react-router";
 import type { ProfileId } from "@tetherbox/core/app";
-import {
-  HOME_VIEW,
-  manageSearch,
-  withoutProfileSearch,
-  type ManagerView,
-  type ProfileSearch,
-} from "./views.ts";
+import { HOME_VIEW, manageSearch, type ManagerView, type ProfileSearch } from "./views.ts";
 
 export function useProfileNavigation() {
   const navigate = useNavigate();
 
-  const show = (profileSearch: ProfileSearch, replace: boolean) =>
-    void navigate({
-      to: ".",
-      search: (prev) => ({ ...withoutProfileSearch(prev), settings: "profiles", ...profileSearch }),
-      replace,
-    });
+  const show = (search: ProfileSearch, replace: boolean) =>
+    void navigate({ to: "/settings/$tab", params: { tab: "profiles" }, search, replace });
 
   return {
     showProfiles: () => show({}, false),

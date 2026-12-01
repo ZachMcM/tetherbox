@@ -216,9 +216,9 @@ function IntegrationListRow({
           <IntegrationBadges integration={integration} />
         </span>
       }
+      status={integrationStatusBadge(integration, readiness, integrationConfig, installStatus)}
       control={
         <div className="flex items-center gap-2">
-          {integrationStatusBadge(integration, readiness, integrationConfig, installStatus)}
           {setupState.kind === "in-progress" && integrationHasSetup(integration) && (
             <Button type="button" variant="outline" size="xs" onClick={() => onOpen()}>
               Finish setup
@@ -267,13 +267,15 @@ function McpServerListRow({
       leading={<McpServerIcon starter={starter} />}
       title={starter?.name ?? entry.name}
       description={mcpServerDetail(entry.server)}
+      status={
+        connected ? (
+          <StatusBadge status="success">Connected</StatusBadge>
+        ) : loaded ? (
+          <StatusBadge status="attention">Not connected</StatusBadge>
+        ) : undefined
+      }
       control={
         <div className="flex items-center gap-2">
-          {connected ? (
-            <StatusBadge status="success">Connected</StatusBadge>
-          ) : (
-            loaded && <StatusBadge status="attention">Not connected</StatusBadge>
-          )}
           {connected ? (
             <Button
               type="button"

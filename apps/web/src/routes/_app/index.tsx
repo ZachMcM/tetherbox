@@ -26,20 +26,20 @@ import {
   AttachmentButton,
   AttachmentList,
   useComposerAttachments,
-} from "../components/composer-attachments.tsx";
-import { ComposerEditor } from "../components/composer-editor.tsx";
-import { DictationButton, useComposerDictation } from "../components/composer-dictation.tsx";
-import { ModelPicker, resolveAvailableModel } from "../components/model-picker.tsx";
-import { useProfileNavigation } from "../components/profile-manager/use-profile-navigation.ts";
-import { useOpenSettings } from "../components/settings/use-open-settings.ts";
-import { ProfileSelect } from "../components/profile-select.tsx";
-import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../lib/api.ts";
-import { usePreferences } from "../lib/preferences.ts";
+} from "../../components/composer-attachments.tsx";
+import { ComposerEditor } from "../../components/composer-editor.tsx";
+import { DictationButton, useComposerDictation } from "../../components/composer-dictation.tsx";
+import { ModelPicker, resolveAvailableModel } from "../../components/model-picker.tsx";
+import { useProfileNavigation } from "../../components/profile-manager/use-profile-navigation.ts";
+import { useOpenSettings } from "../../components/settings/use-open-settings.ts";
+import { ProfileSelect } from "../../components/profile-select.tsx";
+import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
+import { usePreferences } from "../../lib/preferences.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
   profilesQueryOptions,
-} from "../lib/queries.ts";
+} from "../../lib/queries.ts";
 
 interface HomeSearch {
   profile?: string;
@@ -258,7 +258,7 @@ function HomePage() {
   );
 }
 
-export const Route = createFileRoute("/")({
+export const Route = createFileRoute("/_app/")({
   validateSearch: (search: Record<string, unknown>): HomeSearch =>
     typeof search.profile === "string" && search.profile !== "" ? { profile: search.profile } : {},
   component: HomePage,

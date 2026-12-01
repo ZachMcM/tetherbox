@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { createContext, use, useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
-import { CogIcon, MessageSquarePlusIcon, PlusIcon, SunMoonIcon } from "lucide-react";
+import { MessageSquarePlusIcon, PlusIcon, SunMoonIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import {
   Command,
@@ -13,6 +14,7 @@ import {
   CommandList,
   CommandSeparator,
 } from "@tetherbox/ui/components/command";
+import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
 import { useProfileNavigation } from "./profile-manager/use-profile-navigation.ts";
 import { SETTINGS_NAV } from "./settings/types.ts";
 import { useOpenSettings } from "./settings/use-open-settings.ts";
@@ -20,7 +22,46 @@ import { useTheme } from "./theme-provider.tsx";
 
 const RECENT_LIMIT = 5;
 
-export function CommandPalette({
+const OpenCommandPaletteContext = createContext<() => void>(() => undefined);
+
+export function useOpenCommandPalette() {
+  return use(OpenCommandPaletteContext);
+}
+
+export function CommandPaletteProvider({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const profilesQuery = useQuery(profilesQueryOptions);
+  const sessionsQuery = useQuery(sessionsQueryOptions);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen((current) => !current);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  return (
+    <OpenCommandPaletteContext value={() => setOpen(true)}>
+      {children}
+      <CommandPalette
+        open={open}
+        onOpenChange={setOpen}
+        profiles={profilesQuery.data?.profiles ?? []}
+        sessions={(sessionsQuery.data?.sessions ?? []).filter(
+          (session) => session.archivedAt === null,
+        )}
+      />
+    </OpenCommandPaletteContext>
+  );
+}
+
+function CommandPalette({
   open,
   onOpenChange,
   profiles,
@@ -159,14 +200,14 @@ export function CommandPalette({
           <CommandSeparator />
 
           <CommandGroup heading="Settings">
-            {SETTINGS_NAV.map((item) => (
+            {SETTINGS_NAV.map(({ tab, label, Icon }) => (
               <CommandItem
-                key={item.tab}
-                value={`settings ${item.label}`}
-                onSelect={() => run(() => openSettings(item.tab))}
+                key={tab}
+                value={`settings ${label}`}
+                onSelect={() => run(() => openSettings(tab))}
               >
-                <CogIcon />
-                <span>{item.label}</span>
+                <Icon />
+                <span>{label}</span>
               </CommandItem>
             ))}
           </CommandGroup>

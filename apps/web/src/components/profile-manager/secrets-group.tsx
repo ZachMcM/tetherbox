@@ -21,6 +21,13 @@ import {
 } from "@tetherbox/ui/components/alert-dialog";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
@@ -285,7 +292,18 @@ export function SecretsGroup({
 
   let content =
     secrets.length === 0 ? (
-      <div className="px-4 py-4 text-xs text-muted-foreground">No secrets stored yet</div>
+      <Empty className="py-8">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <KeyRoundIcon />
+          </EmptyMedia>
+          <EmptyTitle>No secrets yet</EmptyTitle>
+          <EmptyDescription>
+            Add an API key or token. Agent runs use it through the secret proxy and never see the
+            value.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     ) : (
       <>
         {secrets.map((entry) => (

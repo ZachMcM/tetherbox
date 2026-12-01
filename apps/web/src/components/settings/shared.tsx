@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { ArrowLeftIcon, Trash2Icon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@tetherbox/ui/components/select";
 
 export function SectionHeader({
   title,
@@ -59,23 +67,29 @@ export function SettingRow({
   leading,
   title,
   description,
+  status,
   control,
 }: {
   leading?: ReactNode;
   title: ReactNode;
   description?: string | undefined;
+  status?: ReactNode;
   control: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5">
+    <div className="flex items-center gap-3 px-4 py-3.5">
       {leading}
-      <div className="min-w-0 flex-1 basis-48">
+      <div className="min-w-0 flex-1">
         <div className="text-sm font-medium">{title}</div>
         {description !== undefined && (
           <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>
         )}
+        {status !== undefined && <div className="mt-1.5 sm:hidden">{status}</div>}
       </div>
-      <div className="ml-auto shrink-0">{control}</div>
+      <div className="flex shrink-0 items-center gap-2">
+        {status !== undefined && <div className="max-sm:hidden">{status}</div>}
+        {control}
+      </div>
     </div>
   );
 }
@@ -101,5 +115,49 @@ export function RemoveRowButton({
     >
       <Trash2Icon />
     </Button>
+  );
+}
+
+export interface SettingOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+export function OptionSelect<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly SettingOption<T>[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <Select
+      items={options}
+      value={value}
+      onValueChange={(next) => {
+        const match = options.find((option) => option.value === next);
+
+        if (match !== undefined) {
+          onChange(match.value);
+        }
+      }}
+    >
+      <SelectTrigger aria-label={label} className="w-32 sm:w-40">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        <SelectGroup>
+          {options.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }

@@ -8,6 +8,13 @@ import {
 } from "@tetherbox/core/app";
 import { LinkIcon, PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
@@ -340,9 +347,17 @@ export function ConnectionsGroup({
         }
       >
         {customLogins.length === 0 && (
-          <div className="px-4 py-4 text-xs text-muted-foreground">
-            No custom OAuth2 connections
-          </div>
+          <Empty className="py-8">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <LinkIcon />
+              </EmptyMedia>
+              <EmptyTitle>No custom OAuth2 connections</EmptyTitle>
+              <EmptyDescription>
+                Sign in to a service that isn't an MCP server with your own OAuth app.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         )}
         {customLogins.map((entry) => (
           <SettingRow

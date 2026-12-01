@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -8,24 +9,17 @@ import {
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { Button } from "@tetherbox/ui/components/button";
-import { SidebarInset, SidebarProvider } from "@tetherbox/ui/components/sidebar";
+import { SidebarProvider, useSidebar } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { TooltipProvider } from "@tetherbox/ui/components/tooltip";
-import { AppSidebar } from "../components/app-sidebar.tsx";
+import { CommandPaletteProvider } from "../components/command-palette.tsx";
 import { LoginScreen } from "../components/login-screen.tsx";
-import { validateProfileSearch, type ProfileSearch } from "../components/profile-manager/views.ts";
-import { SettingsDialog } from "../components/settings/settings-dialog.tsx";
-import { parseSettingsTab, type SettingsTab } from "../components/settings/types.ts";
 import { useDaemonEvents } from "../lib/live/daemon-events.ts";
 import { appSettingsQueryOptions, authQueryOptions } from "../lib/queries.ts";
 import { useDefaultTimezone } from "../lib/timezone.ts";
 
 interface RootRouterContext {
   queryClient: QueryClient;
-}
-
-interface RootSearch extends ProfileSearch {
-  settings?: SettingsTab;
 }
 
 function RootErrorScreen({ error }: ErrorComponentProps) {
@@ -44,9 +38,18 @@ function RootErrorScreen({ error }: ErrorComponentProps) {
   );
 }
 
+function CloseMobileSidebarOnNavigate({ pathname }: { pathname: string }) {
+  const { setOpenMobile } = useSidebar();
+
+  useEffect(() => {
+    setOpenMobile(false);
+  }, [pathname, setOpenMobile]);
+
+  return null;
+}
+
 function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const settingsTab = Route.useSearch({ select: (search) => search.settings });
   const authQuery = useQuery(authQueryOptions);
   const authenticated = authQuery.data?.authenticated === true;
   const settingsQuery = useQuery({ ...appSettingsQueryOptions, enabled: authenticated });
@@ -82,12 +85,11 @@ function RootLayout() {
   return (
     <TooltipProvider>
       <SidebarProvider className="h-svh overflow-hidden">
-        <AppSidebar />
-        <SidebarInset className="min-h-0 overflow-hidden">
+        <CommandPaletteProvider>
+          <CloseMobileSidebarOnNavigate pathname={pathname} />
           <Outlet />
-        </SidebarInset>
+        </CommandPaletteProvider>
       </SidebarProvider>
-      <SettingsDialog activeTab={settingsTab} />
     </TooltipProvider>
   );
 }
@@ -112,14 +114,6 @@ export const Route = createRootRouteWithContext<RootRouterContext>()({
     if (settings.onboarding.step === "completed" && location.pathname === "/onboarding") {
       throw redirect({ to: "/" });
     }
-  },
-  validateSearch: (search: Record<string, unknown>): RootSearch => {
-    const settings = parseSettingsTab(search.settings);
-
-    return {
-      ...(settings !== undefined && { settings }),
-      ...(settings === "profiles" && validateProfileSearch(search)),
-    };
   },
   component: RootLayout,
   errorComponent: RootErrorScreen,

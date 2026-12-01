@@ -1,8 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { getRouteApi } from "@tanstack/react-router";
+import { BoxIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import {
   ResponsiveDialog,
   ResponsiveDialogContent,
@@ -19,10 +26,12 @@ import { useProfileNavigation } from "../profile-manager/use-profile-navigation.
 import { parseManageTarget } from "../profile-manager/views.ts";
 import { SectionHeader, SettingGroup } from "./shared.tsx";
 
+const settingsTabRoute = getRouteApi("/settings/$tab");
+
 export function ProfilesSection() {
   const profileNav = useProfileNavigation();
-  const target = useSearch({ strict: false, select: parseManageTarget });
-  const creating = useSearch({ strict: false, select: (search) => search.newProfile === true });
+  const target = settingsTabRoute.useSearch({ select: parseManageTarget });
+  const creating = settingsTabRoute.useSearch({ select: (search) => search.newProfile === true });
 
   return (
     <>
@@ -114,7 +123,19 @@ function ProfileList() {
       <div className="px-4 py-4 text-xs text-destructive">{profilesQuery.error.message}</div>
     );
   } else if (profiles.length === 0) {
-    content = <div className="px-4 py-4 text-xs text-muted-foreground">No profiles yet</div>;
+    content = (
+      <Empty className="py-8">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BoxIcon />
+          </EmptyMedia>
+          <EmptyTitle>No profiles yet</EmptyTitle>
+          <EmptyDescription>
+            Each profile keeps its own memory, integrations, and conversations.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    );
   }
 
   return (

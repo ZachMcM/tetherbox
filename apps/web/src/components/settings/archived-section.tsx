@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArchiveRestoreIcon, SearchIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, SearchIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
 import { profilesQueryOptions, sessionsQueryOptions } from "../../lib/queries.ts";
 import { useSetSessionArchived } from "../../lib/session-archive.ts";
@@ -41,7 +48,18 @@ export function ArchivedSection() {
       />
 
       {archived.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No archived conversations.</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <ArchiveIcon />
+            </EmptyMedia>
+            <EmptyTitle>No archived chats</EmptyTitle>
+            <EmptyDescription>
+              Archive a conversation from the sidebar to hide it. It shows up here so you can bring
+              it back.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
         <div className="space-y-3">
           <InputGroup>
@@ -57,7 +75,15 @@ export function ArchivedSection() {
           </InputGroup>
 
           {matches.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No archived chats match this search.</p>
+            <Empty className="border">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <SearchIcon />
+                </EmptyMedia>
+                <EmptyTitle>No matches</EmptyTitle>
+                <EmptyDescription>No archived chats match this search.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {matches.map(({ session, archivedAt }) => {

@@ -1,13 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { initialOnboardingState } from "@tetherbox/core/app";
-import { EyeIcon, LayersIcon, LogOutIcon, Minimize2Icon, RotateCcwIcon } from "lucide-react";
+import { LogOutIcon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
-import { Tabs, TabsList, TabsTrigger } from "@tetherbox/ui/components/tabs";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
-import { ToggleGroup, ToggleGroupItem } from "@tetherbox/ui/components/toggle-group";
-import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
+import { appClient, logout, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
   usePreferences,
   type SendShortcut,
@@ -15,32 +13,28 @@ import {
 } from "../../lib/preferences.ts";
 import { appSettingsQueryOptions } from "../../lib/queries.ts";
 import { browserTimezone, useUpdateTimezone } from "../../lib/timezone.ts";
-import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
+import { OptionSelect, SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
 const VERBOSITY_OPTIONS = [
   {
     value: "compact",
     label: "Compact",
     description: "Hide thinking blocks and keep tool traces collapsed.",
-    Icon: Minimize2Icon,
   },
   {
     value: "standard",
     label: "Standard",
     description: "Show thinking and tool traces collapsed by default.",
-    Icon: LayersIcon,
   },
   {
     value: "verbose",
     label: "Verbose",
     description: "Expand thinking and tool output automatically.",
-    Icon: EyeIcon,
   },
 ] as const satisfies readonly {
   value: TranscriptVerbosity;
   label: string;
   description: string;
-  Icon: typeof EyeIcon;
 }[];
 
 const SHORTCUT_OPTIONS = [
@@ -58,8 +52,8 @@ function TimezoneSelect() {
   return (
     <div className="space-y-1">
       <NativeSelect
-        size="sm"
         aria-label="Timezone"
+        className="w-36 sm:w-64"
         value={timezone}
         disabled={updateTimezone.isPending}
         onChange={(event) => updateTimezone.mutate(event.target.value)}
@@ -75,16 +69,19 @@ function TimezoneSelect() {
   );
 }
 
-export function GeneralSection({
-  onLogout,
-  loggingOut,
-}: {
-  onLogout: () => void;
-  loggingOut: boolean;
-}) {
+export function GeneralSection() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { preferences, updatePreferences } = usePreferences();
+
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      queryClient.clear();
+      void queryClient.invalidateQueries({ queryKey: queryKeys.auth });
+      void navigate({ to: "/" });
+    },
+  });
 
   const rerunOnboardingMutation = useMutation({
     mutationFn: async () =>
@@ -106,7 +103,7 @@ export function GeneralSection({
     <div className="space-y-6">
       <SectionHeader
         title="General"
-        description="Configure your timezone, transcript verbosity, composer shortcuts, guided setup, and browser session."
+        description="Configure your timezone, conversations, guided setup, and browser session."
       />
 
       <SettingGroup title="Time">
@@ -117,58 +114,29 @@ export function GeneralSection({
         />
       </SettingGroup>
 
-      <section className="space-y-2.5">
-        <h3 className="text-sm font-medium">Transcript verbosity</h3>
-        <ToggleGroup
-          variant="outline"
-          spacing={2}
-          value={[preferences.verbosity]}
-          onValueChange={(values) => {
-            const next = VERBOSITY_OPTIONS.find((option) => option.value === values[0]);
-
-            if (next !== undefined) {
-              updatePreferences({ verbosity: next.value });
-            }
-          }}
-        >
-          {VERBOSITY_OPTIONS.map(({ value, label, Icon }) => (
-            <ToggleGroupItem
-              key={value}
-              value={value}
-              aria-label={label}
-              className="h-18 min-w-22 flex-col gap-1.5 rounded-xl px-3"
-            >
-              <Icon className="size-5" />
-              <span className="text-xs font-normal text-muted-foreground">{label}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <p className="text-xs text-muted-foreground">{activeVerbosity.description}</p>
-      </section>
-
-      <SettingGroup title="Input box">
+      <SettingGroup title="Conversations">
+        <SettingRow
+          title="Transcript verbosity"
+          description={activeVerbosity.description}
+          control={
+            <OptionSelect
+              label="Transcript verbosity"
+              value={preferences.verbosity}
+              options={VERBOSITY_OPTIONS}
+              onChange={(verbosity) => updatePreferences({ verbosity })}
+            />
+          }
+        />
         <SettingRow
           title="Send message"
           description="Choose which key sends a message in the chat composer."
           control={
-            <Tabs
+            <OptionSelect
+              label="Send message shortcut"
               value={preferences.sendShortcut}
-              onValueChange={(value) => {
-                const next = SHORTCUT_OPTIONS.find((option) => option.value === value);
-
-                if (next !== undefined) {
-                  updatePreferences({ sendShortcut: next.value });
-                }
-              }}
-            >
-              <TabsList>
-                {SHORTCUT_OPTIONS.map((option) => (
-                  <TabsTrigger key={option.value} value={option.value} className="px-2.5 text-xs">
-                    {option.label}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </Tabs>
+              options={SHORTCUT_OPTIONS}
+              onChange={(sendShortcut) => updatePreferences({ sendShortcut })}
+            />
           }
         />
       </SettingGroup>
@@ -202,8 +170,8 @@ export function GeneralSection({
             <Button
               variant="destructive-outline"
               size="sm"
-              onClick={onLogout}
-              disabled={loggingOut}
+              onClick={() => logoutMutation.mutate()}
+              disabled={logoutMutation.isPending}
             >
               <LogOutIcon className="size-3.5" />
               <span>Sign out</span>

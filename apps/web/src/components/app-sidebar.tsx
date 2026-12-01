@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
@@ -34,8 +33,7 @@ import { EMPTY_SESSION_FILTER, usePreferences, type SessionFilter } from "../lib
 import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
-import { CommandPalette } from "./command-palette.tsx";
-import { useOpenSettings } from "./settings/use-open-settings.ts";
+import { useOpenCommandPalette } from "./command-palette.tsx";
 import {
   SessionFilterPopover,
   STATUS_FILTER_LABELS,
@@ -203,23 +201,9 @@ export function AppSidebar() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { preferences, updatePreferences } = usePreferences();
-  const [paletteOpen, setPaletteOpen] = useState(false);
-
+  const openCommandPalette = useOpenCommandPalette();
   const profilesQuery = useQuery(profilesQueryOptions);
   const sessionsQuery = useQuery(sessionsQueryOptions);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPaletteOpen((open) => !open);
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   const setArchived = useSetSessionArchived();
   const archiveSession = (session: SessionRecord) => {
@@ -234,8 +218,6 @@ export function AppSidebar() {
       },
     );
   };
-
-  const openSettings = useOpenSettings();
 
   const profiles = profilesQuery.data?.profiles ?? [];
   const sessions = (sessionsQuery.data?.sessions ?? []).filter(
@@ -257,86 +239,80 @@ export function AppSidebar() {
   const dayGroups = groupSessionsByDay(visibleSessions, now);
 
   return (
-    <>
-      <Sidebar>
-        <SidebarHeader className="gap-2 px-3 pt-3">
-          <div className="flex h-8 items-center justify-between pl-1.5">
-            <span className="font-heading text-base font-semibold tracking-tight">Tetherbox</span>
-            <div className="flex items-center gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="Search"
-                className="text-sidebar-foreground/75"
-                onClick={() => setPaletteOpen(true)}
-              >
-                <SearchIcon />
-              </Button>
-              <SessionFilterPopover
-                profiles={profiles}
-                sessions={sessions}
-                filter={filter}
-                visibleCount={visibleSessions.length}
-                onChange={setFilter}
-              />
-            </div>
+    <Sidebar>
+      <SidebarHeader className="gap-2 px-3 pt-3">
+        <div className="flex h-8 items-center justify-between pl-1.5">
+          <span className="font-heading text-base font-semibold tracking-tight">Tetherbox</span>
+          <div className="flex items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Search"
+              className="text-sidebar-foreground/75"
+              onClick={openCommandPalette}
+            >
+              <SearchIcon />
+            </Button>
+            <SessionFilterPopover
+              profiles={profiles}
+              sessions={sessions}
+              filter={filter}
+              visibleCount={visibleSessions.length}
+              onChange={setFilter}
+            />
           </div>
-          <Button
-            className="w-full justify-start"
-            onClick={() => void navigate({ to: "/" })}
-            disabled={profiles.length === 0}
-          >
-            <PlusIcon data-icon="inline-start" />
-            <span>New conversation</span>
-          </Button>
-          <ActiveFilterChips filter={filter} profiles={profiles} onChange={setFilter} />
-        </SidebarHeader>
+        </div>
+        <Button
+          className="w-full justify-start"
+          onClick={() => void navigate({ to: "/" })}
+          disabled={profiles.length === 0}
+        >
+          <PlusIcon data-icon="inline-start" />
+          <span>New conversation</span>
+        </Button>
+        <ActiveFilterChips filter={filter} profiles={profiles} onChange={setFilter} />
+      </SidebarHeader>
 
-        <SidebarContent>
-          {sessions.length > 0 && dayGroups.length === 0 && (
-            <div className="px-4 py-2 text-xs text-muted-foreground">
-              No conversations match these filters.
-            </div>
-          )}
-          {dayGroups.map((group) => (
-            <SidebarGroup key={group.label} className="py-1">
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.sessions.map((session) => (
-                    <SessionRow
-                      key={session.id}
-                      session={session}
-                      profile={profileById.get(session.profileId)}
-                      isActive={pathname === `/sessions/${session.id}`}
-                      onArchive={() => archiveSession(session)}
-                    />
-                  ))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
-        </SidebarContent>
+      <SidebarContent>
+        {sessions.length > 0 && dayGroups.length === 0 && (
+          <div className="px-4 py-2 text-xs text-muted-foreground">
+            No conversations match these filters.
+          </div>
+        )}
+        {dayGroups.map((group) => (
+          <SidebarGroup key={group.label} className="py-1">
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.sessions.map((session) => (
+                  <SessionRow
+                    key={session.id}
+                    session={session}
+                    profile={profileById.get(session.profileId)}
+                    isActive={pathname === `/sessions/${session.id}`}
+                    onArchive={() => archiveSession(session)}
+                  />
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
 
-        <SidebarFooter>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => openSettings("general")}>
-                <CogIcon className="size-4" />
-                <span>Settings</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarFooter>
-        <SidebarRail />
-      </Sidebar>
-
-      <CommandPalette
-        open={paletteOpen}
-        onOpenChange={setPaletteOpen}
-        profiles={profiles}
-        sessions={sessions}
-      />
-    </>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              isActive={pathname.startsWith("/settings")}
+              onClick={() => void navigate({ to: "/settings" })}
+            >
+              <CogIcon className="size-4" />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+      <SidebarRail />
+    </Sidebar>
   );
 }

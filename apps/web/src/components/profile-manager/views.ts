@@ -131,14 +131,6 @@ export function validateProfileSearch(search: Record<string, unknown>): ProfileS
   return parseManageTarget(candidate) !== undefined ? candidate : {};
 }
 
-export function withoutProfileSearch<T extends ProfileSearch>(
-  search: T,
-): Omit<T, keyof ProfileSearch> {
-  const { manage: _manage, newProfile: _newProfile, ...rest } = search;
-
-  return rest;
-}
-
 export function manageSearch({ profileId, view }: ManageTarget): ProfileSearch {
   return { manage: [profileId, ...viewSegments(view)].join("/") };
 }
