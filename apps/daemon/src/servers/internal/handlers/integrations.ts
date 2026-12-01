@@ -1,5 +1,6 @@
 import {
   integrationKey,
+  MCP_STARTER_URL_KEY,
   mcpSecretKey,
   parseIntegrationConfig,
   starterRef,
@@ -121,12 +122,19 @@ export function createAgentIntegrationHandlers({
         starters: starters.map((starter) => {
           const description =
             starter.kind === "mcp" ? starter.server.description : starter.description;
+          const requiredConfigKeys =
+            starter.kind === "mcp"
+              ? starter.url.kind === "prompt"
+                ? [MCP_STARTER_URL_KEY]
+                : []
+              : starter.configFields.map((field) => field.key);
 
           return {
             id: starter.id,
             kind: starter.kind,
             name: starter.name,
             ...(description === undefined ? {} : { description }),
+            ...(requiredConfigKeys.length === 0 ? {} : { requiredConfigKeys }),
             installed: installedKeys.has(integrationKey(starterRef(starter))),
           };
         }),

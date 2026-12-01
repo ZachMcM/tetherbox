@@ -36,6 +36,7 @@ interface IntegrationList {
     name: string;
     description?: string;
     installed: boolean;
+    requiredConfigKeys?: string[];
   }[];
 }
 

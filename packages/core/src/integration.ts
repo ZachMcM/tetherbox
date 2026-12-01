@@ -278,14 +278,14 @@ export type IntegrationConfig = z.infer<typeof integrationConfigSchema>;
 export type IntegrationId = z.infer<typeof integrationIdSchema>;
 
 export const integrationRefSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: integrationKindSchema, id: integrationIdSchema }),
-  z.object({ kind: z.literal("mcp"), name: entryNameSchema }),
+  z.strictObject({ kind: integrationKindSchema, id: integrationIdSchema }),
+  z.strictObject({ kind: z.literal("mcp"), name: entryNameSchema }),
 ]);
 export type IntegrationRef = z.infer<typeof integrationRefSchema>;
 export type FileIntegrationRef = Exclude<IntegrationRef, { kind: "mcp" }>;
 
 export const REMOVE_INTEGRATION_TOOL_NAME = "remove_integration";
-export const removeIntegrationArgsSchema = z.object({
+export const removeIntegrationArgsSchema = z.strictObject({
   ref: integrationRefSchema,
   reason: z.string().min(1).max(500),
 });

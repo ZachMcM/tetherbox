@@ -35,16 +35,23 @@ import { fetchWebPage } from "./web-fetch.ts";
 const SLUG_PATTERN = "^[a-z0-9][a-z0-9-]{0,62}$";
 const SECRET_KEY_PATTERN = "^[A-Z][A-Z0-9_]{0,127}$";
 const MAX_PROXY_BODY_CHARS = 32 * 1024;
+const strictToolObject = { additionalProperties: false };
 
 const integrationRefParameter = Type.Union([
-  Type.Object({
-    kind: Type.Union([Type.Literal("skill"), Type.Literal("module")]),
-    id: Type.String({ pattern: SLUG_PATTERN }),
-  }),
-  Type.Object({
-    kind: Type.Literal("mcp"),
-    name: Type.String({ pattern: SLUG_PATTERN }),
-  }),
+  Type.Object(
+    {
+      kind: Type.Union([Type.Literal("skill"), Type.Literal("module")]),
+      id: Type.String({ pattern: SLUG_PATTERN }),
+    },
+    strictToolObject,
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("mcp"),
+      name: Type.String({ pattern: SLUG_PATTERN }),
+    },
+    strictToolObject,
+  ),
 ]);
 
 async function failure(response: Response, action: string): Promise<Error> {
@@ -168,8 +175,8 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "list_integrations",
     label: "List integrations",
     description:
-      "List installed integrations, their status in this profile, and the shipped starters.",
-    parameters: Type.Object({}, { additionalProperties: false }),
+      "List installed integrations, their status in this profile, and shipped starters with their required config keys. Integrations added by editing files appear on the next turn.",
+    parameters: Type.Object({}, strictToolObject),
     async execute(_id, params) {
       listIntegrationsArgsSchema.parse(params);
       const response = await client.rpc.integrations.$get();
@@ -191,7 +198,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
         starterId: Type.String({ pattern: SLUG_PATTERN }),
         config: Type.Optional(Type.Record(Type.String(), Type.String())),
       },
-      { additionalProperties: false },
+      strictToolObject,
     ),
     async execute(_id, params) {
       const input = installStarterArgsSchema.parse(params);
@@ -213,7 +220,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
         ref: integrationRefParameter,
         enabled: Type.Boolean(),
       },
-      { additionalProperties: false },
+      strictToolObject,
     ),
     async execute(_id, params) {
       const input = setIntegrationEnabledArgsSchema.parse(params);
@@ -233,19 +240,32 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "Show an inline card where the user can set up an integration or sign in to a website. Give a one-sentence reason and end your turn.",
     exposure: "model-only",
-    parameters: Type.Object({
-      reason: Type.String({ minLength: 1, maxLength: 500 }),
-      target: Type.Union([
-        Type.Object({
-          kind: Type.Literal("integration"),
-          ref: integrationRefParameter,
-        }),
-        Type.Object({
-          kind: Type.Literal("browser-login"),
-          url: Type.String({ format: "uri", maxLength: 2048, pattern: "^[Hh][Tt][Tt][Pp][Ss]?:" }),
-        }),
-      ]),
-    }),
+    parameters: Type.Object(
+      {
+        reason: Type.String({ minLength: 1, maxLength: 500 }),
+        target: Type.Union([
+          Type.Object(
+            {
+              kind: Type.Literal("integration"),
+              ref: integrationRefParameter,
+            },
+            strictToolObject,
+          ),
+          Type.Object(
+            {
+              kind: Type.Literal("browser-login"),
+              url: Type.String({
+                format: "uri",
+                maxLength: 2048,
+                pattern: "^[Hh][Tt][Tt][Pp][Ss]?:",
+              }),
+            },
+            strictToolObject,
+          ),
+        ]),
+      },
+      strictToolObject,
+    ),
     async execute(_id, params) {
       requestSetupArgsSchema.parse(params);
 
@@ -258,10 +278,13 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "Ask the user to confirm removing an integration from every profile. End your turn after showing the confirmation.",
     exposure: "model-only",
-    parameters: Type.Object({
-      ref: integrationRefParameter,
-      reason: Type.String({ minLength: 1, maxLength: 500 }),
-    }),
+    parameters: Type.Object(
+      {
+        ref: integrationRefParameter,
+        reason: Type.String({ minLength: 1, maxLength: 500 }),
+      },
+      strictToolObject,
+    ),
     async execute(_id, params) {
       removeIntegrationArgsSchema.parse(params);
 
