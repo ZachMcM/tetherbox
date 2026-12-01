@@ -217,10 +217,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
           setOpenArtifactId((current) => (current === artifactId ? null : artifactId))
         }
         canEditMessages={canEditMessages}
+        canSubmitCardReply={activeModel !== null}
         busy={sendMutation.isPending || rewindMutation.isPending}
         onCardSubmit={async (message) => {
           if (activeModel === null) {
-            return;
+            throw new Error("Select a model before replying.");
           }
 
           await sendMutation.mutateAsync({ text: message, model: activeModel });

@@ -66,7 +66,8 @@ function RequestCard({
 
 function useIntegrationCardTarget(ref: IntegrationRef) {
   const query = useQuery(integrationsQueryOptions);
-  const starters = useQuery(startersQueryOptions).data?.starters ?? [];
+  const startersQuery = useQuery(startersQueryOptions);
+  const starters = startersQuery.data?.starters ?? [];
   const entry = findInstalled(query.data?.integrations ?? [], ref);
   const { kind, id } = integrationParams(ref);
   const starter = starters.find((item) => item.kind === kind && item.id === id);
@@ -78,7 +79,9 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
           starters.filter((item) => item.kind === "mcp"),
         );
 
-  return { query, entry, displayName, name: displayName ?? id };
+  const loadingName = query.isPending || (kind === "mcp" && startersQuery.isPending);
+
+  return { query, entry, loadingName, name: displayName ?? id };
 }
 
 function InstalledSetupCard({
@@ -246,32 +249,37 @@ export function RemoveIntegrationCard({
   args: RemoveIntegrationArgs;
   reply: ChatCardState;
 }) {
-  const { query, entry, displayName, name } = useIntegrationCardTarget(ref);
+  const { entry, loadingName, name } = useIntegrationCardTarget(ref);
   const removal = useRemoveIntegration(ref);
-  const [resolution, setResolution] = useState<string>();
+  const [removedMessage, setRemovedMessage] = useState<string>();
   const { nextUserMessage } = reply;
 
-  if (resolution !== undefined || nextUserMessage !== undefined) {
-    const removed =
+  if (removedMessage !== undefined || nextUserMessage !== undefined) {
+    const reportedRemoval =
       nextUserMessage === `Removed ${name}.` ||
-      (displayName === undefined && /^Removed .+\.$/s.test(nextUserMessage ?? ""));
-    const summary = resolution ?? (removed ? nextUserMessage : `Kept ${name}.`);
+      (entry === undefined && /^Removed .+\.$/s.test(nextUserMessage ?? ""));
 
     return (
       <Item variant="outline">
         <ItemContent>
-          <ItemDescription>{summary}</ItemDescription>
+          {loadingName && removedMessage === undefined ? (
+            <Spinner />
+          ) : (
+            <ItemDescription>
+              {removedMessage ?? (reportedRemoval ? nextUserMessage : `Kept ${name}.`)}
+            </ItemDescription>
+          )}
         </ItemContent>
       </Item>
     );
   }
 
-  const disabled = reply.disabled || query.isPending || removal.isPending;
+  const disabled = reply.disabled || loadingName || removal.isPending;
   const remove = async () => {
     await removal.mutateAsync();
     const message = `Removed ${name}.`;
 
-    setResolution(message);
+    setRemovedMessage(message);
     await reply.onSubmit(message);
   };
 
@@ -292,10 +300,7 @@ export function RemoveIntegrationCard({
             variant="ghost"
             disabled={disabled}
             onClick={() => {
-              void reply
-                .onSubmit(`Keep ${name}.`)
-                .then(() => setResolution(`Kept ${name}.`))
-                .catch(() => undefined);
+              void reply.onSubmit(`Keep ${name}.`).catch(() => undefined);
             }}
           >
             Keep

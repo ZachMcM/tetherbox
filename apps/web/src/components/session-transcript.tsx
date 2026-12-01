@@ -416,6 +416,7 @@ export function SessionTranscript({
   activeArtifactId,
   onToggleArtifact,
   canEditMessages,
+  canSubmitCardReply,
   busy,
   onCardSubmit,
   onUndoMessage,
@@ -426,6 +427,7 @@ export function SessionTranscript({
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
+  canSubmitCardReply: boolean;
   busy: boolean;
   onCardSubmit: ChatCardState["onSubmit"];
   onUndoMessage: (item: UserMessageTarget) => void;
@@ -540,7 +542,7 @@ export function SessionTranscript({
                   .slice(itemIndex + 1)
                   .find((candidate): candidate is UserDisplayItem => candidate.kind === "user")
                   ?.text,
-                disabled: busy || !canEditMessages,
+                disabled: busy || !canEditMessages || !canSubmitCardReply,
                 onSubmit: onCardSubmit,
               };
 
