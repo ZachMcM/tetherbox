@@ -31,7 +31,7 @@ import {
 } from "../../../profiles/integration-files.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
-import { installStarter, toIntegrationSummary } from "../../../profiles/starters.ts";
+import { toIntegrationSummary } from "../../../profiles/starters.ts";
 import { requireProfile } from "./require-profile.ts";
 
 function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef) {
@@ -92,19 +92,11 @@ export function createIntegrationHandlers({
       return response(await integrations.reload());
     },
     async install(starterId, { config }) {
-      const updated = await integrations.change(`Install ${starterId}`, async () => {
-        const outcome = await installStarter({ dir, starterId, config });
-
-        if (!outcome.ok) {
-          throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
-        }
-
-        profileIntegrations.enableEverywhere(integrationKey(outcome.ref));
-      });
+      const { loaded } = await integrations.installStarter(starterId, config);
 
       await cliInstalls.startIfMissing(starterId);
 
-      return response(updated);
+      return response(loaded);
     },
     async saveMcp(name, server) {
       const updated = await integrations.change(`Save MCP ${name}`, async () => {
@@ -112,7 +104,7 @@ export function createIntegrationHandlers({
 
         await writeMcpServer(dir, name, server);
         if (isNew) {
-          profileIntegrations.enableEverywhere(integrationKey({ kind: "mcp", name }));
+          profileIntegrations.setForAllProfiles(integrationKey({ kind: "mcp", name }));
         }
       });
 

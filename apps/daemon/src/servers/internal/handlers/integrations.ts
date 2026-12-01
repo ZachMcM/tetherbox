@@ -1,0 +1,146 @@
+import {
+  integrationKey,
+  mcpSecretKey,
+  parseIntegrationConfig,
+  type AgentIntegrationHandlers,
+  type Integration,
+  type EntryName,
+  type IntegrationRef,
+  type McpServer,
+} from "@tetherbox/core";
+import { getStarter, starters } from "@tetherbox/starters";
+import type { CliStatusProbe } from "../../../clis/status.ts";
+import type { OAuthStore } from "../../../credentials/oauth-store.ts";
+import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
+import { starterRef } from "../../../profiles/starters.ts";
+
+export function createAgentIntegrationHandlers({
+  integrations,
+  secrets,
+  oauth,
+  cliStatus,
+}: {
+  integrations: IntegrationRegistry;
+  secrets: SecretStore;
+  oauth: OAuthStore;
+  cliStatus: CliStatusProbe;
+}): AgentIntegrationHandlers {
+  async function setupChecks(loaded: LoadedIntegrations) {
+    const [secretEntries, logins] = await Promise.all([secrets.list(), oauth.list()]);
+    const storedSecrets = new Map(secretEntries.map(({ key, binding }) => [key, binding]));
+    const mcpLogins = new Set(
+      logins.flatMap((entry) => (entry.kind === "mcp" ? [entry.secretKey] : [])),
+    );
+
+    return {
+      async file(integration: Integration) {
+        if (!parseIntegrationConfig(integration, loaded.config[integration.id] ?? {}).ok) {
+          return true;
+        }
+
+        if (integration.secrets.some((secret) => !storedSecrets.has(secret.key))) {
+          return true;
+        }
+
+        if (integration.cli === undefined) {
+          return false;
+        }
+
+        const status = await cliStatus.inspect(integration.cli);
+
+        return status.kind !== "installed" || status.auth === "unauthenticated";
+      },
+      mcp(name: EntryName, server: McpServer) {
+        const key = mcpSecretKey(name);
+
+        if (server.auth.kind === "api-key") {
+          const binding = storedSecrets.get(key);
+
+          return (
+            binding?.kind !== "proxy" || !binding.domains.includes(new URL(server.url).hostname)
+          );
+        }
+
+        return !mcpLogins.has(key);
+      },
+    };
+  }
+
+  async function setupStatus(loaded: LoadedIntegrations, ref: IntegrationRef) {
+    const checks = await setupChecks(loaded);
+
+    if (ref.kind === "mcp") {
+      const server = loaded.mcpServers.get(ref.name);
+
+      return { ref, needsSetup: server === undefined || checks.mcp(ref.name, server) };
+    }
+
+    const integration = loaded.integrations.find(
+      (entry) => entry.kind === ref.kind && entry.id === ref.id,
+    );
+
+    return { ref, needsSetup: integration === undefined || (await checks.file(integration)) };
+  }
+
+  return {
+    async list({ profileId }) {
+      const loaded = await integrations.reload();
+      const enabled = new Set(integrations.enabledRefs(profileId).map(integrationKey));
+      const checks = await setupChecks(loaded);
+      const installed = await Promise.all([
+        ...loaded.integrations.map(async (integration) => {
+          const { kind, id, name, description } = integration;
+          const ref = { kind, id };
+
+          return {
+            ref,
+            name,
+            ...(description === undefined ? {} : { description }),
+            enabled: enabled.has(integrationKey(ref)),
+            needsSetup: await checks.file(integration),
+          };
+        }),
+        ...Array.from(loaded.mcpServers, ([id, server]) => {
+          const ref = { kind: "mcp" as const, name: id };
+          const starter = getStarter(id);
+
+          return {
+            ref,
+            name: starter?.kind === "mcp" ? starter.name : id,
+            ...(server.description === undefined ? {} : { description: server.description }),
+            enabled: enabled.has(integrationKey(ref)),
+            needsSetup: checks.mcp(id, server),
+          };
+        }),
+      ]);
+      const installedKeys = new Set(installed.map(({ ref }) => integrationKey(ref)));
+
+      return {
+        installed,
+        starters: starters.map((starter) => {
+          const description =
+            starter.kind === "mcp" ? starter.server.description : starter.description;
+
+          return {
+            id: starter.id,
+            kind: starter.kind,
+            name: starter.name,
+            ...(description === undefined ? {} : { description }),
+            installed: installedKeys.has(integrationKey(starterRef(starter))),
+          };
+        }),
+      };
+    },
+    async install({ profileId }, { starterId, config }) {
+      const { loaded, ref } = await integrations.installStarter(starterId, config, profileId);
+
+      return setupStatus(loaded, ref);
+    },
+    async setEnabled({ profileId }, { ref, enabled }) {
+      const loaded = await integrations.setEnabled(ref, profileId, enabled);
+
+      return setupStatus(loaded, ref);
+    },
+  };
+}

@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { RpcError } from "../../errors.ts";
 import { bearerToken, RUN_TOKEN_HEADER } from "../../headers.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
+import { createAgentIntegrationRoutes, type AgentIntegrationHandlers } from "./integrations.ts";
 import { createPollJobRoutes, type PollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationRoutes, type ProfileValidationHandlers } from "./profile.ts";
 import { createProxyRoutes, type ProxyHandlers } from "./proxy.ts";
@@ -9,7 +10,13 @@ import { createReminderRoutes, type ReminderHandlers } from "./reminders.ts";
 import { createSecretCheckRoutes, type SecretCheckHandlers } from "./secrets.ts";
 
 export type { RunContext };
+export {
+  installStarterArgsSchema,
+  listIntegrationsArgsSchema,
+  setIntegrationEnabledArgsSchema,
+} from "./integrations.ts";
 export type {
+  AgentIntegrationHandlers,
   PollJobHandlers,
   ProfileValidationHandlers,
   ProxyHandlers,
@@ -21,6 +28,7 @@ export interface InternalApiHandlers {
   resolveRun(runToken: string): RunContext | undefined;
   secrets: SecretCheckHandlers;
   profile: ProfileValidationHandlers;
+  integrations: AgentIntegrationHandlers;
   pollJobs: PollJobHandlers;
   reminders: ReminderHandlers;
   proxy: ProxyHandlers;
@@ -80,6 +88,7 @@ export function createInternalApi(handlers: InternalApiHandlers) {
     })
     .route("/", createSecretCheckRoutes(handlers.secrets))
     .route("/", createProfileValidationRoutes(handlers.profile))
+    .route("/", createAgentIntegrationRoutes(handlers.integrations))
     .route("/", createPollJobRoutes(handlers.pollJobs))
     .route("/", createReminderRoutes(handlers.reminders))
     .route("/", createProxyRoutes(handlers.proxy));

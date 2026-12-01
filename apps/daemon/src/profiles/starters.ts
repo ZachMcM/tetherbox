@@ -18,6 +18,7 @@ import {
 import { getStarter, starters, templatesDir } from "@tetherbox/starters";
 import { jsonFileContent, pathExists, writeFileAtomically } from "../file-store.ts";
 import {
+  describeConfigErrors,
   managedSubdir,
   readIntegrationConfig,
   writeIntegrationConfig,
@@ -25,10 +26,6 @@ import {
 } from "./integration-files.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
-
-type InstallStarterOutcome =
-  | { readonly ok: true; readonly ref: IntegrationRef }
-  | { readonly ok: false; readonly errors: Record<string, string> };
 
 async function isCopied(path: string): Promise<boolean> {
   if (SKIPPED_NAMES.has(basename(path))) {
@@ -74,17 +71,21 @@ export function requireStarter(starterId: string): Starter {
   return starter;
 }
 
+export function starterRef(starter: Starter): IntegrationRef {
+  return starter.kind === "mcp"
+    ? { kind: "mcp", name: starter.id }
+    : { kind: starter.kind, id: starter.id };
+}
+
 export async function installStarter({
   dir,
-  starterId,
+  starter,
   config,
 }: {
   dir: string;
-  starterId: string;
+  starter: Starter;
   config: Readonly<Record<string, string>>;
-}): Promise<InstallStarterOutcome> {
-  const starter = requireStarter(starterId);
-
+}): Promise<void> {
   return starter.kind === "mcp"
     ? addMcpServer(dir, starter, config)
     : addIntegration(dir, starter, config);
@@ -94,7 +95,7 @@ async function addMcpServer(
   dir: string,
   starter: McpStarter,
   config: Readonly<Record<string, string>>,
-): Promise<InstallStarterOutcome> {
+): Promise<void> {
   if (await pathExists(join(dir, mcpServerPath(starter.id)))) {
     throw new RpcError(409, `the VM already has an MCP server named "${starter.id}"`);
   }
@@ -102,19 +103,17 @@ async function addMcpServer(
   const resolved = resolveMcpStarterServer(starter, config);
 
   if (!resolved.ok) {
-    return { ok: false, errors: resolved.errors };
+    throw new RpcError(400, describeConfigErrors(starter.id, resolved.errors));
   }
 
   await writeMcpServer(dir, starter.id, resolved.server);
-
-  return { ok: true, ref: { kind: "mcp", name: starter.id } };
 }
 
 async function addIntegration(
   dir: string,
   starter: Integration,
   config: Readonly<Record<string, string>>,
-): Promise<InstallStarterOutcome> {
+): Promise<void> {
   const destination = join(dir, integrationPath(starter));
 
   if (await pathExists(destination)) {
@@ -128,7 +127,7 @@ async function addIntegration(
   });
 
   if (!parsed.ok) {
-    return { ok: false, errors: parsed.errors };
+    throw new RpcError(400, describeConfigErrors(starter.id, parsed.errors));
   }
 
   const parent = await managedSubdir(dir, integrationKindDirs[starter.kind]);
@@ -158,6 +157,4 @@ async function addIntegration(
       throw error;
     }
   }
-
-  return { ok: true, ref: { kind: starter.kind, id: starter.id } };
 }

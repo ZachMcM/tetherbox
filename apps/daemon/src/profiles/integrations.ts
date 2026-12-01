@@ -23,6 +23,7 @@ import { createKeyedLock, pathExists } from "../file-store.ts";
 import { initRepo, commitAll } from "./git-repo.ts";
 import { describe, loadEntries, loadIntegrationDirs } from "./registry.ts";
 import { readIntegrationConfig, readIntegrationJson } from "./integration-files.ts";
+import { installStarter, requireStarter, starterRef } from "./starters.ts";
 
 export interface LoadedIntegrations {
   integrations: Integration[];
@@ -199,6 +200,7 @@ export class IntegrationRegistry {
   change(
     message: string,
     write: (loaded: LoadedIntegrations) => Promise<void>,
+    { allowEmpty = false } = {},
   ): Promise<LoadedIntegrations> {
     return this.#lock.withLock(this.dir, async () => {
       const loaded = await this.#reload();
@@ -206,7 +208,7 @@ export class IntegrationRegistry {
       await write(loaded);
       const updated = await this.#reload();
 
-      await commitAll(this.dir, message, this.#runner);
+      await commitAll(this.dir, message, this.#runner, { allowEmpty });
 
       return updated;
     });
@@ -218,22 +220,40 @@ export class IntegrationRegistry {
     return refs(this.#loaded).filter((ref) => enabled.has(integrationKey(ref)));
   }
 
+  async installStarter(
+    starterId: string,
+    config: Readonly<Record<string, string>>,
+    onlyProfile?: ProfileId,
+  ): Promise<{ loaded: LoadedIntegrations; ref: IntegrationRef }> {
+    const starter = requireStarter(starterId);
+    const ref = starterRef(starter);
+    const loaded = await this.change(`Install ${starterId}`, async () => {
+      await installStarter({ dir: this.dir, starter, config });
+      this.#table.setForAllProfiles(integrationKey(ref), onlyProfile);
+    });
+
+    return { loaded, ref };
+  }
+
   setEnabled(
     ref: IntegrationRef,
     profile: ProfileId,
     enabled: boolean,
   ): Promise<LoadedIntegrations> {
-    return this.#lock.withLock(this.dir, async () => {
-      const loaded = await this.#reload();
-      const key = integrationKey(ref);
+    const action = enabled ? "Enable" : "Disable";
 
-      if (!refs(loaded).some((entry) => integrationKey(entry) === key)) {
-        throw new RpcError(404, `No integration ${key}`);
-      }
+    return this.change(
+      `${action} ${integrationKey(ref)} in ${profile}`,
+      async (loaded) => {
+        const key = integrationKey(ref);
 
-      this.#table.set(profile, key, enabled);
+        if (!refs(loaded).some((entry) => integrationKey(entry) === key)) {
+          throw new RpcError(404, `No integration ${key}`);
+        }
 
-      return loaded;
-    });
+        this.#table.set(profile, key, enabled);
+      },
+      { allowEmpty: true },
+    );
   }
 }

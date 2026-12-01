@@ -88,6 +88,10 @@ export class CliStatusProbe {
     this.#clis = clis;
   }
 
+  inspect(cli: IntegrationCli): Promise<IntegrationCliStatus> {
+    return inspectCli(this.#runner, cli);
+  }
+
   async list(): Promise<Omit<IntegrationCliStatusEntry, "installJob">[]> {
     return Promise.all(
       this.#clis.all().map(async (integration) => ({
@@ -100,7 +104,7 @@ export class CliStatusProbe {
           : {}),
         hasAuth: integration.cli.auth !== undefined,
         installed: this.#clis.isInstalled(integration.id),
-        status: await inspectCli(this.#runner, integration.cli),
+        status: await this.inspect(integration.cli),
       })),
     );
   }

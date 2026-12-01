@@ -139,6 +139,7 @@ export async function serveDaemon(
   const internal = await startInternalServer({
     socketPath: config.socketPath,
     integrations,
+    cliStatus,
     registry,
     secrets,
     llmOAuth,

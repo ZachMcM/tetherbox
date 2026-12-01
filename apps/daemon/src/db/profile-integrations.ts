@@ -56,14 +56,15 @@ export class ProfileIntegrationTable {
     return new Set(rows.map((row) => integrationKey(keyRow.parse(row))));
   }
 
-  enableEverywhere(key: IntegrationKey): void {
+  setForAllProfiles(key: IntegrationKey, onlyProfile?: ProfileId): void {
     this.#db
       .prepare(
         `INSERT INTO profile_integrations (profile_id, integration_key, enabled)
-       SELECT profile_id, ?, 1 FROM profiles WHERE true
-       ON CONFLICT (profile_id, integration_key) DO UPDATE SET enabled = 1`,
+       SELECT profile_id, ?, CASE WHEN ? IS NULL OR profile_id = ? THEN 1 ELSE 0 END FROM profiles
+       WHERE true
+       ON CONFLICT (profile_id, integration_key) DO UPDATE SET enabled = excluded.enabled`,
       )
-      .run(key);
+      .run(key, onlyProfile ?? null, onlyProfile ?? null);
   }
 
   enabledProfiles(key: IntegrationKey): ProfileId[] {
