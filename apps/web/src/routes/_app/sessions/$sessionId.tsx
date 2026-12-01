@@ -212,6 +212,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
       <SessionTranscript
         session={session}
         items={items}
+        liveTurn={liveTurn}
         activeArtifactId={activeArtifact?.id ?? null}
         onToggleArtifact={(artifactId) =>
           setOpenArtifactId((current) => (current === artifactId ? null : artifactId))

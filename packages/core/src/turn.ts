@@ -94,6 +94,11 @@ export const turnStreamEventSchema = z.discriminatedUnion("kind", [
     args: z.unknown(),
   }),
   z.object({
+    kind: z.literal("questionnaire_waiting"),
+    toolCallId: z.string(),
+    waiting: z.boolean(),
+  }),
+  z.object({
     kind: z.literal("tool_update"),
     toolCallId: z.string(),
     toolName: z.string(),

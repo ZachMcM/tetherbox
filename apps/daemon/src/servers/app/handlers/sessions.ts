@@ -152,6 +152,10 @@ export function createSessionHandlers({
 
       return { accepted: true, sessionId };
     },
+    answerQuestionnaire(sessionId, reply) {
+      requireSession(sessionId);
+      turns.answerQuestionnaire(sessionId, reply);
+    },
     async rewind(sessionId, { leaf }) {
       return moveLeaf(requireSession(sessionId), leaf);
     },

@@ -3,12 +3,16 @@ import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
   browserSessionForRun,
+  questionnaireAnswersMatch,
   RpcError,
   runIdSchema,
   sessionIdSchema,
   type ModelSelection,
   type ProfileId,
   type ProfileIssue,
+  type QuestionnaireAnswers,
+  type QuestionnaireReply,
+  type QuestionnaireRequest,
   type RunContext,
   type RunId,
   type SessionId,
@@ -86,6 +90,12 @@ interface ActiveRun {
   runToken: string;
   controller: AbortController;
   model: ModelSelection;
+  questionnaires: Map<string, PendingQuestionnaire>;
+}
+
+interface PendingQuestionnaire {
+  questionnaire: QuestionnaireRequest["questionnaire"];
+  finish(answers?: QuestionnaireAnswers): void;
 }
 
 export interface TurnRunnerDeps {
@@ -286,6 +296,64 @@ export class TurnRunner {
     return this.#runsById.get(runId)?.model;
   }
 
+  async waitForQuestionnaire(
+    { runId, profileId, sessionId }: RunContext,
+    { toolCallId, questionnaire }: QuestionnaireRequest,
+    signal: AbortSignal,
+  ): Promise<QuestionnaireAnswers> {
+    const run = this.#runsById.get(runId);
+
+    if (run === undefined || signal.aborted || run.questionnaires.has(toolCallId)) {
+      throw new RpcError(409, "This questionnaire cannot be opened.");
+    }
+
+    const answers = await new Promise<QuestionnaireAnswers | undefined>((resolve) => {
+      const publish = (waiting: boolean) =>
+        this.#emitTurnEvent({
+          kind: "turn_event",
+          profileId,
+          sessionId,
+          runId,
+          event: { kind: "questionnaire_waiting", toolCallId, waiting },
+        });
+      const onAbort = () => finish();
+      const finish = (reply?: QuestionnaireAnswers) => {
+        run.questionnaires.delete(toolCallId);
+        signal.removeEventListener("abort", onAbort);
+        publish(false);
+        resolve(reply);
+      };
+
+      run.questionnaires.set(toolCallId, { questionnaire, finish });
+      signal.addEventListener("abort", onAbort, { once: true });
+      publish(true);
+    });
+
+    if (answers === undefined) {
+      throw new RpcError(409, "This questionnaire was closed.");
+    }
+
+    return answers;
+  }
+
+  answerQuestionnaire(
+    sessionId: SessionId,
+    { runId, toolCallId, answers }: QuestionnaireReply,
+  ): void {
+    const run = this.#runsById.get(runId);
+    const pending = run?.questionnaires.get(toolCallId);
+
+    if (run?.context.sessionId !== sessionId || pending === undefined) {
+      throw new RpcError(409, "This questionnaire is no longer waiting for an answer.");
+    }
+
+    if (!questionnaireAnswersMatch(pending.questionnaire, answers)) {
+      throw new RpcError(400, "The response does not match this questionnaire.");
+    }
+
+    pending.finish(answers);
+  }
+
   #isCancelled(profileId: ProfileId, sessionId: SessionId): boolean {
     return (
       this.#closing || this.#deletedSessions.has(sessionId) || this.#deletingProfiles.has(profileId)
@@ -295,6 +363,10 @@ export class TurnRunner {
   #revokeRun(run: ActiveRun): void {
     this.#runsByToken.delete(run.runToken);
     this.#runsById.delete(run.context.runId);
+
+    for (const pending of run.questionnaires.values()) {
+      pending.finish();
+    }
   }
 
   async #modelAuth(model: ModelSelection): Promise<TurnModelAuth | undefined> {
@@ -396,6 +468,7 @@ export class TurnRunner {
       runToken,
       controller,
       model,
+      questionnaires: new Map(),
     };
 
     // Register before any await so abort/cancelSession sees the run during auth and mkdir.
