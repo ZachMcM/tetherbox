@@ -75,6 +75,7 @@ const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 
 interface PendingMcpLogin {
   readonly profileId: ProfileId;
+  readonly returnTo: string | undefined;
   readonly secretKey: SecretKey;
   readonly serverUrl: string;
   readonly redirectUri: string;
@@ -225,17 +226,24 @@ export interface CompletedOAuthLogin {
   readonly summary: OAuthLoginSummary;
 }
 
+export interface WebLoginRedirect {
+  readonly redirectUri: string;
+  readonly returnTo: string | undefined;
+}
+
 export interface OAuthStore {
   startWebCustomLogin(
     profileId: ProfileId,
     input: CustomOAuthLoginInput,
-    redirectUri: string,
+    redirect: WebLoginRedirect,
   ): Promise<{ authorizationUrl: string }>;
   startWebMcpLogin(
     profileId: ProfileId,
     server: { name: EntryName; url: string; auth: McpAuth },
-    redirectUri: string,
+    redirect: WebLoginRedirect,
   ): Promise<McpOAuthStartResult>;
+  /** The app path the user started a pending web login from, so the callback page can link back to it. */
+  webLoginReturnPath(state: string | null): string | undefined;
   completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
   logout(profileId: ProfileId, key: SecretKey): Promise<void>;
   list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
@@ -378,6 +386,7 @@ async function prepareCustomFlow(
 
 interface PendingOAuthLogin {
   readonly profileId: ProfileId;
+  readonly returnTo: string | undefined;
   readonly buildCredential: (tokens: OAuthTokenBundle) => StoredOAuthCredential;
 }
 
@@ -487,15 +496,16 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
     });
 
   return {
-    async startWebCustomLogin(profileId, rawInput, redirectUri) {
+    async startWebCustomLogin(profileId, rawInput, { redirectUri, returnTo }) {
       const prepared = await prepareCustomFlow(profileSecrets(profileId), rawInput);
 
       return webFlows.start(prepared.config, redirectUri, {
         profileId,
+        returnTo,
         buildCredential: prepared.buildCredential,
       });
     },
-    async startWebMcpLogin(profileId, server, redirectUri) {
+    async startWebMcpLogin(profileId, server, { redirectUri, returnTo }) {
       for (const [state, pending] of mcpFlows) {
         if (pending.expiresAt < Date.now()) {
           mcpFlows.delete(state);
@@ -518,6 +528,7 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
 
         mcpFlows.set(state, {
           profileId,
+          returnTo,
           secretKey: mcpSecretKey(server.name),
           serverUrl: server.url,
           redirectUri,
@@ -534,6 +545,13 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
 
         throw error;
       }
+    },
+    webLoginReturnPath(state) {
+      if (state === null) {
+        return undefined;
+      }
+
+      return mcpFlows.get(state)?.returnTo ?? webFlows.pendingPayload(state)?.returnTo;
     },
     async completeWebLogin(callback) {
       const mcpLogin = callback.state !== null ? mcpFlows.get(callback.state) : undefined;

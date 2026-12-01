@@ -261,7 +261,7 @@ export function ModelPicker({
   return (
     // Base UI renders focus-guard spans beside the open trigger; this box keeps them from
     // changing the parent's `space-y-*` margins.
-    <div>
+    <div className="min-w-0">
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
@@ -273,7 +273,7 @@ export function ModelPicker({
                 "justify-between",
                 variant === "outline" && "font-normal",
                 variant === "ghost" && "px-2",
-                variant === "ghost" ? "max-w-72" : "w-full",
+                variant === "ghost" ? "max-w-full sm:max-w-72" : "w-full",
               )}
             />
           }
@@ -282,7 +282,14 @@ export function ModelPicker({
             {value !== null && <ProviderIcon provider={value.provider} className="size-3.5" />}
             <span className="truncate">{selectedOption?.name ?? value?.id ?? placeholder}</span>
             {activeEffortLabel !== undefined && (
-              <span className="shrink-0 text-muted-foreground">{activeEffortLabel}</span>
+              <span
+                className={cn(
+                  "shrink-0 text-muted-foreground",
+                  variant === "ghost" && "max-sm:hidden",
+                )}
+              >
+                {activeEffortLabel}
+              </span>
             )}
           </span>
           <ChevronDownIcon

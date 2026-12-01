@@ -1,17 +1,25 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { ProfileDetail, SecretKey } from "@tetherbox/core/app";
-import { AlertCircleIcon, PlusIcon } from "lucide-react";
+import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
-import { Button } from "@tetherbox/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@tetherbox/ui/components/card";
 import { profileDetailQueryOptions, profileSecretsQueryOptions } from "../../lib/queries.ts";
-import { AddView } from "./add-view.tsx";
+import { SectionHeader } from "../settings/shared.tsx";
+import { StarterPickerDialog } from "./starter-picker.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { ConnectionsGroup, CustomOAuthView } from "./connections-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { SecretFormView, SecretsGroup } from "./secrets-group.tsx";
-import { IntegrationList } from "./integration-list.tsx";
+import { AddIntegrationButton, hasIntegrations, IntegrationList } from "./integration-list.tsx";
 import { IntegrationWizard } from "./integration-wizard.tsx";
 import { CustomMcpWizard, McpServerWizard } from "./mcp-wizard.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
@@ -19,20 +27,22 @@ import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import { HOME_VIEW, type ManagerView } from "./views.ts";
 import { CenteredSpinner } from "./wizard-shell.tsx";
 
-type ProfileManagerVariant =
-  | { kind: "dialog"; onDeleted: () => void }
-  | { kind: "onboarding"; renderHome: (profile: ProfileDetail) => ReactNode };
+export interface ManagerHomeProps {
+  profile: ProfileDetail;
+  onOpen: (view: ManagerView) => void;
+  onAdd: () => void;
+}
 
 export function ProfileManager({
   profileId,
   view,
-  variant,
+  renderHome,
   onViewChange,
   onComplete,
 }: {
   profileId: string;
   view: ManagerView;
-  variant: ProfileManagerVariant;
+  renderHome: (props: ManagerHomeProps) => ReactNode;
   onViewChange: (view: ManagerView) => void;
   onComplete?: () => void;
 }) {
@@ -56,13 +66,18 @@ export function ProfileManager({
 
   switch (view.kind) {
     case "home":
-      return variant.kind === "dialog" ? (
-        <ManagerHome profile={profile} onOpen={onViewChange} onDeleted={variant.onDeleted} />
-      ) : (
-        variant.renderHome(profile)
-      );
     case "add":
-      return <AddView profile={profile} onOpen={onViewChange} onBack={goHome} />;
+      return (
+        <>
+          {renderHome({ profile, onOpen: onViewChange, onAdd: goAdd })}
+          <StarterPickerDialog
+            profile={profile}
+            open={view.kind === "add"}
+            onClose={goHome}
+            onOpen={onViewChange}
+          />
+        </>
+      );
     case "integration":
       return (
         <IntegrationWizard
@@ -109,28 +124,27 @@ export function ProfileManager({
   }
 }
 
-function ManagerHome({
+export function SettingsManagerHome({
   profile,
   onOpen,
+  onAdd,
+  onBack,
   onDeleted,
-}: {
-  profile: ProfileDetail;
-  onOpen: (view: ManagerView) => void;
-  onDeleted: () => void;
-}) {
+}: ManagerHomeProps & { onBack: () => void; onDeleted: () => void }) {
   const applyUpdate = useApplyProfileUpdate();
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3 pr-8">
-        <Buddy {...profile.buddy} size={36} />
-        <div className="min-w-0">
-          <h2 className="truncate font-heading text-xl font-semibold tracking-tight">
-            {profile.name}
-          </h2>
-          <p className="text-xs text-muted-foreground">Profile ID: {profile.id}</p>
-        </div>
-      </div>
+      <SectionHeader
+        onBack={onBack}
+        title={
+          <span className="flex min-w-0 items-center gap-3">
+            <Buddy {...profile.buddy} size={32} />
+            <span className="truncate">{profile.name}</span>
+          </span>
+        }
+        description={`Profile ID: ${profile.id}`}
+      />
 
       {profile.issues.length > 0 && (
         <Alert variant="destructive">
@@ -149,7 +163,25 @@ function ManagerHome({
       )}
 
       <ProfileModelGroup profile={profile} onUpdated={applyUpdate} />
-      <IntegrationsSection profile={profile} onOpen={onOpen} />
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Integrations</CardTitle>
+          <CardDescription>
+            What this profile can use. Add a starter, connect any remote MCP server, or ask the
+            agent to write a skill or module.
+          </CardDescription>
+          {hasIntegrations(profile) && (
+            <CardAction>
+              <AddIntegrationButton variant="outline" onClick={onAdd} />
+            </CardAction>
+          )}
+        </CardHeader>
+        <CardContent>
+          <IntegrationList profile={profile} onOpen={onOpen} onAdd={onAdd} />
+        </CardContent>
+      </Card>
+
       <ConnectionsGroup
         profileId={profile.id}
         onAddCustom={() => onOpen({ kind: "custom-oauth" })}
@@ -162,33 +194,6 @@ function ManagerHome({
       <AutomationGroup profile={profile} />
       <DangerZone profile={profile} onDeleted={onDeleted} />
     </div>
-  );
-}
-
-function IntegrationsSection({
-  profile,
-  onOpen,
-}: {
-  profile: ProfileDetail;
-  onOpen: (view: ManagerView) => void;
-}) {
-  return (
-    <section className="space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h3 className="text-base font-semibold">Integrations</h3>
-          <p className="text-xs text-muted-foreground">
-            What this profile can use. Add a starter, connect any remote MCP server, or ask the
-            agent to write a skill or module.
-          </p>
-        </div>
-        <Button type="button" size="sm" onClick={() => onOpen({ kind: "add" })}>
-          <PlusIcon data-icon="inline-start" />
-          <span>Add</span>
-        </Button>
-      </div>
-      <IntegrationList profile={profile} onOpen={onOpen} />
-    </section>
   );
 }
 

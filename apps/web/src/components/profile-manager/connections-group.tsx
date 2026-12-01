@@ -6,13 +6,13 @@ import {
   type CustomOAuthLoginInput,
   type SecretKey,
 } from "@tetherbox/core/app";
-import { PlusIcon } from "lucide-react";
+import { LinkIcon, PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { appClient, expectOk, queryKeys, unwrapJson } from "../../lib/api.ts";
-import { openAuthWindow } from "../../lib/auth-window.ts";
+import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
 import { parseDomainsList, splitList } from "../../lib/lists.ts";
 import {
   invalidateProfileSecretQueries,
@@ -21,7 +21,8 @@ import {
 } from "../../lib/queries.ts";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
 import { OAuthRedirectUriField } from "../auth-setup/oauth-redirect-uri-field.tsx";
-import { SectionHeader, SettingGroup, SettingRow } from "../settings/shared.tsx";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
+import { WizardShell } from "./wizard-shell.tsx";
 
 export function CustomOAuthView({
   profileId,
@@ -58,6 +59,7 @@ export function CustomOAuthView({
       return unwrapJson(
         await appClient.profiles[":profileId"].oauth.custom.start.$post({
           param: { profileId },
+          query: { returnTo: currentAppPath() },
           json: input.payload,
         }),
       );
@@ -157,14 +159,25 @@ export function CustomOAuthView({
   };
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        onBack={onClose}
-        title="Add custom OAuth2 integration"
-        description="Register the redirect URI below with your provider before authorizing. The client ID, client secret, and token all belong to this profile."
-      />
-
-      <form onSubmit={handleSubmit} className="space-y-3">
+    <WizardShell
+      icon={<LinkIcon className="size-4 text-muted-foreground" />}
+      title="Add custom OAuth2 integration"
+      description="Register the redirect URI below with your provider before authorizing. The client ID, client secret, and token all belong to this profile."
+      onBack={onClose}
+      footer={
+        <>
+          {authUrl !== null && (
+            <Button type="button" variant="outline" size="sm" onClick={onClose}>
+              Done
+            </Button>
+          )}
+          <Button type="submit" form="custom-oauth-form" size="sm" disabled={mutation.isPending}>
+            {mutation.isPending ? "Starting…" : "Authorize"}
+          </Button>
+        </>
+      }
+    >
+      <form id="custom-oauth-form" onSubmit={handleSubmit} className="space-y-3">
         <OAuthRedirectUriField />
         <Field>
           <FieldLabel htmlFor="custom-oauth-key">Token secret key</FieldLabel>
@@ -268,17 +281,8 @@ export function CustomOAuthView({
 
         {validationError !== null && <FieldError>{validationError}</FieldError>}
         {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            {authUrl !== null ? "Done" : "Cancel"}
-          </Button>
-          <Button type="submit" size="sm" disabled={mutation.isPending}>
-            {mutation.isPending ? "Starting…" : "Authorize"}
-          </Button>
-        </div>
       </form>
-    </div>
+    </WizardShell>
   );
 }
 

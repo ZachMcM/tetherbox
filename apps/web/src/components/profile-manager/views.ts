@@ -28,11 +28,12 @@ export type ManagerView =
   | { kind: "edit-secret"; key: SecretKey }
   | { kind: "custom-oauth" };
 
-export type ProfileDialogTarget =
-  | { kind: "create" }
-  | { kind: "manage"; profileId: ProfileId; view: ManagerView };
+export interface ManageTarget {
+  profileId: ProfileId;
+  view: ManagerView;
+}
 
-export interface ProfileDialogSearch {
+export interface ProfileSearch {
   manage?: string;
   newProfile?: true;
 }
@@ -107,11 +108,7 @@ function parseView(segments: readonly string[]): ManagerView | undefined {
   }
 }
 
-export function parseProfileDialog(search: ProfileDialogSearch): ProfileDialogTarget | undefined {
-  if (search.newProfile === true) {
-    return { kind: "create" };
-  }
-
+export function parseManageTarget(search: ProfileSearch): ManageTarget | undefined {
   if (search.manage === undefined) {
     return undefined;
   }
@@ -120,36 +117,28 @@ export function parseProfileDialog(search: ProfileDialogSearch): ProfileDialogTa
   const profileId = profileIdSchema.safeParse(rawProfileId);
   const view = parseView(segments);
 
-  return profileId.success && view !== undefined
-    ? { kind: "manage", profileId: profileId.data, view }
-    : undefined;
+  return profileId.success && view !== undefined ? { profileId: profileId.data, view } : undefined;
 }
 
-export function validateProfileDialogSearch(search: Record<string, unknown>): ProfileDialogSearch {
-  const candidate: ProfileDialogSearch = {
-    ...(typeof search.manage === "string" && { manage: search.manage }),
-    ...(search.newProfile === true && { newProfile: true }),
-  };
+export function validateProfileSearch(search: Record<string, unknown>): ProfileSearch {
+  if (search.newProfile === true) {
+    return { newProfile: true };
+  }
 
-  return parseProfileDialog(candidate) !== undefined ? candidate : {};
+  const candidate: ProfileSearch =
+    typeof search.manage === "string" ? { manage: search.manage } : {};
+
+  return parseManageTarget(candidate) !== undefined ? candidate : {};
 }
 
-export function withoutProfileDialog<T extends ProfileDialogSearch>(
+export function withoutProfileSearch<T extends ProfileSearch>(
   search: T,
-): Omit<T, keyof ProfileDialogSearch> {
+): Omit<T, keyof ProfileSearch> {
   const { manage: _manage, newProfile: _newProfile, ...rest } = search;
 
   return rest;
 }
 
-export function profileDialogSearch(target: ProfileDialogTarget | null): ProfileDialogSearch {
-  if (target === null) {
-    return {};
-  }
-
-  if (target.kind === "create") {
-    return { newProfile: true };
-  }
-
-  return { manage: [target.profileId, ...viewSegments(target.view)].join("/") };
+export function manageSearch({ profileId, view }: ManageTarget): ProfileSearch {
+  return { manage: [profileId, ...viewSegments(view)].join("/") };
 }

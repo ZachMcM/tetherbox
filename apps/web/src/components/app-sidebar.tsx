@@ -35,13 +35,12 @@ import { profilesQueryOptions, sessionsQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
 import { CommandPalette } from "./command-palette.tsx";
-import { withoutProfileDialog } from "./profile-manager/views.ts";
+import { useOpenSettings } from "./settings/use-open-settings.ts";
 import {
   SessionFilterPopover,
   STATUS_FILTER_LABELS,
   UPDATED_WITHIN_LABELS,
 } from "./session-filter-popover.tsx";
-import type { SettingsTab } from "./settings/types.ts";
 
 function SessionStatusMark({ session }: { session: SessionRecord }) {
   if (session.status === "running") {
@@ -236,12 +235,7 @@ export function AppSidebar() {
     );
   };
 
-  const openSettings = (tab: SettingsTab) => {
-    void navigate({
-      to: ".",
-      search: (prev) => ({ ...withoutProfileDialog(prev), settings: tab }),
-    });
-  };
+  const openSettings = useOpenSettings();
 
   const profiles = profilesQuery.data?.profiles ?? [];
   const sessions = (sessionsQuery.data?.sessions ?? []).filter(

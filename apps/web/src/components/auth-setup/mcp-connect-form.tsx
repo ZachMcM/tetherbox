@@ -15,7 +15,7 @@ import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { appClient, expectOk, unwrapJson } from "../../lib/api.ts";
-import { openAuthWindow } from "../../lib/auth-window.ts";
+import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
 import {
   deleteProfileSecret,
@@ -94,7 +94,10 @@ function McpSignInButton(
       unwrapJson(
         await appClient.profiles[":profileId"].mcp[":name"].oauth.start.$post({
           param: { profileId, name },
-          query: useExistingClient ? { client: "existing" } : {},
+          query: {
+            returnTo: currentAppPath(),
+            ...(useExistingClient && { client: "existing" as const }),
+          },
         }),
       ),
     onSuccess: (data) => {

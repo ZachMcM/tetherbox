@@ -5,7 +5,16 @@ import type {
   ProfileDetail,
   ProfileMcpServerSummary,
 } from "@tetherbox/core/app";
+import { BlocksIcon, PlusIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { toast } from "@tetherbox/ui/components/toast";
@@ -30,12 +39,35 @@ import { McpServerIcon, mcpServerDetail, useMcpStarters } from "./mcp-server-inf
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { IntegrationFocus, ManagerView } from "./views.ts";
 
+export function hasIntegrations(profile: ProfileDetail): boolean {
+  return profile.integrations.length > 0 || profile.mcpServers.length > 0;
+}
+
+export function AddIntegrationButton({
+  variant,
+  onClick,
+}: {
+  variant: "default" | "outline";
+  onClick: () => void;
+}) {
+  return (
+    <Button type="button" variant={variant} size="sm" onClick={onClick}>
+      <PlusIcon data-icon="inline-start" />
+      <span>
+        Add<span className="max-sm:hidden"> integration</span>
+      </span>
+    </Button>
+  );
+}
+
 export function IntegrationList({
   profile,
   onOpen,
+  onAdd,
 }: {
   profile: ProfileDetail;
   onOpen: (view: ManagerView) => void;
+  onAdd: () => void;
 }) {
   const queryClient = useQueryClient();
   const profileId = profile.id;
@@ -71,11 +103,22 @@ export function IntegrationList({
   const removing = removeIntegrationMutation.isPending || removeMcpMutation.isPending;
   const error = statusError ?? removeIntegrationMutation.error ?? removeMcpMutation.error ?? null;
 
-  if (profile.integrations.length === 0 && profile.mcpServers.length === 0) {
+  if (!hasIntegrations(profile)) {
     return (
-      <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-        Nothing added yet. Add an MCP server, CLI, module, or skill, or ask the agent to write one.
-      </div>
+      <Empty className="border">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <BlocksIcon />
+          </EmptyMedia>
+          <EmptyTitle>No integrations yet</EmptyTitle>
+          <EmptyDescription>
+            Add an MCP server, CLI, module, or skill, or ask the agent to write one later.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <AddIntegrationButton variant="default" onClick={onAdd} />
+        </EmptyContent>
+      </Empty>
     );
   }
 

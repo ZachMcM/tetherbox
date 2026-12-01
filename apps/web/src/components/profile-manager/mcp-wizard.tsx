@@ -118,15 +118,15 @@ export function McpServerWizard({
       footer={
         currentKey === undefined ? (
           <>
-            <Button type="button" variant="outline" onClick={onAddAnother}>
+            <Button type="button" variant="outline" size="sm" onClick={onAddAnother}>
               Add another
             </Button>
-            <Button type="button" onClick={onBack}>
+            <Button type="button" size="sm" onClick={onBack}>
               Done
             </Button>
           </>
         ) : (
-          <Button type="button" variant="ghost" onClick={onBack}>
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
             Finish later
           </Button>
         )
@@ -346,11 +346,6 @@ export function CustomMcpWizard({
         { key: "server", label: "Server", done: false, active: true, onSelect: undefined },
         { key: "connect", label: "Connect", done: false, active: false, onSelect: undefined },
       ]}
-      footer={
-        <Button type="button" variant="ghost" onClick={onBack}>
-          Cancel
-        </Button>
-      }
     >
       <form onSubmit={handleSubmit} className="space-y-3">
         <Field>

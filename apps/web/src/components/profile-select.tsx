@@ -46,13 +46,16 @@ export function ProfileSelect({
     >
       <SelectTrigger
         aria-label="Profile"
-        className={cn(buttonVariants({ variant: "ghost" }), "px-2 dark:bg-transparent")}
+        className={cn(
+          buttonVariants({ variant: "ghost" }),
+          "min-w-0 shrink px-2 dark:bg-transparent max-sm:px-1.5",
+        )}
       >
         <SelectValue>
           {selected !== undefined && (
             <>
               <Buddy {...selected.buddy} size={22} />
-              <span>{selected.name}</span>
+              <span className="truncate max-sm:sr-only">{selected.name}</span>
             </>
           )}
         </SelectValue>

@@ -7,7 +7,7 @@ import {
   type SecretInjection,
   type SecretListEntry,
 } from "@tetherbox/core/app";
-import { PlusIcon, Trash2Icon } from "lucide-react";
+import { KeyRoundIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +33,8 @@ import {
   putProfileSecret,
 } from "../../lib/queries.ts";
 import { describeSecretBinding } from "../../lib/auth-status.ts";
-import { SectionHeader, SettingGroup, SettingRow } from "../settings/shared.tsx";
+import { SettingGroup, SettingRow } from "../settings/shared.tsx";
+import { WizardShell } from "./wizard-shell.tsx";
 
 type SecretViewMode = { kind: "create" } | { kind: "edit"; entry: SecretListEntry };
 
@@ -143,14 +144,18 @@ export function SecretFormView({
   };
 
   return (
-    <div className="space-y-6">
-      <SectionHeader
-        onBack={onClose}
-        title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
-        description="Secrets are write-only and belong to this profile. Saving replaces the stored credential."
-      />
-
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <WizardShell
+      icon={<KeyRoundIcon className="size-4 text-muted-foreground" />}
+      title={mode.kind === "create" ? "Add secret" : `Update ${mode.entry.key}`}
+      description="Secrets are write-only and belong to this profile. Saving replaces the stored credential."
+      onBack={onClose}
+      footer={
+        <Button type="submit" form="profile-secret-form" size="sm" disabled={mutation.isPending}>
+          {mutation.isPending ? "Saving…" : "Save secret"}
+        </Button>
+      }
+    >
+      <form id="profile-secret-form" onSubmit={handleSubmit} className="space-y-4">
         <Field>
           <FieldLabel htmlFor="secret-key">Key name</FieldLabel>
           <Input
@@ -252,17 +257,8 @@ export function SecretFormView({
 
         {validationError !== null && <FieldError>{validationError}</FieldError>}
         {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
-
-        <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit" size="sm" disabled={mutation.isPending}>
-            {mutation.isPending ? "Saving…" : "Save secret"}
-          </Button>
-        </div>
       </form>
-    </div>
+    </WizardShell>
   );
 }
 

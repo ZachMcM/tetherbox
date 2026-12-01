@@ -1,6 +1,15 @@
-import { createContext, use, useEffect, useRef, type ComponentType, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@tetherbox/ui/components/card";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { cn } from "@tetherbox/ui/lib/utils";
@@ -33,69 +42,55 @@ export function stepPillSelect<K>({
   return done ? () => setSelected(key) : undefined;
 }
 
-export interface WizardShellProps {
+interface WizardShellProps {
   icon: ReactNode;
   title: string;
   description?: string | undefined;
   steps?: readonly WizardStepPill[];
   onBack: () => void;
+  headerAction?: ReactNode;
   footer?: ReactNode;
   children: ReactNode;
 }
 
-const WizardLayoutContext = createContext<ComponentType<WizardShellProps>>(InlineWizardLayout);
-
-export const WizardLayoutProvider = WizardLayoutContext.Provider;
-
-export function WizardShell(props: WizardShellProps) {
-  const Layout = use(WizardLayoutContext);
-
-  return <Layout {...props} />;
-}
-
-function InlineWizardLayout({
+export function WizardShell({
   icon,
   title,
   description,
   steps = [],
   onBack,
+  headerAction,
   footer,
   children,
 }: WizardShellProps) {
   return (
-    <div className="space-y-5">
-      <div className="space-y-3">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          className="-ml-2 text-muted-foreground"
-          onClick={onBack}
-        >
+    <Card className="mx-auto min-h-0 w-full max-w-2xl">
+      <CardHeader>
+        <CardTitle className="flex min-w-0 items-center gap-2">
+          {icon}
+          <span className="truncate">{title}</span>
+        </CardTitle>
+        {description !== undefined && <CardDescription>{description}</CardDescription>}
+        {headerAction !== undefined && <CardAction>{headerAction}</CardAction>}
+      </CardHeader>
+      <CardContent className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+        <WizardStepPills steps={steps} />
+        {children}
+      </CardContent>
+      <CardFooter className="flex-wrap gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onBack}>
           <ArrowLeftIcon className="size-3.5" />
           <span>Back</span>
         </Button>
-        <div className="flex items-center gap-2.5">
-          {icon}
-          <h2 className="font-heading text-lg font-semibold tracking-tight">{title}</h2>
-        </div>
-        {description !== undefined && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+        {footer !== undefined && (
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{footer}</div>
         )}
-      </div>
-
-      <WizardStepPills steps={steps} />
-
-      <div className="space-y-4">{children}</div>
-
-      {footer !== undefined && (
-        <div className="flex justify-end gap-2 border-t border-border pt-4">{footer}</div>
-      )}
-    </div>
+      </CardFooter>
+    </Card>
   );
 }
 
-export function WizardStepPills({ steps }: { steps: readonly WizardStepPill[] }) {
+function WizardStepPills({ steps }: { steps: readonly WizardStepPill[] }) {
   if (steps.length < 2) {
     return null;
   }

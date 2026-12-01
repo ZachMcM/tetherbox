@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { ProfileDetail, StarterSummary } from "@tetherbox/core/app";
-import { CheckCircle2Icon, PlusIcon } from "lucide-react";
+import { CheckCircle2Icon } from "lucide-react";
 import {
   Command,
   CommandDialog,
@@ -28,7 +28,7 @@ import { IntegrationIcon, McpIcon } from "../integration-icons.tsx";
 import { useIntegrationSetupState } from "../integration-setup/use-integration-setup-state.ts";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
 import type { ManagerView } from "./views.ts";
-import { CenteredSpinner, WizardShell } from "./wizard-shell.tsx";
+import { CenteredSpinner } from "./wizard-shell.tsx";
 
 const STARTER_GROUPS: readonly { group: StarterGroup; label: string }[] = [
   { group: "mcp", label: "MCP servers" },
@@ -45,58 +45,33 @@ function opensWizardAfterAdd(starter: StarterSummary): boolean {
   return starter.kind === "mcp" || integrationHasSetup(starter);
 }
 
-export function AddView({
-  profile,
-  onOpen,
-  onBack,
-}: {
-  profile: ProfileDetail;
-  onOpen: (view: ManagerView) => void;
-  onBack: () => void;
-}) {
-  return (
-    <WizardShell
-      icon={<PlusIcon className="size-4 text-muted-foreground" />}
-      title="Add to profile"
-      description="Pick a starter to set it up. This profile owns its copy, so the agent can change it."
-      onBack={onBack}
-    >
-      <StarterPicker
-        profile={profile}
-        onOpen={onOpen}
-        className="rounded-xl border border-border bg-card"
-        listClassName="max-h-[min(40vh,360px)]"
-      />
-    </WizardShell>
-  );
-}
-
 export function StarterPickerDialog({
   profile,
   open,
-  onOpenChange,
+  onClose,
   onOpen,
 }: {
   profile: ProfileDetail;
   open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
   onOpen: (view: ManagerView) => void;
 }) {
   return (
     <CommandDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!next) {
+          onClose();
+        }
+      }}
       title="Add an integration"
       description="Search MCP servers, CLIs, modules, and skills"
       className="sm:max-w-xl"
     >
       <StarterPicker
         profile={profile}
-        onOpen={(view) => {
-          onOpenChange(false);
-          onOpen(view);
-        }}
-        onAdded={() => onOpenChange(false)}
+        onOpen={onOpen}
+        onAdded={onClose}
         listClassName="max-h-[min(60vh,420px)]"
       />
     </CommandDialog>
@@ -107,14 +82,12 @@ function StarterPicker({
   profile,
   onOpen,
   onAdded,
-  className,
   listClassName,
 }: {
   profile: ProfileDetail;
   onOpen: (view: ManagerView) => void;
-  onAdded?: () => void;
-  className?: string;
-  listClassName?: string;
+  onAdded: () => void;
+  listClassName: string;
 }) {
   const applyUpdate = useApplyProfileUpdate();
   const startersQuery = useQuery(startersQueryOptions);
@@ -140,7 +113,7 @@ function StarterPicker({
         onOpen(starterView(starter));
       } else {
         toast.add({ type: "success", title: `Added ${starter.name}` });
-        onAdded?.();
+        onAdded();
       }
     },
   });
@@ -168,7 +141,7 @@ function StarterPicker({
   };
 
   return (
-    <Command className={className}>
+    <Command>
       <CommandInput placeholder="Search MCP servers, CLIs, modules, and skills…" autoFocus />
       <CommandList className={listClassName}>
         {startersQuery.isPending ? (

@@ -16,12 +16,15 @@ export function createOAuthHandlers({
 
       return (await oauth.list(profileId)).map(toOAuthStatusEntry);
     },
-    startCustom(profileId, input, origin) {
+    startCustom(profileId, input, { origin, returnTo }) {
       requireProfile(registry, profileId);
 
-      return oauth.startWebCustomLogin(profileId, input, `${origin}/api/oauth/callback`);
+      return oauth.startWebCustomLogin(profileId, input, {
+        redirectUri: `${origin}/api/oauth/callback`,
+        returnTo,
+      });
     },
-    async startMcp(profileId, name, origin, useExistingClient) {
+    async startMcp(profileId, name, { origin, returnTo }, useExistingClient) {
       const profile = requireProfile(registry, profileId);
       const load = await loadProfile(profile.id, profile.dir);
       const server = load.kind === "loaded" ? load.profile.mcpServers.get(name) : undefined;
@@ -40,7 +43,7 @@ export function createOAuthHandlers({
               ? { kind: "oauth-client" }
               : server.auth,
         },
-        `${origin}/api/oauth/callback`,
+        { redirectUri: `${origin}/api/oauth/callback`, returnTo },
       );
     },
     async logout(profileId, key) {

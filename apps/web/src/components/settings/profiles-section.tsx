@@ -1,31 +1,104 @@
 import { useQuery } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
+import { useSearch } from "@tanstack/react-router";
+import { ChevronRightIcon, PlusIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@tetherbox/ui/components/responsive-dialog";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { profilesQueryOptions } from "../../lib/queries.ts";
-import { useProfileDialog } from "../profile-manager/use-profile-dialog.ts";
-import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
+import { ProfileForm } from "../profile-form.tsx";
+import { ProfileManager, SettingsManagerHome } from "../profile-manager/profile-manager.tsx";
+import { useProfileNavigation } from "../profile-manager/use-profile-navigation.ts";
+import { parseManageTarget } from "../profile-manager/views.ts";
+import { SectionHeader, SettingGroup } from "./shared.tsx";
 
 export function ProfilesSection() {
-  const profileDialog = useProfileDialog();
+  const profileNav = useProfileNavigation();
+  const target = useSearch({ strict: false, select: parseManageTarget });
+  const creating = useSearch({ strict: false, select: (search) => search.newProfile === true });
+
+  return (
+    <>
+      {target === undefined ? (
+        <ProfileList />
+      ) : (
+        <ProfileManager
+          key={target.profileId}
+          profileId={target.profileId}
+          view={target.view}
+          onViewChange={(view) => profileNav.showView(target.profileId, view)}
+          renderHome={(props) => (
+            <SettingsManagerHome
+              {...props}
+              onBack={profileNav.showProfiles}
+              onDeleted={profileNav.showProfiles}
+            />
+          )}
+        />
+      )}
+      <ResponsiveDialog
+        open={creating}
+        onOpenChange={(open) => {
+          if (!open) {
+            profileNav.closeCreate();
+          }
+        }}
+      >
+        <ResponsiveDialogContent dialogClassName="flex max-h-[85vh] flex-col sm:max-w-md">
+          <ProfileForm
+            idPrefix="create-profile"
+            title="New profile"
+            mode={{ kind: "create" }}
+            secondaryAction={
+              <Button type="button" variant="outline" onClick={profileNav.closeCreate}>
+                Cancel
+              </Button>
+            }
+            renderHeader={({ title, description }) => (
+              <ResponsiveDialogHeader>
+                <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
+                <ResponsiveDialogDescription>{description}</ResponsiveDialogDescription>
+              </ResponsiveDialogHeader>
+            )}
+            renderFooter={(actions) => <ResponsiveDialogFooter>{actions}</ResponsiveDialogFooter>}
+            onSaved={profileNav.showCreatedProfile}
+          />
+        </ResponsiveDialogContent>
+      </ResponsiveDialog>
+    </>
+  );
+}
+
+function ProfileList() {
+  const profileNav = useProfileNavigation();
   const profilesQuery = useQuery(profilesQueryOptions);
   const profiles = profilesQuery.data?.profiles ?? [];
 
   let content = (
     <>
       {profiles.map((profile) => (
-        <SettingRow
+        <button
           key={profile.id}
-          leading={<Buddy {...profile.buddy} size={30} />}
-          title={profile.name}
-          description={`${profile.id} · ${profile.integrationCount} integrations`}
-          control={
-            <Button variant="ghost" size="xs" onClick={() => profileDialog.openManager(profile.id)}>
-              Manage
-            </Button>
-          }
-        />
+          type="button"
+          onClick={() => profileNav.openManager(profile.id)}
+          className="flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
+        >
+          <Buddy {...profile.buddy} size={30} />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{profile.name}</div>
+            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+              {profile.id} · {profile.integrationCount} integrations
+            </div>
+          </div>
+          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+        </button>
       ))}
     </>
   );
@@ -53,7 +126,7 @@ export function ProfilesSection() {
       <SettingGroup
         title="All profiles"
         action={
-          <Button size="sm" onClick={profileDialog.openCreate}>
+          <Button size="sm" onClick={profileNav.openCreate}>
             <PlusIcon data-icon="inline-start" />
             <span>New profile</span>
           </Button>

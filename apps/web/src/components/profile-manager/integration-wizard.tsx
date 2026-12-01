@@ -173,15 +173,15 @@ export function IntegrationWizard({
       footer={
         state.kind === "ready" ? (
           <>
-            <Button type="button" variant="outline" onClick={onAddAnother}>
+            <Button type="button" variant="outline" size="sm" onClick={onAddAnother}>
               Add another
             </Button>
-            <Button type="button" onClick={onBack}>
+            <Button type="button" size="sm" onClick={onBack}>
               Done
             </Button>
           </>
         ) : (
-          <Button type="button" variant="ghost" onClick={onBack}>
+          <Button type="button" variant="outline" size="sm" onClick={onBack}>
             Finish later
           </Button>
         )

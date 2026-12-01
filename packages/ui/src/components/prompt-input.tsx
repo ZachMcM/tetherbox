@@ -53,7 +53,7 @@ function PromptInputFooter({
     <InputGroupAddon
       align="block-end"
       className={cn(
-        "cursor-default justify-between gap-2 pr-2.5 pb-2.5 pl-3 text-foreground",
+        "cursor-default justify-between gap-1 pr-2.5 pb-2.5 pl-2 text-foreground sm:gap-2 sm:pl-3",
         className
       )}
       {...props}
@@ -65,7 +65,7 @@ function PromptInputTools({ className, ...props }: React.ComponentProps<"div">) 
   return (
     <div
       data-slot="prompt-input-tools"
-      className={cn("flex min-w-0 flex-wrap items-center gap-1.5", className)}
+      className={cn("flex min-w-0 items-center gap-1", className)}
       {...props}
     />
   )
@@ -75,7 +75,7 @@ function PromptInputActions({ className, ...props }: React.ComponentProps<"div">
   return (
     <div
       data-slot="prompt-input-actions"
-      className={cn("flex shrink-0 items-center gap-1.5", className)}
+      className={cn("flex min-w-0 items-center justify-end gap-1", className)}
       {...props}
     />
   )

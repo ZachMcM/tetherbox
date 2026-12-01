@@ -3,12 +3,12 @@ import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "cn"
 
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@tetherbox/ui/components/dialog"
+  ResponsiveDialog,
+  ResponsiveDialogContent,
+  ResponsiveDialogDescription,
+  ResponsiveDialogHeader,
+  ResponsiveDialogTitle,
+} from "@tetherbox/ui/components/responsive-dialog"
 import {
   InputGroup,
   InputGroupAddon,
@@ -37,8 +37,11 @@ function CommandDialog({
   children,
   className,
   showCloseButton = false,
-  ...props
-}: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
+  open,
+  onOpenChange,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
   title?: string
   description?: string
   className?: string
@@ -46,21 +49,20 @@ function CommandDialog({
   children: React.ReactNode
 }) {
   return (
-    <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
-      <DialogContent
-        className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
-          className
-        )}
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange}>
+      <ResponsiveDialogContent
+        className="gap-0 overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
+        dialogClassName={cn("top-1/3 translate-y-0 rounded-xl! pb-0", className)}
+        drawerClassName="[&_[data-slot=command-list]]:max-h-[min(60dvh,480px)]"
         showCloseButton={showCloseButton}
       >
+        <ResponsiveDialogHeader className="sr-only">
+          <ResponsiveDialogTitle>{title}</ResponsiveDialogTitle>
+          <ResponsiveDialogDescription>{description}</ResponsiveDialogDescription>
+        </ResponsiveDialogHeader>
         {children}
-      </DialogContent>
-    </Dialog>
+      </ResponsiveDialogContent>
+    </ResponsiveDialog>
   )
 }
 

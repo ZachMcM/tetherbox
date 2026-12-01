@@ -59,25 +59,6 @@ function createPkce(): { verifier: string; challenge: string } {
   return { verifier, challenge };
 }
 
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
-
-export function renderOAuthCallbackHtml(
-  title: string,
-  message: string,
-  options?: { returnLink?: boolean },
-): string {
-  const link = options?.returnLink ? '<p><a href="/">Return to Tetherbox</a></p>' : "";
-
-  return `<!doctype html><html><body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>${link}</body></html>`;
-}
-
 function buildAuthorizationUrl(options: {
   authorizationUrl: string;
   clientId: string;
@@ -171,7 +152,22 @@ export function createWebOAuthFlowStore<T>() {
     }
   };
 
+  const find = (state: string): PendingWebFlow<T> | undefined => {
+    for (const flow of pending.values()) {
+      if (sameState(flow.state, state)) {
+        return flow;
+      }
+    }
+
+    return undefined;
+  };
+
   return {
+    pendingPayload(state: string): T | undefined {
+      prune();
+
+      return find(state)?.payload;
+    },
     start(config: OAuthFlowConfig, redirectUri: string, payload: T): { authorizationUrl: string } {
       prune();
 
@@ -207,14 +203,7 @@ export function createWebOAuthFlowStore<T>() {
         throw new Error("Missing OAuth state parameter");
       }
 
-      let matched: PendingWebFlow<T> | undefined;
-
-      for (const flow of pending.values()) {
-        if (sameState(flow.state, callback.state)) {
-          matched = flow;
-          break;
-        }
-      }
+      const matched = find(callback.state);
 
       if (matched === undefined) {
         throw new Error("OAuth state mismatch or expired login session");

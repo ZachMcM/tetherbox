@@ -67,15 +67,15 @@ export function SettingRow({
   control: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 px-4 py-3.5">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5">
       {leading}
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         <div className="text-sm font-medium">{title}</div>
         {description !== undefined && (
           <div className="mt-0.5 text-xs text-muted-foreground">{description}</div>
         )}
       </div>
-      <div className="shrink-0">{control}</div>
+      <div className="ml-auto shrink-0">{control}</div>
     </div>
   );
 }

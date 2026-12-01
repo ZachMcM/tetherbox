@@ -1,13 +1,16 @@
 import type { Context } from "hono";
-import { renderOAuthCallbackHtml } from "../../credentials/oauth-flow.ts";
 import type { OAuthStore } from "../../credentials/oauth-store.ts";
 import type { ProfileRegistry } from "../../profiles/registry.ts";
+import { renderOAuthCallbackPage } from "./oauth-callback-page.ts";
 
 export function createOAuthCallbackHandler(oauth: OAuthStore, registry: ProfileRegistry) {
   return async (c: Context) => {
+    const state = c.req.query("state") ?? null;
+    const returnTo = oauth.webLoginReturnPath(state) ?? "/";
+
     try {
       const { profileId, summary } = await oauth.completeWebLogin({
-        state: c.req.query("state") ?? null,
+        state,
         iss: c.req.query("iss") ?? null,
         code: c.req.query("code") ?? null,
         error: c.req.query("error") ?? null,
@@ -21,18 +24,22 @@ export function createOAuthCallbackHandler(oauth: OAuthStore, registry: ProfileR
       }
 
       return c.html(
-        renderOAuthCallbackHtml(
-          "Tetherbox connected",
-          `Stored OAuth credentials for ${summary.secretKey} in profile ${profileId}. You can close this tab or return to Tetherbox.`,
-          { returnLink: true },
-        ),
+        renderOAuthCallbackPage({
+          outcome: "connected",
+          title: "Connected",
+          message: `Tetherbox stored the sign-in for ${summary.secretKey} in the ${profileId} profile.`,
+          returnTo,
+        }),
         200,
       );
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-
       return c.html(
-        renderOAuthCallbackHtml("Authorization failed", message, { returnLink: true }),
+        renderOAuthCallbackPage({
+          outcome: "failed",
+          title: "Sign-in failed",
+          message: error instanceof Error ? error.message : String(error),
+          returnTo,
+        }),
         400,
       );
     }
