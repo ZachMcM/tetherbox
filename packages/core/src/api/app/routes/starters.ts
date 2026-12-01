@@ -2,8 +2,8 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { starterIdParam } from "../../params.ts";
 import {
-  checkIntegrationConnectionInputSchema,
-  type CheckIntegrationConnectionInput,
+  integrationConfigInputSchema,
+  type IntegrationConfigInput,
   type IntegrationConnectionCheckResult,
   type StarterSummary,
 } from "../schemas.ts";
@@ -12,7 +12,7 @@ export interface StarterHandlers {
   list(): StarterSummary[];
   checkConnection(
     starterId: string,
-    input: CheckIntegrationConnectionInput,
+    input: IntegrationConfigInput,
   ): Promise<IntegrationConnectionCheckResult>;
 }
 
@@ -22,7 +22,7 @@ export function createStarterRoutes(handlers: StarterHandlers) {
     .post(
       "/starters/:starterId/check",
       zValidator("param", starterIdParam),
-      zValidator("json", checkIntegrationConnectionInputSchema),
+      zValidator("json", integrationConfigInputSchema),
       async (c) =>
         c.json(
           await handlers.checkConnection(c.req.valid("param").starterId, c.req.valid("json")),

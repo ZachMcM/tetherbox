@@ -2,7 +2,6 @@ import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
-
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
 
 const execFileAsync = promisify(execFile);
@@ -46,12 +45,7 @@ export async function commitAll(
   message: string,
   runner?: AgentProcessRunner,
 ): Promise<void> {
-  const addArgs =
-    runner === undefined
-      ? ["add", "-A"]
-      : ["add", "-A", "--", ".", ":(exclude,glob)**/node_modules/**"];
-
-  await git(dir, addArgs, runner);
+  await git(dir, ["add", "-A", "--", ".", ":(exclude,glob)**/node_modules/**"], runner);
 
   if ((await git(dir, ["diff", "--cached", "--name-only"], runner)).trim() !== "") {
     await git(dir, ["commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message], runner);

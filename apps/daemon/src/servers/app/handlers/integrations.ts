@@ -14,8 +14,13 @@ import {
   type IntegrationRef,
   type FileIntegrationRef,
 } from "@tetherbox/core";
-import { pathExists } from "../../../file-store.ts";
+import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
+import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
+import type { OAuthStore } from "../../../credentials/oauth-store.ts";
+import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { ProfileIntegrationTable } from "../../../db/profile-integrations.ts";
+import { pathExists } from "../../../file-store.ts";
 import { checkConnection } from "../../../profiles/connection-check.ts";
 import {
   describeConfigErrors,
@@ -24,10 +29,10 @@ import {
   writeIntegrationConfig,
   writeMcpServer,
 } from "../../../profiles/integration-files.ts";
-import type { LoadedIntegrations } from "../../../profiles/integrations.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
+import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { installStarter, toIntegrationSummary } from "../../../profiles/starters.ts";
 import { requireProfile } from "./require-profile.ts";
-import type { AppHandlerDeps } from "./index.ts";
 
 function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef) {
   const integration = loaded.integrations.find(
@@ -44,15 +49,23 @@ function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef)
 export function createIntegrationHandlers({
   integrations,
   registry,
-  db,
+  profileIntegrations,
   agentRunner,
   cliInstalls,
   secrets,
   oauth,
-}: AppHandlerDeps): IntegrationHandlers {
+}: {
+  integrations: IntegrationRegistry;
+  registry: ProfileRegistry;
+  profileIntegrations: ProfileIntegrationTable;
+  agentRunner: AgentProcessRunner;
+  cliInstalls: CliInstallJobs;
+  secrets: SecretStore;
+  oauth: OAuthStore;
+}): IntegrationHandlers {
   const dir = integrations.dir;
   const enabledProfiles = (ref: IntegrationRef) =>
-    db.profileIntegrations.enabledProfiles(integrationKey(ref));
+    profileIntegrations.enabledProfiles(integrationKey(ref));
 
   function response(loaded: LoadedIntegrations): IntegrationsResponse {
     return {
@@ -86,10 +99,7 @@ export function createIntegrationHandlers({
           throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
         }
 
-        const key = integrationKey(outcome.ref);
-
-        db.profileIntegrations.remove(key);
-        db.profileIntegrations.reconcile(key);
+        profileIntegrations.enableEverywhere(integrationKey(outcome.ref));
       });
 
       await cliInstalls.startIfMissing(starterId);
@@ -102,10 +112,7 @@ export function createIntegrationHandlers({
 
         await writeMcpServer(dir, name, server);
         if (isNew) {
-          const key = integrationKey({ kind: "mcp", name });
-
-          db.profileIntegrations.remove(key);
-          db.profileIntegrations.reconcile(key);
+          profileIntegrations.enableEverywhere(integrationKey({ kind: "mcp", name }));
         }
       });
 
@@ -140,8 +147,6 @@ export function createIntegrationHandlers({
 
           await rm(join(parent, ref.id), { recursive: true, force: true });
         }
-
-        db.profileIntegrations.remove(integrationKey(ref));
       });
 
       if (ref.kind === "mcp") {

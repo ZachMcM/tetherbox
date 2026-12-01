@@ -74,7 +74,7 @@ export function requireStarter(starterId: string): Starter {
   return starter;
 }
 
-export function installStarter({
+export async function installStarter({
   dir,
   starterId,
   config,

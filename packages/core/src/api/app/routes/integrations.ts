@@ -13,8 +13,8 @@ import {
 import { mcpServerSchema, type McpServer } from "../../../mcp.ts";
 import { entryNameParam, starterIdParam } from "../../params.ts";
 import {
-  checkIntegrationConnectionInputSchema,
-  type CheckIntegrationConnectionInput,
+  integrationConfigInputSchema,
+  type IntegrationConfigInput,
   type IntegrationConnectionCheckResult,
   type IntegrationsResponse,
 } from "../schemas.ts";
@@ -39,13 +39,10 @@ export interface IntegrationHandlers {
   install(starterId: string, input: InstallStarterInput): Promise<IntegrationsResponse>;
   saveMcp(name: EntryName, server: McpServer): Promise<IntegrationsResponse>;
   remove(ref: IntegrationRef): Promise<IntegrationsResponse>;
-  saveConfig(
-    ref: FileIntegrationRef,
-    input: CheckIntegrationConnectionInput,
-  ): Promise<IntegrationsResponse>;
+  saveConfig(ref: FileIntegrationRef, input: IntegrationConfigInput): Promise<IntegrationsResponse>;
   check(
     ref: FileIntegrationRef,
-    input: CheckIntegrationConnectionInput,
+    input: IntegrationConfigInput,
   ): Promise<IntegrationConnectionCheckResult>;
   setEnabled(
     ref: IntegrationRef,
@@ -77,7 +74,7 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
     .patch(
       "/integrations/:kind/:name/config",
       zValidator("param", skillOrModuleParam),
-      zValidator("json", checkIntegrationConnectionInputSchema),
+      zValidator("json", integrationConfigInputSchema),
       async (c) => {
         const { kind, name } = c.req.valid("param");
 
@@ -87,7 +84,7 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
     .post(
       "/integrations/:kind/:name/check",
       zValidator("param", skillOrModuleParam),
-      zValidator("json", checkIntegrationConnectionInputSchema),
+      zValidator("json", integrationConfigInputSchema),
       async (c) => {
         const { kind, name } = c.req.valid("param");
 

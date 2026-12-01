@@ -2,7 +2,7 @@ import {
   CONFIG_PLACEHOLDER_PATTERN,
   RpcError,
   integrationConfigFieldSchemas,
-  type CheckIntegrationConnectionInput,
+  type IntegrationConfigInput,
   type Integration,
   type IntegrationConnectionCheckResult,
 } from "@tetherbox/core";
@@ -18,7 +18,7 @@ export async function checkConnection({
   runner,
 }: {
   integration: Integration;
-  input: CheckIntegrationConnectionInput;
+  input: IntegrationConfigInput;
   runner: AgentProcessRunner;
 }): Promise<IntegrationConnectionCheckResult> {
   const check = integration.connectionCheck;

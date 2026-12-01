@@ -40,7 +40,6 @@ export const integrationConfigFieldSchema = z.object({
   prompt: z.string().min(1),
   placeholder: z.string().min(1),
 });
-export type IntegrationConfigField = z.infer<typeof integrationConfigFieldSchema>;
 
 export const integrationSecretSchema = z.discriminatedUnion("kind", [
   z.object({

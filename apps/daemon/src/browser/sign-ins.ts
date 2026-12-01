@@ -414,7 +414,7 @@ export class BrowserSignIns {
   stop(): void {
     this.#stopped = true;
 
-    for (const starting of this.#starting.keys()) {
+    for (const starting of this.#starting) {
       starting.cancelled = true;
     }
 

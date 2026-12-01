@@ -1,8 +1,19 @@
 import type { DatabaseSync } from "node:sqlite";
-import { profileIdSchema, type IntegrationKey, type ProfileId } from "@tetherbox/core";
+import {
+  integrationKey,
+  integrationRefSchema,
+  profileIdSchema,
+  type IntegrationKey,
+  type IntegrationRef,
+  type ProfileId,
+} from "@tetherbox/core";
 import { z } from "zod";
 
-const keyRow = z.object({ integration_key: z.string() });
+const keyRow = z.object({ integration_key: z.string() }).transform(({ integration_key }) => {
+  const [kind, name] = integration_key.split("/");
+
+  return integrationRefSchema.parse(kind === "mcp" ? { kind, name } : { kind, id: name });
+});
 const profileRow = z.object({ profile_id: profileIdSchema });
 
 export class ProfileIntegrationTable {
@@ -28,21 +39,31 @@ export class ProfileIntegrationTable {
       .run(key, onlyOrigin ?? null, onlyOrigin ?? null);
   }
 
-  keys(): string[] {
+  refs(): IntegrationRef[] {
     return this.#db
       .prepare("SELECT DISTINCT integration_key FROM profile_integrations")
       .all()
-      .map((row) => keyRow.parse(row).integration_key);
+      .map((row) => keyRow.parse(row));
   }
 
-  enabledKeys(profile: ProfileId): Set<string> {
+  enabledKeys(profile: ProfileId): Set<IntegrationKey> {
     const rows = this.#db
       .prepare(
         "SELECT integration_key FROM profile_integrations WHERE profile_id = ? AND enabled = 1",
       )
       .all(profile);
 
-    return new Set(rows.map((row) => keyRow.parse(row).integration_key));
+    return new Set(rows.map((row) => integrationKey(keyRow.parse(row))));
+  }
+
+  enableEverywhere(key: IntegrationKey): void {
+    this.#db
+      .prepare(
+        `INSERT INTO profile_integrations (profile_id, integration_key, enabled)
+       SELECT profile_id, ?, 1 FROM profiles WHERE true
+       ON CONFLICT (profile_id, integration_key) DO UPDATE SET enabled = 1`,
+      )
+      .run(key);
   }
 
   enabledProfiles(key: IntegrationKey): ProfileId[] {
@@ -63,7 +84,7 @@ export class ProfileIntegrationTable {
       .run(profile, key, Number(enabled));
   }
 
-  remove(key: string): void {
+  remove(key: IntegrationKey): void {
     this.#db.prepare("DELETE FROM profile_integrations WHERE integration_key = ?").run(key);
   }
 }

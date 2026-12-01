@@ -3,7 +3,6 @@ import { join } from "node:path";
 import {
   integrationKey,
   integrationPath,
-  integrationRefSchema,
   mcpServerPath,
   integrationsLayout,
   mcpServerSchema,
@@ -106,20 +105,21 @@ export class IntegrationRegistry {
   async #reload(finishing?: ProfileId): Promise<LoadedIntegrations> {
     const loaded = await this.read();
     const installed = refs(loaded).map(integrationKey);
-    const installedKeys = new Set<string>(installed);
-    const known = new Set(this.#table.keys());
+    const installedKeys = new Set(installed);
+    const known = new Set<IntegrationKey>();
 
-    for (const key of known) {
-      if (installedKeys.has(key) || (await this.#existsOnDisk(key))) {
-        continue;
+    for (const ref of this.#table.refs()) {
+      const key = integrationKey(ref);
+
+      if (installedKeys.has(key) || (await this.#existsOnDisk(ref))) {
+        known.add(key);
+      } else {
+        this.#table.remove(key);
       }
-
-      this.#table.remove(key);
-      known.delete(key);
     }
 
     for (const key of this.#pendingOrigins.keys()) {
-      if (!installedKeys.has(key) || known.has(key)) {
+      if (!installedKeys.has(key)) {
         this.#pendingOrigins.delete(key);
       }
     }
@@ -162,18 +162,7 @@ export class IntegrationRegistry {
     return loaded;
   }
 
-  async #existsOnDisk(key: string): Promise<boolean> {
-    const [kind, name] = key.split("/");
-    const parsed = integrationRefSchema.safeParse(
-      kind === "mcp" ? { kind, name } : { kind, id: name },
-    );
-
-    if (!parsed.success) {
-      return false;
-    }
-
-    const ref = parsed.data;
-
+  #existsOnDisk(ref: IntegrationRef): Promise<boolean> {
     return pathExists(
       join(this.dir, ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref)),
     );

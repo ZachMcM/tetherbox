@@ -137,10 +137,10 @@ export interface BrowserSignIn {
   id: BrowserSignInId;
 }
 
-export const checkIntegrationConnectionInputSchema = z.object({
+export const integrationConfigInputSchema = z.object({
   config: z.record(z.string(), z.string()),
 });
-export type CheckIntegrationConnectionInput = z.infer<typeof checkIntegrationConnectionInputSchema>;
+export type IntegrationConfigInput = z.infer<typeof integrationConfigInputSchema>;
 
 export type IntegrationConnectionCheckResult = { ok: true } | { ok: false; error: string };
 

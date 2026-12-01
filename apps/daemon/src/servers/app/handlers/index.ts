@@ -61,7 +61,10 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
       sessions: db.sessions,
       records: db.profiles,
     }),
-    integrations: createIntegrationHandlers(deps),
+    integrations: createIntegrationHandlers({
+      ...deps,
+      profileIntegrations: db.profileIntegrations,
+    }),
     starters: createStarterHandlers(deps),
     clis: createCliHandlers(deps),
     browser: createBrowserHandlers(deps),
