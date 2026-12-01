@@ -196,7 +196,7 @@ const integrationStarterInputs = [
 ] satisfies IntegrationInput[];
 
 const GOOGLE_WORKSPACE_SETUP_NOTE =
-  "Google's Workspace MCP servers are in developer preview. In Google Cloud, enable this product's MCP API, then create a Web application OAuth client with \"Use this client for an AI-powered agent\" checked. Add Tetherbox's redirect URI to the client, then enter its client ID and secret on the integration page.";
+  "Google's Workspace MCP servers are in developer preview. In Google Cloud, enable this product's MCP API, then create a Web application OAuth client with \"Use this client for an AI-powered agent\" checked. Add Tetherbox's redirect URI to the client, then paste its client ID and secret.";
 
 function googleWorkspaceAuth(scopes: [string, ...string[]]): McpAuth {
   return {
@@ -244,7 +244,7 @@ const mcpStarterInputs = [
       auth: { kind: "oauth-client" },
     },
     setupNote:
-      "Slack's MCP server needs a Slack app you create with MCP enabled. Add Tetherbox's redirect URI to the app's OAuth settings, then enter its client ID and secret on the integration page.",
+      "Slack's MCP server needs a Slack app you create with MCP enabled. Add Tetherbox's redirect URI to the app's OAuth settings, then paste its client ID and secret.",
   },
   {
     kind: "mcp",
@@ -256,7 +256,7 @@ const mcpStarterInputs = [
       auth: { kind: "api-key" },
     },
     setupNote:
-      "Enter an org-scoped Devin service user API key on the integration page. The key starts with cog_. Personal and enterprise keys also need an organization header, which Tetherbox does not send.",
+      "Use an org-scoped Devin service user API key (it starts with cog_). Personal and enterprise keys also need an organization header, which Tetherbox does not send.",
   },
   {
     kind: "mcp",

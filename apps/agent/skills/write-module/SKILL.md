@@ -43,7 +43,7 @@ export default {
         if (!(await ctx.hasSecret(SECRET_KEY))) {
           return {
             kind: "text",
-            text: `Missing ${SECRET_KEY}. Open the Example integration page to set it up for api.example.com.`,
+            text: `Missing ${SECRET_KEY}. Call show_setup_link for module/example.`,
           };
         }
 
@@ -70,7 +70,7 @@ export default {
 
 Secrets never enter the agent process. The daemon injects them on the Unix socket proxy only when the target host matches the secret's pinned domains.
 
-Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files. For a custom OAuth2 login, give the user the secret key, authorization and token URLs, API hostname, and scopes to enter under Integrations → Credentials.
+Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files. For a custom OAuth2 login, give the user the secret key, authorization and token URLs, API hostname, and scopes to enter under [Integrations → Credentials](/integrations/credentials).
 
 ## Manifest
 

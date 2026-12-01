@@ -14,7 +14,7 @@ Commit after any meaningful edit to memory, cron jobs, webhooks, or artifacts:
 1. Check `git status` and `git diff` before committing so no stray scratch files or secrets are included.
 2. Stage only the files you intended to change (`git add <paths>`).
 3. Write a short imperative commit message saying what changed (for example `Add weekly digest cron job` or `Update billing-v2 migration status`).
-   Run `validate_profile` before committing changes to `cron/` or `webhooks/`.
+4. Run `validate_profile` before committing changes to `cron/` or `webhooks/`.
 
 ## Inspecting temporal state
 
