@@ -208,6 +208,16 @@ export function resolveMcpStarterServer(
 /** A template Tetherbox ships. Adding one creates that integration or MCP server on the VM. */
 export type Starter = Integration | McpStarter;
 
+export function starterConfigKeys(
+  starter: Pick<Integration, "kind" | "configFields"> | Pick<McpStarter, "kind" | "url">,
+): string[] {
+  if (starter.kind === "mcp") {
+    return starter.url.kind === "prompt" ? [MCP_STARTER_URL_KEY] : [];
+  }
+
+  return starter.configFields.map(({ key }) => key);
+}
+
 export const installStarterInputSchema = z.object({
   config: z.record(z.string(), z.string()).default({}),
 });

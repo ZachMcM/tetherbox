@@ -4,16 +4,14 @@ import { useNavigate } from "@tanstack/react-router";
 import {
   MCP_STARTER_URL_KEY,
   resolveMcpStarterServer,
+  starterConfigKeys,
   starterRef,
   type StarterSummary,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { Spinner } from "@tetherbox/ui/components/spinner";
-import {
-  starterNeedsConfigToAdd,
-  validateIntegrationFields,
-} from "../../lib/integration-readiness.ts";
+import { validateIntegrationFields } from "../../lib/integration-readiness.ts";
 import {
   cliStatusQueryOptions,
   installStarter,
@@ -58,7 +56,7 @@ export function InstallStarter({
         variant={variant}
         disabled={mutation.isPending}
         onClick={() => {
-          if (starterNeedsConfigToAdd(starter)) {
+          if (starterConfigKeys(starter).length > 0) {
             mutation.reset();
             setOpen(true);
           } else {

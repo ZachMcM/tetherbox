@@ -79,9 +79,9 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
           starters.filter((item) => item.kind === "mcp"),
         );
 
-  const loadingName = query.isPending || (kind === "mcp" && startersQuery.isPending);
+  const isNameLoading = query.isPending || (kind === "mcp" && startersQuery.isPending);
 
-  return { query, entry, loadingName, name: displayName ?? id };
+  return { query, entry, isNameLoading, name: displayName ?? id };
 }
 
 function InstalledSetupCard({
@@ -249,7 +249,7 @@ export function RemoveIntegrationCard({
   args: RemoveIntegrationArgs;
   reply: ChatCardState;
 }) {
-  const { entry, loadingName, name } = useIntegrationCardTarget(ref);
+  const { entry, isNameLoading, name } = useIntegrationCardTarget(ref);
   const removal = useRemoveIntegration(ref);
   const [removedMessage, setRemovedMessage] = useState<string>();
   const { nextUserMessage } = reply;
@@ -262,7 +262,7 @@ export function RemoveIntegrationCard({
     return (
       <Item variant="outline">
         <ItemContent>
-          {loadingName && removedMessage === undefined ? (
+          {isNameLoading && removedMessage === undefined ? (
             <Spinner />
           ) : (
             <ItemDescription>
@@ -274,7 +274,7 @@ export function RemoveIntegrationCard({
     );
   }
 
-  const disabled = reply.disabled || loadingName || removal.isPending;
+  const disabled = reply.disabled || isNameLoading || removal.isPending;
   const remove = async () => {
     await removal.mutateAsync();
     const message = `Removed ${name}.`;

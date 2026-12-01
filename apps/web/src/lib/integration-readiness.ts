@@ -42,10 +42,6 @@ export function starterGroup(starter: StarterSummary): StarterGroup {
   return starter.kind === "mcp" ? "mcp" : integrationGroup(starter);
 }
 
-export function starterNeedsConfigToAdd(starter: StarterSummary): boolean {
-  return starter.kind === "mcp" ? starter.url.kind === "prompt" : starter.configFields.length > 0;
-}
-
 export function integrationFieldKey(integrationId: string, fieldKey: string): string {
   return `${integrationId}.${fieldKey}`;
 }
