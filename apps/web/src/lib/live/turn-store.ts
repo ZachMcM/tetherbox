@@ -14,6 +14,7 @@ export function startTurn(
   turns.set(sessionId, {
     runId,
     steps: [],
+    waitingQuestionnaires: new Set(),
     baselineEntryCount: options.baselineEntryCount,
     leaf: options.leaf,
     ...(options.userTrigger !== undefined ? { userTrigger: options.userTrigger } : {}),

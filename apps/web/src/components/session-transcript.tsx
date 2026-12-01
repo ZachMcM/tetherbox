@@ -19,6 +19,7 @@ import {
   RENDER_UI_TOOL_NAME,
   REQUEST_SETUP_TOOL_NAME,
   requestSetupArgsSchema,
+  type RunId,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -61,6 +62,7 @@ import {
   TraceTitle,
 } from "@tetherbox/ui/components/trace";
 import { isPanelArtifact, parseArtifactTool } from "../lib/artifacts.ts";
+import type { LiveTurnState } from "../lib/live/turn-state.ts";
 import { TEXT_SIZE_CLASS, usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
@@ -150,6 +152,7 @@ function ToolBlockView({
   defaultOpen,
   activeArtifactId,
   onToggleArtifact,
+  questionnaireRunId,
   reply,
 }: {
   sessionId: string;
@@ -157,6 +160,7 @@ function ToolBlockView({
   defaultOpen: boolean;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
+  questionnaireRunId: RunId | undefined;
   reply: ChatCardState;
 }) {
   if (tool.toolName === REQUEST_SETUP_TOOL_NAME && tool.status !== "error") {
@@ -206,7 +210,15 @@ function ToolBlockView({
       : undefined;
 
   if (questionnaireArgs !== undefined) {
-    return <QuestionnaireCard args={questionnaireArgs} reply={reply} />;
+    return (
+      <QuestionnaireCard
+        sessionId={sessionId}
+        runId={questionnaireRunId}
+        tool={tool}
+        args={questionnaireArgs}
+        reply={reply}
+      />
+    );
   }
 
   return (
@@ -242,6 +254,7 @@ function AssistantBlockView({
   verbosity,
   activeArtifactId,
   onToggleArtifact,
+  questionnaireRunId,
   reply,
 }: {
   sessionId: string;
@@ -251,6 +264,7 @@ function AssistantBlockView({
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
+  questionnaireRunId: RunId | undefined;
   reply: ChatCardState;
 }) {
   const expandTraces = verbosity === "verbose";
@@ -286,6 +300,7 @@ function AssistantBlockView({
           defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
+          questionnaireRunId={questionnaireRunId}
           reply={reply}
         />
       );
@@ -413,6 +428,7 @@ function UserMessageAttachments({
 export function SessionTranscript({
   session,
   items,
+  liveTurn,
   activeArtifactId,
   onToggleArtifact,
   canEditMessages,
@@ -424,6 +440,7 @@ export function SessionTranscript({
 }: {
   session: SessionRecord;
   items: readonly DisplayItem[];
+  liveTurn: Pick<LiveTurnState, "runId" | "waitingQuestionnaires"> | undefined;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
@@ -561,6 +578,13 @@ export function SessionTranscript({
                           verbosity={preferences.verbosity}
                           activeArtifactId={activeArtifactId}
                           onToggleArtifact={onToggleArtifact}
+                          questionnaireRunId={
+                            block.kind === "tool" &&
+                            block.status === "running" &&
+                            liveTurn?.waitingQuestionnaires.has(block.toolCallId)
+                              ? liveTurn.runId
+                              : undefined
+                          }
                           reply={reply}
                         />
                       ))}

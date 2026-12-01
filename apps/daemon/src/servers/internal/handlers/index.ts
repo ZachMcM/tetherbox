@@ -30,6 +30,8 @@ export interface InternalHandlerDeps {
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {
   return {
     resolveRun: (token) => deps.turns.resolveRun(token),
+    waitForQuestionnaire: (run, request, signal) =>
+      deps.turns.waitForQuestionnaire(run, request, signal),
     secrets: createSecretCheckHandlers(deps),
     profile: createProfileValidationHandlers(deps),
     integrations: createAgentIntegrationHandlers(deps),

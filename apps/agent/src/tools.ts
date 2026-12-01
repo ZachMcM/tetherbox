@@ -295,7 +295,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   return [list, install, setEnabled, requestSetup, remove];
 }
 
-function createQuestionnaireTools(): ToolDefinition[] {
+function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
   const questionFields = {
     id: Type.String({ minLength: 1, maxLength: 64 }),
     title: Type.String({ minLength: 1, maxLength: 300 }),
@@ -320,7 +320,7 @@ function createQuestionnaireTools(): ToolDefinition[] {
     name: ASK_QUESTIONNAIRE_TOOL_NAME,
     label: "Ask questionnaire",
     description:
-      "Show the user an interactive questionnaire inline in chat to gather structured answers (single choice, multiple choice, or freeform text). Use this when you need clarifying choices or structured input before proceeding. After calling it, end your turn; the user's next message will contain their answers.",
+      "Show an interactive questionnaire in chat for single choice, multiple choice, or freeform answers. Waits for the user to submit and returns their answers so you can continue the turn.",
     exposure: "model-only",
     parameters: Type.Object({
       title: Type.Optional(
@@ -343,18 +343,23 @@ function createQuestionnaireTools(): ToolDefinition[] {
         { minItems: 1, maxItems: 12 },
       ),
     }),
-    async execute(_toolCallId, params) {
+    async execute(toolCallId, params, signal) {
       const parsed = askQuestionnaireArgsSchema.safeParse(params);
 
       if (!parsed.success) {
         throw new Error(`ask_questionnaire: ${parsed.error.message}`);
       }
 
-      const count = parsed.data.questions.length;
-
-      return text(
-        `Showing the user a questionnaire with ${count} ${count === 1 ? "question" : "questions"}. End your turn now; their next message will contain their answers.`,
+      const response = await client.rpc.questionnaire.$post(
+        { json: { toolCallId, questionnaire: parsed.data } },
+        { init: signal === undefined ? {} : { signal } },
       );
+
+      if (!response.ok) {
+        throw await failure(response, "Waiting for questionnaire");
+      }
+
+      return json(await response.json());
     },
   });
 
@@ -755,7 +760,7 @@ export function createBuiltinTools(
     ...createProfileTools(client, fetchWithSecret),
     ...createIntegrationTools(client),
     ...createPresentationTools(profileDir),
-    ...createQuestionnaireTools(),
+    ...createQuestionnaireTools(client),
     ...createPollTools(client),
     ...createReminderTools(client),
   ];
