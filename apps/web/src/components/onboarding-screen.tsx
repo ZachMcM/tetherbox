@@ -35,6 +35,7 @@ import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { CenteredSpinner } from "./centered-spinner.tsx";
 import { BackButton } from "./settings/shared.tsx";
+import { LogoTile } from "./logo-tile.tsx";
 
 function connectionLabel(provider: LlmProviderStatus): string {
   if (provider.hasApiKey && provider.oauthExpires !== undefined) {
@@ -306,7 +307,9 @@ export function OnboardingScreen() {
           <CardTitle>
             {activeProvider !== undefined ? (
               <span className="inline-flex items-center gap-2">
-                <ProviderIcon provider={activeProvider.provider} className="size-4" />
+                <LogoTile size="sm">
+                  <ProviderIcon provider={activeProvider.provider} />
+                </LogoTile>
                 <span>Configure {activeProvider.provider}</span>
               </span>
             ) : (
@@ -351,7 +354,9 @@ export function OnboardingScreen() {
                         className="flex items-center justify-between gap-4 px-3.5 py-2.5"
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <ProviderIcon provider={item.provider} className="size-4" />
+                          <LogoTile>
+                            <ProviderIcon provider={item.provider} />
+                          </LogoTile>
                           <div className="min-w-0">
                             <div className="text-sm font-medium">{item.provider}</div>
                             {item.oauthLabel !== undefined && (

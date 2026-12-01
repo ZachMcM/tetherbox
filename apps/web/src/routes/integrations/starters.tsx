@@ -20,6 +20,7 @@ import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";
 import { SectionHeader } from "../../components/settings/shared.tsx";
 import { INTEGRATION_GROUPS, starterGroup } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions, startersQueryOptions } from "../../lib/queries.ts";
+import { LogoTile } from "../../components/logo-tile.tsx";
 
 const STARTER_GROUPS = [{ group: "mcp", label: "MCP servers" }, ...INTEGRATION_GROUPS] as const;
 const groupHeading = "font-heading text-sm font-semibold text-muted-foreground mb-2";
@@ -38,9 +39,7 @@ function StarterCard({
 }) {
   return (
     <Card className="h-full flex-row items-center gap-3 px-3 py-2.5">
-      <div className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-background dark:border-input dark:bg-input/30">
-        {icon}
-      </div>
+      <LogoTile>{icon}</LogoTile>
       <div className="min-w-0 flex-1">
         <div className="truncate font-medium">{title}</div>
         <p className="line-clamp-2 min-h-[2lh] text-xs text-muted-foreground">{description}</p>
@@ -128,7 +127,7 @@ function StartersPage() {
                       return (
                         <StarterCard
                           key={integrationKey(ref)}
-                          icon={<IntegrationIcon integration={starter} className="size-4" />}
+                          icon={<IntegrationIcon integration={starter} />}
                           title={starter.name}
                           description={
                             starter.kind === "mcp"
@@ -139,6 +138,7 @@ function StartersPage() {
                             exists ? (
                               <Button
                                 size="sm"
+                                variant="outline"
                                 nativeButton={false}
                                 render={
                                   <Link
@@ -165,11 +165,11 @@ function StartersPage() {
                 <h3 className={groupHeading}>Other</h3>
                 <div className={cardGrid}>
                   <StarterCard
-                    icon={<McpIcon className="size-4" />}
+                    icon={<McpIcon />}
                     title="Any remote MCP server"
                     description="Connect an MCP server by URL."
                     action={
-                      <Button size="sm" onClick={() => setCustomOpen(true)}>
+                      <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
                         Add
                       </Button>
                     }

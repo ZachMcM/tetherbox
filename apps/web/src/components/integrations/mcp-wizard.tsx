@@ -23,6 +23,7 @@ import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 import { McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
+import { LogoTile } from "../logo-tile.tsx";
 
 export function CustomMcpWizard({
   installed,
@@ -87,7 +88,11 @@ export function CustomMcpWizard({
 
   return (
     <WizardShell
-      icon={<McpServerIcon starter={undefined} />}
+      icon={
+        <LogoTile size="sm">
+          <McpServerIcon starter={undefined} />
+        </LogoTile>
+      }
       title="Add a remote MCP server"
       description="The daemon keeps the server's token or API key. Agent runs reach the server through the secret proxy, so the credential never reaches the agent."
       footer={

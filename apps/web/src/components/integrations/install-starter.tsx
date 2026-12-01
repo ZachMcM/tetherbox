@@ -24,14 +24,9 @@ import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.t
 import { integrationParams } from "./installed-integration.tsx";
 import { IntegrationDialog } from "./integration-dialog.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
+import { LogoTile } from "../logo-tile.tsx";
 
-export function InstallStarter({
-  starter,
-  variant = "default",
-}: {
-  starter: StarterSummary;
-  variant?: "default" | "outline";
-}) {
+export function InstallStarter({ starter }: { starter: StarterSummary }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -53,7 +48,7 @@ export function InstallStarter({
     <>
       <Button
         size="sm"
-        variant={variant}
+        variant="outline"
         disabled={mutation.isPending}
         onClick={() => {
           if (starterConfigKeys(starter).length > 0) {
@@ -129,7 +124,11 @@ function InstallForm({
 
   return (
     <WizardShell
-      icon={<IntegrationIcon integration={starter} />}
+      icon={
+        <LogoTile size="sm">
+          <IntegrationIcon integration={starter} />
+        </LogoTile>
+      }
       title={`Install ${starter.name}`}
       footer={
         <Button type="submit" form="install-starter" disabled={pending}>

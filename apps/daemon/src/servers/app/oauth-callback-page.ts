@@ -17,11 +17,9 @@ const ICONS: Record<OAuthCallbackOutcome, string> = {
 const STYLES = `
 :root {
   color-scheme: light dark;
-  --background: oklch(0.985 0 0);
-  --card: oklch(1 0 0);
+  --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --muted-foreground: oklch(0.556 0 0);
-  --border: oklch(0.922 0 0);
   --primary: oklch(0.205 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --connected: oklch(0.596 0.145 163.225);
@@ -30,10 +28,8 @@ const STYLES = `
 @media (prefers-color-scheme: dark) {
   :root {
     --background: oklch(0.145 0 0);
-    --card: oklch(0.205 0 0);
     --foreground: oklch(0.985 0 0);
     --muted-foreground: oklch(0.708 0 0);
-    --border: oklch(1 0 0 / 10%);
     --primary: oklch(0.922 0 0);
     --primary-foreground: oklch(0.205 0 0);
     --connected: oklch(0.765 0.177 163.223);
@@ -44,41 +40,35 @@ const STYLES = `
 body {
   margin: 0;
   min-height: 100svh;
-  display: grid;
-  place-items: center;
-  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem;
   background: var(--background);
   color: var(--foreground);
   font-family: system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
+@media (min-width: 768px) { body { padding: 2.5rem; } }
+header { font-size: 0.875rem; font-weight: 600; letter-spacing: -0.01em; }
 main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   width: 100%;
-  max-width: 26rem;
-  padding: 2rem 1.75rem 1.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.875rem;
-  background: var(--card);
-  text-align: center;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding-bottom: 20svh;
 }
-.icon {
-  display: inline-grid;
-  place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
-  border-radius: 999px;
-  color: var(--accent);
-  background: color-mix(in oklch, var(--accent) 14%, transparent);
-}
-.icon svg { width: 1.25rem; height: 1.25rem; }
-h1 { margin: 1rem 0 0.5rem; font-size: 1.25rem; font-weight: 600; letter-spacing: -0.01em; }
-p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.icon { width: 2.5rem; height: 2.5rem; color: var(--accent); }
+h1 { margin: 1.25rem 0 0.75rem; font-size: 2.5rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.025em; }
+p { margin: 0; max-width: 32rem; font-size: 1.0625rem; line-height: 1.6; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1rem; margin-top: 2rem; }
+.actions p { font-size: 0.875rem; }
 a.button {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 100%;
-  margin-top: 1.5rem;
+  gap: 0.375rem;
   padding: 0.625rem 1rem;
   border-radius: 0.625rem;
   background: var(--primary);
@@ -87,9 +77,9 @@ a.button {
   font-weight: 500;
   text-decoration: none;
 }
+a.button svg { width: 1rem; height: 1rem; }
 a.button:hover { opacity: 0.9; }
 a.button:focus-visible { outline: 3px solid color-mix(in oklch, var(--foreground) 30%, transparent); outline-offset: 2px; }
-.hint { margin-top: 0.75rem; font-size: 0.75rem; }
 `;
 
 export function renderOAuthCallbackPage({
@@ -112,12 +102,15 @@ export function renderOAuthCallbackPage({
 <style>${STYLES}</style>
 </head>
 <body>
+<header>Tetherbox</header>
 <main style="--accent: var(--${outcome})">
-<span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[outcome]}</svg></span>
+<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[outcome]}</svg>
 <h1>${escapeHtml(title)}</h1>
 <p>${escapeHtml(message)}</p>
-<a class="button" href="${escapeHtml(returnTo)}">Return to Tetherbox</a>
-<p class="hint">Or close this tab and go back to the one you started from.</p>
+<div class="actions">
+<a class="button" href="${escapeHtml(returnTo)}">Return to Tetherbox<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+<p>or close this tab and go back to the one you started from.</p>
+</div>
 </main>
 </body>
 </html>`;

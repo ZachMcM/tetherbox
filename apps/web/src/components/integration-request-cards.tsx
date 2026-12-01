@@ -37,6 +37,7 @@ import {
 import { IntegrationSetupPanel } from "./integrations/integration-setup.tsx";
 import { useRemoveIntegration } from "./integrations/use-remove-integration.ts";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
+import { LogoTile } from "./logo-tile.tsx";
 
 function RequestCard({
   icon,
@@ -53,7 +54,9 @@ function RequestCard({
 }) {
   return (
     <Item variant="outline">
-      <ItemMedia variant="icon">{icon}</ItemMedia>
+      <ItemMedia>
+        <LogoTile>{icon}</LogoTile>
+      </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle className="line-clamp-none flex-wrap wrap-anywhere">{title}</ItemTitle>
         <ItemDescription className="line-clamp-none wrap-break-word">{reason}</ItemDescription>

@@ -49,6 +49,7 @@ import {
   profilesQueryOptions,
   startersQueryOptions,
 } from "../../lib/queries.ts";
+import { LogoTile } from "../../components/logo-tile.tsx";
 
 const startersPath = "/integrations/starters";
 
@@ -95,7 +96,7 @@ function IntegrationPage() {
             Browse starters
           </Button>
         ) : (
-          <InstallStarter starter={starter} variant="outline" />
+          <InstallStarter starter={starter} />
         )}
       </EmptyContent>
     </Empty>
@@ -127,7 +128,9 @@ function InstalledPage({
       <SectionHeader
         title={
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <InstalledIcon entry={entry} className="size-5" />
+            <LogoTile>
+              <InstalledIcon entry={entry} />
+            </LogoTile>
             <span className="break-all">{name}</span>
             {status}
           </span>

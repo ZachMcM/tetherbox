@@ -29,6 +29,7 @@ import {
 } from "./installed-integration.tsx";
 import { IntegrationSwitch } from "./integration-switch.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
+import { LogoTile } from "../logo-tile.tsx";
 
 function ProfileIntegrationRow({
   entry,
@@ -45,7 +46,11 @@ function ProfileIntegrationRow({
 
   return (
     <SettingRow
-      leading={<InstalledIcon entry={entry} />}
+      leading={
+        <LogoTile>
+          <InstalledIcon entry={entry} />
+        </LogoTile>
+      }
       title={<span className="break-all">{name}</span>}
       description={entry.kind === "mcp" ? "MCP server" : integrationKindLabel(entry.integration)}
       status={needsSetup ? <StatusBadge status="attention">Needs setup</StatusBadge> : undefined}

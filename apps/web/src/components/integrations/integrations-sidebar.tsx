@@ -31,6 +31,7 @@ import {
   useIntegrationSetupState,
 } from "./installed-integration.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
+import { LogoTile } from "../logo-tile.tsx";
 
 export const INTEGRATIONS_NAV = [
   { to: "/integrations/starters", label: "Starters", Icon: LayoutGridIcon },
@@ -57,7 +58,9 @@ function InstalledMenuItem({
         isActive={pathname === integrationPagePath(ref)}
         render={<Link to="/integrations/$kind/$id" params={integrationParams(ref)} />}
       >
-        <InstalledIcon entry={entry} />
+        <LogoTile size="sm">
+          <InstalledIcon entry={entry} />
+        </LogoTile>
         <span className="truncate">{name}</span>
       </SidebarMenuButton>
       {needsSetup && (

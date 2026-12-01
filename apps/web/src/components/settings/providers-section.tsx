@@ -19,6 +19,7 @@ import { ModelPicker } from "../model-picker.tsx";
 import { ProviderIcon } from "../provider-icons.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
+import { LogoTile } from "../logo-tile.tsx";
 
 export function ProvidersSection() {
   const queryClient = useQueryClient();
@@ -54,7 +55,9 @@ export function ProvidersSection() {
           onBack={() => setActiveProviderId(null)}
           title={
             <span className="inline-flex items-center gap-2.5">
-              <ProviderIcon provider={activeProvider.provider} className="size-5" />
+              <LogoTile>
+                <ProviderIcon provider={activeProvider.provider} />
+              </LogoTile>
               <span>Configure {activeProvider.provider}</span>
             </span>
           }
@@ -92,12 +95,12 @@ export function ProvidersSection() {
         return (
           <SettingRow
             key={item.provider}
-            title={
-              <span className="inline-flex items-center gap-2">
-                <ProviderIcon provider={item.provider} className="size-4" />
-                <span>{item.provider}</span>
-              </span>
+            leading={
+              <LogoTile>
+                <ProviderIcon provider={item.provider} />
+              </LogoTile>
             }
+            title={item.provider}
             description={descriptionParts.length > 0 ? descriptionParts.join(" · ") : undefined}
             control={
               <div className="flex items-center gap-2">

@@ -1,25 +1,23 @@
-import { useState, type ComponentProps, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowRightIcon } from "lucide-react";
-import { Buddy } from "@tetherbox/ui/components/buddy";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
+import { Button } from "@tetherbox/ui/components/button";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@tetherbox/ui/components/input-group";
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@tetherbox/ui/components/field";
+import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { loginWithToken, queryKeys } from "../lib/api.ts";
-
-type BuddyProps = ComponentProps<typeof Buddy>;
+import { AsciiCube } from "./ascii-cube.tsx";
 
 export function LoginScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [token, setToken] = useState("");
-  const [tokenFocused, setTokenFocused] = useState(false);
 
   const mutation = useMutation({
     mutationFn: loginWithToken,
@@ -41,77 +39,64 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background p-6">
-      <div className="flex w-full max-w-sm flex-col items-center gap-6">
-        <div className="flex flex-col items-center gap-4 text-center">
-          <BuddyCrew watching={tokenFocused} />
-          <div className="flex flex-col gap-1">
-            <h1 className="font-heading text-xl font-semibold tracking-tight">
-              Welcome to Tetherbox
-            </h1>
-            <p className="text-sm text-muted-foreground">Sign in with your app token.</p>
+    <div className="grid min-h-svh bg-background lg:grid-cols-2">
+      <div className="flex flex-col p-6 md:p-10">
+        <span className="font-heading text-sm font-semibold tracking-tight">Tetherbox</span>
+        <div className="flex flex-1 items-center justify-center py-10">
+          <div className="flex w-full max-w-sm flex-col gap-6">
+            <form onSubmit={handleSubmit}>
+              <FieldGroup>
+                <div className="flex flex-col items-center gap-2 text-center">
+                  <h1 className="font-heading text-2xl font-semibold">Sign in to Tetherbox</h1>
+                  <FieldDescription>Use the app token from your VM.</FieldDescription>
+                </div>
+                <Field data-invalid={mutation.error !== null}>
+                  <FieldLabel htmlFor="app-token">App token</FieldLabel>
+                  <Input
+                    id="app-token"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="Paste your app token"
+                    value={token}
+                    onChange={(event) => setToken(event.target.value)}
+                    aria-invalid={mutation.error !== null}
+                    autoFocus
+                    required
+                  />
+                  <FieldError>{mutation.error?.message}</FieldError>
+                </Field>
+                <Field>
+                  <Button
+                    size="lg"
+                    type="submit"
+                    disabled={mutation.isPending || token.trim() === ""}
+                  >
+                    {mutation.isPending && <Spinner data-icon="inline-start" />}
+                    Sign in
+                  </Button>
+                </Field>
+              </FieldGroup>
+            </form>
+            {/* TODO: Remove this hint once the CLI setup command hands the user their app token. */}
+            <FieldDescription className="px-6 text-center">
+              Find your token by running{" "}
+              <code className="font-mono text-xs">sudo cat /var/lib/tetherbox/app-token</code> on
+              your VM.
+            </FieldDescription>
           </div>
         </div>
-
-        <form onSubmit={handleSubmit} className="w-full">
-          <Field data-invalid={mutation.error !== null}>
-            <FieldLabel htmlFor="app-token" className="sr-only">
-              App token
-            </FieldLabel>
-            <InputGroup>
-              <InputGroupInput
-                id="app-token"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Paste your app token"
-                value={token}
-                onChange={(event) => setToken(event.target.value)}
-                onFocus={() => setTokenFocused(true)}
-                onBlur={() => setTokenFocused(false)}
-                aria-invalid={mutation.error !== null}
-                autoFocus
-                required
-              />
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  type="submit"
-                  variant="default"
-                  size="icon-xs"
-                  aria-label="Sign in"
-                  disabled={mutation.isPending || token.trim() === ""}
-                >
-                  {mutation.isPending ? <Spinner /> : <ArrowRightIcon />}
-                </InputGroupButton>
-              </InputGroupAddon>
-            </InputGroup>
-            {mutation.error !== null ? (
-              <FieldError className="text-center">{mutation.error.message}</FieldError>
-            ) : (
-              // TODO: Remove this hint once the CLI setup command hands the user their app token.
-              <FieldDescription className="text-center text-xs">
-                Run <code className="font-mono">sudo cat /var/lib/tetherbox/app-token</code> on your
-                VM.
-              </FieldDescription>
-            )}
-          </Field>
-        </form>
       </div>
-    </div>
-  );
-}
-
-function BuddyCrew({ watching }: { watching: boolean }) {
-  const crew: BuddyProps[] = [
-    { shape: "circle", color: "coral", gaze: watching ? "down" : "right", size: 32 },
-    { shape: "squircle", color: "sky", gaze: watching ? "down" : "up", size: 40 },
-    { shape: "triangle", color: "lime", gaze: watching ? "down" : "left", size: 32 },
-  ];
-
-  return (
-    <div className="flex items-end gap-1">
-      {crew.map((buddy) => (
-        <Buddy key={buddy.color} {...buddy} />
-      ))}
+      <div className="relative hidden overflow-hidden bg-secondary text-secondary-foreground lg:flex">
+        <AsciiCube className="absolute inset-0 size-full text-secondary-foreground/22" />
+        <div className="relative flex max-w-lg flex-col justify-center gap-4 px-16">
+          <h2 className="font-heading text-4xl font-semibold tracking-tight text-balance">
+            Your assistant, on your own VM.
+          </h2>
+          <p className="text-base opacity-80">
+            Tetherbox runs each turn on a Linux box you control. Your secrets stay with the daemon.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
