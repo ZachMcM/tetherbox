@@ -11,7 +11,7 @@ export function buildAgentCommand({
 }: AgentCommandOptions): readonly [string, string[]] {
   const args = [
     "-c",
-    'export PATH="$HOME/.local/bin:' + AGENT_SYSTEM_PATH + '"; exec "$@"',
+    `export PATH="$HOME/.local/bin:${AGENT_SYSTEM_PATH}"; exec "$@"`,
     "_",
     ...command,
   ];

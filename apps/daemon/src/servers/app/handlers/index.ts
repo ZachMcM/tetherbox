@@ -1,5 +1,3 @@
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
-import { createIntegrationHandlers } from "./integrations.ts";
 import type { AppApiHandlers } from "@tetherbox/core";
 import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
@@ -18,8 +16,9 @@ import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { CliCatalog } from "../../../clis/cli-catalog.ts";
-import type { Starters } from "../../../profiles/starters.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
+import { createIntegrationHandlers } from "./integrations.ts";
 import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
 import { createLlmHandlers } from "./llm.ts";
@@ -49,7 +48,6 @@ export interface AppHandlerDeps {
   cliAuthFlows: CliAuthFlows;
   agentRunner: AgentProcessRunner;
   browserSignIns: BrowserSignIns;
-  starters: Starters;
   clis: CliCatalog;
 }
 

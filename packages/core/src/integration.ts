@@ -187,19 +187,6 @@ export type McpStarterInput = z.input<typeof mcpStarterSchema>;
 
 export const MCP_STARTER_URL_KEY = "url";
 
-export function mcpStarterConfigFields(starter: McpStarter): IntegrationConfigField[] {
-  return starter.url.kind === "prompt"
-    ? [
-        {
-          key: MCP_STARTER_URL_KEY,
-          kind: "url",
-          prompt: starter.url.prompt,
-          placeholder: starter.url.placeholder,
-        },
-      ]
-    : [];
-}
-
 export function resolveMcpStarterServer(
   starter: McpStarter,
   config: Readonly<Record<string, string>>,
@@ -295,6 +282,7 @@ export const integrationRefSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("mcp"), name: entryNameSchema }),
 ]);
 export type IntegrationRef = z.infer<typeof integrationRefSchema>;
+export type FileIntegrationRef = Exclude<IntegrationRef, { kind: "mcp" }>;
 export type IntegrationKey = `${IntegrationKind}/${IntegrationId}` | `mcp/${EntryName}`;
 
 export function integrationKey(ref: IntegrationRef): IntegrationKey {

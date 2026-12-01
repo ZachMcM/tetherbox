@@ -1,7 +1,7 @@
-import { profileEntryParam, profileIdParam } from "../../params.ts";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { EntryName, ProfileId } from "../../../ids.ts";
+import { profileEntryParam, profileIdParam } from "../../params.ts";
 import {
   createProfileInputSchema,
   updateProfileInputSchema,

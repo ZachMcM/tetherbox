@@ -4,6 +4,7 @@ import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
@@ -11,8 +12,6 @@ import { createProfileValidationHandlers } from "./profile.ts";
 import { createProxyHandlers } from "./proxy.ts";
 import { createReminderHandlers } from "./reminders.ts";
 import { createSecretCheckHandlers } from "./secrets.ts";
-
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 
 export interface InternalHandlerDeps {
   integrations: IntegrationRegistry;

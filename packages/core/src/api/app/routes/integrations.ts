@@ -7,10 +7,11 @@ import {
   integrationKindSchema,
   installStarterInputSchema,
   type IntegrationRef,
+  type FileIntegrationRef,
   type InstallStarterInput,
 } from "../../../integration.ts";
 import { mcpServerSchema, type McpServer } from "../../../mcp.ts";
-import { starterIdParam } from "../../params.ts";
+import { entryNameParam, starterIdParam } from "../../params.ts";
 import {
   checkIntegrationConnectionInputSchema,
   type CheckIntegrationConnectionInput,
@@ -33,8 +34,6 @@ function toRef(param: z.infer<typeof refParam>): IntegrationRef {
     : { kind: param.kind, id: param.name };
 }
 
-type FileIntegrationRef = Exclude<IntegrationRef, { kind: "mcp" }>;
-
 export interface IntegrationHandlers {
   list(): Promise<IntegrationsResponse>;
   install(starterId: string, input: InstallStarterInput): Promise<IntegrationsResponse>;
@@ -45,7 +44,7 @@ export interface IntegrationHandlers {
     input: CheckIntegrationConnectionInput,
   ): Promise<IntegrationsResponse>;
   check(
-    ref: IntegrationRef,
+    ref: FileIntegrationRef,
     input: CheckIntegrationConnectionInput,
   ): Promise<IntegrationConnectionCheckResult>;
   setEnabled(
@@ -67,7 +66,7 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
     )
     .put(
       "/integrations/mcp/:name",
-      zValidator("param", mcpParam.omit({ kind: true })),
+      zValidator("param", entryNameParam),
       zValidator("json", mcpServerSchema),
       async (c) =>
         c.json(await handlers.saveMcp(c.req.valid("param").name, c.req.valid("json")), 200),
@@ -87,10 +86,13 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
     )
     .post(
       "/integrations/:kind/:name/check",
-      zValidator("param", refParam),
+      zValidator("param", skillOrModuleParam),
       zValidator("json", checkIntegrationConnectionInputSchema),
-      async (c) =>
-        c.json(await handlers.check(toRef(c.req.valid("param")), c.req.valid("json")), 200),
+      async (c) => {
+        const { kind, name } = c.req.valid("param");
+
+        return c.json(await handlers.check({ kind, id: name }, c.req.valid("json")), 200);
+      },
     )
     .put(
       "/integrations/:kind/:name/profiles/:profileId",

@@ -1,5 +1,5 @@
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileValidationHandlers } from "@tetherbox/core";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import { loadProfile, type ProfileRegistry } from "../../../profiles/registry.ts";
 
 export function createProfileValidationHandlers({

@@ -119,7 +119,7 @@ export async function loadSystemPromptAppendix(
 ): Promise<string[]> {
   const enabledKeys = enabledIntegrations.map(integrationKey);
   const enabledIds = new Set(
-    enabledIntegrations.map((ref) => (ref.kind === "mcp" ? ref.name : ref.id)),
+    enabledIntegrations.flatMap((ref) => (ref.kind === "mcp" ? [] : [ref.id])),
   );
   const configLines = Object.entries(config).flatMap(([id, fields]) =>
     enabledIds.has(id)
@@ -131,8 +131,8 @@ export async function loadSystemPromptAppendix(
     [
       "# Integrations",
       "",
-      "Directory: " + integrationsDir,
-      "Enabled in this profile: " + (enabledKeys.join(", ") || "none"),
+      `Directory: ${integrationsDir}`,
+      `Enabled in this profile: ${enabledKeys.join(", ") || "none"}`,
       ...configLines,
     ].join("\n"),
   ];

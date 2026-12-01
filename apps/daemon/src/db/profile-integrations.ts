@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { profileIdSchema, type IntegrationKey, type ProfileId } from "@tetherbox/core";
 import { z } from "zod";
 
+const keyRow = z.object({ integration_key: z.string() });
 const profileRow = z.object({ profile_id: profileIdSchema });
 
 export class ProfileIntegrationTable {
@@ -25,6 +26,16 @@ export class ProfileIntegrationTable {
        ON CONFLICT (profile_id, integration_key) DO NOTHING`,
       )
       .run(key, onlyOrigin ?? null, onlyOrigin ?? null);
+  }
+
+  enabledKeys(profile: ProfileId): Set<string> {
+    const rows = this.#db
+      .prepare(
+        "SELECT integration_key FROM profile_integrations WHERE profile_id = ? AND enabled = 1",
+      )
+      .all(profile);
+
+    return new Set(rows.map((row) => keyRow.parse(row).integration_key));
   }
 
   enabledProfiles(key: IntegrationKey): ProfileId[] {

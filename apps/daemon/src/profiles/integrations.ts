@@ -20,7 +20,7 @@ import { initRepo, commitAll } from "./git-repo.ts";
 import { describe, loadEntries, loadIntegrationDirs } from "./registry.ts";
 import { readIntegrationConfig, readIntegrationJson } from "./integration-files.ts";
 
-interface LoadedIntegrations {
+export interface LoadedIntegrations {
   integrations: Integration[];
   mcpServers: Map<EntryName, McpServer>;
   config: IntegrationConfig;
@@ -34,6 +34,12 @@ function refs({ integrations, mcpServers }: LoadedIntegrations): IntegrationRef[
   ];
 }
 
+interface IntegrationRegistryOptions {
+  dir: string;
+  runner: AgentProcessRunner;
+  table: ProfileIntegrationTable;
+}
+
 export class IntegrationRegistry {
   readonly dir: string;
   readonly #runner: AgentProcessRunner;
@@ -41,24 +47,20 @@ export class IntegrationRegistry {
   readonly #lock = createKeyedLock<string>();
   #loaded: LoadedIntegrations = { integrations: [], mcpServers: new Map(), config: {}, issues: [] };
 
-  constructor({
-    dir,
-    runner,
-    table,
-  }: {
-    dir: string;
-    runner: AgentProcessRunner;
-    table: ProfileIntegrationTable;
-  }) {
+  private constructor({ dir, runner, table }: IntegrationRegistryOptions) {
     this.dir = dir;
     this.#runner = runner;
     this.#table = table;
   }
 
-  async init(): Promise<void> {
-    await mkdir(this.dir, { recursive: true });
-    await this.#requireDirectory();
-    await initRepo(this.dir, this.#runner);
+  static async open(options: IntegrationRegistryOptions): Promise<IntegrationRegistry> {
+    const registry = new IntegrationRegistry(options);
+
+    await mkdir(registry.dir, { recursive: true });
+    await registry.#requireDirectory();
+    await initRepo(registry.dir, registry.#runner);
+
+    return registry;
   }
 
   current(): LoadedIntegrations {
@@ -67,7 +69,7 @@ export class IntegrationRegistry {
 
   async #requireDirectory(): Promise<void> {
     if (!(await lstat(this.dir)).isDirectory()) {
-      throw new RpcError(409, this.dir + " must be a directory");
+      throw new RpcError(409, `${this.dir} must be a directory`);
     }
   }
 
@@ -114,7 +116,7 @@ export class IntegrationRegistry {
     return this.#lock.withLock(this.dir, async () => {
       const loaded = await this.#reload(profile);
 
-      await commitAll(this.dir, "Turn in profile " + profile, this.#runner);
+      await commitAll(this.dir, `Turn in profile ${profile}`, this.#runner);
 
       return loaded;
     });
@@ -137,9 +139,9 @@ export class IntegrationRegistry {
   }
 
   enabledRefs(profile: ProfileId): IntegrationRef[] {
-    return refs(this.#loaded).filter((ref) =>
-      this.#table.enabledProfiles(integrationKey(ref)).includes(profile),
-    );
+    const enabled = this.#table.enabledKeys(profile);
+
+    return refs(this.#loaded).filter((ref) => enabled.has(integrationKey(ref)));
   }
 
   setEnabled(
@@ -152,7 +154,7 @@ export class IntegrationRegistry {
       const key = integrationKey(ref);
 
       if (!refs(loaded).some((entry) => integrationKey(entry) === key)) {
-        throw new RpcError(404, "No integration " + key);
+        throw new RpcError(404, `No integration ${key}`);
       }
 
       this.#table.set(profile, key, enabled);

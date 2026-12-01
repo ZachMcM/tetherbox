@@ -29,7 +29,7 @@ import type {
   IntegrationKey,
   McpStarter,
 } from "../../integration.ts";
-import { type McpServer } from "../../mcp.ts";
+import type { McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { secretBindingSchema } from "../../secrets.ts";
 

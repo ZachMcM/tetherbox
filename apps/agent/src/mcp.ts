@@ -33,7 +33,10 @@ async function loadMcpServers({
   const errors: string[] = [];
 
   for (const ref of enabledIntegrations) {
-    if (ref.kind !== "mcp") continue;
+    if (ref.kind !== "mcp") {
+      continue;
+    }
+
     const path = join(integrationsDir, mcpServerPath(ref.name));
     const server = mcpServerSchema.safeParse(await readJsonFile(path));
 
@@ -58,10 +61,6 @@ async function loadMcpServers({
   return { servers, errors };
 }
 
-/**
- * Connects the profile's remote MCP servers through the daemon's secret proxy, which injects the
- * profile's OAuth token for each server so the token never reaches this process.
- */
 export async function createMcpExtensions(
   input: Pick<TurnInput, "integrationsDir" | "enabledIntegrations">,
   fetchWithSecret: ModuleContext["fetchWithSecret"],

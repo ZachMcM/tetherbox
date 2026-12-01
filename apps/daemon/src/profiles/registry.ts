@@ -140,7 +140,9 @@ export async function loadIntegrationDirs({
 
 export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLoad> {
   const stats = await lstat(dir).catch((error: unknown) => {
-    if (!isMissing(error)) throw error;
+    if (!isMissing(error)) {
+      throw error;
+    }
   });
 
   if (!stats?.isDirectory()) {

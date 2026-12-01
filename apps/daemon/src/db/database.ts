@@ -1,9 +1,9 @@
-import { ProfileIntegrationTable } from "./profile-integrations.ts";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { FavoriteModelTable } from "./favorite-models.ts";
 import { PollJobTable } from "./poll-jobs.ts";
+import { ProfileIntegrationTable } from "./profile-integrations.ts";
 import { ProfileTable } from "./profiles.ts";
 import { ReminderTable } from "./reminders.ts";
 import { migrateSchema } from "./schema.ts";

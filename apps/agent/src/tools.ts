@@ -160,9 +160,7 @@ function createSetupLinkTool(): ToolDefinition {
       const { target } = showSetupLinkArgsSchema.parse(params);
 
       return text(
-        "Showed the user a setup link to " +
-          setupLinkPath(target) +
-          ". End your turn now. The user's next message will say when setup is done.",
+        `Showed the user a setup link to ${setupLinkPath(target)}. End your turn now. The user's next message will say when setup is done.`,
       );
     },
   });

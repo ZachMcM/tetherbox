@@ -1,8 +1,9 @@
 import { constants } from "node:fs";
-import { readFile, realpath } from "node:fs/promises";
+import { mkdir, readFile, realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import {
   integrationsLayout,
+  RpcError,
   mcpServerPath,
   integrationConfigSchema,
   type IntegrationConfig,
@@ -10,11 +11,10 @@ import {
   type McpServer,
 } from "@tetherbox/core";
 import { isMissing, jsonFileContent, writeFileAtomically } from "../file-store.ts";
-import { managedSubdir } from "./files.ts";
 
 export async function readIntegrationJson(root: string, path: string): Promise<unknown> {
   if ((await realpath(path)) !== join(await realpath(root), relative(root, path))) {
-    throw new Error(path + " must be inside the integrations directory without symlinks");
+    throw new Error(`${path} must be inside the integrations directory without symlinks`);
   }
 
   const content = await readFile(path, {
@@ -31,7 +31,10 @@ export async function readIntegrationConfig(dir: string): Promise<IntegrationCon
       await readIntegrationJson(dir, join(dir, integrationsLayout.config)),
     );
   } catch (error) {
-    if (isMissing(error)) return {};
+    if (isMissing(error)) {
+      return {};
+    }
+
     throw error;
   }
 }
@@ -50,4 +53,22 @@ export async function writeMcpServer(
 ): Promise<void> {
   await managedSubdir(dir, integrationsLayout.mcpDir);
   await writeFileAtomically(join(dir, mcpServerPath(name)), jsonFileContent(server));
+}
+
+export async function managedSubdir(root: string, name: string): Promise<string> {
+  const dir = join(root, name);
+
+  await mkdir(dir, { recursive: true });
+
+  if ((await realpath(dir)) !== join(await realpath(root), name)) {
+    throw new RpcError(409, `${dir} must be a directory inside ${root}`);
+  }
+
+  return dir;
+}
+
+export function describeConfigErrors(starterId: string, errors: Record<string, string>): string {
+  return Object.entries(errors)
+    .map(([key, message]) => `${starterId}.${key}: ${message}`)
+    .join("; ");
 }

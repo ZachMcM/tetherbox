@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { RpcError } from "../../errors.ts";
 import { createBrowserRoutes, type BrowserHandlers } from "./browser.ts";
 import { createCliRoutes, type CliHandlers } from "./clis.ts";
+import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
 import { createOAuthRoutes, type OAuthHandlers } from "./oauth.ts";
 import { createProfileRoutes, type ProfileHandlers } from "./profiles.ts";
@@ -9,8 +10,6 @@ import { createSecretRoutes, type SecretHandlers } from "./secrets.ts";
 import { createSessionRoutes, type SessionHandlers } from "./sessions.ts";
 import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
 import { createStarterRoutes, type StarterHandlers } from "./starters.ts";
-
-import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 
 export type {
   IntegrationHandlers,

@@ -22,7 +22,6 @@ import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
-import { Starters } from "./profiles/starters.ts";
 import { CliCatalog } from "./clis/cli-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
@@ -48,9 +47,8 @@ export async function serveDaemon(
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new ProfileRegistry(config.profilesDir);
-  const starters = new Starters();
   const agentRunner = new AgentProcessRunner(config.agent.user);
-  const integrations = new IntegrationRegistry({
+  const integrations = await IntegrationRegistry.open({
     dir: config.integrationsDir,
     runner: agentRunner,
     table: db.profileIntegrations,
@@ -133,7 +131,6 @@ export async function serveDaemon(
     }
   };
 
-  await integrations.init();
   await reloadAll();
   poller.loadAll();
   reminders.loadAll();
@@ -175,7 +172,6 @@ export async function serveDaemon(
     cliAuthFlows,
     agentRunner,
     browserSignIns,
-    starters,
     clis,
     shutdownSignal: shutdownController.signal,
   });

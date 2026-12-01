@@ -6,7 +6,7 @@ import { cliAuthRespondInputSchema, type IntegrationCliStatusEntry } from "../sc
 
 export interface CliHandlers {
   listStatuses(): Promise<IntegrationCliStatusEntry[]>;
-  startInstall(integrationId: string): CliInstallJobState | Promise<CliInstallJobState>;
+  startInstall(integrationId: string): Promise<CliInstallJobState>;
   getInstallJob(jobId: string): CliInstallJobState;
   startAuth(integrationId: string): Promise<CliAuthFlowState>;
   getAuthFlow(flowId: string): CliAuthFlowState;

@@ -1,4 +1,3 @@
-import type { IntegrationRegistry } from "../profiles/integrations.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -27,6 +26,7 @@ import type { AppSettingsTable } from "../db/settings.ts";
 import type { ProfileTable } from "../db/profiles.ts";
 import type { DaemonEvent, DaemonEventBus } from "../events.ts";
 import type { LlmOAuth } from "../credentials/llm-oauth.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../profiles/integrations.ts";
 import type { LoadedProfile, ProfileRegistry } from "../profiles/registry.ts";
 import { readSessionTranscript, sessionTranscriptPath } from "./transcript.ts";
 
@@ -98,7 +98,7 @@ export interface TurnRunnerDeps {
   settings: AppSettingsTable;
   events: DaemonEventBus;
   integrations: IntegrationRegistry;
-  onIntegrationsReloaded(loaded: ReturnType<IntegrationRegistry["current"]>): Promise<void>;
+  onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
   onProfileReloaded(profile: LoadedProfile): Promise<ProfileIssue[]>;
 }
 
@@ -519,12 +519,12 @@ export class TurnRunner {
           const loaded = await this.#deps.integrations.finishTurn(profileId);
 
           for (const issue of loaded.issues) {
-            console.warn(issue.file + ": " + issue.message);
+            console.warn(`${issue.file}: ${issue.message}`);
           }
 
           await this.#deps.onIntegrationsReloaded(loaded);
         } catch (error) {
-          console.error("Could not reload integrations after turn " + runId, error);
+          console.error(`Could not reload integrations after turn ${runId}`, error);
         }
       }
 

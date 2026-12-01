@@ -45,7 +45,10 @@ export async function loadModules(
   const tools: ToolDefinition[] = [];
 
   for (const ref of enabledIntegrations) {
-    if (ref.kind !== "module") continue;
+    if (ref.kind !== "module") {
+      continue;
+    }
+
     const entry = pathToFileURL(
       join(integrationsDir, integrationPath(ref), integrationsLayout.moduleEntry),
     ).href;

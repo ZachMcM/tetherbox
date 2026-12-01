@@ -1,9 +1,10 @@
-import { setVmSecretInputSchema, type SetVmSecretInput } from "../schemas.ts";
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { SecretKey } from "../../../ids.ts";
 import type { SecretListEntry } from "../../../secrets.ts";
 import { secretKeyParam } from "../../params.ts";
+import { setVmSecretInputSchema, type SetVmSecretInput } from "../schemas.ts";
+
 export interface SecretHandlers {
   list(): Promise<SecretListEntry[]>;
   set(key: SecretKey, input: SetVmSecretInput): Promise<SecretListEntry>;

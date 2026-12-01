@@ -17,6 +17,6 @@ export type ShowSetupLinkArgs = z.infer<typeof showSetupLinkArgsSchema>;
 
 export function setupLinkPath(target: ShowSetupLinkArgs["target"]): string {
   return target.kind === "integration"
-    ? "/integrations/" + integrationKey(target.ref)
-    : "/integrations/browser?url=" + encodeURIComponent(target.url);
+    ? `/integrations/${integrationKey(target.ref)}`
+    : `/integrations/browser?url=${encodeURIComponent(target.url)}`;
 }

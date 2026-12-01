@@ -6,33 +6,35 @@ import {
   integrationsLayout,
   mcpClientSecretKeys,
   mcpSecretKey,
+  mcpServerPath,
   parseIntegrationConfig,
   RpcError,
   type IntegrationHandlers,
   type IntegrationsResponse,
   type IntegrationRef,
+  type FileIntegrationRef,
 } from "@tetherbox/core";
 import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
 import { checkConnection } from "../../../profiles/connection-check.ts";
-import { describeConfigErrors, managedSubdir } from "../../../profiles/files.ts";
 import {
+  describeConfigErrors,
+  managedSubdir,
   readIntegrationConfig,
   writeIntegrationConfig,
   writeMcpServer,
 } from "../../../profiles/integration-files.ts";
-import { toIntegrationSummary } from "../../../profiles/starters.ts";
+import type { LoadedIntegrations } from "../../../profiles/integrations.ts";
+import { installStarter, toIntegrationSummary } from "../../../profiles/starters.ts";
 import { requireProfile } from "./require-profile.ts";
 import type { AppHandlerDeps } from "./index.ts";
 
-type Loaded = ReturnType<AppHandlerDeps["integrations"]["current"]>;
-
-function requireIntegration(loaded: Loaded, ref: Exclude<IntegrationRef, { kind: "mcp" }>) {
+function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef) {
   const integration = loaded.integrations.find(
     (item) => item.kind === ref.kind && item.id === ref.id,
   );
 
   if (integration === undefined) {
-    throw new RpcError(404, "No integration " + integrationKey(ref));
+    throw new RpcError(404, `No integration ${integrationKey(ref)}`);
   }
 
   return integration;
@@ -40,7 +42,6 @@ function requireIntegration(loaded: Loaded, ref: Exclude<IntegrationRef, { kind:
 
 export function createIntegrationHandlers({
   integrations,
-  starters,
   registry,
   db,
   agentRunner,
@@ -52,7 +53,7 @@ export function createIntegrationHandlers({
   const enabledProfiles = (ref: IntegrationRef) =>
     db.profileIntegrations.enabledProfiles(integrationKey(ref));
 
-  function response(loaded: Loaded): IntegrationsResponse {
+  function response(loaded: LoadedIntegrations): IntegrationsResponse {
     return {
       integrations: [
         ...loaded.integrations.map((entry) => ({
@@ -77,10 +78,8 @@ export function createIntegrationHandlers({
       return response(await integrations.reload());
     },
     async install(starterId, { config }) {
-      const updated = await integrations.change("Install " + starterId, async () => {
-        const starter = starters.get(starterId);
-        const currentConfig = starter.kind === "mcp" ? {} : await readIntegrationConfig(dir);
-        const outcome = await starters.add({ dir, starterId, currentConfig, config });
+      const updated = await integrations.change(`Install ${starterId}`, async () => {
+        const outcome = await installStarter({ dir, starterId, config });
 
         if (!outcome.ok) {
           throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
@@ -92,7 +91,7 @@ export function createIntegrationHandlers({
       return response(updated);
     },
     async saveMcp(name, server) {
-      const updated = await integrations.change("Save MCP " + name, async () => {
+      const updated = await integrations.change(`Save MCP ${name}`, async () => {
         await writeMcpServer(dir, name, server);
       });
 
@@ -102,32 +101,30 @@ export function createIntegrationHandlers({
     },
     async remove(ref) {
       const name = ref.kind === "mcp" ? ref.name : ref.id;
-      const updated = await integrations.change("Remove " + name, async (loaded) => {
-        if (ref.kind === "mcp" && !loaded.mcpServers.has(ref.name)) {
-          throw new RpcError(404, "No integration " + integrationKey(ref));
-        }
-
-        if (ref.kind !== "mcp") {
-          requireIntegration(loaded, ref);
-        }
-
-        const config = await readIntegrationConfig(dir);
-
-        if (Object.hasOwn(config, name)) {
-          const { [name]: _removed, ...rest } = config;
-
-          await writeIntegrationConfig(dir, rest);
-        }
-
+      const updated = await integrations.change(`Remove ${name}`, async (loaded) => {
         if (ref.kind === "mcp") {
-          await rm(join(await managedSubdir(dir, integrationsLayout.mcpDir), ref.name + ".json"), {
-            force: true,
-          });
+          if (!loaded.mcpServers.has(ref.name)) {
+            throw new RpcError(404, `No integration ${integrationKey(ref)}`);
+          }
+
+          await managedSubdir(dir, integrationsLayout.mcpDir);
+          await rm(join(dir, mcpServerPath(ref.name)), { force: true });
         } else {
-          await rm(join(await managedSubdir(dir, integrationKindDirs[ref.kind]), ref.id), {
-            recursive: true,
-            force: true,
-          });
+          requireIntegration(loaded, ref);
+
+          const parent = await managedSubdir(dir, integrationKindDirs[ref.kind]);
+          const config = await readIntegrationConfig(dir);
+          const sharesConfig = loaded.integrations.some(
+            (item) => item.id === ref.id && item.kind !== ref.kind,
+          );
+
+          if (!sharesConfig && Object.hasOwn(config, ref.id)) {
+            const { [ref.id]: _removed, ...rest } = config;
+
+            await writeIntegrationConfig(dir, rest);
+          }
+
+          await rm(join(parent, ref.id), { recursive: true, force: true });
         }
 
         db.profileIntegrations.remove(integrationKey(ref));
@@ -153,7 +150,7 @@ export function createIntegrationHandlers({
     },
     async saveConfig(ref, { config }) {
       return response(
-        await integrations.change("Update " + ref.id + " config", async (loaded) => {
+        await integrations.change(`Update ${ref.id} config`, async (loaded) => {
           const parsed = parseIntegrationConfig(requireIntegration(loaded, ref), config);
 
           if (!parsed.ok) {
@@ -168,10 +165,6 @@ export function createIntegrationHandlers({
       );
     },
     async check(ref, input) {
-      if (ref.kind === "mcp") {
-        throw new RpcError(400, "MCP servers have no connection check");
-      }
-
       return checkConnection({
         integration: requireIntegration(await integrations.reload(), ref),
         input,

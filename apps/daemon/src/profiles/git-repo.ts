@@ -13,12 +13,12 @@ async function git(
   runner?: AgentProcessRunner,
 ): Promise<string> {
   if (runner !== undefined) {
-    const result = await runner.capture(["git", "-c", "safe.directory=" + dir, ...args], {
+    const result = await runner.capture(["git", "-c", `safe.directory=${dir}`, ...args], {
       cwd: dir,
     });
 
     if (result.code !== 0) {
-      throw new Error("Git failed in " + dir + ": " + result.stderr.trim());
+      throw new Error(`Git failed in ${dir}: ${result.stderr.trim()}`);
     }
 
     return result.stdout;

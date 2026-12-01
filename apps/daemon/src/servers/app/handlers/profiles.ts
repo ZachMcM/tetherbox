@@ -1,4 +1,3 @@
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -16,6 +15,7 @@ import type { SessionTable } from "../../../db/sessions.ts";
 import type { DaemonEventBus } from "../../../events.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import { createProfileOnDisk, deleteProfileOnDisk } from "../../../profiles/files.ts";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import {
   loadProfile,
   type LoadedProfile,
