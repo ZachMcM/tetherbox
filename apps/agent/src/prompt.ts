@@ -7,11 +7,12 @@ import type {
 import {
   formatAttachedFiles,
   formatCurrentTime,
-  profileConfigSchema,
+  integrationConfigSchema,
+  integrationKey,
+  integrationsLayout,
+  type TurnInput,
   profileLayout,
   type IntegrationConfig,
-  type ProfileConfig,
-  type SessionId,
   type TurnTrigger,
 } from "@tetherbox/core";
 
@@ -93,47 +94,48 @@ function capMemory(memory: string): string {
   return `${kept}\n\n[${profileLayout.memory} is ${bytes.length} bytes and was cut at ${MEMORY_PROMPT_BYTES}. Consolidate it: move details into ${profileLayout.memoryDir}/ and keep one index line per topic.]`;
 }
 
-export async function readProfileConfig(profileDir: string): Promise<ProfileConfig | undefined> {
+export async function readIntegrationConfig(integrationsDir: string): Promise<IntegrationConfig> {
   try {
-    const raw = await readFile(join(profileDir, profileLayout.config), "utf8");
+    const raw = await readFile(join(integrationsDir, integrationsLayout.config), "utf8");
 
-    return profileConfigSchema.parse(JSON.parse(raw));
+    return integrationConfigSchema.parse(JSON.parse(raw));
   } catch {
-    return undefined;
+    return {};
   }
-}
-
-function formatIntegrationConfig(integrationConfig: IntegrationConfig): string | undefined {
-  const entries = Object.entries(integrationConfig).filter(
-    ([, fields]) => Object.keys(fields).length > 0,
-  );
-
-  if (entries.length === 0) {
-    return undefined;
-  }
-
-  const lines = entries.flatMap(([integrationId, fields]) =>
-    Object.entries(fields).map(([key, value]) => `- ${integrationId}.${key}: ${value}`),
-  );
-
-  return `# Integration config (${profileLayout.config})\n\n${lines.join("\n")}`;
 }
 
 export async function loadSystemPromptAppendix(
-  profileDir: string,
-  profileConfig: ProfileConfig | undefined,
-  sessionId: SessionId,
-  timezone: string,
+  {
+    profileDir,
+    integrationsDir,
+    enabledIntegrations,
+    sessionId,
+    timezone,
+  }: Pick<
+    TurnInput,
+    "profileDir" | "integrationsDir" | "enabledIntegrations" | "sessionId" | "timezone"
+  >,
+  config: IntegrationConfig,
 ): Promise<string[]> {
+  const enabledKeys = enabledIntegrations.map(integrationKey);
+  const enabledIds = new Set(
+    enabledIntegrations.map((ref) => (ref.kind === "mcp" ? ref.name : ref.id)),
+  );
+  const configLines = Object.entries(config).flatMap(([id, fields]) =>
+    enabledIds.has(id)
+      ? Object.entries(fields).map(([key, value]) => `- ${id}.${key}: ${value}`)
+      : [],
+  );
   const sections = [
     `# Active session\n\n- sessionId: ${sessionId}\n- The user's timezone is ${timezone}. Each message starts with the current time there.`,
+    [
+      "# Integrations",
+      "",
+      "Directory: " + integrationsDir,
+      "Enabled in this profile: " + (enabledKeys.join(", ") || "none"),
+      ...configLines,
+    ].join("\n"),
   ];
-  const integrationConfigSection = formatIntegrationConfig(profileConfig?.integrationConfig ?? {});
-
-  if (integrationConfigSection !== undefined) {
-    sections.push(integrationConfigSection);
-  }
-
   const memory = await readMemory(profileDir);
 
   if (memory !== undefined) {

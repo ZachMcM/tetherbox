@@ -23,7 +23,6 @@ export function createStarterHandlers({
         integration: starter,
         input,
         runner: agentRunner,
-        profileId: undefined,
       });
     },
   };

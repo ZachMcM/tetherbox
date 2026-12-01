@@ -1,5 +1,4 @@
-import { mcpSecretKey } from "@tetherbox/core";
-import type { LoadedProfile } from "../profiles/registry.ts";
+import { mcpSecretKey, type EntryName, type McpServer } from "@tetherbox/core";
 import type { OAuthStore } from "./oauth-store.ts";
 import type { SecretStore } from "./secret-store.ts";
 
@@ -7,15 +6,15 @@ import type { SecretStore } from "./secret-store.ts";
 export async function dropStaleMcpCredentials({
   oauth,
   secrets,
-  profile,
+  mcpServers,
 }: {
   oauth: OAuthStore;
   secrets: SecretStore;
-  profile: LoadedProfile;
+  mcpServers: ReadonlyMap<EntryName, McpServer>;
 }): Promise<void> {
-  const logins = await oauth.list(profile.id);
+  const logins = await oauth.list();
 
-  for (const [name, server] of profile.mcpServers) {
+  for (const [name, server] of mcpServers) {
     const key = mcpSecretKey(name);
     const host = new URL(server.url).hostname;
     const usesApiKey = server.auth.kind === "api-key";
@@ -23,12 +22,12 @@ export async function dropStaleMcpCredentials({
     const secret = await secrets.get(key);
 
     if (login?.kind === "mcp" && (usesApiKey || new URL(login.serverUrl).hostname !== host)) {
-      await oauth.logout(profile.id, key);
+      await oauth.logout(key);
     }
 
     if (
-      secret !== undefined &&
-      (!usesApiKey || secret.binding.kind !== "proxy" || !secret.binding.domains.includes(host))
+      secret?.binding.kind === "proxy" &&
+      (!usesApiKey || !secret.binding.domains.includes(host))
     ) {
       await secrets.delete(key);
     }

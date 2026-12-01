@@ -15,7 +15,7 @@ import {
   createInternalClient,
   createSecretProxyFetch,
   isPromptImageMimeType,
-  profileLayout,
+  integrationPath,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
   type TurnInput,
@@ -23,13 +23,13 @@ import {
 } from "@tetherbox/core";
 import { exposeBrowser } from "./browser.ts";
 import { startLlmForwarder } from "./llm-forwarder.ts";
-import { createProfileMcpExtensions } from "./mcp.ts";
-import { loadProfileModules } from "./modules.ts";
+import { createMcpExtensions } from "./mcp.ts";
+import { loadModules } from "./modules.ts";
 import {
   createSystemPromptExtension,
   formatTrigger,
   loadSystemPromptAppendix,
-  readProfileConfig,
+  readIntegrationConfig,
 } from "./prompt.ts";
 import { createBuiltinTools } from "./tools.ts";
 import { createWebSearchTool } from "./web-search.ts";
@@ -174,8 +174,7 @@ export async function runTurn(
     settingsManager.applyOverrides({ defaultTools: ["+codemode"], transport: "sse" });
 
     const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
-    const profileConfig = await readProfileConfig(profileDir);
-    const integrationConfig = profileConfig?.integrationConfig ?? {};
+    const integrationConfig = await readIntegrationConfig(input.integrationsDir);
     const resourceLoader = new DefaultResourceLoader({
       cwd: profileDir,
       agentDir,
@@ -183,21 +182,24 @@ export async function runTurn(
       extensionFactories: [
         createCodemodeExtension({ mode: "on" }),
         createSystemPromptExtension(),
-        ...(await createProfileMcpExtensions(profileDir, fetchWithSecret)),
+        ...(await createMcpExtensions(input, fetchWithSecret)),
       ],
-      additionalSkillPaths: [builtinSkillsDir, join(profileDir, profileLayout.skillsDir)],
-      appendSystemPrompt: await loadSystemPromptAppendix(
-        profileDir,
-        profileConfig,
-        input.sessionId,
-        input.timezone,
-      ),
+      noSkills: true,
+      additionalSkillPaths: [
+        builtinSkillsDir,
+        ...input.enabledIntegrations.flatMap((ref) =>
+          ref.kind === "skill"
+            ? [join(input.integrationsDir, integrationPath(ref), "SKILL.md")]
+            : [],
+        ),
+      ],
+      appendSystemPrompt: await loadSystemPromptAppendix(input, integrationConfig),
     });
 
     await resourceLoader.reload();
 
-    const moduleTools = await loadProfileModules(
-      profileDir,
+    const moduleTools = await loadModules(
+      input,
       {
         profileId: input.profileId,
         fetchWithSecret,

@@ -1,9 +1,12 @@
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileValidationHandlers } from "@tetherbox/core";
 import { loadProfile, type ProfileRegistry } from "../../../profiles/registry.ts";
 
 export function createProfileValidationHandlers({
+  integrations,
   registry,
 }: {
+  integrations: IntegrationRegistry;
   registry: ProfileRegistry;
 }): ProfileValidationHandlers {
   return {
@@ -16,7 +19,9 @@ export function createProfileValidationHandlers({
 
       const load = await loadProfile(profile.id, profile.dir);
 
-      return load.issues.length === 0 ? { ok: true } : { ok: false, issues: load.issues };
+      const issues = [...load.issues, ...(await integrations.read()).issues];
+
+      return issues.length === 0 ? { ok: true } : { ok: false, issues };
     },
   };
 }

@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { EntryName, ProfileId, SecretKey } from "../../../ids.ts";
+import type { EntryName, SecretKey } from "../../../ids.ts";
 import type { McpOAuthStartResult } from "../../../mcp.ts";
 import {
   customOAuthLoginSchema,
@@ -10,7 +10,7 @@ import {
   type OAuthStatusEntry,
 } from "../../../oauth.ts";
 import { requestOrigin } from "../origin.ts";
-import { profileEntryParam, profileIdParam, profileSecretKeyParam } from "../../params.ts";
+import { entryNameParam, secretKeyParam } from "../../params.ts";
 
 export interface OAuthRedirect {
   readonly origin: string;
@@ -18,34 +18,29 @@ export interface OAuthRedirect {
 }
 
 export interface OAuthHandlers {
-  listLogins(profileId: ProfileId): Promise<OAuthStatusEntry[]>;
+  listLogins(): Promise<OAuthStatusEntry[]>;
   startCustom(
-    profileId: ProfileId,
     input: CustomOAuthLoginInput,
     redirect: OAuthRedirect,
   ): Promise<{ authorizationUrl: string }>;
   startMcp(
-    profileId: ProfileId,
     name: EntryName,
     redirect: OAuthRedirect,
     useExistingClient: boolean,
   ): Promise<McpOAuthStartResult>;
-  logout(profileId: ProfileId, key: SecretKey): Promise<void>;
+  logout(key: SecretKey): Promise<void>;
 }
 
 export function createOAuthRoutes(handlers: OAuthHandlers) {
   return new Hono()
-    .get("/profiles/:profileId/oauth/logins", zValidator("param", profileIdParam), async (c) =>
-      c.json({ logins: await handlers.listLogins(c.req.valid("param").profileId) }, 200),
-    )
+    .get("/oauth/logins", async (c) => c.json({ logins: await handlers.listLogins() }, 200))
     .post(
-      "/profiles/:profileId/oauth/custom/start",
-      zValidator("param", profileIdParam),
+      "/oauth/custom/start",
       zValidator("json", customOAuthLoginSchema),
       zValidator("query", oauthStartQuerySchema),
       async (c) =>
         c.json(
-          await handlers.startCustom(c.req.valid("param").profileId, c.req.valid("json"), {
+          await handlers.startCustom(c.req.valid("json"), {
             origin: requestOrigin(c.req.url, c.req.raw.headers),
             returnTo: c.req.valid("query").returnTo,
           }),
@@ -53,19 +48,18 @@ export function createOAuthRoutes(handlers: OAuthHandlers) {
         ),
     )
     .post(
-      "/profiles/:profileId/mcp/:name/oauth/start",
-      zValidator("param", profileEntryParam),
+      "/integrations/mcp/:name/oauth/start",
+      zValidator("param", entryNameParam),
       zValidator(
         "query",
         oauthStartQuerySchema.extend({ client: z.literal("existing").optional() }),
       ),
       async (c) => {
-        const { profileId, name } = c.req.valid("param");
+        const { name } = c.req.valid("param");
         const query = c.req.valid("query");
 
         return c.json(
           await handlers.startMcp(
-            profileId,
             name,
             { origin: requestOrigin(c.req.url, c.req.raw.headers), returnTo: query.returnTo },
             query.client === "existing",
@@ -74,15 +68,11 @@ export function createOAuthRoutes(handlers: OAuthHandlers) {
         );
       },
     )
-    .delete(
-      "/profiles/:profileId/oauth/:key",
-      zValidator("param", profileSecretKeyParam),
-      async (c) => {
-        const { profileId, key } = c.req.valid("param");
+    .delete("/oauth/:key", zValidator("param", secretKeyParam), async (c) => {
+      const { key } = c.req.valid("param");
 
-        await handlers.logout(profileId, key);
+      await handlers.logout(key);
 
-        return c.body(null, 204);
-      },
-    );
+      return c.body(null, 204);
+    });
 }

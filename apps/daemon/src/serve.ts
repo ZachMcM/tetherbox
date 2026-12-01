@@ -17,25 +17,25 @@ import { dropStaleMcpCredentials } from "./credentials/mcp-logins.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
+import { IntegrationRegistry } from "./profiles/integrations.ts";
 import { ProfileRegistry } from "./profiles/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
 import { Starters } from "./profiles/starters.ts";
 import { CliCatalog } from "./clis/cli-catalog.ts";
-import type { ProfileSecretStores, SecretStore } from "./credentials/secret-store.ts";
+import type { SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 
 export interface DaemonStores {
   secrets: SecretStore;
-  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
 }
 
 export async function serveDaemon(
   config: DaemonConfig,
-  { secrets, profileSecrets, llmOAuth, oauth }: DaemonStores,
+  { secrets, llmOAuth, oauth }: DaemonStores,
 ): Promise<void> {
   const appToken = loadOrCreateAppToken(config.dataDir);
   const db = openDaemonDb(config.dataDir);
@@ -48,11 +48,14 @@ export async function serveDaemon(
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new ProfileRegistry(config.profilesDir);
-  const starters = new Starters({
-    onAdded: (starter) => cliInstalls.startIfMissing(starter.id),
-  });
-  const clis = new CliCatalog(registry);
+  const starters = new Starters();
   const agentRunner = new AgentProcessRunner(config.agent.user);
+  const integrations = new IntegrationRegistry({
+    dir: config.integrationsDir,
+    runner: agentRunner,
+    table: db.profileIntegrations,
+  });
+  const clis = new CliCatalog(integrations);
   const browserSessions = new BrowserSessions({
     runner: agentRunner,
     bin: config.agent.browserBin,
@@ -98,6 +101,7 @@ export async function serveDaemon(
   });
   const turns = new TurnRunner({
     config,
+    integrations,
     registry,
     llmOAuth,
     browserSessions,
@@ -106,28 +110,22 @@ export async function serveDaemon(
     settings: db.settings,
     events,
     async onProfileReloaded(profile) {
-      const issues = scheduler.sync(profile);
-
-      await dropStaleMcpCredentials({ oauth, secrets: profileSecrets(profile.id), profile }).catch(
-        (error: unknown) => {
-          console.warn(`could not check MCP credentials for profile ${profile.id}`, error);
-        },
-      );
-
-      return issues;
+      return scheduler.sync(profile);
     },
+    onIntegrationsReloaded: ({ mcpServers }) =>
+      dropStaleMcpCredentials({ oauth, secrets, mcpServers }),
   });
 
   const reloadAll = async () => {
     const issues = await registry.loadAll();
 
     await reconcileProfileRecords({
-      dataDir: config.dataDir,
       profilesDir: config.profilesDir,
       registry,
       table: db.profiles,
     });
 
+    issues.push(...(await integrations.reload()).issues);
     issues.push(...scheduler.syncAll(registry.all()));
 
     for (const issue of issues) {
@@ -135,6 +133,7 @@ export async function serveDaemon(
     }
   };
 
+  await integrations.init();
   await reloadAll();
   poller.loadAll();
   reminders.loadAll();
@@ -142,26 +141,24 @@ export async function serveDaemon(
   const shutdownController = new AbortController();
   const internal = await startInternalServer({
     socketPath: config.socketPath,
-    profilesDir: config.profilesDir,
+    integrations,
     registry,
     secrets,
-    profileSecrets,
     llmOAuth,
     oauth,
     turns,
     poller,
     reminders,
-    starters,
-    cliInstalls,
   });
   const publicServer = serve({
-    fetch: createPublicServer({ registry, profileSecrets, turns }).fetch,
+    fetch: createPublicServer({ registry, secrets, turns }).fetch,
     hostname: config.publicHost,
     port: config.publicPort,
   });
   const { app, injectWebSocket } = createAppServer({
     config,
     appToken,
+    integrations,
     db,
     events,
     registry,
@@ -170,7 +167,6 @@ export async function serveDaemon(
     reminders,
     turns,
     secrets,
-    profileSecrets,
     llmOAuth,
     llmWebAuth,
     oauth,
@@ -178,7 +174,6 @@ export async function serveDaemon(
     cliInstalls,
     cliAuthFlows,
     agentRunner,
-    browserSessions,
     browserSignIns,
     starters,
     clis,

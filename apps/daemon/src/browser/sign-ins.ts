@@ -8,14 +8,14 @@ import {
   type BrowserStreamMessage,
   type BrowserViewerMessage,
   type BrowserViewport,
-  type ProfileId,
+  type BrowserSession,
 } from "@tetherbox/core";
 import { z } from "zod";
-import type { BrowserSessionRef, BrowserSessions } from "./sessions.ts";
+import type { BrowserSessions } from "./sessions.ts";
 
 const UNATTENDED_MS = 60_000;
 const MAX_LIFETIME_MS = 30 * 60_000;
-// The profile's Chromium exits after 15 minutes without a command. Viewer input goes over the
+// The shared Chromium exits after 15 minutes without a command. Viewer input goes over the
 // stream and does not count as one.
 const KEEPALIVE_MS = 5 * 60_000;
 const STREAM_MAX_FPS = 15;
@@ -189,7 +189,7 @@ interface Viewer {
 
 interface ActiveSignIn {
   id: BrowserSignInId;
-  ref: BrowserSessionRef;
+  session: BrowserSession;
   streamPort: number;
   /** Tabs the sign-in opened, oldest first. The viewer shows the last one. */
   tabs: string[];
@@ -204,12 +204,11 @@ interface ActiveSignIn {
 
 /** A sign-in that is still running the commands that open its tab. */
 interface StartingSignIn {
-  profileId: ProfileId;
   cancelled: boolean;
 }
 
 /**
- * Lets the user sign in to a site in a profile's Chromium from the web app. Each sign-in opens
+ * Lets the user sign in to a site in a shared Chromium from the web app. Each sign-in opens
  * the page in its own tab and relays agent-browser's live view of that tab to viewers, which send
  * back pointer and keyboard input. Credentials go from the user's browser to the page and never
  * through a model.
@@ -217,36 +216,24 @@ interface StartingSignIn {
 export class BrowserSignIns {
   readonly #sessions: BrowserSessions;
   readonly #active = new Map<BrowserSignInId, ActiveSignIn>();
-  /** Each value settles once that start has registered its sign-in or cleaned up after itself. */
-  readonly #starting = new Map<StartingSignIn, Promise<void>>();
+  readonly #starting = new Set<StartingSignIn>();
   #stopped = false;
 
   constructor({ browserSessions }: { browserSessions: BrowserSessions }) {
     this.#sessions = browserSessions;
   }
 
-  async start(input: {
-    profileId: ProfileId;
-    url: string;
-    viewport: BrowserViewport;
-  }): Promise<BrowserSignIn> {
+  async start(input: { url: string; viewport: BrowserViewport }): Promise<BrowserSignIn> {
     if (this.#stopped) {
       throw new Error("The daemon is shutting down.");
     }
 
-    const starting: StartingSignIn = { profileId: input.profileId, cancelled: false };
-    const opened = this.#open(input, starting);
+    const starting: StartingSignIn = { cancelled: false };
 
-    this.#starting.set(
-      starting,
-      opened.then(
-        () => undefined,
-        () => undefined,
-      ),
-    );
+    this.#starting.add(starting);
 
     try {
-      return await opened;
+      return await this.#open(input, starting);
     } finally {
       this.#starting.delete(starting);
     }
@@ -254,26 +241,22 @@ export class BrowserSignIns {
 
   async #open(
     {
-      profileId,
       url,
       viewport,
     }: {
-      profileId: ProfileId;
       url: string;
       viewport: BrowserViewport;
     },
     starting: StartingSignIn,
   ): Promise<BrowserSignIn> {
-    await this.endForProfile(profileId);
-
     const id = browserSignInIdSchema.parse(randomUUID());
-    const ref: BrowserSessionRef = { profileId, session: `sign-in-${id}` };
+    const session: BrowserSession = `sign-in-${id}`;
     const command = async (args: readonly string[]): Promise<string> => {
       if (starting.cancelled) {
         throw new Error("the sign-in was cancelled");
       }
 
-      const result = await this.#sessions.run(ref, args);
+      const result = await this.#sessions.run(session, args);
 
       if (result.code !== 0) {
         throw new Error(result.stderr.trim() || result.stdout.trim() || `exit code ${result.code}`);
@@ -307,7 +290,7 @@ export class BrowserSignIns {
       const targets = new WebSocket(debuggingUrl);
       const signIn: ActiveSignIn = {
         id,
-        ref,
+        session,
         streamPort: port,
         tabs: [tab],
         shownTab: tab,
@@ -316,7 +299,10 @@ export class BrowserSignIns {
         viewers: new Set(),
         unattendedTimer: undefined,
         lifetimeTimer: setTimeout(() => void this.end(id), MAX_LIFETIME_MS),
-        keepalive: setInterval(() => void this.#sessions.run(ref, ["get", "url"]), KEEPALIVE_MS),
+        keepalive: setInterval(
+          () => void this.#sessions.run(session, ["get", "url"]),
+          KEEPALIVE_MS,
+        ),
       };
 
       this.#active.set(id, signIn);
@@ -325,7 +311,7 @@ export class BrowserSignIns {
 
       return { id };
     } catch (error) {
-      await this.#sessions.close(ref);
+      await this.#sessions.close(session);
 
       throw new Error(
         `Could not open the browser: ${error instanceof Error ? error.message : String(error)}`,
@@ -417,30 +403,12 @@ export class BrowserSignIns {
     if (chromiumRunning) {
       for (const tab of signIn.tabs) {
         if (tab !== signIn.shownTab) {
-          await this.#sessions.run(signIn.ref, ["tab", "close", tab]);
+          await this.#sessions.run(signIn.session, ["tab", "close", tab]);
         }
       }
     }
 
-    await this.#sessions.close(signIn.ref);
-  }
-
-  /** Ends the profile's sign-ins and waits for any that were still starting to clean up. */
-  async endForProfile(profileId: ProfileId): Promise<void> {
-    const cancelledStarts = [...this.#starting]
-      .filter(([starting]) => starting.profileId === profileId)
-      .map(([starting, settled]) => {
-        starting.cancelled = true;
-
-        return settled;
-      });
-
-    await Promise.all([
-      ...cancelledStarts,
-      ...[...this.#active.values()]
-        .filter((signIn) => signIn.ref.profileId === profileId)
-        .map((signIn) => this.end(signIn.id)),
-    ]);
+    await this.#sessions.close(signIn.session);
   }
 
   stop(): void {
@@ -523,7 +491,7 @@ export class BrowserSignIns {
         return;
       }
 
-      const result = await this.#sessions.run(signIn.ref, ["tab", tab]);
+      const result = await this.#sessions.run(signIn.session, ["tab", tab]);
 
       if (result.code === 0) {
         signIn.shownTab = tab;

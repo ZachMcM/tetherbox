@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   createMcpExtension,
@@ -12,7 +12,8 @@ import {
   entryNameSchema,
   mcpSecretKey,
   mcpServerSchema,
-  profileLayout,
+  mcpServerPath,
+  type TurnInput,
   type ModuleContext,
 } from "@tetherbox/core";
 
@@ -24,30 +25,25 @@ async function readJsonFile(path: string): Promise<unknown> {
   }
 }
 
-async function loadProfileMcpServers(profileDir: string): Promise<LoadedMcpConfig> {
-  const dir = join(profileDir, profileLayout.mcpDir);
+async function loadMcpServers({
+  integrationsDir,
+  enabledIntegrations,
+}: Pick<TurnInput, "integrationsDir" | "enabledIntegrations">): Promise<LoadedMcpConfig> {
   const servers: McpServerEntry[] = [];
   const errors: string[] = [];
-  let files: string[];
 
-  try {
-    files = await readdir(dir);
-  } catch {
-    return { servers, errors };
-  }
-
-  for (const file of files.filter((entry) => entry.endsWith(".json"))) {
-    const path = join(dir, file);
-    const name = entryNameSchema.safeParse(file.slice(0, -".json".length));
+  for (const ref of enabledIntegrations) {
+    if (ref.kind !== "mcp") continue;
+    const path = join(integrationsDir, mcpServerPath(ref.name));
     const server = mcpServerSchema.safeParse(await readJsonFile(path));
 
-    if (!name.success || !server.success) {
+    if (!server.success) {
       errors.push(`${path} is not a valid MCP server file`);
       continue;
     }
 
     servers.push({
-      name: name.data,
+      name: ref.name,
       source: path,
       scope: "extension",
       config: {
@@ -66,11 +62,11 @@ async function loadProfileMcpServers(profileDir: string): Promise<LoadedMcpConfi
  * Connects the profile's remote MCP servers through the daemon's secret proxy, which injects the
  * profile's OAuth token for each server so the token never reaches this process.
  */
-export async function createProfileMcpExtensions(
-  profileDir: string,
+export async function createMcpExtensions(
+  input: Pick<TurnInput, "integrationsDir" | "enabledIntegrations">,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
 ): Promise<ExtensionFactory[]> {
-  const config = await loadProfileMcpServers(profileDir);
+  const config = await loadMcpServers(input);
 
   return [
     createToolSearchExtension(),
@@ -85,7 +81,7 @@ export async function createProfileMcpExtensions(
 
         return new StreamableHttpTransport({
           url: entry.config.url,
-          fetch: (input, init) => fetchWithSecret(secretKey, input, init),
+          fetch: (request, init) => fetchWithSecret(secretKey, request, init),
         });
       },
     }),

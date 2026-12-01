@@ -1,25 +1,24 @@
 import type { Integration, IntegrationCli, IntegrationCliAuth } from "@tetherbox/core";
 import { starters } from "@tetherbox/starters";
-import type { ProfileRegistry } from "../profiles/registry.ts";
+import type { IntegrationRegistry } from "../profiles/integrations.ts";
 
 export interface CliAuthIntegration {
   readonly integrationId: string;
   readonly cli: IntegrationCli & { readonly auth: IntegrationCliAuth };
 }
 
-/** Every integration with a CLI, from the starters and from every loaded profile, one per id. */
 export class CliCatalog {
-  readonly #registry: ProfileRegistry;
+  readonly #registry: IntegrationRegistry;
 
-  constructor(registry: ProfileRegistry) {
+  constructor(registry: IntegrationRegistry) {
     this.#registry = registry;
   }
 
   all(): (Integration & { readonly cli: IntegrationCli })[] {
     const seen = new Set<string>();
     const candidates = [
-      ...starters.flatMap((starter) => (starter.kind === "mcp" ? [] : [starter])),
-      ...this.#registry.all().flatMap((profile) => profile.integrations),
+      ...this.#registry.current().integrations,
+      ...starters.filter((starter) => starter.kind !== "mcp"),
     ];
 
     return candidates.flatMap((integration) => {
@@ -43,11 +42,9 @@ export class CliCatalog {
     return cli?.auth === undefined ? undefined : { integrationId, cli: { ...cli, auth: cli.auth } };
   }
 
-  isInAnyProfile(integrationId: string): boolean {
+  isInstalled(integrationId: string): boolean {
     return this.#registry
-      .all()
-      .some((profile) =>
-        profile.integrations.some((integration) => integration.id === integrationId),
-      );
+      .current()
+      .integrations.some((integration) => integration.id === integrationId);
   }
 }

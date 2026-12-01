@@ -1,5 +1,6 @@
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
+import { createIntegrationHandlers } from "./integrations.ts";
 import type { AppApiHandlers } from "@tetherbox/core";
-import type { BrowserSessions } from "../../../browser/sessions.ts";
 import type { BrowserSignIns } from "../../../browser/sign-ins.ts";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
@@ -15,13 +16,12 @@ import type { Poller } from "../../../jobs/poller.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
-import type { ProfileSecretStores, SecretStore } from "../../../credentials/secret-store.ts";
+import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { CliCatalog } from "../../../clis/cli-catalog.ts";
 import type { Starters } from "../../../profiles/starters.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createBrowserHandlers } from "./browser.ts";
 import { createCliHandlers } from "./clis.ts";
-import { createCredentialHandlers } from "./credentials.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
 import { createProfileHandlers } from "./profiles.ts";
@@ -32,6 +32,7 @@ import { createStarterHandlers } from "./starters.ts";
 
 export interface AppHandlerDeps {
   config: DaemonConfig;
+  integrations: IntegrationRegistry;
   db: DaemonDb;
   events: DaemonEventBus;
   registry: ProfileRegistry;
@@ -40,7 +41,6 @@ export interface AppHandlerDeps {
   reminders: ReminderStore;
   turns: TurnRunner;
   secrets: SecretStore;
-  profileSecrets: ProfileSecretStores;
   llmOAuth: LlmOAuth;
   llmWebAuth: LlmWebAuthManager;
   oauth: OAuthStore;
@@ -48,7 +48,6 @@ export interface AppHandlerDeps {
   cliInstalls: CliInstallJobs;
   cliAuthFlows: CliAuthFlows;
   agentRunner: AgentProcessRunner;
-  browserSessions: BrowserSessions;
   browserSignIns: BrowserSignIns;
   starters: Starters;
   clis: CliCatalog;
@@ -64,12 +63,12 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
       sessions: db.sessions,
       records: db.profiles,
     }),
+    integrations: createIntegrationHandlers(deps),
     starters: createStarterHandlers(deps),
     clis: createCliHandlers(deps),
     browser: createBrowserHandlers(deps),
     sessions: createSessionHandlers({ ...deps, sessions: db.sessions }),
     secrets: createSecretHandlers(deps),
-    credentials: createCredentialHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),
     oauth: createOAuthHandlers(deps),
   };

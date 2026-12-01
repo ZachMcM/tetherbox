@@ -1,3 +1,4 @@
+import { integrationRefSchema } from "./integration.ts";
 import { z } from "zod";
 import { MAX_ATTACHMENTS_PER_MESSAGE, turnAttachmentSchema } from "./attachments.ts";
 import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
@@ -64,6 +65,8 @@ export const turnInputSchema = z.object({
   runToken: z.string().min(32),
   profileId: profileIdSchema,
   sessionId: sessionIdSchema,
+  integrationsDir: z.string().min(1),
+  enabledIntegrations: z.array(integrationRefSchema),
   profileDir: z.string().min(1),
   sessionFile: z.string().min(1),
   socketPath: z.string().min(1),

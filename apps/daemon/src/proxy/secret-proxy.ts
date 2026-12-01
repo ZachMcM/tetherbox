@@ -1,9 +1,4 @@
-import {
-  RUN_TOKEN_HEADER,
-  SECRET_KEY_HEADER,
-  secretKeySchema,
-  type ProfileId,
-} from "@tetherbox/core";
+import { RUN_TOKEN_HEADER, SECRET_KEY_HEADER, secretKeySchema } from "@tetherbox/core";
 import type { OAuthStore } from "../credentials/oauth-store.ts";
 import type { SecretStore } from "../credentials/secret-store.ts";
 
@@ -11,7 +6,6 @@ const HOP_BY_HOP_HEADERS = ["connection", "host", "keep-alive", "transfer-encodi
 const PROXY_PATH = /^\/proxy\/([^/]+)(\/.*)?$/;
 
 export interface SecretProxyDeps {
-  readonly profileId: ProfileId;
   readonly secrets: SecretStore;
   readonly oauth: OAuthStore;
 }
@@ -44,11 +38,11 @@ function wrapUpstream(upstream: Response): Response {
 }
 
 /**
- * Forwards `/proxy/<host>/<path>` to `https://<host>/<path>`, injecting the profile's secret or
+ * Forwards `/proxy/<host>/<path>` to `https://<host>/<path>`, injecting the VM's secret or
  * OAuth2 bearer token named in `x-tetherbox-secret` only when `<host>` is one of its pinned domains.
  */
 export async function proxyWithSecret(
-  { profileId, secrets, oauth }: SecretProxyDeps,
+  { secrets, oauth }: SecretProxyDeps,
   request: Request,
 ): Promise<Response> {
   const url = new URL(request.url);
@@ -111,7 +105,7 @@ export async function proxyWithSecret(
     return wrapUpstream(upstream);
   }
 
-  const oauthAccess = await oauth.access(profileId, key.data);
+  const oauthAccess = await oauth.access(key.data);
 
   if (oauthAccess === undefined) {
     return fail(404, `secret ${key.data} is not set`);
@@ -139,7 +133,7 @@ export async function proxyWithSecret(
   let upstream = await sendWithToken(oauthAccess.token);
 
   if (upstream.status === 401) {
-    const refreshed = await oauth.access(profileId, key.data, {
+    const refreshed = await oauth.access(key.data, {
       staleToken: oauthAccess.token,
     });
 

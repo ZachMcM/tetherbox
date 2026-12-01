@@ -36,17 +36,6 @@ export const modelSelectionSchema = requireSupportedAuth(
 );
 export type ModelSelection = z.infer<typeof modelSelectionSchema>;
 
-export const integrationConfigSchema = z.record(
-  z.string().min(1),
-  z.record(z.string().min(1), z.string().min(1)),
-);
-export type IntegrationConfig = z.infer<typeof integrationConfigSchema>;
-
-export const profileConfigSchema = z.object({
-  integrationConfig: integrationConfigSchema.default({}),
-});
-export type ProfileConfig = z.infer<typeof profileConfigSchema>;
-
 const BUDDY_SHAPES = ["circle", "squircle", "triangle"] as const;
 const BUDDY_COLORS = ["coral", "amber", "lime", "mint", "sky", "iris", "rose", "stone"] as const;
 const BUDDY_GAZES = ["ahead", "left", "right", "up", "up-right", "down"] as const;

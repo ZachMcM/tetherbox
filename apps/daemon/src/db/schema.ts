@@ -3,6 +3,15 @@ import { z } from "zod";
 
 const userVersionRowSchema = z.object({ user_version: z.number().int() });
 
+const PROFILE_INTEGRATIONS = `
+  CREATE TABLE profile_integrations (
+    profile_id TEXT NOT NULL REFERENCES profiles(profile_id) ON DELETE CASCADE,
+    integration_key TEXT NOT NULL,
+    enabled INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, integration_key)
+  );
+`;
+
 const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
@@ -63,6 +72,7 @@ const SCHEMA = `
     model_json TEXT,
     updated_at TEXT NOT NULL
   );
+  ${PROFILE_INTEGRATIONS}
 `;
 
 const MIGRATIONS: readonly string[] = [
@@ -73,6 +83,7 @@ const MIGRATIONS: readonly string[] = [
       WHERE key = 'onboarding_completed' AND value_json = 'true';
     DELETE FROM app_settings WHERE key = 'onboarding_completed';
   `,
+  PROFILE_INTEGRATIONS,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

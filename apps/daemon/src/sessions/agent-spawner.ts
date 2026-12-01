@@ -34,7 +34,6 @@ export function runAgent(
   // or switch to `systemd-run --uid` so a run gets its own cgroup with memory and CPU limits.
   const [command, args] = buildAgentCommand({
     user: agent.user,
-    profileId: input.profileId,
     command: [process.execPath, agent.entry],
   });
   const child = spawn(command, args, {

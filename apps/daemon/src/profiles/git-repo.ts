@@ -3,29 +3,51 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import type { AgentProcessRunner } from "../clis/agent-process.ts";
+
 const execFileAsync = promisify(execFile);
 
-async function git(dir: string, args: readonly string[]): Promise<string> {
+async function git(
+  dir: string,
+  args: readonly string[],
+  runner?: AgentProcessRunner,
+): Promise<string> {
+  if (runner !== undefined) {
+    const result = await runner.capture(["git", "-c", "safe.directory=" + dir, ...args], {
+      cwd: dir,
+    });
+
+    if (result.code !== 0) {
+      throw new Error("Git failed in " + dir + ": " + result.stderr.trim());
+    }
+
+    return result.stdout;
+  }
+
   const { stdout } = await execFileAsync("git", [...args], { cwd: dir });
 
   return stdout;
 }
 
-export async function initRepo(dir: string): Promise<void> {
+export async function initRepo(dir: string, runner?: AgentProcessRunner): Promise<void> {
   if (existsSync(join(dir, ".git"))) {
     return;
   }
 
-  await git(dir, ["init", "-q"]);
-  await git(dir, ["config", "user.name", "Tetherbox"]);
-  await git(dir, ["config", "user.email", "tetherbox@localhost"]);
-  await git(dir, ["config", "commit.gpgsign", "false"]);
+  await git(dir, ["init", "-q"], runner);
+  await git(dir, ["config", "user.name", "Tetherbox"], runner);
+  await git(dir, ["config", "user.email", "tetherbox@localhost"], runner);
+  await git(dir, ["config", "commit.gpgsign", "false"], runner);
 }
 
-export async function commitAll(dir: string, message: string): Promise<void> {
-  await git(dir, ["add", "-A"]);
+export async function commitAll(
+  dir: string,
+  message: string,
+  runner?: AgentProcessRunner,
+): Promise<void> {
+  await git(dir, ["add", "-A"], runner);
 
-  if ((await git(dir, ["status", "--porcelain"])).trim() !== "") {
-    await git(dir, ["commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message]);
+  if ((await git(dir, ["status", "--porcelain"], runner)).trim() !== "") {
+    await git(dir, ["commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message], runner);
   }
 }

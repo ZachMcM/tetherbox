@@ -14,6 +14,10 @@ const env = {
   ...process.env,
   TETHERBOX_DATA_DIR: envOrDefault("TETHERBOX_DATA_DIR", resolve(localRoot, "data")),
   TETHERBOX_PROFILES_DIR: envOrDefault("TETHERBOX_PROFILES_DIR", resolve(localRoot, "profiles")),
+  TETHERBOX_INTEGRATIONS_DIR: envOrDefault(
+    "TETHERBOX_INTEGRATIONS_DIR",
+    resolve(localRoot, "integrations"),
+  ),
   TETHERBOX_SESSIONS_DIR: envOrDefault("TETHERBOX_SESSIONS_DIR", resolve(localRoot, "sessions")),
   TETHERBOX_SOCKET: envOrDefault("TETHERBOX_SOCKET", resolve(localRoot, "internal.sock")),
   TETHERBOX_AGENT_ENTRY: envOrDefault(

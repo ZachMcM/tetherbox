@@ -5,7 +5,6 @@ import {
   type CheckIntegrationConnectionInput,
   type Integration,
   type IntegrationConnectionCheckResult,
-  type ProfileId,
 } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
 import { probeBinary } from "../clis/status.ts";
@@ -13,17 +12,14 @@ import { probeBinary } from "../clis/status.ts";
 const COMMAND_CHECK_TIMEOUT_MS = 8_000;
 const HTTP_CHECK_TIMEOUT_MS = 5_000;
 
-/** Command checks run in the profile's HOME when there is one, like the profile's own runs. */
 export async function checkConnection({
   integration,
   input,
   runner,
-  profileId,
 }: {
   integration: Integration;
   input: CheckIntegrationConnectionInput;
   runner: AgentProcessRunner;
-  profileId: ProfileId | undefined;
 }): Promise<IntegrationConnectionCheckResult> {
   const check = integration.connectionCheck;
 
@@ -100,7 +96,6 @@ export async function checkConnection({
   );
   const result = await runner.capture(resolvedCommand, {
     timeoutMs: COMMAND_CHECK_TIMEOUT_MS,
-    profileId,
   });
 
   if (result.code === 0) {

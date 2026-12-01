@@ -2,9 +2,7 @@ import { z } from "zod";
 import { browserLoginUrlSchema, browserViewportSchema } from "../../browser.ts";
 import {
   attachmentIdSchema,
-  entryNameSchema,
   profileIdSchema,
-  secretKeySchema,
   type BrowserSignInId,
   type EntryName,
   type ProfileId,
@@ -18,33 +16,28 @@ import {
   buddySchema,
   modelSelectionSchema,
   timezoneSchema,
-  profileConfigSchema,
   type Buddy,
   type ModelEffort,
   type ModelSelection,
-  integrationConfigSchema,
   type CronJob,
-  type ProfileConfig,
   type ProfileIssue,
   type Webhook,
 } from "../../profile.ts";
-import type { Integration, IntegrationKind, McpStarter } from "../../integration.ts";
-import { mcpServerSchema, type McpServer } from "../../mcp.ts";
+import type {
+  Integration,
+  IntegrationConfig,
+  IntegrationKey,
+  McpStarter,
+} from "../../integration.ts";
+import { type McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
-import { profileSecretBindingSchema, vmSecretBindingSchema } from "../../secrets.ts";
+import { secretBindingSchema } from "../../secrets.ts";
 
-export const profileMcpServerInputSchema = z.object({
-  name: entryNameSchema,
-  server: mcpServerSchema,
-});
-
-export const createProfileInputSchema = profileConfigSchema.extend({
+export const createProfileInputSchema = z.object({
   id: profileIdSchema,
   name: z.string().trim().min(1),
   model: modelSelectionSchema.optional(),
   buddy: buddySchema.optional(),
-  starters: z.array(z.string().min(1)).default([]),
-  mcpServers: z.array(profileMcpServerInputSchema).default([]),
 });
 export type CreateProfileInput = z.infer<typeof createProfileInputSchema>;
 
@@ -52,7 +45,6 @@ export const updateProfileInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
   model: modelSelectionSchema.nullable().optional(),
   buddy: buddySchema.optional(),
-  integrationConfig: integrationConfigSchema.optional(),
 });
 export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
 
@@ -99,7 +91,6 @@ export const onboardingStateSchema = z.discriminatedUnion("step", [
     step: z.enum(["providers", "model", "profile"]),
     profileId: profileIdSchema.nullable(),
   }),
-  z.object({ step: z.literal("integrations"), profileId: profileIdSchema }),
   z.object({ step: z.literal("completed") }),
 ]);
 export type OnboardingState = z.infer<typeof onboardingStateSchema>;
@@ -122,15 +113,9 @@ export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema
 
 export const setVmSecretInputSchema = z.object({
   value: z.string().trim().min(1),
-  binding: vmSecretBindingSchema,
+  binding: secretBindingSchema,
 });
 export type SetVmSecretInput = z.infer<typeof setVmSecretInputSchema>;
-
-export const setProfileSecretInputSchema = z.object({
-  value: z.string().trim().min(1),
-  binding: profileSecretBindingSchema,
-});
-export type SetProfileSecretInput = z.infer<typeof setProfileSecretInputSchema>;
 
 export const llmOAuthRespondInputSchema = z.object({
   value: z.string(),
@@ -177,7 +162,6 @@ export interface ProfileRecord {
 
 export interface ProfileSummary extends ProfileRecord {
   id: ProfileId;
-  config: ProfileConfig;
   integrationCount: number;
   cronCount: number;
   webhookCount: number;
@@ -187,19 +171,12 @@ export interface ProfileSummary extends ProfileRecord {
 
 export interface ProfileDetail extends ProfileRecord {
   id: ProfileId;
-  config: ProfileConfig;
   cron: ProfileCronSummary[];
   webhooks: ProfileWebhookSummary[];
   pollJobs: RegisteredPollJob[];
   reminders: ScheduledReminder[];
   issues: ProfileIssue[];
-  integrations: IntegrationSummary[];
-  mcpServers: ProfileMcpServerSummary[];
-}
-
-export interface ProfileMcpServerSummary {
-  name: EntryName;
-  server: McpServer;
+  enabledIntegrations: IntegrationKey[];
 }
 
 export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & {
@@ -208,11 +185,6 @@ export type IntegrationSummary = Omit<Integration, "cli" | "connectionCheck"> & 
 };
 
 export type StarterSummary = IntegrationSummary | McpStarter;
-
-export interface IntegrationRef {
-  kind: IntegrationKind;
-  name: string;
-}
 
 export type IntegrationCliStatus =
   | { kind: "missing" }
@@ -229,7 +201,7 @@ export interface IntegrationCliStatusEntry {
   hasInstall: boolean;
   installDescription?: string;
   hasAuth: boolean;
-  enabledInAnyProfile: boolean;
+  installed: boolean;
   status: IntegrationCliStatus;
   installJob: CliInstallJobState | null;
 }
@@ -287,15 +259,12 @@ export type LlmOAuthFlowState =
   | (LlmOAuthFlowBase & { status: "waiting_input"; prompt: LlmOAuthFlowPrompt; error: null })
   | (LlmOAuthFlowBase & { status: "failed" | "cancelled"; prompt: null; error: string });
 
-export const credentialRefSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("secret"), key: secretKeySchema }),
-  z.object({ kind: z.literal("oauth"), key: secretKeySchema }),
-  z.object({ kind: z.literal("cli"), integrationId: z.string().min(1) }),
-]);
-export type CredentialRef = z.infer<typeof credentialRefSchema>;
+export type InstalledIntegration =
+  | { kind: Integration["kind"]; integration: IntegrationSummary; enabledProfileIds: ProfileId[] }
+  | { kind: "mcp"; name: EntryName; server: McpServer; enabledProfileIds: ProfileId[] };
 
-export const copyCredentialInputSchema = z.object({
-  from: profileIdSchema,
-  credential: credentialRefSchema,
-});
-export type CopyCredentialInput = z.infer<typeof copyCredentialInputSchema>;
+export interface IntegrationsResponse {
+  integrations: InstalledIntegration[];
+  config: IntegrationConfig;
+  issues: ProfileIssue[];
+}

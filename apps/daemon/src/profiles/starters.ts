@@ -5,7 +5,8 @@ import {
   integrationPath,
   mcpServerPath,
   parseIntegrationConfig,
-  profileLayout,
+  integrationsLayout,
+  type IntegrationConfig,
   resolveMcpStarterServer,
   RpcError,
   type Integration,
@@ -16,17 +17,12 @@ import {
 } from "@tetherbox/core";
 import { getStarter, starters, templatesDir } from "@tetherbox/starters";
 import { jsonFileContent, pathExists, writeFileAtomically } from "../file-store.ts";
-import {
-  profileConfigLock,
-  profileSubdir,
-  writeMcpServerFile,
-  writeProfileConfigFile,
-} from "./files.ts";
-import { describe, readProfileConfigFile } from "./registry.ts";
+import { managedSubdir } from "./files.ts";
+import { writeIntegrationConfig, writeMcpServer } from "./integration-files.ts";
 
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
-export type AddStarterOutcome =
+type InstallStarterOutcome =
   | { readonly ok: true; readonly starter: Starter }
   | { readonly ok: false; readonly starter: Starter; readonly errors: Record<string, string> };
 
@@ -60,17 +56,7 @@ function manifestOf({ id: _id, kind: _kind, ...manifest }: Integration): string 
   return jsonFileContent(manifest);
 }
 
-/**
- * Starters are the templates Tetherbox ships. Adding one writes a self-describing integration (or
- * an `mcp/<id>.json` server file) into the profile, which owns it from then on.
- */
 export class Starters {
-  readonly #onAdded: (starter: Starter) => Promise<void>;
-
-  constructor({ onAdded }: { onAdded: (starter: Starter) => Promise<void> }) {
-    this.#onAdded = onAdded;
-  }
-
   list(): StarterSummary[] {
     return starters.map(toStarterSummary);
   }
@@ -85,36 +71,31 @@ export class Starters {
     return starter;
   }
 
-  /** The caller reloads the profile afterwards. */
   async add({
-    profileDir,
+    dir,
     starterId,
+    currentConfig,
     config,
   }: {
-    profileDir: string;
+    dir: string;
     starterId: string;
+    currentConfig: IntegrationConfig;
     config: Readonly<Record<string, string>>;
-  }): Promise<AddStarterOutcome> {
+  }): Promise<InstallStarterOutcome> {
     const starter = this.get(starterId);
-    const outcome =
-      starter.kind === "mcp"
-        ? await this.#addMcpServer(profileDir, starter, config)
-        : await this.#addIntegration(profileDir, starter, config);
 
-    if (outcome.ok) {
-      await this.#onAdded(starter);
-    }
-
-    return outcome;
+    return starter.kind === "mcp"
+      ? this.#addMcpServer(dir, starter, config)
+      : this.#addIntegration(dir, starter, config, currentConfig);
   }
 
   async #addMcpServer(
-    profileDir: string,
+    dir: string,
     starter: McpStarter,
     config: Readonly<Record<string, string>>,
-  ): Promise<AddStarterOutcome> {
-    if (await pathExists(join(profileDir, mcpServerPath(starter.id)))) {
-      throw new RpcError(409, `this profile already has an MCP server named "${starter.id}"`);
+  ): Promise<InstallStarterOutcome> {
+    if (await pathExists(join(dir, mcpServerPath(starter.id)))) {
+      throw new RpcError(409, `the VM already has an MCP server named "${starter.id}"`);
     }
 
     const resolved = resolveMcpStarterServer(starter, config);
@@ -123,66 +104,60 @@ export class Starters {
       return { ok: false, starter, errors: resolved.errors };
     }
 
-    await writeMcpServerFile(profileDir, starter.id, resolved.server);
+    await writeMcpServer(dir, starter.id, resolved.server);
 
     return { ok: true, starter };
   }
 
-  #addIntegration(
-    profileDir: string,
+  async #addIntegration(
+    dir: string,
     starter: Integration,
     config: Readonly<Record<string, string>>,
-  ): Promise<AddStarterOutcome> {
-    return profileConfigLock.withLock(profileDir, async () => {
-      const destination = join(profileDir, integrationPath(starter));
+    currentConfig: IntegrationConfig,
+  ): Promise<InstallStarterOutcome> {
+    const destination = join(dir, integrationPath(starter));
 
-      if (await pathExists(destination)) {
-        throw new RpcError(409, `"${starter.id}" already exists in this profile; remove it first`);
-      }
+    if (await pathExists(destination)) {
+      throw new RpcError(409, `"${starter.id}" already exists on the VM; remove it first`);
+    }
 
-      const profileConfig = await readProfileConfigFile(profileDir).catch((error: unknown) => {
-        throw new RpcError(400, describe(error));
-      });
-      const parsed = parseIntegrationConfig(starter, {
-        ...profileConfig.integrationConfig[starter.id],
-        ...config,
-      });
-
-      if (!parsed.ok) {
-        return { ok: false, starter, errors: parsed.errors };
-      }
-
-      const parent = await profileSubdir(profileDir, integrationKindDirs[starter.kind]);
-      const staging = await mkdtemp(join(profileDir, ".starter-"));
-      const staged = join(staging, starter.id);
-
-      try {
-        await cp(join(templatesDir, integrationPath(starter)), staged, {
-          recursive: true,
-          verbatimSymlinks: true,
-          filter: isCopied,
-        });
-        await writeFileAtomically(
-          join(staged, profileLayout.integrationManifest),
-          manifestOf(starter),
-        );
-        await rename(staged, join(parent, starter.id));
-      } finally {
-        await rm(staging, { recursive: true, force: true });
-      }
-
-      if (starter.configFields.length > 0) {
-        try {
-          await writeProfileConfigFile(profileDir, {
-            integrationConfig: { ...profileConfig.integrationConfig, [starter.id]: parsed.values },
-          });
-        } catch (error) {
-          await rm(destination, { recursive: true, force: true });
-          throw error;
-        }
-      }
-
-      return { ok: true, starter };
+    const parsed = parseIntegrationConfig(starter, {
+      ...currentConfig[starter.id],
+      ...config,
     });
+
+    if (!parsed.ok) {
+      return { ok: false, starter, errors: parsed.errors };
+    }
+
+    const parent = await managedSubdir(dir, integrationKindDirs[starter.kind]);
+    const staging = await mkdtemp(join(dir, ".starter-"));
+    const staged = join(staging, starter.id);
+
+    try {
+      await cp(join(templatesDir, integrationPath(starter)), staged, {
+        recursive: true,
+        verbatimSymlinks: true,
+        filter: isCopied,
+      });
+      await writeFileAtomically(
+        join(staged, integrationsLayout.integrationManifest),
+        manifestOf(starter),
+      );
+      await rename(staged, join(parent, starter.id));
+    } finally {
+      await rm(staging, { recursive: true, force: true });
+    }
+
+    if (starter.configFields.length > 0) {
+      try {
+        await writeIntegrationConfig(dir, { ...currentConfig, [starter.id]: parsed.values });
+      } catch (error) {
+        await rm(destination, { recursive: true, force: true });
+        throw error;
+      }
+    }
+
+    return { ok: true, starter };
   }
 }

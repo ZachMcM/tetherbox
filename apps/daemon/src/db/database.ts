@@ -1,3 +1,4 @@
+import { ProfileIntegrationTable } from "./profile-integrations.ts";
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -15,6 +16,7 @@ export interface DaemonDb {
   readonly reminders: ReminderTable;
   readonly settings: AppSettingsTable;
   readonly favoriteModels: FavoriteModelTable;
+  readonly profileIntegrations: ProfileIntegrationTable;
   readonly profiles: ProfileTable;
   close(): void;
 }
@@ -36,6 +38,7 @@ export function openDaemonDb(dataDir: string): DaemonDb {
     reminders: new ReminderTable(db),
     settings: new AppSettingsTable(db),
     favoriteModels: new FavoriteModelTable(db),
+    profileIntegrations: new ProfileIntegrationTable(db),
     profiles: new ProfileTable(db),
     close: () => db.close(),
   };

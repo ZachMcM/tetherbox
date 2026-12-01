@@ -13,7 +13,6 @@ import {
   type McpAuth,
   type McpOAuthStartResult,
   type OAuthStatusEntry,
-  type ProfileId,
   type SecretKey,
 } from "@tetherbox/core";
 import { z } from "zod";
@@ -33,8 +32,7 @@ import {
   startMcpAuthorization,
   type McpAuthState,
 } from "./mcp-oauth.ts";
-import { profileCredentialsDir } from "./profile-credentials.ts";
-import type { ProfileSecretStores, SecretStore, StoredSecret } from "./secret-store.ts";
+import type { SecretStore, StoredSecret } from "./secret-store.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 
@@ -74,7 +72,6 @@ type CustomOAuthCredential = Extract<StoredOAuthCredential, { kind: "custom" }>;
 const NO_EXPIRY = Number.MAX_SAFE_INTEGER;
 
 interface PendingMcpLogin {
-  readonly profileId: ProfileId;
   readonly returnTo: string;
   readonly secretKey: SecretKey;
   readonly serverUrl: string;
@@ -221,11 +218,6 @@ export interface OAuthAccessOptions {
 
 export type { WebOAuthCallbackInput };
 
-export interface CompletedOAuthLogin {
-  readonly profileId: ProfileId;
-  readonly summary: OAuthLoginSummary;
-}
-
 interface WebLoginRedirect {
   readonly redirectUri: string;
   readonly returnTo: string;
@@ -233,26 +225,19 @@ interface WebLoginRedirect {
 
 export interface OAuthStore {
   startWebCustomLogin(
-    profileId: ProfileId,
     input: CustomOAuthLoginInput,
     redirect: WebLoginRedirect,
   ): Promise<{ authorizationUrl: string }>;
   startWebMcpLogin(
-    profileId: ProfileId,
     server: { name: EntryName; url: string; auth: McpAuth },
     redirect: WebLoginRedirect,
   ): Promise<McpOAuthStartResult>;
   webLoginReturnPath(state: string | null): string | undefined;
-  completeWebLogin(callback: WebOAuthCallbackInput): Promise<CompletedOAuthLogin>;
-  logout(profileId: ProfileId, key: SecretKey): Promise<void>;
-  list(profileId: ProfileId): Promise<OAuthLoginSummary[]>;
-  has(profileId: ProfileId, secretKey: SecretKey): Promise<boolean>;
-  copy(from: ProfileId, to: ProfileId, secretKey: SecretKey): Promise<boolean>;
-  access(
-    profileId: ProfileId,
-    secretKey: SecretKey,
-    options?: OAuthAccessOptions,
-  ): Promise<OAuthAccess | undefined>;
+  completeWebLogin(callback: WebOAuthCallbackInput): Promise<OAuthLoginSummary>;
+  logout(key: SecretKey): Promise<void>;
+  list(): Promise<OAuthLoginSummary[]>;
+  has(secretKey: SecretKey): Promise<boolean>;
+  access(secretKey: SecretKey, options?: OAuthAccessOptions): Promise<OAuthAccess | undefined>;
 }
 
 interface PreparedOAuthFlow {
@@ -333,7 +318,7 @@ async function readSecretValue(
 ): Promise<string> {
   const secret = await secrets.get(key);
 
-  if (secret === undefined) {
+  if (secret?.binding.kind !== "daemon") {
     throw new RpcError(400, `Missing ${label} (${key}).`);
   }
 
@@ -384,24 +369,12 @@ async function prepareCustomFlow(
 }
 
 interface PendingOAuthLogin {
-  readonly profileId: ProfileId;
   readonly returnTo: string;
   readonly buildCredential: (tokens: OAuthTokenBundle) => StoredOAuthCredential;
 }
 
-function lockKey(profileId: ProfileId, key: SecretKey): string {
-  return `${profileId}/${key}`;
-}
-
-/**
- * Generic OAuth2 authorization-code + PKCE store for daemon-held integration tokens, kept per
- * profile. OAuth app client credentials are read from the profile's secret store and stored with
- * each login. One JSON file per profile and secret key, readable only by the daemon's OS user.
- * Writes and refreshes per key are serialized so a rotated refresh token is never raced.
- */
-export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretStores): OAuthStore {
-  const filesFor = (profileId: ProfileId) =>
-    createOAuthFileStore(join(profileCredentialsDir(dataDir, profileId), "oauth"));
+export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthStore {
+  const files = createOAuthFileStore(join(dataDir, "oauth"));
   const { withLock } = createKeyedLock<string>();
   const webFlows = createWebOAuthFlowStore<PendingOAuthLogin>();
   const mcpFlows = new Map<string, PendingMcpLogin>();
@@ -409,7 +382,7 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
   const completeMcpLogin = async (
     pending: PendingMcpLogin,
     callback: WebOAuthCallbackInput,
-  ): Promise<CompletedOAuthLogin> => {
+  ): Promise<OAuthLoginSummary> => {
     if (pending.expiresAt < Date.now()) {
       throw new Error("The sign-in expired. Start it again from Tetherbox.");
     }
@@ -449,16 +422,13 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
       tokens,
     );
 
-    await withLock(lockKey(pending.profileId, credential.secretKey), () =>
-      filesFor(pending.profileId).write(credential.secretKey, credential),
-    );
+    await withLock(credential.secretKey, () => files.write(credential.secretKey, credential));
 
-    return { profileId: pending.profileId, summary: toSummary(credential) };
+    return toSummary(credential);
   };
 
-  const refresh = (profileId: ProfileId, key: SecretKey, staleToken?: string) =>
-    withLock(lockKey(profileId, key), async (): Promise<StoredOAuthCredential | undefined> => {
-      const files = filesFor(profileId);
+  const refresh = (key: SecretKey, staleToken?: string) =>
+    withLock(key, async (): Promise<StoredOAuthCredential | undefined> => {
       const stored = await files.read(key);
 
       if (stored === undefined) {
@@ -495,16 +465,15 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
     });
 
   return {
-    async startWebCustomLogin(profileId, rawInput, { redirectUri, returnTo }) {
-      const prepared = await prepareCustomFlow(profileSecrets(profileId), rawInput);
+    async startWebCustomLogin(rawInput, { redirectUri, returnTo }) {
+      const prepared = await prepareCustomFlow(secrets, rawInput);
 
       return webFlows.start(prepared.config, redirectUri, {
-        profileId,
         returnTo,
         buildCredential: prepared.buildCredential,
       });
     },
-    async startWebMcpLogin(profileId, server, { redirectUri, returnTo }) {
+    async startWebMcpLogin(server, { redirectUri, returnTo }) {
       for (const [state, pending] of mcpFlows) {
         if (pending.expiresAt < Date.now()) {
           mcpFlows.delete(state);
@@ -518,7 +487,7 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
           serverUrl: server.url,
           redirectUrl: redirectUri,
           state,
-          client: await registeredMcpClient(profileSecrets(profileId), server),
+          client: await registeredMcpClient(secrets, server),
           ...(server.auth.kind !== "api-key" && {
             scopes: server.auth.scopes,
             authorizationParams: server.auth.authorizationParams,
@@ -526,7 +495,6 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
         });
 
         mcpFlows.set(state, {
-          profileId,
           returnTo,
           secretKey: mcpSecretKey(server.name),
           serverUrl: server.url,
@@ -564,32 +532,19 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
       const { tokens, payload } = await webFlows.complete(callback);
       const credential = payload.buildCredential(tokens);
 
-      await withLock(lockKey(payload.profileId, credential.secretKey), () =>
-        filesFor(payload.profileId).write(credential.secretKey, credential),
-      );
+      await withLock(credential.secretKey, () => files.write(credential.secretKey, credential));
 
-      return { profileId: payload.profileId, summary: toSummary(credential) };
+      return toSummary(credential);
     },
-    async logout(profileId, key) {
-      await withLock(lockKey(profileId, key), () => filesFor(profileId).delete(key));
+    async logout(key) {
+      await withLock(key, () => files.delete(key));
     },
-    async list(profileId) {
-      return (await filesFor(profileId).entries()).map(({ value }) => toSummary(value));
+    async list() {
+      return (await files.entries()).map(({ value }) => toSummary(value));
     },
-    has: async (profileId, key) => (await filesFor(profileId).read(key)) !== undefined,
-    async copy(from, to, key) {
-      const credential = await withLock(lockKey(from, key), () => filesFor(from).read(key));
-
-      if (credential === undefined) {
-        return false;
-      }
-
-      await withLock(lockKey(to, key), () => filesFor(to).write(key, credential));
-
-      return true;
-    },
-    async access(profileId, key, options) {
-      const stored = await filesFor(profileId).read(key);
+    has: async (key) => (await files.read(key)) !== undefined,
+    async access(key, options) {
+      const stored = await files.read(key);
 
       if (stored === undefined) {
         return undefined;
@@ -598,7 +553,7 @@ export function createOAuthStore(dataDir: string, profileSecrets: ProfileSecretS
       const credential =
         options?.staleToken === undefined && isFresh(stored)
           ? stored
-          : await refresh(profileId, key, options?.staleToken);
+          : await refresh(key, options?.staleToken);
 
       if (credential === undefined) {
         return undefined;

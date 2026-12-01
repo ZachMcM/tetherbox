@@ -1,15 +1,14 @@
 import type { Context } from "hono";
 import type { OAuthStore } from "../../credentials/oauth-store.ts";
-import type { ProfileRegistry } from "../../profiles/registry.ts";
 import { renderOAuthCallbackPage } from "./oauth-callback-page.ts";
 
-export function createOAuthCallbackHandler(oauth: OAuthStore, registry: ProfileRegistry) {
+export function createOAuthCallbackHandler(oauth: OAuthStore) {
   return async (c: Context) => {
     const state = c.req.query("state") ?? null;
     const returnTo = oauth.webLoginReturnPath(state) ?? "/";
 
     try {
-      const { profileId, summary } = await oauth.completeWebLogin({
+      const summary = await oauth.completeWebLogin({
         state,
         iss: c.req.query("iss") ?? null,
         code: c.req.query("code") ?? null,
@@ -17,17 +16,11 @@ export function createOAuthCallbackHandler(oauth: OAuthStore, registry: ProfileR
         errorDescription: c.req.query("error_description") ?? null,
       });
 
-      if (registry.get(profileId) === undefined) {
-        await oauth.logout(profileId, summary.secretKey);
-
-        throw new Error(`Profile ${profileId} was deleted before the sign-in finished.`);
-      }
-
       return c.html(
         renderOAuthCallbackPage({
           outcome: "connected",
           title: "Connected",
-          message: `Tetherbox stored the sign-in for ${summary.secretKey} in the ${profileId} profile.`,
+          message: `Tetherbox stored the sign-in for ${summary.secretKey}.`,
           returnTo,
         }),
         200,

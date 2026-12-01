@@ -1,40 +1,33 @@
 import { RpcError, type OAuthHandlers } from "@tetherbox/core";
 import { toOAuthStatusEntry, type OAuthStore } from "../../../credentials/oauth-store.ts";
-import { loadProfile, type ProfileRegistry } from "../../../profiles/registry.ts";
-import { requireProfile } from "./require-profile.ts";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 
 export function createOAuthHandlers({
   oauth,
-  registry,
+  integrations,
 }: {
   oauth: OAuthStore;
-  registry: ProfileRegistry;
+  integrations: IntegrationRegistry;
 }): OAuthHandlers {
   return {
-    async listLogins(profileId) {
-      requireProfile(registry, profileId);
-
-      return (await oauth.list(profileId)).map(toOAuthStatusEntry);
+    async listLogins() {
+      return (await oauth.list()).map(toOAuthStatusEntry);
     },
-    startCustom(profileId, input, { origin, returnTo }) {
-      requireProfile(registry, profileId);
-
-      return oauth.startWebCustomLogin(profileId, input, {
+    startCustom(input, { origin, returnTo }) {
+      return oauth.startWebCustomLogin(input, {
         redirectUri: `${origin}/api/oauth/callback`,
         returnTo,
       });
     },
-    async startMcp(profileId, name, { origin, returnTo }, useExistingClient) {
-      const profile = requireProfile(registry, profileId);
-      const load = await loadProfile(profile.id, profile.dir);
-      const server = load.kind === "loaded" ? load.profile.mcpServers.get(name) : undefined;
+    async startMcp(name, { origin, returnTo }, useExistingClient) {
+      const { mcpServers } = await integrations.reload();
+      const server = mcpServers.get(name);
 
       if (server === undefined) {
-        throw new RpcError(404, `profile "${profileId}" has no MCP server "${name}"`);
+        throw new RpcError(404, `No MCP server "${name}"`);
       }
 
       return oauth.startWebMcpLogin(
-        profileId,
         {
           name,
           url: server.url,
@@ -46,9 +39,8 @@ export function createOAuthHandlers({
         { redirectUri: `${origin}/api/oauth/callback`, returnTo },
       );
     },
-    async logout(profileId, key) {
-      requireProfile(registry, profileId);
-      await oauth.logout(profileId, key);
+    async logout(key) {
+      await oauth.logout(key);
     },
   };
 }

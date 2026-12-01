@@ -2,7 +2,6 @@ import type {
   IntegrationCli,
   IntegrationCliStatus,
   IntegrationCliStatusEntry,
-  ProfileId,
 } from "@tetherbox/core";
 import type { CliCatalog } from "./cli-catalog.ts";
 import type { AgentProcessRunner } from "./agent-process.ts";
@@ -47,7 +46,6 @@ export async function probeBinary(
 async function inspectCli(
   runner: AgentProcessRunner,
   cli: IntegrationCli,
-  profileId: ProfileId | undefined,
 ): Promise<IntegrationCliStatus> {
   const probe = await probeBinary(runner, cli.binary);
 
@@ -69,11 +67,11 @@ async function inspectCli(
     return { kind: "installed", auth: "none" };
   }
 
-  if (cli.auth.checkCommand === undefined || profileId === undefined) {
+  if (cli.auth.checkCommand === undefined) {
     return { kind: "installed", auth: "unknown" };
   }
 
-  const check = await runner.capture(cli.auth.checkCommand, { profileId });
+  const check = await runner.capture(cli.auth.checkCommand);
 
   return {
     kind: "installed",
@@ -90,9 +88,7 @@ export class CliStatusProbe {
     this.#clis = clis;
   }
 
-  async list(
-    profileId: ProfileId | undefined,
-  ): Promise<Omit<IntegrationCliStatusEntry, "installJob">[]> {
+  async list(): Promise<Omit<IntegrationCliStatusEntry, "installJob">[]> {
     return Promise.all(
       this.#clis.all().map(async (integration) => ({
         integrationId: integration.id,
@@ -103,8 +99,8 @@ export class CliStatusProbe {
           ? { installDescription: integration.cli.install.description }
           : {}),
         hasAuth: integration.cli.auth !== undefined,
-        enabledInAnyProfile: this.#clis.isInAnyProfile(integration.id),
-        status: await inspectCli(this.#runner, integration.cli, profileId),
+        installed: this.#clis.isInstalled(integration.id),
+        status: await inspectCli(this.#runner, integration.cli),
       })),
     );
   }

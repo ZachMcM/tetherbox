@@ -1,22 +1,18 @@
-import { constants } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   cronJobSchema,
   entryNameSchema,
-  profileConfigSchema,
   profileIdSchema,
   profileLayout,
+  integrationsLayout,
   integrationFromManifestSchema,
   integrationKindDirs,
   integrationKindSchema,
   integrationPath,
-  mcpServerSchema,
   webhookSchema,
   type CronJob,
-  type McpServer,
   type EntryName,
-  type ProfileConfig,
   type ProfileId,
   type ProfileIssue,
   type Integration,
@@ -28,11 +24,8 @@ import { isMissing, readJson } from "../file-store.ts";
 export interface LoadedProfile {
   id: ProfileId;
   dir: string;
-  config: ProfileConfig;
   cron: ReadonlyMap<EntryName, CronJob>;
   webhooks: ReadonlyMap<EntryName, Webhook>;
-  mcpServers: ReadonlyMap<EntryName, McpServer>;
-  integrations: readonly Integration[];
 }
 
 export type ProfileLoad =
@@ -43,32 +36,11 @@ export function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export async function readProfileConfigFile(dir: string): Promise<ProfileConfig> {
-  const content = await readFile(join(dir, profileLayout.config), {
-    encoding: "utf8",
-    flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-  });
-  let raw: unknown;
-
-  try {
-    raw = JSON.parse(content);
-  } catch {
-    throw new Error(`${profileLayout.config} must contain valid JSON`);
-  }
-
-  const parsed = profileConfigSchema.safeParse(raw);
-
-  if (!parsed.success) {
-    throw new Error(z.prettifyError(parsed.error));
-  }
-
-  return parsed.data;
-}
-
-async function loadEntries<T>(
+export async function loadEntries<T>(
   dir: string,
   schema: z.ZodType<T>,
   issues: ProfileIssue[],
+  read: (path: string) => Promise<unknown> = readJson,
 ): Promise<Map<EntryName, T>> {
   const entries = new Map<EntryName, T>();
   let files: string[];
@@ -93,7 +65,7 @@ async function loadEntries<T>(
     }
 
     try {
-      const parsed = schema.safeParse(await readJson(path));
+      const parsed = schema.safeParse(await read(path));
 
       if (parsed.success) {
         entries.set(name.data, parsed.data);
@@ -111,9 +83,11 @@ async function loadEntries<T>(
 export async function loadIntegrationDirs({
   root,
   issues,
+  read,
 }: {
   root: string;
   issues: ProfileIssue[];
+  read: (path: string) => Promise<unknown>;
 }): Promise<Integration[]> {
   const loaded: Integration[] = [];
 
@@ -138,13 +112,13 @@ export async function loadIntegrationDirs({
       const manifestPath = join(
         root,
         integrationPath({ id: entry.name, kind }),
-        profileLayout.integrationManifest,
+        integrationsLayout.integrationManifest,
       );
-      const missingMessage = `missing ${profileLayout.integrationManifest}; describe this ${kind}`;
+      const missingMessage = `missing ${integrationsLayout.integrationManifest}; describe this ${kind}`;
 
       try {
         const parsed = integrationFromManifestSchema(entry.name, kind).safeParse(
-          await readJson(manifestPath),
+          await read(manifestPath),
         );
 
         if (parsed.success) {
@@ -165,13 +139,12 @@ export async function loadIntegrationDirs({
 }
 
 export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLoad> {
-  const configPath = join(dir, profileLayout.config);
-  let config: ProfileConfig;
+  const stats = await lstat(dir).catch((error: unknown) => {
+    if (!isMissing(error)) throw error;
+  });
 
-  try {
-    config = await readProfileConfigFile(dir);
-  } catch (error) {
-    return { kind: "invalid", issues: [{ file: configPath, message: describe(error) }] };
+  if (!stats?.isDirectory()) {
+    return { kind: "invalid", issues: [{ file: dir, message: "profile must be a directory" }] };
   }
 
   const issues: ProfileIssue[] = [];
@@ -179,17 +152,12 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   const webhooksDir = join(dir, profileLayout.webhooksDir);
   const cron = await loadEntries(cronDir, cronJobSchema, issues);
   const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
-  const mcpServers = await loadEntries(join(dir, profileLayout.mcpDir), mcpServerSchema, issues);
-  const integrations = await loadIntegrationDirs({ root: dir, issues });
 
   const profile: LoadedProfile = {
     id,
     dir,
-    config,
     cron,
     webhooks,
-    mcpServers,
-    integrations,
   };
 
   return { kind: "loaded", profile, issues };

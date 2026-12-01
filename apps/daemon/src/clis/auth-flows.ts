@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { RpcError, type CliAuthFlowState, type ProfileId } from "@tetherbox/core";
+import { RpcError, type CliAuthFlowState } from "@tetherbox/core";
 import type { DaemonEventBus } from "../events.ts";
 import type { CliCatalog } from "./cli-catalog.ts";
 import { writeChildStdin, type AgentProcessRunner } from "./agent-process.ts";
@@ -13,7 +13,6 @@ const CURSOR_POSITION_QUERY = `${String.fromCharCode(0x1b)}[6n`;
 const CURSOR_POSITION_REPLY = `${String.fromCharCode(0x1b)}[24;80R`;
 
 interface AuthFlow extends TrackedRun<CliAuthFlowState> {
-  profileId: ProfileId;
   timedOut: boolean;
   autoPressedEnter: boolean;
   onActivity?: (() => void) | undefined;
@@ -57,7 +56,7 @@ export class CliAuthFlows {
     }));
   }
 
-  async start(profileId: ProfileId, integrationId: string): Promise<CliAuthFlowState> {
+  async start(integrationId: string): Promise<CliAuthFlowState> {
     this.#flows.prune();
 
     const entry = this.#clis.getAuth(integrationId);
@@ -67,9 +66,9 @@ export class CliAuthFlows {
     }
 
     await this.#requireInstalled(entry.cli.binary);
-    this.#cancelRunningFor(profileId, integrationId);
+    this.#cancelRunningFor(integrationId);
 
-    const flow = this.#spawnLogin(profileId, entry);
+    const flow = this.#spawnLogin(entry);
 
     await this.#waitForFirstActivity(flow);
 
@@ -120,14 +119,6 @@ export class CliAuthFlows {
     return { cancelled: true };
   }
 
-  cancelProfile(profileId: ProfileId): void {
-    for (const [flowId, flow] of this.#flows.entries()) {
-      if (flow.profileId === profileId) {
-        this.cancel(flowId);
-      }
-    }
-  }
-
   stop(): void {
     this.#flows.stop();
   }
@@ -160,23 +151,18 @@ export class CliAuthFlows {
     }
   }
 
-  #cancelRunningFor(profileId: ProfileId, integrationId: string): void {
+  #cancelRunningFor(integrationId: string): void {
     for (const [existingId, existing] of this.#flows.entries()) {
-      if (
-        existing.profileId === profileId &&
-        existing.state.integrationId === integrationId &&
-        existing.state.status === "running"
-      ) {
+      if (existing.state.integrationId === integrationId && existing.state.status === "running") {
         this.cancel(existingId);
       }
     }
   }
 
-  #spawnLogin(profileId: ProfileId, entry: LoginIntegration): AuthFlow {
+  #spawnLogin(entry: LoginIntegration): AuthFlow {
     const id = randomUUID();
     const child = this.#runner.spawn(entry.cli.auth.loginCommand, {
       stdio: ["pipe", "pipe", "pipe"],
-      profileId,
       extraEnv: {
         NO_COLOR: "1",
         FORCE_COLOR: "0",
@@ -193,7 +179,6 @@ export class CliAuthFlows {
     });
 
     const flow: AuthFlow = {
-      profileId,
       state: {
         id,
         integrationId: entry.integrationId,

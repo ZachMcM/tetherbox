@@ -1,10 +1,11 @@
-import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   moduleToolResultSchema,
-  profileLayout,
+  integrationsLayout,
+  integrationPath,
+  type TurnInput,
   tetherboxModuleSchema,
   type ModuleContext,
   type ModuleToolResult,
@@ -33,29 +34,21 @@ function adaptModule(module: TetherboxModule, ctx: ModuleContext): ToolDefinitio
 
 export type BaseModuleContext = Omit<ModuleContext, "config">;
 
-/**
- * Imports `modules/<name>/index.ts` from the profile with Node's built-in type stripping.
- */
-export async function loadProfileModules(
-  profileDir: string,
+export async function loadModules(
+  {
+    integrationsDir,
+    enabledIntegrations,
+  }: Pick<TurnInput, "integrationsDir" | "enabledIntegrations">,
   baseCtx: BaseModuleContext,
   integrationConfig: IntegrationConfig,
 ): Promise<ToolDefinition[]> {
-  const modulesDir = join(profileDir, profileLayout.modulesDir);
-  let names: string[];
-
-  try {
-    names = (await readdir(modulesDir, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return [];
-  }
-
   const tools: ToolDefinition[] = [];
 
-  for (const name of names) {
-    const entry = pathToFileURL(join(modulesDir, name, profileLayout.moduleEntry)).href;
+  for (const ref of enabledIntegrations) {
+    if (ref.kind !== "module") continue;
+    const entry = pathToFileURL(
+      join(integrationsDir, integrationPath(ref), integrationsLayout.moduleEntry),
+    ).href;
 
     try {
       const imported: unknown = await import(entry);
@@ -66,14 +59,14 @@ export async function loadProfileModules(
       const loaded = tetherboxModuleSchema.parse(defaultExport);
       const ctx: ModuleContext = {
         ...baseCtx,
-        config: integrationConfig[loaded.name] ?? {},
+        config: Object.hasOwn(integrationConfig, ref.id) ? (integrationConfig[ref.id] ?? {}) : {},
       };
 
       // TODO: Report requiredSecrets that are missing.
       tools.push(...adaptModule(loaded, ctx));
     } catch (error) {
       // TODO: Surface module load errors to the agent so it can fix modules it wrote.
-      console.error(`failed to load module ${name}`, error);
+      console.error(`failed to load module ${ref.id}`, error);
     }
   }
 

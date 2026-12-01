@@ -1,14 +1,8 @@
 export const profileLayout = {
-  config: "profile.json",
   memory: "MEMORY.md",
   memoryDir: "memory",
-  skillsDir: "skills",
-  modulesDir: "modules",
-  moduleEntry: "index.ts",
-  integrationManifest: "integration.json",
   cronDir: "cron",
   webhooksDir: "webhooks",
-  mcpDir: "mcp",
   artifactsDir: "artifacts",
 } as const;
 
@@ -18,3 +12,12 @@ export function webhookPath<P extends string, N extends string>(
 ): `/hooks/${P}/${N}` {
   return `/hooks/${profileId}/${name}`;
 }
+
+export const integrationsLayout = {
+  config: "config.json",
+  skillsDir: "skills",
+  modulesDir: "modules",
+  moduleEntry: "index.ts",
+  integrationManifest: "integration.json",
+  mcpDir: "mcp",
+} as const;

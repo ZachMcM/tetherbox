@@ -1,3 +1,4 @@
+import type { IntegrationRegistry } from "../profiles/integrations.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -96,6 +97,8 @@ export interface TurnRunnerDeps {
   profiles: ProfileTable;
   settings: AppSettingsTable;
   events: DaemonEventBus;
+  integrations: IntegrationRegistry;
+  onIntegrationsReloaded(loaded: ReturnType<IntegrationRegistry["current"]>): Promise<void>;
   onProfileReloaded(profile: LoadedProfile): Promise<ProfileIssue[]>;
 }
 
@@ -446,6 +449,11 @@ export class TurnRunner {
         return;
       }
 
+      await this.#deps.integrations.reload();
+      if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
+        return;
+      }
+
       leaf = this.#deps.sessions.get(sessionId)?.leaf ?? null;
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
@@ -472,6 +480,8 @@ export class TurnRunner {
           profileId,
           sessionId,
           profileDir: profile.dir,
+          integrationsDir: this.#deps.integrations.dir,
+          enabledIntegrations: this.#deps.integrations.enabledRefs(profileId),
           sessionFile,
           socketPath: config.socketPath,
           model,
@@ -504,7 +514,18 @@ export class TurnRunner {
       this.#revokeRun(run);
 
       if (started) {
-        void this.#deps.browserSessions.close({ profileId, session: browserSessionForRun(runId) });
+        void this.#deps.browserSessions.close(browserSessionForRun(runId));
+        try {
+          const loaded = await this.#deps.integrations.finishTurn(profileId);
+
+          for (const issue of loaded.issues) {
+            console.warn(issue.file + ": " + issue.message);
+          }
+
+          await this.#deps.onIntegrationsReloaded(loaded);
+        } catch (error) {
+          console.error("Could not reload integrations after turn " + runId, error);
+        }
       }
 
       if (this.#activeBySession.get(sessionId) === run) {

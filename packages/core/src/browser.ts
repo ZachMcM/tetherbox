@@ -1,22 +1,10 @@
 import { z } from "zod";
-import type { ProfileId, RunId } from "./ids.ts";
+import type { RunId } from "./ids.ts";
 
 export type BrowserSession = `run-${string}` | `sign-in-${string}`;
 
-/** Selects which profile's Chromium the `agent-browser` wrapper in `apps/agent/bin` uses. */
-export function browserProfileEnv(profileId: ProfileId): Readonly<Record<string, string>> {
-  return { TETHERBOX_BROWSER_PROFILE: profileId };
-}
-
-/** Selects the profile's Chromium and the session whose tab the wrapper drives. */
-export function browserSessionEnv({
-  profileId,
-  session,
-}: {
-  profileId: ProfileId;
-  session: BrowserSession;
-}): Readonly<Record<string, string>> {
-  return { ...browserProfileEnv(profileId), TETHERBOX_BROWSER_SESSION: session };
+export function browserSessionEnv(session: BrowserSession): Readonly<Record<string, string>> {
+  return { TETHERBOX_BROWSER_SESSION: session };
 }
 
 export function browserSessionForRun(runId: RunId): BrowserSession {

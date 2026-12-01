@@ -4,13 +4,11 @@ import {
   secretBindingSchema,
   secretKeySchema,
   type LlmProvider,
-  type ProfileId,
   type SecretBinding,
   type SecretKey,
 } from "@tetherbox/core";
 import { z } from "zod";
 import { createKeyedJsonStore } from "../file-store.ts";
-import { profileCredentialsDir } from "./profile-credentials.ts";
 
 const storedSecretSchema = z.object({
   value: z.string().min(1),
@@ -36,13 +34,6 @@ export interface SecretStore {
   set(key: SecretKey, secret: StoredSecret): Promise<void>;
   delete(key: SecretKey): Promise<void>;
   list(): Promise<SecretSummary[]>;
-}
-
-export type ProfileSecretStores = (profileId: ProfileId) => SecretStore;
-
-export function createProfileSecretStores(dataDir: string): ProfileSecretStores {
-  return (profileId) =>
-    createFileSecretStore(join(profileCredentialsDir(dataDir, profileId), "secrets"));
 }
 
 /**
@@ -94,4 +85,8 @@ export function createFileSecretStore(dir: string): SecretStore {
     delete: files.delete,
     list,
   };
+}
+
+export function vmSecretsDir(dataDir: string): string {
+  return join(dataDir, "secrets");
 }

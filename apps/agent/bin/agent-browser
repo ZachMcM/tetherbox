@@ -1,19 +1,9 @@
 #!/bin/sh
-# Runs agent-browser for one Tetherbox browser session. Each profile has one Chromium, started by
-# an owner session with a persistent data dir. Every other session attaches to it over CDP and
-# pins its own tab, so concurrent turns in a profile share logins without sharing tabs.
 set -eu
 
-# Agent runs get a per-profile HOME for CLI logins. The browser keeps its data under the agent
-# user's real home.
-export HOME="${TETHERBOX_AGENT_HOME:-$HOME}"
-
-profile="${TETHERBOX_BROWSER_PROFILE:?agent-browser runs inside a Tetherbox turn}"
 bin="$(dirname "$0")/../node_modules/.bin/agent-browser"
-# agent-browser rejects session names whose socket path is too long, and a profile id can be 63
-# characters.
-owner="p-$(printf %.20s "$profile")-$(printf %s "$profile" | cksum | cut -d " " -f 1)"
-data_dir="$HOME/.local/share/tetherbox/browser/$profile"
+owner="tetherbox"
+data_dir="$HOME/.local/share/tetherbox/browser"
 owner_idle_ms=900000
 # CDP sessions are exempt from the default idle shutdown, so one orphaned by a killed run would
 # otherwise never exit.
@@ -29,7 +19,7 @@ launch_owner() {
   if [ ! -e "$data_dir/Default/Preferences" ]; then
     (umask 077 && mkdir -p "$data_dir/Default")
     # Chromium deletes session cookies at startup unless it restores the last session, which
-    # would sign the profile out of sites that do not set a persistent cookie.
+    # would sign the user out of sites that do not set a persistent cookie.
     printf '{"session":{"restore_on_startup":1}}' >"$data_dir/Default/Preferences"
   fi
 
@@ -66,13 +56,6 @@ close_session() {
 
   rm -f "$AGENT_BROWSER_SOCKET_DIR/$session".*
 }
-
-if [ "${1:-}" = "delete-profile-data" ]; then
-  "$bin" --session "$owner" close >/dev/null 2>&1 || true
-  rm -f "$AGENT_BROWSER_SOCKET_DIR/$owner".*
-  rm -rf "$data_dir"
-  exit 0
-fi
 
 session="${TETHERBOX_BROWSER_SESSION:?agent-browser runs inside a Tetherbox turn}"
 

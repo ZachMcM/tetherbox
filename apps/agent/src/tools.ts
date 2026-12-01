@@ -13,17 +13,15 @@ import {
   PRESENT_ARTIFACT_TOOL_NAME,
   profileLayout,
   RENDER_UI_TOOL_NAME,
-  REQUEST_AUTH_TOOL_NAME,
-  requestAuthArgsSchema,
+  SHOW_SETUP_LINK_TOOL_NAME,
+  showSetupLinkArgsSchema,
+  setupLinkPath,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
   TETHERBOX_UI_COMPONENT_NAMES,
-  type AuthRequest,
   type InternalClient,
   type ModuleContext,
-  type Starter,
 } from "@tetherbox/core";
-import { starters } from "@tetherbox/starters";
 import { Type } from "typebox";
 import { createPdfAwareReadTool } from "./read-tool.ts";
 import { fetchWebPage } from "./web-fetch.ts";
@@ -111,7 +109,7 @@ function createProfileTools(
     name: "validate_profile",
     label: "Validate profile",
     description:
-      "Check profile.json, skill and module integration manifests, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
+      "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
     async execute() {
       const response = await client.rpc.profile.validate.$post();
@@ -129,87 +127,45 @@ function createProfileTools(
   return [checkSecret, proxyFetch, validateProfile];
 }
 
-function describeAuthRequest(request: AuthRequest): string {
-  switch (request.kind) {
-    case "value":
-      return request.binding.kind === "proxy"
-        ? `${request.key} pinned to ${request.binding.domains.join(", ")}`
-        : `${request.key} for the daemon`;
-    case "cli-login":
-      return `the ${request.integration} CLI setup`;
-    case "mcp":
-      return `the ${request.server} MCP server sign-in`;
-    case "browser-login":
-      return `signing in at ${new URL(request.url).host} in this profile's browser`;
-    default: {
-      const exhaustive: never = request;
-
-      return exhaustive;
-    }
-  }
-}
-
-function createAuthTools(): ToolDefinition[] {
-  const requestAuth = defineTool({
-    name: REQUEST_AUTH_TOOL_NAME,
-    label: "Request auth",
+function createSetupLinkTool(): ToolDefinition {
+  return defineTool({
+    name: SHOW_SETUP_LINK_TOOL_NAME,
+    label: "Show setup link",
     description:
-      "Show the user a setup card in chat. Use kind `value` for an API key, token, cookie, or webhook signing secret: bind it as `proxy` (pinned to the narrowest API hostnames, for `fetch_with_secret` and modules) or `daemon` (read only by the daemon, such as a webhook `hmac-sha256` secret). Use `mcp` to connect a remote MCP server in this profile's `mcp/<server>.json` (sign-in, OAuth app credentials, or API key, as its `auth` says), or `cli-login` to install or sign in to an integration's CLI. Use `browser-login` when a site in this profile's browser needs the user to sign in, approve a consent screen, or solve a CAPTCHA: the card shows a live view of the browser opened at `url`, and the login stays in the browser for later turns. Call `check_secret` first for secret values and only request what is missing. The value never reaches you. After calling it, end your turn; the user's next message says when setup is done.",
+      "Show a link to set up an installed integration or sign in to a website. End your turn after showing the link.",
     exposure: "model-only",
     parameters: Type.Object({
-      reason: Type.String({
-        minLength: 1,
-        maxLength: 500,
-        description: "One sentence shown on the card saying what this is for.",
-      }),
-      request: Type.Union([
+      reason: Type.String({ minLength: 1, maxLength: 500 }),
+      target: Type.Union([
         Type.Object({
-          kind: Type.Literal("value"),
-          key: Type.String({ pattern: SECRET_KEY_PATTERN }),
-          binding: Type.Union([
+          kind: Type.Literal("integration"),
+          ref: Type.Union([
             Type.Object({
-              kind: Type.Literal("proxy"),
-              domains: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }),
-              inject: Type.Union([
-                Type.Object({ kind: Type.Literal("bearer") }),
-                Type.Object({ kind: Type.Literal("header"), name: Type.String({ minLength: 1 }) }),
-                Type.Object({ kind: Type.Literal("query"), name: Type.String({ minLength: 1 }) }),
-              ]),
+              kind: Type.Union([Type.Literal("skill"), Type.Literal("module")]),
+              id: Type.String({ pattern: SLUG_PATTERN }),
             }),
-            Type.Object({ kind: Type.Literal("daemon") }),
+            Type.Object({
+              kind: Type.Literal("mcp"),
+              name: Type.String({ pattern: SLUG_PATTERN }),
+            }),
           ]),
         }),
         Type.Object({
-          kind: Type.Literal("mcp"),
-          server: Type.String({ pattern: SLUG_PATTERN }),
-        }),
-        Type.Object({
-          kind: Type.Literal("cli-login"),
-          integration: Type.String({ pattern: SLUG_PATTERN }),
-        }),
-        Type.Object({
           kind: Type.Literal("browser-login"),
-          url: Type.String({
-            minLength: 1,
-            description: "The http or https page where the user should sign in.",
-          }),
+          url: Type.String({ minLength: 1, maxLength: 2048 }),
         }),
       ]),
     }),
-    async execute(_toolCallId, params) {
-      const parsed = requestAuthArgsSchema.safeParse(params);
-
-      if (!parsed.success) {
-        throw new Error(`request_auth: ${parsed.error.message}`);
-      }
+    async execute(_id, params) {
+      const { target } = showSetupLinkArgsSchema.parse(params);
 
       return text(
-        `Showing the user a setup card for ${describeAuthRequest(parsed.data.request)}. End your turn now; their next message will say when it is done.`,
+        "Showed the user a setup link to " +
+          setupLinkPath(target) +
+          ". End your turn now. The user's next message will say when setup is done.",
       );
     },
   });
-
-  return [requestAuth];
 }
 
 function createQuestionnaireTools(): ToolDefinition[] {
@@ -351,55 +307,6 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   });
 
   return [registerPollJob, listPollJobs, cancelPollJob];
-}
-
-function describeStarter(starter: Starter): string {
-  if (starter.kind === "mcp") {
-    return `\`${starter.id}\` (${starter.name} MCP server)`;
-  }
-
-  return `\`${starter.id}\` (${starter.name} ${starter.cli !== undefined ? "CLI" : starter.kind})`;
-}
-
-function createStarterTools(client: InternalClient): ToolDefinition[] {
-  const addStarter = defineTool({
-    name: "add_starter",
-    label: "Add starter",
-    description: `Add one of Tetherbox's starters to this profile. Starters: ${starters.map(describeStarter).join(", ")}. If config fields are missing or invalid, the result gives you prompts to ask the user before calling again. Once added, the result describes its secret bindings, MCP server (sign in with request_auth kind \`mcp\`), and CLI login, and the daemon starts installing a missing CLI on its own. Use check_secret for secret values and request_auth for setup. It loads at the start of the next turn, and the profile owns its files from then on.`,
-    parameters: Type.Object({
-      starterId: Type.Union(starters.map((starter) => Type.Literal(starter.id))),
-      config: Type.Optional(Type.Record(Type.String(), Type.String())),
-    }),
-    async execute(_toolCallId, params) {
-      const response = await client.rpc.starters.add.$post({
-        json: { starterId: params.starterId, config: params.config ?? {} },
-      });
-
-      if (!response.ok) {
-        throw await failure(response, "add_starter");
-      }
-
-      const result = await response.json();
-
-      if (
-        result.status !== "added" ||
-        result.setup.kind !== "integration" ||
-        result.setup.cli?.installing !== true
-      ) {
-        return json(result);
-      }
-
-      const next = result.setup.cli.login
-        ? `Call request_auth with kind cli-login and integration "${params.starterId}" next; the card shows install progress and then sign-in.`
-        : "It is ready once the install finishes.";
-
-      return text(
-        `${JSON.stringify(result, null, 2)}\n\nThe daemon started installing the ${result.name} CLI in the background. ${next}`,
-      );
-    },
-  });
-
-  return [addStarter];
 }
 
 function createWebTools(
@@ -719,11 +626,10 @@ export function createBuiltinTools(
     ...createWebTools(readTool, downloadsDir),
     readTool,
     ...createProfileTools(client, fetchWithSecret),
-    ...createAuthTools(),
+    createSetupLinkTool(),
     ...createPresentationTools(profileDir),
     ...createQuestionnaireTools(),
     ...createPollTools(client),
-    ...createStarterTools(client),
     ...createReminderTools(client),
   ];
 }

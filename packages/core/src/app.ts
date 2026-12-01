@@ -4,7 +4,7 @@ export * from "./api/app/schemas.ts";
 export * from "./api/errors.ts";
 export * from "./attachments.ts";
 export * from "./artifact.ts";
-export * from "./auth-request.ts";
+export * from "./setup-link.ts";
 export * from "./browser.ts";
 export * from "./cli.ts";
 export * from "./ids.ts";
