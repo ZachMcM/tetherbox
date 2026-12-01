@@ -1,17 +1,17 @@
 ---
 name: mcp-servers
-description: Connect a remote MCP server to this profile with an `mcp/<name>.json` file and an OAuth sign-in card.
+description: Connect a remote MCP server with an `mcp/<name>.json` file in the integrations directory.
 ---
 
 # Remote MCP servers
 
-Connect a vendor's hosted MCP server when no starter covers the service. Use `add_starter` for the MCP servers Tetherbox ships as starters; any other remote server works the same way through its own file. Prefer an MCP server over a CLI skill or a module: its tools reach you through codemode without adding to the prompt, and the daemon holds the OAuth token.
+Use a vendor's hosted MCP server when no starter covers the service. The daemon manages sign-in based on the server file's `auth` field.
 
 Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or servers that only speak SSE.
 
 ## Add a server
 
-1. Write `mcp/<name>.json`, where `<name>` is a lowercase slug:
+1. Write `mcp/<name>.json` in the integrations directory, where `<name>` is a lowercase slug:
 
    ```json
    {
@@ -25,17 +25,15 @@ Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or serve
    - `description` is one sentence. It lists the server in the system prompt and ranks its tools in `searchTools()`.
    - `exposure` is `codemode` (the default), `deferred`, `direct`, or `hidden`. Keep `codemode` unless the user asks otherwise.
    - `toolExposure` optionally overrides single tools by name or `*` pattern, for example `{ "delete_*": "hidden" }`.
-   - `auth` says how the server authenticates. Leave it out (or use `{ "kind": "oauth" }`) when the server lets clients register themselves; check its `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` when it only accepts an OAuth app the user registers with the vendor, such as Slack; the sign-in card collects the app's client ID and secret. Use `{ "kind": "api-key" }` when it takes a token as a bearer header; the card collects the key.
+   - `auth` says how the server authenticates. Leave it out (or use `{ "kind": "oauth" }`) when the server lets clients register themselves; check its `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` when it only accepts an OAuth app the user registers with the vendor, such as Slack; the integration page collects the app's client ID and secret. Use `{ "kind": "api-key" }` when it takes a token as a bearer header; the integration page collects the key.
    - Both OAuth kinds take optional `scopes` and `authorizationParams`. Without `scopes`, the sign-in asks for every scope the server's `/.well-known/oauth-protected-resource` lists, so set them to the smallest list that covers what the user wants. `authorizationParams` adds query parameters to the sign-in URL, for example `{ "access_type": "offline", "prompt": "consent" }` so Google issues a refresh token.
 
-2. Call `validate_profile`.
-3. Call `request_auth` with kind `mcp` and `server` set to `<name>`, then end your turn. The user signs in from the card, and the daemon stores the token for this profile.
-
-The server's tools load at the start of the next turn as `mcp__<name>__<tool>`. In codemode, find them with `searchTools()` or `describeNamespace("mcp__<name>")`.
+2. Run `validate_profile` and fix any reported issues. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "mcp", name: "<name>" } }` and a one-sentence `reason`. End your turn.
+3. When the user confirms setup, test a read-only MCP tool. The tools load on the next turn as `mcp__<name>__<tool>`. In codemode, use `searchTools()` or `describeNamespace("mcp__<name>")`. If the workflow also calls an API with a proxy-backed secret, verify it with `check_secret` and `fetch_with_secret`.
 
 ## When calls fail
 
-- If a server's tools fail with 401 or the server shows as needing sign-in, call `request_auth` with kind `mcp` for it again.
-- If sign-in fails because the server rejects client registration, switch `auth` to `oauth-client` and call `request_auth` again.
+- For a 401 or missing sign-in, show the setup link again.
+- If the server rejects client registration, change `auth` to `oauth-client`, validate, and show the setup link again.
 
-Remove a server by deleting `mcp/<name>.json`. The user can disconnect it or remove it from profile settings.
+The user can disconnect or remove the server from its integration page.

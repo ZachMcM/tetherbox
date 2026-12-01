@@ -5,30 +5,9 @@ description: Write a TypeScript module for a service's HTTP API, including rever
 
 # Writing a TypeScript module
 
-Write a module at `modules/<name>/index.ts` when a service has no starter, no hosted MCP server (`mcp-servers` skill), and no clean CLI (`wrap-cli` skill), or when you need typed tools over its HTTP API. Its credentials stay behind the daemon's domain-pinned secret proxy.
+Write `modules/<name>/index.ts` in the integrations directory when a service has no suitable starter, hosted MCP server, or headless CLI. Keep credentials behind the daemon's domain-pinned proxy.
 
-## When the API is undocumented
-
-Probe the API through the secret proxy before writing the module, then encode the endpoints, parameters, and response shapes you verified.
-
-### Set up the secret safely
-
-Never ask the user to paste an API key, bearer token, session cookie, or password in chat, and never put credentials into `curl` commands or files.
-
-1. Identify the API hostname and auth scheme (Bearer token, custom header, or query parameter) from documentation, OpenAPI specs, or unauthenticated `401`/`403` error responses.
-2. Call `check_secret` for the secret key you plan to use and confirm it is set with binding kind `proxy`.
-3. If it is missing or has the wrong binding kind, call `request_auth` with kind `value`, the exact key name, a `proxy` binding pinned to the API hostnames, and the injection mode (`bearer`, a `header` such as `X-Api-Key` or `Cookie`, or a `query` parameter such as `api_key`). End your turn and continue when the user confirms.
-4. Pin only the narrowest hostname required (for example `api.example.com`, not `example.com`).
-
-### Probe through the secret proxy
-
-Use the built-in `fetch_with_secret` tool to send authenticated HTTPS requests through the daemon's secret proxy without ever seeing the raw credential:
-
-- Start with safe read-only `GET` endpoints (such as `/me`, `/viewer`, or a list endpoint with a small `limit`) before testing mutations.
-- If the proxy returns `403` saying the secret is not pinned to that host or is not bound for proxy use, call `request_auth` again with the exact required hostname and injection mode.
-- Inspect status codes, pagination cursors, rate-limit headers, and error payload shapes.
-- Remember the proxy does not follow redirects automatically (`redirect: "manual"`), so check `3xx` `location` headers if an endpoint redirects to another host.
-- Never copy response fields that contain tokens or session cookies into memory or files.
+If the API is undocumented, learn the hostname and auth scheme from vendor docs, OpenAPI specs, or unauthenticated responses. Write the initial module and manifest, then finish setup before probing authenticated endpoints.
 
 ## Runtime rules
 
@@ -64,7 +43,7 @@ export default {
         if (!(await ctx.hasSecret(SECRET_KEY))) {
           return {
             kind: "text",
-            text: `Missing ${SECRET_KEY}. Call request_auth to ask the user for it, pinned to api.example.com.`,
+            text: `Missing ${SECRET_KEY}. Open the Example integration page to set it up for api.example.com.`,
           };
         }
 
@@ -91,17 +70,11 @@ export default {
 
 Secrets never enter the agent process. The daemon injects them on the Unix socket proxy only when the target host matches the secret's pinned domains.
 
-1. Call `check_secret` with the secret key before relying on it.
-2. Confirm both that the secret exists and that its binding kind is `proxy` or `oauth` (not `daemon` or `llm`).
-3. If it is missing or has the wrong binding kind, never ask for the value in chat. Call `request_auth` and end your turn:
-   - API keys or tokens: kind `value` with the exact key name and a `proxy` binding giving the pinned API hostname (`api.host`) and injection mode (`bearer`, `header` `<Header-Name>`, or `query` `<param>`).
-   - Custom OAuth2 provider: `request_auth` cannot set these up. Tell the user to add it in this profile's settings under Connected accounts -> Add custom OAuth2, with the exact secret key, auth/token URLs, pinned API hostname, and scopes.
-4. Pin the narrowest API hostname needed (for example `api.linear.app`, not `linear.app`).
-5. Inside tool handlers, call `ctx.fetchWithSecret(key, "https://<api.host>/...", init)` with an `https://` URL. Do not pass the secret manually in headers or query strings.
+Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files. For a custom OAuth2 login, give the user the secret key, authorization and token URLs, API hostname, and scopes to enter under Integrations → Credentials.
 
 ## Manifest
 
-Write `modules/<name>/integration.json` next to `index.ts`. It describes what the module needs, so settings can show its setup. Do not include `id` or `kind`; the directory path sets both.
+Write `modules/<name>/integration.json` next to `index.ts`. The integration page uses it to show the module's setup fields. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {
@@ -147,10 +120,11 @@ Write `modules/<name>/integration.json` next to `index.ts`. It describes what th
 }
 ```
 
-- Add `"setupNote"` for any manual step the user must do outside Tetherbox.
+- Declare a `connectionCheck` when possible. Add `"setupNote"` for any manual step the user must do outside Tetherbox.
 
-## Validate before finishing
+## Finish setup
 
-1. Verify the module parses cleanly under Node (for example `node --input-type=module -e 'import("./modules/<name>/index.ts")'`).
-2. Run `validate_profile` and fix any reported issues, including ones in `integration.json`.
-3. Commit the module and its manifest in the profile repository.
+1. Check that Node can import the module. Run `validate_profile` and fix any reported issues.
+2. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "module", id: "<name>" } }` and a one-sentence `reason`. End your turn.
+3. When the user confirms setup, call `check_secret` for each required key and confirm its binding is `proxy` or `oauth`. Test a read-only HTTPS endpoint with `fetch_with_secret`. If the binding or pinned host is wrong, show the setup link again.
+4. Check status codes, pagination, and response shapes. For redirects, inspect the `location` header since the proxy leaves redirects to you. Fix the module when responses differ from what it expects.

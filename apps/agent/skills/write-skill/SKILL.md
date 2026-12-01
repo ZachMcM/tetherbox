@@ -1,15 +1,13 @@
 ---
 name: write-skill
-description: Save a reusable workflow or prompt as a skill in this profile.
+description: Save a reusable workflow or prompt as a skill in the integrations directory.
 ---
 
 # Writing a workflow skill
 
-Use this for workflows and prompts. To connect a service, use `add_starter`, the `mcp-servers` skill, `wrap-cli`, or `write-module` instead.
-
 ## Write the skill
 
-Choose a name of at most 63 characters using lowercase letters and digits separated by single hyphens, such as `weekly-update`. Write `skills/<name>/SKILL.md` with YAML frontmatter. Match `name` to the directory and use `description` to say when to use the skill.
+Choose a name of at most 63 characters using lowercase letters and digits separated by single hyphens, such as `weekly-update`. Write `skills/<name>/SKILL.md` in the integrations directory with YAML frontmatter. Match `name` to the directory and use `description` to say when to use the skill.
 
 ```markdown
 ---
@@ -22,11 +20,11 @@ description: Draft a weekly project update from recent activity, blockers, and u
 Find the project and its work tracker through `MEMORY.md`. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
 ```
 
-Keep profile-specific facts such as team names and project links in `memory/`. When a step needs those facts, name the context to look up through `MEMORY.md` or ask for if it is missing. Only the skill directory goes along when it is copied to another profile.
+Keep profile-specific facts such as team names and project links in `memory/`. Tell the skill which context to look up through `MEMORY.md`.
 
 ## Add the manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md` and omit the `cli` block. Tetherbox derives `id` and `kind` from the directory path.
+Write `skills/<name>/integration.json` next to `SKILL.md`. Declare any `secrets`, `configFields`, or `connectionCheck` the workflow needs. Omit `cli` for a workflow without a CLI. Tetherbox derives `id` and `kind` from the directory path.
 
 ```json
 {
@@ -34,4 +32,4 @@ Write `skills/<name>/integration.json` next to `SKILL.md` and omit the `cli` blo
 }
 ```
 
-Call `validate_profile` to check the manifest and fix any issues it reports for the skill. Review the `SKILL.md` frontmatter separately, then commit both files in the profile repository.
+Check the frontmatter, run `validate_profile`, and fix any issues. Call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`. End your turn. After the user confirms setup, verify any proxy-backed credentials with `check_secret` and a read-only `fetch_with_secret` request.

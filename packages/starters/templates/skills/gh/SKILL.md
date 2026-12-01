@@ -9,10 +9,10 @@ Use `gh` through bash for GitHub repositories, issues, pull requests, and CI che
 
 ## Auth
 
-`gh` stores its own credentials in this profile's home directory, not in the daemon's secret store. Each profile signs in separately.
+`gh` stores its credentials in the agent user's shared `HOME`.
 
 - Check auth with `gh auth status`.
-- If `gh` is not installed, not logged in, or scopes are missing, never ask for a GitHub token in chat. Call `request_auth` with kind `cli-login` for `gh` instead.
+- If `gh` is missing, signed out, or needs more scopes, call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "gh" } }` and a one-sentence `reason`, then end your turn.
 
 ## Common commands
 

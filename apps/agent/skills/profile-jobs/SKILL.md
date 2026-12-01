@@ -38,16 +38,12 @@ The webhook is served at `/hooks/<profile id>/<name>` on the daemon's public URL
 
 `verify` is required:
 
-- `hmac-sha256` checks the named header against an HMAC of the body. Use `check_secret` to confirm `secretKey` is set, and if it isn't, call `request_auth` with kind `value` and a `daemon` binding.
+- `hmac-sha256` checks the named header against an HMAC of the body. Use `check_secret` to confirm `secretKey` has a `daemon` binding. If setup is needed, send the user to [Integrations → Credentials](/integrations/credentials) to set that key and binding. Keep the value out of chat.
 - `{ "kind": "public" }` accepts any request. The URL is reachable from the internet, so use it only when the user asks for it and the sender cannot sign requests.
 
 ## Removing
 
 Delete the file. The job stops, or the webhook returns 404, once this turn ends.
-
-## Copying from another profile
-
-Copy the file from that profile's directory. Drop `sessionId` from a cron job, since sessions belong to their profile. A copied webhook is served at this profile's own `/hooks/<profileId>/<name>` URL, so tell the user to point the sending service there, and request its signing secret again with `request_auth`.
 
 ## Not for one-off follow-ups
 

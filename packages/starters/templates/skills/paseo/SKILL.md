@@ -5,12 +5,12 @@ description: Dispatch and monitor persistent coding agent sessions on a remote P
 
 # paseo
 
-Use the `paseo` CLI to dispatch and monitor coding agents on the user's remote Paseo daemon over Tailscale. Sessions stay persistent and streamable in the Paseo desktop, web, and mobile clients.
+Run `paseo` over Tailscale. The user can watch persistent sessions in the Paseo clients.
 
 ## Auth and connection
 
-- Use `integrationConfig.paseo.host` from `profile.json` as `<host>` with `--host <host>` (or `PASEO_HOST`).
-- If using Paseo Hub, credentials live in this profile's home directory. If Hub auth is missing or expired, call `request_auth` with kind `cli-login` for `paseo`.
+- Use the prompt's `paseo.host` config with `--host` or `PASEO_HOST`.
+- Paseo Hub credentials live in the agent user's `HOME`. If Hub auth is missing or expired, call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "paseo" } }` and a one-sentence `reason`, then end your turn.
 - Never ask for passwords or API keys in chat.
 
 ## Dispatching and monitoring sessions

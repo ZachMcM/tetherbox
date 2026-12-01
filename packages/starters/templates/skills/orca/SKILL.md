@@ -9,7 +9,7 @@ Use the `orca` CLI over SSH to drive the Orca runtime on the user's workstation.
 
 ## Connecting to the workstation
 
-Use `integrationConfig.orca.target` from `profile.json` as `<target>` with `ssh <target>`.
+Use the prompt's `orca.target` config for `ssh <target>`.
 
 Non-interactive SSH shells on macOS often miss Homebrew or user-local binary paths. If `ssh <target> orca --help` fails with command not found, prepend standard paths or resolve the binary once:
 

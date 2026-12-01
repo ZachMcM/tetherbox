@@ -5,7 +5,7 @@ description: How this profile's memory is laid out, and how to read, add to, and
 
 # Memory
 
-Memory holds facts and context about this profile in plain Markdown. Put repeatable procedures in skills under `skills/` using `write-skill`.
+Memory holds facts and context about this profile in plain Markdown. Use `write-skill` to save procedures in the integrations directory.
 
 ## Layout
 

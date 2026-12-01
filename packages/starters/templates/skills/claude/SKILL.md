@@ -9,10 +9,10 @@ Use the `claude` CLI with `--cloud` to dispatch persistent coding sessions to An
 
 ## Auth
 
-Claude Code Cloud requires a Claude subscription login stored in this profile's home directory, not a raw API key. Each profile signs in separately.
+Claude Code Cloud uses a subscription login in the agent user's shared `HOME`.
 
 - Check auth with `claude auth status`.
-- If `loggedIn` is `false` or a command fails with an auth error, never ask for tokens in chat. Call `request_auth` with kind `cli-login` for `claude` instead.
+- If `loggedIn` is `false` or a command fails with an auth error, call `show_setup_link` with `target: { kind: "integration", ref: { kind: "skill", id: "claude" } }` and a one-sentence `reason`, then end your turn.
 
 ## Dispatching cloud sessions
 
