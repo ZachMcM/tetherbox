@@ -169,7 +169,7 @@ function integrationDisplay({
 
       return {
         description: `MCP server · ${mcpServerDetail(entry.server)}`,
-        note: matchesServer ? starter?.setupNote : undefined,
+        note: matchesServer ? starter.setupNote : undefined,
         status: mcpConnectionBadge(connection),
         body: <McpConnectionGroup entry={entry} connection={connection} />,
       };

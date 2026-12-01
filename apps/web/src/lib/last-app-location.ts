@@ -1,9 +1,9 @@
 let lastAppHref = "/";
 
 export function rememberAppHref(href: string): void {
-  const [pathname] = href.split(/[?#]/, 1);
+  const pathname = href.replace(/[?#].*/, "");
 
-  if (pathname === "/" || pathname?.startsWith("/sessions/") === true) {
+  if (pathname === "/" || pathname.startsWith("/sessions/")) {
     lastAppHref = href;
   }
 }
