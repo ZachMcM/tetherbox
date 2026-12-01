@@ -31,7 +31,6 @@ import { LlmProviderAuthPanel } from "./auth-setup/llm-provider-auth-panel.tsx";
 import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
 import { ProfileForm } from "./profile-form.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
-import { OnboardingIntegrationsStep } from "./onboarding-integrations-step.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { CenteredSpinner } from "./centered-spinner.tsx";
 import { BackButton } from "./settings/shared.tsx";
@@ -120,7 +119,7 @@ export function OnboardingScreen() {
     );
 
   const completeMutation = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (_savedProfileId: string | null) =>
       unwrapJson(
         await appClient.settings.$patch({
           json: {
@@ -129,11 +128,11 @@ export function OnboardingScreen() {
           },
         }),
       ),
-    onSuccess: (data) => {
+    onSuccess: (data, savedProfileId) => {
       queryClient.setQueryData(queryKeys.settings, data);
       void navigate({
         to: "/",
-        search: profileId !== null ? { profile: profileId } : {},
+        search: savedProfileId !== null ? { profile: savedProfileId } : {},
         replace: true,
       });
     },
@@ -152,17 +151,13 @@ export function OnboardingScreen() {
       size="sm"
       className="mr-auto"
       disabled={completeMutation.isPending}
-      onClick={() => completeMutation.mutate()}
+      onClick={() => completeMutation.mutate(profileId)}
     >
       Skip for now
     </Button>
   );
 
-  if (
-    (onboarding.step === "profile" || onboarding.step === "integrations") &&
-    profileQuery.isError &&
-    !profileMissing
-  ) {
+  if (onboarding.step === "profile" && profileQuery.isError && !profileMissing) {
     return (
       <OnboardingPage>
         <Card className="w-full max-w-md">
@@ -185,27 +180,7 @@ export function OnboardingScreen() {
     );
   }
 
-  if (onboarding.step === "integrations" && !profileMissing) {
-    const integrationsProfileId = onboarding.profileId;
-
-    return (
-      <OnboardingPage>
-        {profileQuery.isPending ? (
-          <CenteredSpinner />
-        ) : (
-          <OnboardingIntegrationsStep
-            profileId={integrationsProfileId}
-            finishError={stepError}
-            isFinishing={completeMutation.isPending}
-            onPreviousStep={() => goTo({ step: "profile", profileId: integrationsProfileId })}
-            onFinish={() => completeMutation.mutate()}
-          />
-        )}
-      </OnboardingPage>
-    );
-  }
-
-  if (onboarding.step === "profile" || onboarding.step === "integrations") {
+  if (onboarding.step === "profile") {
     const existingProfile = profileMissing ? undefined : profileQuery.data?.profile;
 
     return (
@@ -249,7 +224,7 @@ export function OnboardingScreen() {
               )}
               onSaved={(savedProfileId) => {
                 setCachedOnboarding({ step: "profile", profileId: savedProfileId });
-                goTo({ step: "integrations", profileId: savedProfileId });
+                completeMutation.mutate(savedProfileId);
               }}
             />
           )}
