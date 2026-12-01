@@ -14,6 +14,7 @@ import {
   type IntegrationRef,
   type FileIntegrationRef,
 } from "@tetherbox/core";
+import { pathExists } from "../../../file-store.ts";
 import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
 import { checkConnection } from "../../../profiles/connection-check.ts";
 import {
@@ -84,6 +85,11 @@ export function createIntegrationHandlers({
         if (!outcome.ok) {
           throw new RpcError(400, describeConfigErrors(starterId, outcome.errors));
         }
+
+        const key = integrationKey(outcome.ref);
+
+        db.profileIntegrations.remove(key);
+        db.profileIntegrations.reconcile(key);
       });
 
       await cliInstalls.startIfMissing(starterId);
@@ -92,7 +98,15 @@ export function createIntegrationHandlers({
     },
     async saveMcp(name, server) {
       const updated = await integrations.change(`Save MCP ${name}`, async () => {
+        const isNew = !(await pathExists(join(dir, mcpServerPath(name))));
+
         await writeMcpServer(dir, name, server);
+        if (isNew) {
+          const key = integrationKey({ kind: "mcp", name });
+
+          db.profileIntegrations.remove(key);
+          db.profileIntegrations.reconcile(key);
+        }
       });
 
       await dropStaleMcpCredentials({ oauth, secrets, mcpServers: new Map([[name, server]]) });

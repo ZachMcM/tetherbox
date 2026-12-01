@@ -15,6 +15,7 @@ async function git(
   if (runner !== undefined) {
     const result = await runner.capture(["git", "-c", `safe.directory=${dir}`, ...args], {
       cwd: dir,
+      timeoutMs: 120_000,
     });
 
     if (result.code !== 0) {
@@ -45,9 +46,14 @@ export async function commitAll(
   message: string,
   runner?: AgentProcessRunner,
 ): Promise<void> {
-  await git(dir, ["add", "-A"], runner);
+  const addArgs =
+    runner === undefined
+      ? ["add", "-A"]
+      : ["add", "-A", "--", ".", ":(exclude,glob)**/node_modules/**"];
 
-  if ((await git(dir, ["status", "--porcelain"], runner)).trim() !== "") {
+  await git(dir, addArgs, runner);
+
+  if ((await git(dir, ["diff", "--cached", "--name-only"], runner)).trim() !== "") {
     await git(dir, ["commit", "-q", "--no-verify", "--no-gpg-sign", "-m", message], runner);
   }
 }

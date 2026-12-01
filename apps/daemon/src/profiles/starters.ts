@@ -9,6 +9,7 @@ import {
   resolveMcpStarterServer,
   RpcError,
   type Integration,
+  type IntegrationRef,
   type IntegrationSummary,
   type McpStarter,
   type Starter,
@@ -26,7 +27,7 @@ import {
 const SKIPPED_NAMES = new Set([".git", "node_modules"]);
 
 type InstallStarterOutcome =
-  | { readonly ok: true }
+  | { readonly ok: true; readonly ref: IntegrationRef }
   | { readonly ok: false; readonly errors: Record<string, string> };
 
 async function isCopied(path: string): Promise<boolean> {
@@ -106,7 +107,7 @@ async function addMcpServer(
 
   await writeMcpServer(dir, starter.id, resolved.server);
 
-  return { ok: true };
+  return { ok: true, ref: { kind: "mcp", name: starter.id } };
 }
 
 async function addIntegration(
@@ -158,5 +159,5 @@ async function addIntegration(
     }
   }
 
-  return { ok: true };
+  return { ok: true, ref: { kind: starter.kind, id: starter.id } };
 }

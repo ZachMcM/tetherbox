@@ -402,6 +402,7 @@ export class TurnRunner {
     this.#activeBySession.set(sessionId, run);
 
     let started = false;
+    let integrationTurnStarted = false;
     let producedText = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
@@ -449,7 +450,9 @@ export class TurnRunner {
         return;
       }
 
-      await this.#deps.integrations.reload();
+      const enabledIntegrations = await this.#deps.integrations.beginTurn(runId, profileId);
+
+      integrationTurnStarted = true;
       if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
         return;
       }
@@ -481,7 +484,7 @@ export class TurnRunner {
           sessionId,
           profileDir: profile.dir,
           integrationsDir: this.#deps.integrations.dir,
-          enabledIntegrations: this.#deps.integrations.enabledRefs(profileId),
+          enabledIntegrations,
           sessionFile,
           socketPath: config.socketPath,
           model,
@@ -515,8 +518,11 @@ export class TurnRunner {
 
       if (started) {
         void this.#deps.browserSessions.close(browserSessionForRun(runId));
+      }
+
+      if (integrationTurnStarted) {
         try {
-          const loaded = await this.#deps.integrations.finishTurn(profileId);
+          const loaded = await this.#deps.integrations.finishTurn(runId, profileId);
 
           for (const issue of loaded.issues) {
             console.warn(`${issue.file}: ${issue.message}`);

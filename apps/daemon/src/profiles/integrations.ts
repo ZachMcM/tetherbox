@@ -2,6 +2,9 @@ import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
   integrationKey,
+  integrationPath,
+  integrationRefSchema,
+  mcpServerPath,
   integrationsLayout,
   mcpServerSchema,
   RpcError,
@@ -12,10 +15,12 @@ import {
   type McpServer,
   type ProfileId,
   type ProfileIssue,
+  type IntegrationKey,
+  type RunId,
 } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
 import type { ProfileIntegrationTable } from "../db/profile-integrations.ts";
-import { createKeyedLock } from "../file-store.ts";
+import { createKeyedLock, pathExists } from "../file-store.ts";
 import { initRepo, commitAll } from "./git-repo.ts";
 import { describe, loadEntries, loadIntegrationDirs } from "./registry.ts";
 import { readIntegrationConfig, readIntegrationJson } from "./integration-files.ts";
@@ -45,6 +50,8 @@ export class IntegrationRegistry {
   readonly #runner: AgentProcessRunner;
   readonly #table: ProfileIntegrationTable;
   readonly #lock = createKeyedLock<string>();
+  readonly #activeTurns = new Map<RunId, ProfileId>();
+  readonly #pendingOrigins = new Map<IntegrationKey, ProfileId>();
   #loaded: LoadedIntegrations = { integrations: [], mcpServers: new Map(), config: {}, issues: [] };
 
   private constructor({ dir, runner, table }: IntegrationRegistryOptions) {
@@ -96,11 +103,58 @@ export class IntegrationRegistry {
     return { integrations, mcpServers, config, issues };
   }
 
-  async #reload(origin?: ProfileId): Promise<LoadedIntegrations> {
+  async #reload(finishing?: ProfileId): Promise<LoadedIntegrations> {
     const loaded = await this.read();
+    const installed = refs(loaded).map(integrationKey);
+    const installedKeys = new Set<string>(installed);
+    const known = new Set(this.#table.keys());
 
-    for (const ref of refs(loaded)) {
-      this.#table.reconcile(integrationKey(ref), origin);
+    for (const key of known) {
+      if (installedKeys.has(key) || (await this.#existsOnDisk(key))) {
+        continue;
+      }
+
+      this.#table.remove(key);
+      known.delete(key);
+    }
+
+    for (const key of this.#pendingOrigins.keys()) {
+      if (!installedKeys.has(key) || known.has(key)) {
+        this.#pendingOrigins.delete(key);
+      }
+    }
+
+    const activeProfiles = new Set(this.#activeTurns.values());
+    const onlyActive = activeProfiles.size === 1 ? activeProfiles.values().next().value : undefined;
+    const pending = new Set<IntegrationKey>();
+
+    for (const key of installed) {
+      const origin = this.#pendingOrigins.get(key) ?? onlyActive;
+
+      if (
+        !known.has(key) &&
+        activeProfiles.size > 0 &&
+        (finishing === undefined || (origin !== undefined && origin !== finishing))
+      ) {
+        if (origin !== undefined) {
+          this.#pendingOrigins.set(key, origin);
+        }
+
+        pending.add(key);
+        continue;
+      }
+
+      this.#table.reconcile(key, finishing);
+      this.#pendingOrigins.delete(key);
+    }
+
+    loaded.integrations = loaded.integrations.filter(
+      (entry) => !pending.has(integrationKey(entry)),
+    );
+    for (const name of loaded.mcpServers.keys()) {
+      if (pending.has(integrationKey({ kind: "mcp", name }))) {
+        loaded.mcpServers.delete(name);
+      }
     }
 
     this.#loaded = loaded;
@@ -108,17 +162,47 @@ export class IntegrationRegistry {
     return loaded;
   }
 
+  async #existsOnDisk(key: string): Promise<boolean> {
+    const [kind, name] = key.split("/");
+    const parsed = integrationRefSchema.safeParse(
+      kind === "mcp" ? { kind, name } : { kind, id: name },
+    );
+
+    if (!parsed.success) {
+      return false;
+    }
+
+    const ref = parsed.data;
+
+    return pathExists(
+      join(this.dir, ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref)),
+    );
+  }
+
   reload(): Promise<LoadedIntegrations> {
     return this.#lock.withLock(this.dir, () => this.#reload());
   }
 
-  finishTurn(profile: ProfileId): Promise<LoadedIntegrations> {
+  beginTurn(run: RunId, profile: ProfileId): Promise<IntegrationRef[]> {
     return this.#lock.withLock(this.dir, async () => {
-      const loaded = await this.#reload(profile);
+      await this.#reload();
+      this.#activeTurns.set(run, profile);
 
-      await commitAll(this.dir, `Turn in profile ${profile}`, this.#runner);
+      return this.enabledRefs(profile);
+    });
+  }
 
-      return loaded;
+  finishTurn(run: RunId, profile: ProfileId): Promise<LoadedIntegrations> {
+    return this.#lock.withLock(this.dir, async () => {
+      try {
+        const loaded = await this.#reload(profile);
+
+        await commitAll(this.dir, `Turn in profile ${profile}`, this.#runner);
+
+        return loaded;
+      } finally {
+        this.#activeTurns.delete(run);
+      }
     });
   }
 

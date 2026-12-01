@@ -28,6 +28,13 @@ export class ProfileIntegrationTable {
       .run(key, onlyOrigin ?? null, onlyOrigin ?? null);
   }
 
+  keys(): string[] {
+    return this.#db
+      .prepare("SELECT DISTINCT integration_key FROM profile_integrations")
+      .all()
+      .map((row) => keyRow.parse(row).integration_key);
+  }
+
   enabledKeys(profile: ProfileId): Set<string> {
     const rows = this.#db
       .prepare(
@@ -56,7 +63,7 @@ export class ProfileIntegrationTable {
       .run(profile, key, Number(enabled));
   }
 
-  remove(key: IntegrationKey): void {
+  remove(key: string): void {
     this.#db.prepare("DELETE FROM profile_integrations WHERE integration_key = ?").run(key);
   }
 }
