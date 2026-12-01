@@ -107,11 +107,12 @@ export class IntegrationRegistry {
     const installed = refs(loaded).map(integrationKey);
     const installedKeys = new Set(installed);
     const known = new Set<IntegrationKey>();
+    const canPrune = this.#activeTurns.size === (finishing === undefined ? 0 : 1);
 
     for (const ref of this.#table.refs()) {
       const key = integrationKey(ref);
 
-      if (installedKeys.has(key) || (await this.#existsOnDisk(ref))) {
+      if (!canPrune || installedKeys.has(key) || (await this.#existsOnDisk(ref))) {
         known.add(key);
       } else {
         this.#table.remove(key);

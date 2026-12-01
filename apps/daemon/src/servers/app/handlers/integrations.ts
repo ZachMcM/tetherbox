@@ -147,6 +147,8 @@ export function createIntegrationHandlers({
 
           await rm(join(parent, ref.id), { recursive: true, force: true });
         }
+
+        profileIntegrations.remove(integrationKey(ref));
       });
 
       if (ref.kind === "mcp") {
