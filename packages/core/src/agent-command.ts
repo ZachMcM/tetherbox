@@ -1,4 +1,4 @@
-export const AGENT_SYSTEM_PATH = "/usr/local/bin:/usr/bin:/bin";
+export const AGENT_SYSTEM_PATH = "/opt/tetherbox/current/node/bin:/usr/local/bin:/usr/bin:/bin";
 
 export interface AgentCommandOptions {
   readonly user: string | undefined;

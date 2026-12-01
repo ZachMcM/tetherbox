@@ -2,9 +2,20 @@
   "name": "@tetherbox/cli",
   "version": "0.0.0",
   "private": true,
+  "description": "Install and operate a Tetherbox VM over SSH",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZachMcM/tetherbox.git",
+    "directory": "apps/cli"
+  },
   "bin": {
     "tetherbox": "./dist/main.mjs"
   },
+  "files": [
+    "dist",
+    "install-vm.sh"
+  ],
   "type": "module",
   "scripts": {
     "build": "tsdown",
@@ -13,8 +24,6 @@
   "dependencies": {
     "@clack/prompts": "catalog:",
     "commander": "catalog:",
-    "ora": "catalog:",
-    "picocolors": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -23,6 +32,6 @@
     "typescript": "catalog:"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   }
 }

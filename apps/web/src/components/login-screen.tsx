@@ -90,11 +90,9 @@ export function LoginScreen() {
                 </Field>
               </FieldGroup>
             </form>
-            {/* TODO: Remove this hint once the CLI setup command hands the user their app token. */}
             <FieldDescription className="px-6 text-center">
-              Find your token by running{" "}
-              <code className="font-mono text-xs">sudo cat /var/lib/tetherbox/app-token</code> on
-              your VM.
+              Use the app token shown by{" "}
+              <code className="font-mono text-xs">tetherbox install</code>.
             </FieldDescription>
           </div>
         </div>

@@ -2,6 +2,27 @@
 
 Lean, self-hosted personal agent control plane for engineers. Code Mode by default, profile-isolated Pi sessions, webhooks, cron, and remote coding-harness dispatch.
 
+## Install on a VM
+
+You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM you can reach by SSH with sudo access. Connect your workstation to the tailnet where you plan to run Tetherbox.
+
+```sh
+npx @tetherbox/cli@latest install
+```
+
+Enter the VM's SSH alias or pass it as the argument. The installer uses your existing SSH config and credentials. It installs the matching Linux release over SSH, configures the daemon and agent users, starts the daemon with systemd, and sets up Tailscale Serve. Follow any SSH, sudo, or Tailscale prompts. When installation finishes, open the HTTPS URL it prints and sign in with the app token shown in the terminal. In the app, connect a model provider, create a profile, and start a session.
+
+The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian setup installs Chromium automatically. On Ubuntu, provide a native Chromium executable named `chromium` or `chromium-browser` under `/usr/local/bin`, `/usr/bin`, or `/bin` before setup. On other eligible distros, also provide `curl`, `git`, Xvfb, `xauth`, and Tailscale. The VM release includes Node 24 and npm.
+
+The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, explicitly run the installer with `--funnel`. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. To turn it off, run `sudo tailscale funnel --https=8443 off` on the VM.
+
+Run the same `npx @tetherbox/cli@latest install` command to update or finish an interrupted installation. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and browser logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
+
+```sh
+npx @tetherbox/cli@latest ssh sudo journalctl -u tetherbox -n 50
+npx @tetherbox/cli@latest ssh sudo cat /var/lib/tetherbox/app-token
+```
+
 ## Development
 
 Requires Node 24 and pnpm.
@@ -28,3 +49,11 @@ Set `TETHERBOX_DEV_APP_PORT` or `TETHERBOX_DEV_PUBLIC_PORT` to publish the conta
 After changing dependencies or source in `core` or `starters`, restart `pnpm dev` to rebuild the daemon image.
 
 See [AGENTS.md](AGENTS.md) for the repo layout and architecture.
+
+## Cut a release
+
+The release workflow takes the version from the Git tag. It builds and tests the CLI tarball and both Linux VM archives, publishes the archives with checksums to GitHub Releases, and then publishes the matching CLI to npm. A prerelease tag such as `v0.1.0-rc.1` uses npm's `next` dist-tag. A stable tag such as `v0.1.0` uses `latest`.
+
+Before the first automated publish, create the public `@tetherbox/cli` package under an npm scope you control. Build the CLI with `pnpm --filter @tetherbox/cli build` and use `sh scripts/package-cli.sh 0.1.0-rc.0 /tmp/tetherbox-release` to pack a bootstrap prerelease. Publish that tarball with `npm publish --access public --tag bootstrap <tarball>`. In npm's package settings, add a GitHub Actions trusted publisher for `ZachMcM/tetherbox` and `release.yml`, with direct publish enabled. Configure it immediately before running the first tag release.
+
+Before promoting a release candidate, run `npx @tetherbox/cli@next install` against clean Debian and Ubuntu VMs on both architectures. Verify browser login to the app through Serve, provider sign-in, one streamed turn, and one browser action. Reboot and rerun the installer to verify the service and saved state. The workflow's Debian container smoke test checks the packaged daemon, app, authentication, Unix socket permissions, and Chromium without a tailnet account.
