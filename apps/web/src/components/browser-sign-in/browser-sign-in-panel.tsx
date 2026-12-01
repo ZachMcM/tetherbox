@@ -40,7 +40,17 @@ function viewportFor(containerWidth: number): BrowserViewport {
  * signed in. The login lands in that browser's cookies, so nothing is saved here. A view the user
  * walks away from is ended by the daemon.
  */
-export function BrowserSignInPanel({ url, onClose }: { url: string; onClose: () => void }) {
+export function BrowserSignInPanel({
+  url,
+  onClose,
+  onSignedIn,
+  disabled,
+}: {
+  url: string;
+  onClose: () => void;
+  onSignedIn: () => Promise<void>;
+  disabled: boolean;
+}) {
   const containerRef = useRef<HTMLDivElement>(null);
   const finishingRef = useRef(false);
   const open = useOpenSignIn(url);
@@ -78,16 +88,19 @@ export function BrowserSignInPanel({ url, onClose }: { url: string; onClose: () 
   }, [open, start]);
 
   const endMutation = useMutation({
-    mutationFn: async ({ signInId }: OpenSignIn) => {
+    mutationFn: async ({ signInId }: { signInId: OpenSignIn["signInId"]; signedIn: boolean }) => {
       finishingRef.current = true;
 
       return expectOk(
         await appClient.browser["sign-ins"][":signInId"].$delete({ param: { signInId } }),
       );
     },
-    onSuccess: () => {
+    onSuccess: async (_result, { signedIn }) => {
       setOpenSignIn(url, undefined);
       onClose();
+      if (signedIn) {
+        await onSignedIn();
+      }
     },
     onSettled: () => {
       finishingRef.current = false;
@@ -138,14 +151,14 @@ export function BrowserSignInPanel({ url, onClose }: { url: string; onClose: () 
                 variant="ghost"
                 size="sm"
                 disabled={endMutation.isPending}
-                onClick={() => endMutation.mutate(open)}
+                onClick={() => endMutation.mutate({ signInId: open.signInId, signedIn: false })}
               >
                 Cancel
               </Button>
               <Button
                 size="sm"
-                disabled={endMutation.isPending}
-                onClick={() => endMutation.mutate(open)}
+                disabled={disabled || endMutation.isPending}
+                onClick={() => endMutation.mutate({ signInId: open.signInId, signedIn: true })}
               >
                 I'm signed in
               </Button>

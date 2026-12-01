@@ -1,5 +1,12 @@
+import { useId } from "react";
 import type { IntegrationCliStatusEntry } from "@tetherbox/core/app";
-import { ChevronDownIcon, ChevronRightIcon, LogInIcon, RotateCcwIcon } from "lucide-react";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  LogInIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { AuthorizationPendingAlert } from "../auth-setup/authorization-pending-alert.tsx";
@@ -9,7 +16,6 @@ import { CliOutputLog } from "./cli-output-log.tsx";
 import { CliResponseForm } from "./cli-response-form.tsx";
 import { useCliAuthFlow } from "./use-cli-auth-flow.ts";
 import {
-  canRetryInstall,
   isCliInstalled,
   isCliInstalling,
   type CliInstallRunner,
@@ -24,6 +30,7 @@ export function CliAuthFlowPanel({
   entry: IntegrationCliStatusEntry;
   installRunner: CliInstallRunner;
 }) {
+  const inputId = useId();
   const auth = useCliAuthFlow(entry);
   const canSignIn = entry.hasAuth;
   const { activeFlow, flow } = auth;
@@ -33,7 +40,6 @@ export function CliAuthFlowPanel({
   const isInstalled = !isInstalling && isCliInstalled(entry, installJob);
   const failedInstall =
     !isInstalling && !isInstalled && installJob?.status === "failed" ? installJob : undefined;
-  const showRetry = !isInstalling && canRetryInstall(entry, installJob);
   const authState: AuthState =
     entry.status.kind === "installed"
       ? entry.status.auth
@@ -64,15 +70,20 @@ export function CliAuthFlowPanel({
 
         <div className="flex items-center gap-2">
           {entry.status.kind === "error" ? null : !isInstalled ? (
-            showRetry && (
+            !isInstalling &&
+            entry.hasInstall && (
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
-                onClick={() => void installRunner.retry(entry.integrationId)}
+                onClick={() => void installRunner.start(entry.integrationId)}
               >
-                <RotateCcwIcon data-icon="inline-start" />
-                <span>Retry</span>
+                {failedInstall === undefined ? (
+                  <DownloadIcon data-icon="inline-start" />
+                ) : (
+                  <RotateCcwIcon data-icon="inline-start" />
+                )}
+                <span>{failedInstall === undefined ? "Install" : "Retry"}</span>
               </Button>
             )
           ) : canSignIn ? (
@@ -134,7 +145,7 @@ export function CliAuthFlowPanel({
             />
           ) : activeFlow.prompt !== null ? (
             <CodePastePrompt
-              inputId={`cli-auth-input-${entry.integrationId}`}
+              inputId={inputId}
               title={
                 auth.authUrl !== undefined
                   ? "Paste your sign-in code"
@@ -172,7 +183,7 @@ export function CliAuthFlowPanel({
               <CliOutputLog output={activeFlow.output} variant="live" />
               {auth.deviceCode === undefined && activeFlow.prompt === null && (
                 <CliResponseForm
-                  inputId={`cli-auth-input-${entry.integrationId}`}
+                  inputId={inputId}
                   prompt={activeFlow.prompt}
                   value={auth.responseInput}
                   pending={auth.isResponding}

@@ -283,6 +283,14 @@ export const integrationRefSchema = z.discriminatedUnion("kind", [
 ]);
 export type IntegrationRef = z.infer<typeof integrationRefSchema>;
 export type FileIntegrationRef = Exclude<IntegrationRef, { kind: "mcp" }>;
+
+export const REMOVE_INTEGRATION_TOOL_NAME = "remove_integration";
+export const removeIntegrationArgsSchema = z.object({
+  ref: integrationRefSchema,
+  reason: z.string().min(1).max(500),
+});
+export type RemoveIntegrationArgs = z.infer<typeof removeIntegrationArgsSchema>;
+
 export type IntegrationKey = `${IntegrationKind}/${IntegrationId}` | `mcp/${EntryName}`;
 
 export function integrationKey(ref: IntegrationRef): IntegrationKey {

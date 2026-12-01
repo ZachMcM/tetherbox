@@ -14,9 +14,11 @@ import {
 import {
   ASK_QUESTIONNAIRE_TOOL_NAME,
   parseRenderUiArgs,
+  REMOVE_INTEGRATION_TOOL_NAME,
+  removeIntegrationArgsSchema,
   RENDER_UI_TOOL_NAME,
-  SHOW_SETUP_LINK_TOOL_NAME,
-  showSetupLinkArgsSchema,
+  REQUEST_SETUP_TOOL_NAME,
+  requestSetupArgsSchema,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -64,6 +66,7 @@ import {
   extractAssistantMarkdown,
   formatToolPayload,
   type AssistantBlock,
+  type ChatCardState,
   type DisplayItem,
   type DisplayToolBlock,
   type DisplayUserAttachment,
@@ -71,23 +74,13 @@ import {
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
 import { InlineImageArtifact } from "./inline-image-artifact.tsx";
-import { SetupLinkCard } from "./setup-link-card.tsx";
+import { RemoveIntegrationCard, SetupRequestCard } from "./integration-request-cards.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
-import {
-  parseAskQuestionnaireArgs,
-  QuestionnaireCard,
-  type QuestionnaireSubmitHandler,
-} from "./questionnaire-card.tsx";
+import { parseAskQuestionnaireArgs, QuestionnaireCard } from "./questionnaire-card.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
 export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "attachments">;
-
-interface QuestionnaireState {
-  answerText: string | undefined;
-  disabled: boolean;
-  onSubmit: QuestionnaireSubmitHandler;
-}
 
 const MESSAGE_ACTIONS_CLASS =
   "gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100";
@@ -157,20 +150,28 @@ function ToolBlockView({
   defaultOpen,
   activeArtifactId,
   onToggleArtifact,
-  questionnaire,
+  reply,
 }: {
   sessionId: string;
   tool: DisplayToolBlock;
   defaultOpen: boolean;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  questionnaire: QuestionnaireState;
+  reply: ChatCardState;
 }) {
-  if (tool.toolName === SHOW_SETUP_LINK_TOOL_NAME && tool.status !== "error") {
-    const args = showSetupLinkArgsSchema.safeParse(tool.args);
+  if (tool.toolName === REQUEST_SETUP_TOOL_NAME && tool.status !== "error") {
+    const args = requestSetupArgsSchema.safeParse(tool.args);
 
     if (args.success) {
-      return <SetupLinkCard args={args.data} />;
+      return <SetupRequestCard args={args.data} reply={reply} />;
+    }
+  }
+
+  if (tool.toolName === REMOVE_INTEGRATION_TOOL_NAME && tool.status !== "error") {
+    const args = removeIntegrationArgsSchema.safeParse(tool.args);
+
+    if (args.success) {
+      return <RemoveIntegrationCard args={args.data} reply={reply} />;
     }
   }
 
@@ -205,7 +206,7 @@ function ToolBlockView({
       : undefined;
 
   if (questionnaireArgs !== undefined) {
-    return <QuestionnaireCard args={questionnaireArgs} {...questionnaire} />;
+    return <QuestionnaireCard args={questionnaireArgs} reply={reply} />;
   }
 
   return (
@@ -241,7 +242,7 @@ function AssistantBlockView({
   verbosity,
   activeArtifactId,
   onToggleArtifact,
-  questionnaire,
+  reply,
 }: {
   sessionId: string;
   block: AssistantBlock;
@@ -250,7 +251,7 @@ function AssistantBlockView({
   verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  questionnaire: QuestionnaireState;
+  reply: ChatCardState;
 }) {
   const expandTraces = verbosity === "verbose";
 
@@ -285,7 +286,7 @@ function AssistantBlockView({
           defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
-          questionnaire={questionnaire}
+          reply={reply}
         />
       );
     case "text":
@@ -416,7 +417,7 @@ export function SessionTranscript({
   onToggleArtifact,
   canEditMessages,
   busy,
-  onQuestionnaireSubmit,
+  onCardSubmit,
   onUndoMessage,
   onEditMessage,
 }: {
@@ -426,7 +427,7 @@ export function SessionTranscript({
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
   busy: boolean;
-  onQuestionnaireSubmit: QuestionnaireSubmitHandler;
+  onCardSubmit: ChatCardState["onSubmit"];
   onUndoMessage: (item: UserMessageTarget) => void;
   onEditMessage: (item: UserMessageTarget) => void;
 }) {
@@ -534,13 +535,13 @@ export function SessionTranscript({
                 return null;
               }
 
-              const questionnaire: QuestionnaireState = {
-                answerText: items
+              const reply: ChatCardState = {
+                nextUserMessage: items
                   .slice(itemIndex + 1)
                   .find((candidate): candidate is UserDisplayItem => candidate.kind === "user")
                   ?.text,
                 disabled: busy || !canEditMessages,
-                onSubmit: onQuestionnaireSubmit,
+                onSubmit: onCardSubmit,
               };
 
               return (
@@ -558,7 +559,7 @@ export function SessionTranscript({
                           verbosity={preferences.verbosity}
                           activeArtifactId={activeArtifactId}
                           onToggleArtifact={onToggleArtifact}
-                          questionnaire={questionnaire}
+                          reply={reply}
                         />
                       ))}
                       {markdown !== "" && (

@@ -8,18 +8,24 @@ import {
   displayFileArgsSchema,
   inferArtifactKindFromPath,
   inferFileKindFromPath,
+  installStarterArgsSchema,
+  integrationKey,
+  listIntegrationsArgsSchema,
   normalizeProfileRelativePath,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
   profileLayout,
+  REMOVE_INTEGRATION_TOOL_NAME,
+  removeIntegrationArgsSchema,
   RENDER_UI_TOOL_NAME,
-  SHOW_SETUP_LINK_TOOL_NAME,
-  showSetupLinkArgsSchema,
-  integrationPagePath,
+  REQUEST_SETUP_TOOL_NAME,
+  requestSetupArgsSchema,
+  setIntegrationEnabledArgsSchema,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
   TETHERBOX_UI_COMPONENT_NAMES,
   type InternalClient,
+  type IntegrationRef,
   type ModuleContext,
 } from "@tetherbox/core";
 import { Type } from "typebox";
@@ -29,6 +35,17 @@ import { fetchWebPage } from "./web-fetch.ts";
 const SLUG_PATTERN = "^[a-z0-9][a-z0-9-]{0,62}$";
 const SECRET_KEY_PATTERN = "^[A-Z][A-Z0-9_]{0,127}$";
 const MAX_PROXY_BODY_CHARS = 32 * 1024;
+
+const integrationRefParameter = Type.Union([
+  Type.Object({
+    kind: Type.Union([Type.Literal("skill"), Type.Literal("module")]),
+    id: Type.String({ pattern: SLUG_PATTERN }),
+  }),
+  Type.Object({
+    kind: Type.Literal("mcp"),
+    name: Type.String({ pattern: SLUG_PATTERN }),
+  }),
+]);
 
 async function failure(response: Response, action: string): Promise<Error> {
   return new Error(`${action} failed with ${response.status}: ${await response.text()}`);
@@ -127,47 +144,132 @@ function createProfileTools(
   return [checkSecret, proxyFetch, validateProfile];
 }
 
-function createSetupLinkTool(): ToolDefinition {
-  return defineTool({
-    name: SHOW_SETUP_LINK_TOOL_NAME,
-    label: "Show setup link",
+function integrationChangeText(
+  action: string,
+  {
+    ref,
+    needsSetup,
+  }: {
+    ref: IntegrationRef;
+    needsSetup: boolean;
+  },
+) {
+  return text(
+    `${action} ${integrationKey(ref)}. This change takes effect on the next turn.${
+      needsSetup
+        ? ` This integration needs setup. If connecting it, call request_setup next with target ${JSON.stringify({ kind: "integration", ref })} and a short reason.`
+        : " No setup is needed."
+    }`,
+  );
+}
+
+function createIntegrationTools(client: InternalClient): ToolDefinition[] {
+  const list = defineTool({
+    name: "list_integrations",
+    label: "List integrations",
     description:
-      "Show a link to set up an installed integration or sign in to a website. End your turn after showing the link.",
+      "List installed integrations, their status in this profile, and the shipped starters.",
+    parameters: Type.Object({}, { additionalProperties: false }),
+    async execute(_id, params) {
+      listIntegrationsArgsSchema.parse(params);
+      const response = await client.rpc.integrations.$get();
+
+      if (!response.ok) {
+        throw await failure(response, "list_integrations");
+      }
+
+      return text(JSON.stringify(await response.json()));
+    },
+  });
+  const install = defineTool({
+    name: "install_starter",
+    label: "Install starter",
+    description:
+      "Install a shipped starter and enable it in this profile. Supply only non-secret config values.",
+    parameters: Type.Object(
+      {
+        starterId: Type.String({ pattern: SLUG_PATTERN }),
+        config: Type.Optional(Type.Record(Type.String(), Type.String())),
+      },
+      { additionalProperties: false },
+    ),
+    async execute(_id, params) {
+      const input = installStarterArgsSchema.parse(params);
+      const response = await client.rpc.integrations.install.$post({ json: input });
+
+      if (!response.ok) {
+        throw await failure(response, "install_starter");
+      }
+
+      return integrationChangeText("Installed", await response.json());
+    },
+  });
+  const setEnabled = defineTool({
+    name: "set_integration_enabled",
+    label: "Set integration enabled",
+    description: "Enable or disable an installed integration in this profile.",
+    parameters: Type.Object(
+      {
+        ref: integrationRefParameter,
+        enabled: Type.Boolean(),
+      },
+      { additionalProperties: false },
+    ),
+    async execute(_id, params) {
+      const input = setIntegrationEnabledArgsSchema.parse(params);
+      const response = await client.rpc.integrations.enabled.$put({ json: input });
+
+      if (!response.ok) {
+        throw await failure(response, "set_integration_enabled");
+      }
+
+      return integrationChangeText(input.enabled ? "Enabled" : "Disabled", await response.json());
+    },
+  });
+
+  const requestSetup = defineTool({
+    name: REQUEST_SETUP_TOOL_NAME,
+    label: "Request setup",
+    description:
+      "Show an inline card where the user can set up an integration or sign in to a website. Give a one-sentence reason and end your turn.",
     exposure: "model-only",
     parameters: Type.Object({
       reason: Type.String({ minLength: 1, maxLength: 500 }),
       target: Type.Union([
         Type.Object({
           kind: Type.Literal("integration"),
-          ref: Type.Union([
-            Type.Object({
-              kind: Type.Union([Type.Literal("skill"), Type.Literal("module")]),
-              id: Type.String({ pattern: SLUG_PATTERN }),
-            }),
-            Type.Object({
-              kind: Type.Literal("mcp"),
-              name: Type.String({ pattern: SLUG_PATTERN }),
-            }),
-          ]),
+          ref: integrationRefParameter,
         }),
         Type.Object({
           kind: Type.Literal("browser-login"),
-          url: Type.String({ minLength: 1, maxLength: 2048 }),
+          url: Type.String({ format: "uri", maxLength: 2048, pattern: "^[Hh][Tt][Tt][Pp][Ss]?:" }),
         }),
       ]),
     }),
     async execute(_id, params) {
-      const { target } = showSetupLinkArgsSchema.parse(params);
-      const shown =
-        target.kind === "integration"
-          ? `a setup link to ${integrationPagePath(target.ref)}`
-          : `a browser to sign in at ${target.url}`;
+      requestSetupArgsSchema.parse(params);
 
-      return text(
-        `Showed the user ${shown}. End your turn now. The user's next message will say when setup is done.`,
-      );
+      return text("Showed the user a setup card. End your turn now so they can finish setup.");
     },
   });
+  const remove = defineTool({
+    name: REMOVE_INTEGRATION_TOOL_NAME,
+    label: "Remove integration",
+    description:
+      "Ask the user to confirm removing an integration from every profile. End your turn after showing the confirmation.",
+    exposure: "model-only",
+    parameters: Type.Object({
+      ref: integrationRefParameter,
+      reason: Type.String({ minLength: 1, maxLength: 500 }),
+    }),
+    async execute(_id, params) {
+      removeIntegrationArgsSchema.parse(params);
+
+      return text("Showed the user a removal confirmation. End your turn now.");
+    },
+  });
+
+  return [list, install, setEnabled, requestSetup, remove];
 }
 
 function createQuestionnaireTools(): ToolDefinition[] {
@@ -628,7 +730,7 @@ export function createBuiltinTools(
     ...createWebTools(readTool, downloadsDir),
     readTool,
     ...createProfileTools(client, fetchWithSecret),
-    createSetupLinkTool(),
+    ...createIntegrationTools(client),
     ...createPresentationTools(profileDir),
     ...createQuestionnaireTools(),
     ...createPollTools(client),

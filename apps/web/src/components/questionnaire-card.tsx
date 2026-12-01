@@ -25,8 +25,7 @@ import {
   QuestionnaireTitle,
 } from "@tetherbox/ui/components/questionnaire";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
-
-export type QuestionnaireSubmitHandler = (message: string) => Promise<void>;
+import type { ChatCardState } from "../lib/transcript.ts";
 
 export function parseAskQuestionnaireArgs(args: unknown): AskQuestionnaireArgs | undefined {
   const parsed = askQuestionnaireArgsSchema.safeParse(args);
@@ -105,7 +104,7 @@ function QuestionnaireForm({
 }: {
   args: AskQuestionnaireArgs;
   disabled: boolean;
-  onSubmit: QuestionnaireSubmitHandler;
+  onSubmit: ChatCardState["onSubmit"];
 }) {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -158,14 +157,10 @@ function QuestionnaireForm({
 
 export function QuestionnaireCard({
   args,
-  answerText,
-  disabled,
-  onSubmit,
+  reply: { nextUserMessage: answerText, disabled, onSubmit },
 }: {
   args: AskQuestionnaireArgs;
-  answerText: string | undefined;
-  disabled: boolean;
-  onSubmit: QuestionnaireSubmitHandler;
+  reply: ChatCardState;
 }) {
   return (
     <div className="space-y-3 rounded-xl border border-border bg-card px-3.5 py-3">

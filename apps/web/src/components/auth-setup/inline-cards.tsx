@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   formatSecretInjection,
   hostnameSchema,
@@ -72,6 +72,7 @@ export function IntegrationSecretInlineCard({
   integrationConfig: IntegrationConfig;
   isConfigured: boolean;
 }) {
+  const domainId = useId();
   const derivedDomain =
     secret.kind === "prompt-domain"
       ? domainFromIntegrationConfig(integrationConfig, secret.fromConfigUrl)
@@ -105,13 +106,13 @@ export function IntegrationSecretInlineCard({
             {secret.kind === "prompt-domain" && (
               <Field>
                 <FieldLabel
-                  htmlFor={`wizard-domain-${secret.key}`}
+                  htmlFor={domainId}
                   className="text-xs font-normal text-muted-foreground"
                 >
                   {secret.domainPrompt}
                 </FieldLabel>
                 <Input
-                  id={`wizard-domain-${secret.key}`}
+                  id={domainId}
                   placeholder={secret.domainPlaceholder}
                   value={domain}
                   onChange={(event) => setCustomDomain(event.target.value)}

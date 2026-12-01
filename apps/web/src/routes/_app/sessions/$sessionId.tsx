@@ -218,7 +218,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }
         canEditMessages={canEditMessages}
         busy={sendMutation.isPending || rewindMutation.isPending}
-        onQuestionnaireSubmit={async (message) => {
+        onCardSubmit={async (message) => {
           if (activeModel === null) {
             return;
           }

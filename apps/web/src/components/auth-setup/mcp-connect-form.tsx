@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   mcpClientSecretKeys,
@@ -143,6 +143,7 @@ function McpAppCredentialsForm({
   onSaved: () => void;
 }) {
   const queryClient = useQueryClient();
+  const idPrefix = useId();
   const keys = mcpClientSecretKeys(name);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -177,22 +178,22 @@ function McpAppCredentialsForm({
       </p>
       <OAuthRedirectUriField />
       <Field>
-        <FieldLabel htmlFor={`${name}-client-id`} className="text-xs font-normal">
+        <FieldLabel htmlFor={`${idPrefix}-client-id`} className="text-xs font-normal">
           Client ID
         </FieldLabel>
         <Input
-          id={`${name}-client-id`}
+          id={`${idPrefix}-client-id`}
           value={clientId}
           onChange={(event) => setClientId(event.target.value)}
           required
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor={`${name}-client-secret`} className="text-xs font-normal">
+        <FieldLabel htmlFor={`${idPrefix}-client-secret`} className="text-xs font-normal">
           Client secret (if the app has one)
         </FieldLabel>
         <Input
-          id={`${name}-client-secret`}
+          id={`${idPrefix}-client-secret`}
           type="password"
           value={clientSecret}
           onChange={(event) => setClientSecret(event.target.value)}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
@@ -16,6 +16,9 @@ import type { CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
 import { SettingGroup } from "../settings/shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
+import type { useIntegrationSetupState } from "./installed-integration.tsx";
+import { findMcpStarter, useMcpStarters } from "./mcp-server-info.tsx";
+import { McpConnectionGroup } from "./mcp-wizard.tsx";
 
 function ConfigurationForm({
   integration,
@@ -27,6 +30,7 @@ function ConfigurationForm({
   canTest: boolean;
 }) {
   const queryClient = useQueryClient();
+  const idPrefix = useId();
   const saved = config[integration.id] ?? {};
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const values = draft ?? saved;
@@ -68,7 +72,7 @@ function ConfigurationForm({
       <form onSubmit={submit} className="space-y-3 px-4 py-3.5">
         <IntegrationConfigFields
           integration={integration}
-          idPrefix="integration"
+          idPrefix={idPrefix}
           checkTarget={{ kind: "installed" }}
           values={values}
           fieldErrors={fieldErrors}
@@ -89,7 +93,7 @@ function ConfigurationForm({
   );
 }
 
-export function IntegrationSetup({
+function FileIntegrationSetup({
   integration,
   config,
   readiness,
@@ -143,5 +147,51 @@ export function IntegrationSetup({
         </SettingGroup>
       )}
     </>
+  );
+}
+
+export function IntegrationSetupPanel({
+  setup,
+  config,
+  installRunner,
+}: {
+  setup: ReturnType<typeof useIntegrationSetupState>;
+  config: IntegrationConfig;
+  installRunner: CliInstallRunner;
+}) {
+  const starters = useMcpStarters();
+  let note: string | undefined;
+  let body;
+
+  switch (setup.kind) {
+    case "mcp": {
+      const { entry, connection } = setup;
+      const starter = findMcpStarter(starters, entry.name);
+
+      if (starter?.url.kind === "prompt" || starter?.url.url === entry.server.url) {
+        note = starter.setupNote;
+      }
+
+      body = <McpConnectionGroup entry={entry} connection={connection} />;
+      break;
+    }
+    case "file":
+      note = setup.integration.setupNote;
+      body = <FileIntegrationSetup {...setup} config={config} installRunner={installRunner} />;
+      break;
+    default: {
+      const exhaustive: never = setup;
+
+      return exhaustive;
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {note !== undefined && (
+        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
+      )}
+      {body}
+    </div>
   );
 }

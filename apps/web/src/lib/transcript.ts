@@ -19,6 +19,12 @@ import type {
 export type DisplayToolBlock = LiveToolCall & { kind: "tool" };
 export type AssistantBlock = LiveAssistantBlock;
 
+export interface ChatCardState {
+  nextUserMessage: string | undefined;
+  disabled: boolean;
+  onSubmit: (message: string) => Promise<void>;
+}
+
 export type DisplayUserAttachment =
   | { kind: "image"; id: AttachmentId; name: string; src: string }
   | { kind: "file"; id: AttachmentId; name: string; sizeLabel: string; href: string };

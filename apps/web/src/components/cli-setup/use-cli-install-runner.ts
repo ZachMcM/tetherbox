@@ -8,7 +8,7 @@ import { upsertCliInstallJob, useCliInstallJobs } from "../../lib/live/cli-store
 export interface CliInstallRunner {
   readonly jobs: Readonly<Record<string, CliInstallJobState>>;
   readonly starting: Readonly<Record<string, boolean>>;
-  readonly retry: (integrationId: string) => Promise<void>;
+  readonly start: (integrationId: string) => Promise<void>;
 }
 
 export function isCliInstalled(
@@ -20,17 +20,6 @@ export function isCliInstalled(
   }
 
   return entry.status.kind === "installed" || job?.status === "completed";
-}
-
-export function canRetryInstall(
-  entry: IntegrationCliStatusEntry,
-  job: CliInstallJobState | undefined,
-): boolean {
-  if (!entry.hasInstall || job?.status === "running" || isCliInstalled(entry, job)) {
-    return false;
-  }
-
-  return job?.status === "failed" || entry.installed;
 }
 
 export function isCliInstalling(runner: CliInstallRunner, integrationId: string): boolean {
@@ -71,7 +60,7 @@ export function useCliInstallRunner(): CliInstallRunner {
     );
   }, [jobs, startedJobIds]);
 
-  const retry = useCallback(
+  const start = useCallback(
     async (integrationId: string) => {
       setStarting((prev) => ({ ...prev, [integrationId]: true }));
 
@@ -85,7 +74,7 @@ export function useCliInstallRunner(): CliInstallRunner {
       } catch (error) {
         toast.add({
           type: "error",
-          title: `Could not retry ${integrationId} install`,
+          title: `Could not start ${integrationId} install`,
           description: error instanceof Error ? error.message : String(error),
         });
       } finally {
@@ -95,5 +84,5 @@ export function useCliInstallRunner(): CliInstallRunner {
     [queryClient],
   );
 
-  return { jobs, starting, retry };
+  return { jobs, starting, start };
 }

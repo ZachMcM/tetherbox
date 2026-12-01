@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import {
   integrationKey,
   integrationRefSchema,
   type IntegrationConfig,
   type InstalledIntegration,
-  type McpStarter,
 } from "@tetherbox/core/app";
 import {
   AlertDialog,
@@ -24,10 +23,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@tetherbox/ui/comp
 import { FieldError } from "@tetherbox/ui/components/field";
 import { toast } from "@tetherbox/ui/components/toast";
 import { CenteredSpinner } from "../../components/centered-spinner.tsx";
-import {
-  type CliInstallRunner,
-  useCliInstallRunner,
-} from "../../components/cli-setup/use-cli-install-runner.ts";
+import { useCliInstallRunner } from "../../components/cli-setup/use-cli-install-runner.ts";
 import { InstallStarter } from "../../components/integrations/install-starter.tsx";
 import {
   findInstalled,
@@ -40,20 +36,16 @@ import {
 } from "../../components/integrations/installed-integration.tsx";
 import { integrationStatusBadge } from "../../components/integrations/integration-status-badge.tsx";
 import { IntegrationSwitch } from "../../components/integrations/integration-switch.tsx";
-import { IntegrationSetup } from "../../components/integrations/integration-setup.tsx";
+import { IntegrationSetupPanel } from "../../components/integrations/integration-setup.tsx";
 import {
-  findMcpStarter,
   mcpConnectionBadge,
   mcpServerDetail,
   useMcpStarters,
 } from "../../components/integrations/mcp-server-info.tsx";
-import { McpConnectionGroup } from "../../components/integrations/mcp-wizard.tsx";
+import { useRemoveIntegration } from "../../components/integrations/use-remove-integration.ts";
 import { SectionHeader, SettingGroup, SettingRow } from "../../components/settings/shared.tsx";
-import { appClient, unwrapJson } from "../../lib/api.ts";
 import {
   integrationsQueryOptions,
-  invalidateCredentialQueries,
-  invalidateIntegrations,
   profilesQueryOptions,
   startersQueryOptions,
 } from "../../lib/queries.ts";
@@ -121,12 +113,14 @@ function InstalledPage({
   const name = installedName(entry, starters);
   const setup = useIntegrationSetupState(entry, config);
   const runner = useCliInstallRunner();
-  const { description, note, status, body } = integrationDisplay({
-    setup,
-    config,
-    runner,
-    starters,
-  });
+  const description =
+    entry.kind === "mcp"
+      ? `MCP server · ${mcpServerDetail(entry.server)}`
+      : `${entry.kind === "skill" ? "Skill" : "Module"} · ${entry.integration.id}`;
+  const status =
+    setup.kind === "mcp"
+      ? mcpConnectionBadge(setup.connection)
+      : integrationStatusBadge(setup.integration, setup.readiness, config, runner);
 
   return (
     <div className="space-y-6">
@@ -140,64 +134,11 @@ function InstalledPage({
         }
         description={description}
       />
-      {note !== undefined && (
-        <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs text-muted-foreground">{note}</p>
-      )}
-      {body}
+      <IntegrationSetupPanel setup={setup} config={config} installRunner={runner} />
       <EnabledProfiles entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />
     </div>
   );
-}
-
-function integrationDisplay({
-  setup,
-  config,
-  runner,
-  starters,
-}: {
-  setup: ReturnType<typeof useIntegrationSetupState>;
-  config: IntegrationConfig;
-  runner: CliInstallRunner;
-  starters: readonly McpStarter[];
-}) {
-  switch (setup.kind) {
-    case "mcp": {
-      const { entry, connection } = setup;
-      const starter = findMcpStarter(starters, entry.name);
-      const matchesServer = starter?.url.kind === "prompt" || starter?.url.url === entry.server.url;
-
-      return {
-        description: `MCP server · ${mcpServerDetail(entry.server)}`,
-        note: matchesServer ? starter.setupNote : undefined,
-        status: mcpConnectionBadge(connection),
-        body: <McpConnectionGroup entry={entry} connection={connection} />,
-      };
-    }
-    case "file": {
-      const { integration, readiness, error } = setup;
-
-      return {
-        description: `${integration.kind === "skill" ? "Skill" : "Module"} · ${integration.id}`,
-        note: integration.setupNote,
-        status: integrationStatusBadge(integration, readiness, config, runner),
-        body: (
-          <IntegrationSetup
-            integration={integration}
-            config={config}
-            readiness={readiness}
-            error={error}
-            installRunner={runner}
-          />
-        ),
-      };
-    }
-    default: {
-      const exhaustive: never = setup;
-
-      return exhaustive;
-    }
-  }
 }
 
 function EnabledProfiles({ entry, name }: { entry: InstalledIntegration; name: string }) {
@@ -237,27 +178,11 @@ function EnabledProfiles({ entry, name }: { entry: InstalledIntegration; name: s
 function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name: string }) {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const { kind, id } = integrationParams(installedRef(entry));
+  const mutation = useRemoveIntegration(installedRef(entry));
   const description =
-    kind === "mcp"
+    entry.kind === "mcp"
       ? "Deletes its server file and sign-in from this VM."
       : "Deletes its files and saved settings from this VM. Secrets and sign-ins it uses stay in Credentials.";
-  const mutation = useMutation({
-    mutationFn: async () =>
-      unwrapJson(
-        await appClient.integrations[":kind"][":name"].$delete({ param: { kind, name: id } }),
-      ),
-    onSuccess: () => {
-      invalidateIntegrations(queryClient);
-      if (kind === "mcp") {
-        invalidateCredentialQueries(queryClient);
-      }
-
-      toast.add({ type: "success", title: `Removed ${name}` });
-      void navigate({ to: startersPath });
-    },
-  });
 
   return (
     <SettingGroup title="Remove">
@@ -290,7 +215,14 @@ function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name:
                 <Button
                   variant="destructive"
                   disabled={mutation.isPending}
-                  onClick={() => mutation.mutate()}
+                  onClick={() =>
+                    mutation.mutate(undefined, {
+                      onSuccess: () => {
+                        toast.add({ type: "success", title: `Removed ${name}` });
+                        void navigate({ to: startersPath });
+                      },
+                    })
+                  }
                 >
                   Remove
                 </Button>
