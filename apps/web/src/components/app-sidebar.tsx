@@ -40,6 +40,7 @@ import {
   STATUS_FILTER_LABELS,
   UPDATED_WITHIN_LABELS,
 } from "./session-filter-popover.tsx";
+import { TetherboxWordmark } from "./tetherbox-wordmark.tsx";
 
 function SessionStatusMark({ session }: { session: SessionRecord }) {
   if (session.status === "running") {
@@ -241,7 +242,7 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="gap-2 px-3 pt-3">
         <div className="flex h-8 items-center justify-between pl-1.5">
-          <span className="font-heading text-base font-semibold tracking-tight">Tetherbox</span>
+          <TetherboxWordmark className="text-base" />
           <div className="flex items-center gap-0.5">
             <Button
               variant="ghost"

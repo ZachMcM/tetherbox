@@ -1,3 +1,5 @@
+<p><img src="apps/web/public/logo.svg" alt="" width="96" height="96" /></p>
+
 # tetherbox
 
 Lean, self-hosted personal agent control plane for engineers. Code Mode by default, profile-isolated Pi sessions, webhooks, cron, and remote coding-harness dispatch.

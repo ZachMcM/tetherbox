@@ -14,6 +14,7 @@ import {
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { loginWithToken, queryKeys } from "../lib/api.ts";
+import { TetherboxWordmark } from "./tetherbox-wordmark.tsx";
 
 function pick<T>(options: readonly T[], fallback: T): T {
   return options[Math.floor(Math.random() * options.length)] ?? fallback;
@@ -54,7 +55,7 @@ export function LoginScreen() {
   return (
     <div className="grid min-h-svh bg-background lg:grid-cols-2">
       <div className="flex flex-col p-6 md:p-10">
-        <span className="font-heading text-sm font-semibold tracking-tight">Tetherbox</span>
+        <TetherboxWordmark className="text-sm" />
         <div className="flex flex-1 items-center justify-center py-10">
           <div className="flex w-full max-w-sm flex-col gap-6">
             <form onSubmit={handleSubmit}>
