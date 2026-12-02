@@ -10,7 +10,9 @@ You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale acc
 npx @tetherbox/cli@latest install
 ```
 
-Enter the VM's SSH alias or pass it as the argument. The installer uses your existing SSH config and credentials. It installs the matching Linux release over SSH, configures the daemon and agent users, starts the daemon with systemd, and sets up Tailscale Serve. Follow any SSH, sudo, or Tailscale prompts. When installation finishes, open the HTTPS URL it prints and sign in with the app token shown in the terminal. In the app, connect a model provider, create a profile, and start a session.
+Enter your [VM's SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/ssh.md) or pass it as the argument. The wizard checks the VM, shows what it plans to install or update, and asks before applying changes. Follow any SSH, sudo, or [Tailscale sign-in](https://github.com/ZachMcM/tetherbox/blob/main/docs/tailscale.md) prompts. Open the HTTPS URL the wizard prints and sign in with the app token. In the app, connect a model provider, create a profile, and start a session.
+
+Use `install --yes <alias>` to skip the plan confirmation. SSH and sudo prompts, and any Tailscale sign-in, still apply.
 
 The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian setup installs Chromium automatically. On Ubuntu, provide a native Chromium executable named `chromium` or `chromium-browser` under `/usr/local/bin`, `/usr/bin`, or `/bin` before setup. On other eligible distros, also provide `curl`, `git`, Xvfb, `xauth`, and Tailscale. The VM release includes Node 24 and npm.
 
@@ -18,10 +20,7 @@ The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from
 
 Run the same `npx @tetherbox/cli@latest install` command to update or finish an interrupted installation. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and browser logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
-```sh
-npx @tetherbox/cli@latest ssh sudo journalctl -u tetherbox -n 50
-npx @tetherbox/cli@latest ssh sudo cat /var/lib/tetherbox/app-token
-```
+See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
 
 ## Development
 

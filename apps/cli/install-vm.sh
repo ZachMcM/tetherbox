@@ -11,112 +11,143 @@ runtime_command() {
   PATH=/usr/local/bin:/usr/bin:/bin command -v "$1"
 }
 
-version=$1
-exposure=$2
+check_platform() {
+  [ "$(uname -s)" = Linux ] || fail 'Tetherbox requires a Linux VM.'
+  case "$(uname -m)" in
+    x86_64) arch=x64 ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) fail 'Tetherbox supports x86-64 and ARM64 Linux VMs.' ;;
+  esac
+  getconf GNU_LIBC_VERSION >/dev/null 2>&1 || fail 'This release requires glibc.'
+  [ -d /run/systemd/system ] || fail 'This release requires a running systemd instance.'
+  command -v flock >/dev/null || fail 'Install flock (util-linux) and retry.'
+  command -v sudo >/dev/null || fail 'Install sudo and retry.'
+  . /etc/os-release
+}
+
+native_browser() {
+  browser=$(runtime_command chromium || runtime_command chromium-browser) || return 1
+  if [ "${ID:-}" = ubuntu ] && [ "$browser" = /usr/bin/chromium-browser ] &&
+    [ "$(dpkg-query -W -f='${db:Status-Status}' chromium-browser 2>/dev/null)" = installed ]; then
+    return 1
+  fi
+  case "$(readlink -f "$browser")" in
+    /usr/bin/snap|/snap/*) return 1 ;;
+  esac
+}
+
+packages_to_install() {
+  case "${ID:-}" in
+    debian|ubuntu)
+      set -- ca-certificates curl git xvfb xauth
+      if ! native_browser; then
+        if [ "$ID" != debian ] || [ -n "$browser" ]; then
+          fail 'Put native Chromium in /usr/local/bin, /usr/bin, or /bin. The daemon cannot use the Chromium Snap.'
+        fi
+        set -- "$@" chromium
+      fi
+      for package do
+        if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
+          printf '%s\n' "$package"
+        fi
+      done
+      ;;
+  esac
+}
+
+check_dependencies() {
+  for dependency in curl git Xvfb xauth; do
+    runtime_command "$dependency" >/dev/null || fail "Install $dependency under /usr/local/bin, /usr/bin, or /bin."
+  done
+  native_browser || fail 'Put native Chromium in /usr/local/bin, /usr/bin, or /bin. The daemon cannot use the Chromium Snap.'
+}
+
+base=/opt/tetherbox
+phase=$1
+check_platform
+if [ "$phase" = probe ]; then
+  case "${ID:-}" in
+    debian|ubuntu) ;;
+    *) check_dependencies ;;
+  esac
+  packages=$(packages_to_install)
+  current=$(readlink "$base/current" || true)
+  tailscale=present
+  runtime_command tailscale >/dev/null || tailscale=missing
+  printf '%s\n' tetherbox-probe "${ID:-linux}" "$arch" "${current##*/}" "$tailscale"
+  if [ -n "$packages" ]; then
+    printf '%s\n' "$packages"
+  fi
+  exit 0
+fi
+
+version=$2
 case "$version" in
   ''|*[!0-9A-Za-z.-]*|[!0-9]*) fail 'Invalid release version.' ;;
 esac
-case "$exposure" in
-  private|funnel) ;;
-  *) fail 'Invalid Tailscale exposure mode.' ;;
-esac
 [ "$(id -u)" = 0 ] || fail 'Run the VM installer as root.'
-[ "$(uname -s)" = Linux ] || fail 'Tetherbox requires a Linux VM.'
-case "$(uname -m)" in
-  x86_64) arch=x64 ;;
-  aarch64|arm64) arch=arm64 ;;
-  *) fail 'Tetherbox supports x86-64 and ARM64 Linux VMs.' ;;
-esac
-getconf GNU_LIBC_VERSION >/dev/null 2>&1 || fail 'This release requires glibc.'
-[ -d /run/systemd/system ] || fail 'This release requires a running systemd instance.'
-command -v flock >/dev/null || fail 'Install flock (util-linux) and rerun the installer.'
-command -v sudo >/dev/null || fail 'Install sudo and rerun the installer.'
 
-base=/opt/tetherbox
 install -d -m 0755 "$base" "$base/releases"
 exec 9>"$base/install.lock"
 flock -n 9 || fail 'Another Tetherbox installation is in progress.'
 temp=$(mktemp -d "$base/.install.XXXXXX")
 trap 'rm -rf "$temp"' EXIT
 trap 'exit 1' HUP INT TERM
-
-. /etc/os-release
-case "${ID:-}" in
-  debian|ubuntu)
-    set -- ca-certificates curl git xvfb xauth
-    if ! runtime_command chromium >/dev/null && ! runtime_command chromium-browser >/dev/null; then
-      if [ "$ID" = debian ]; then
-        set -- "$@" chromium
-      fi
-    fi
-    for package do
-      if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
-        apt-get update
-        DEBIAN_FRONTEND=noninteractive apt-get install -y "$@"
-        break
-      fi
-    done
-    ;;
-esac
-for dependency in curl git Xvfb xauth; do
-  runtime_command "$dependency" >/dev/null || fail "Install $dependency under /usr/local/bin, /usr/bin, or /bin."
-done
-browser=$(runtime_command chromium || runtime_command chromium-browser || true)
-[ -n "$browser" ] || fail 'Install a native Chromium binary and put chromium or chromium-browser under /usr/local/bin, /usr/bin, or /bin.'
-if [ "${ID:-}" = ubuntu ] && [ "$browser" = /usr/bin/chromium-browser ] &&
-  dpkg-query -W chromium-browser >/dev/null 2>&1; then
-  fail 'The Ubuntu Chromium Snap requires a login session. Put a native Chromium binary under /usr/local/bin, /usr/bin, or /bin.'
-fi
-case "$(readlink -f "$browser")" in
-  /usr/bin/snap|/snap/*) fail 'Put a native Chromium binary on PATH to use it from the daemon.' ;;
-esac
-
 release="$base/releases/$version"
-archive="tetherbox-linux-$arch.tar.gz"
-downloads="https://github.com/ZachMcM/tetherbox/releases/download/v$version"
-if [ ! -d "$release" ]; then
-  printf 'Downloading Tetherbox %s for Linux %s.\n' "$version" "$arch"
-  curl -fsSL --retry 3 "$downloads/$archive" -o "$temp/$archive"
-  curl -fsSL --retry 3 "$downloads/$archive.sha256" -o "$temp/$archive.sha256"
-  (cd "$temp" && sha256sum --check --strict "$archive.sha256")
-  mkdir "$temp/runtime"
-  tar -xzf "$temp/$archive" --no-same-owner -C "$temp/runtime"
-  "$temp/runtime/node/bin/node" -e 'require("node:sqlite")'
-  mv -T "$temp/runtime" "$release"
-fi
 
-if ! getent group tetherbox >/dev/null; then
-  groupadd --system tetherbox
-fi
-if ! id tetherbox >/dev/null 2>&1; then
-  useradd --system --gid tetherbox --home-dir /var/lib/tetherbox --shell /usr/sbin/nologin tetherbox
-fi
-if ! id tetherbox-agent >/dev/null 2>&1; then
-  useradd --create-home --gid tetherbox --home-dir /home/tetherbox-agent --shell /bin/bash tetherbox-agent
-fi
-for identity in tetherbox:/var/lib/tetherbox tetherbox-agent:/home/tetherbox-agent; do
-  user=${identity%%:*}
-  home=${identity#*:}
-  [ "$(id -gn "$user")" = tetherbox ] &&
-    [ "$(getent passwd "$user" | cut -d: -f6)" = "$home" ] ||
-    fail "Existing user $user must have primary group tetherbox and home $home."
-done
+install_runtime() {
+  packages=$(packages_to_install)
+  if [ -n "$packages" ]; then
+    apt-get update
+    printf '%s\n' "$packages" | xargs env DEBIAN_FRONTEND=noninteractive apt-get install -y
+  fi
+  check_dependencies
 
-install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
-install -d -o tetherbox-agent -g tetherbox -m 0700 /home/tetherbox-agent
-install -d -m 0755 /srv/tetherbox
-install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/profiles /srv/tetherbox/integrations /srv/tetherbox/sessions
+  archive="tetherbox-linux-$arch.tar.gz"
+  downloads="https://github.com/ZachMcM/tetherbox/releases/download/v$version"
+  if [ ! -d "$release" ]; then
+    printf 'Downloading Tetherbox %s for Linux %s.\n' "$version" "$arch"
+    curl -fsSL --retry 3 "$downloads/$archive" -o "$temp/$archive"
+    curl -fsSL --retry 3 "$downloads/$archive.sha256" -o "$temp/$archive.sha256"
+    (cd "$temp" && sha256sum --check --strict "$archive.sha256")
+    mkdir "$temp/runtime"
+    tar -xzf "$temp/$archive" --no-same-owner -C "$temp/runtime"
+    "$temp/runtime/node/bin/node" -e 'require("node:sqlite")'
+    mv -T "$temp/runtime" "$release"
+  fi
 
-cat > "$temp/sudoers" <<'SUDOERS'
+  if ! getent group tetherbox >/dev/null; then
+    groupadd --system tetherbox
+  fi
+  if ! id tetherbox >/dev/null 2>&1; then
+    useradd --system --gid tetherbox --home-dir /var/lib/tetherbox --shell /usr/sbin/nologin tetherbox
+  fi
+  if ! id tetherbox-agent >/dev/null 2>&1; then
+    useradd --create-home --gid tetherbox --home-dir /home/tetherbox-agent --shell /bin/bash tetherbox-agent
+  fi
+  for identity in tetherbox:/var/lib/tetherbox tetherbox-agent:/home/tetherbox-agent; do
+    user=${identity%%:*}
+    home=${identity#*:}
+    [ "$(id -gn "$user")" = tetherbox ] &&
+      [ "$(getent passwd "$user" | cut -d: -f6)" = "$home" ] ||
+      fail "Existing user $user must have primary group tetherbox and home $home."
+  done
+
+  install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
+  install -d -o tetherbox-agent -g tetherbox -m 0700 /home/tetherbox-agent
+  install -d -m 0755 /srv/tetherbox
+  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/profiles /srv/tetherbox/integrations /srv/tetherbox/sessions
+
+  cat > "$temp/sudoers" <<'SUDOERS'
 Defaults:tetherbox umask=0002
 tetherbox ALL=(tetherbox-agent) NOPASSWD: ALL
 SUDOERS
-visudo -cf "$temp/sudoers"
-install -m 0440 "$temp/sudoers" /etc/sudoers.d/tetherbox
-sudo -u tetherbox -- sudo -n -H -u tetherbox-agent -- true
-sudo -u tetherbox-agent -- test ! -r /var/lib/tetherbox
+  visudo -cf "$temp/sudoers"
+  install -m 0440 "$temp/sudoers" /etc/sudoers.d/tetherbox
+  sudo -u tetherbox -- sudo -n -H -u tetherbox-agent -- true
+  sudo -u tetherbox-agent -- test ! -r /var/lib/tetherbox
 
-cat > "$temp/tetherbox.service" <<'UNIT'
+  cat > "$temp/tetherbox.service" <<'UNIT'
 [Unit]
 Description=Tetherbox daemon
 After=network.target
@@ -142,73 +173,54 @@ RestartSec=3
 WantedBy=multi-user.target
 UNIT
 
-point_release() {
-  ln -s "$2" "$temp/$1"
-  mv -Tf "$temp/$1" "$base/$1"
-}
+  point_release() {
+    ln -s "$2" "$temp/$1"
+    mv -Tf "$temp/$1" "$base/$1"
+  }
 
-ready() {
-  systemctl is-active --quiet tetherbox &&
-    curl -fsS --max-time 2 http://127.0.0.1:8788/ -o /dev/null &&
-    sudo -u tetherbox-agent -- test -w /run/tetherbox/internal.sock
-}
+  ready() {
+    systemctl is-active --quiet tetherbox &&
+      curl -fsS --max-time 2 http://127.0.0.1:8788/ -o /dev/null &&
+      sudo -u tetherbox-agent -- test -w /run/tetherbox/internal.sock
+  }
 
-current=$(readlink "$base/current" || true)
-if [ "$current" != "$release" ] ||
-  ! cmp -s "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service || ! ready; then
-  install -m 0644 "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service
-  systemctl daemon-reload
-  systemctl stop tetherbox
-  point_release current "$release"
-
-  if systemctl start tetherbox; then
-    attempts=0
-    until ready 2>/dev/null; do
-      attempts=$((attempts + 1))
-      [ "$attempts" -lt 30 ] || break
-      sleep 1
-    done
-  fi
-  if ! ready; then
-    journalctl -u tetherbox -n 25 --no-pager >&2 || true
+  current=$(readlink "$base/current" || true)
+  if [ "$current" != "$release" ] ||
+    ! cmp -s "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service || ! ready; then
+    install -m 0644 "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service
+    systemctl daemon-reload
     systemctl stop tetherbox
-    last_good=$(readlink "$base/last-good" || true)
-    if [ -n "$last_good" ] && [ "$last_good" != "$release" ]; then
-      point_release current "$last_good"
-      systemctl start tetherbox || true
+    point_release current "$release"
+
+    if systemctl start tetherbox; then
+      attempts=0
+      until ready 2>/dev/null; do
+        attempts=$((attempts + 1))
+        [ "$attempts" -lt 30 ] || break
+        sleep 1
+      done
     fi
-    fail 'Tetherbox did not start. Check journalctl -u tetherbox and rerun the installer.'
+    if ! ready; then
+      journalctl -u tetherbox -n 25 --no-pager >&2 || true
+      systemctl stop tetherbox
+      last_good=$(readlink "$base/last-good" || true)
+      if [ -n "$last_good" ] && [ "$last_good" != "$release" ]; then
+        point_release current "$last_good"
+        systemctl start tetherbox || true
+      fi
+      fail 'Tetherbox did not start. Check journalctl -u tetherbox and rerun the installer.'
+    fi
   fi
-fi
-point_release last-good "$release"
-systemctl enable tetherbox
-
-if ! command -v tailscale >/dev/null; then
-  curl -fsSL --retry 3 https://tailscale.com/install.sh -o "$temp/tailscale-install.sh"
-  sh "$temp/tailscale-install.sh"
-fi
-systemctl enable --now tailscaled
-node="$release/node/bin/node"
-if ! tailscale status --json | "$node" -e '
-  const status = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
-  process.exitCode = status.BackendState === "Running" ? 0 : 1
-'; then
-  printf '%s\n' 'Join your tailnet using the sign-in URL from Tailscale.'
-  tailscale up
-fi
-
-dns=$(tailscale status --json | "$node" -e '
-  const dns = JSON.parse(require("node:fs").readFileSync(0, "utf8")).Self?.DNSName
-  if (!dns) throw new Error("Tailscale did not return a DNS name")
-  process.stdout.write(dns.replace(/\.$/, ""))
-')
+  point_release last-good "$release"
+  systemctl enable tetherbox
+}
 
 configure_proxy() {
   mode=$1
   port=$2
   upstream=$3
   target="http://127.0.0.1:$upstream"
-  tailscale serve status --json > "$temp/serve.json"
+  "$tailscale_bin" serve status --json > "$temp/serve.json"
   "$node" -e '
     const [file, host, target, mode] = process.argv.slice(1)
     const config = JSON.parse(require("node:fs").readFileSync(file, "utf8")) ?? {}
@@ -230,15 +242,55 @@ configure_proxy() {
     console.error("Tailscale listener " + host + " is already configured. Inspect it with tailscale serve status.")
     process.exit(1)
   ' "$temp/serve.json" "$dns:$port" "$target" "$mode"
-  tailscale "$mode" --bg --https="$port" "$target"
+  "$tailscale_bin" "$mode" --bg --https="$port" "$target"
 }
 
-configure_proxy serve 443 8788
-if [ "$exposure" = funnel ]; then
-  configure_proxy funnel 8443 8787
-  printf '\nPublic webhook base URL  https://%s:8443\n' "$dns"
-fi
+configure_network() {
+  exposure=$1
+  case "$exposure" in
+    private|funnel) ;;
+    *) fail 'Invalid Tailscale exposure mode.' ;;
+  esac
+  if [ "$(readlink "$base/current")" != "$release" ] ||
+    [ "$(readlink "$base/last-good")" != "$release" ] ||
+    ! systemctl is-active --quiet tetherbox; then
+    fail 'The selected Tetherbox release is not running. Rerun the installation.'
+  fi
+  if ! tailscale_bin=$(runtime_command tailscale); then
+    curl -fsSL --retry 3 https://tailscale.com/install.sh -o "$temp/tailscale-install.sh"
+    sh "$temp/tailscale-install.sh"
+    tailscale_bin=$(runtime_command tailscale) || fail 'Tailscale was not found on the system PATH after installation.'
+  fi
+  systemctl enable --now tailscaled
+  node="$release/node/bin/node"
+  if ! "$tailscale_bin" status --json | "$node" -e '
+    const status = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    process.exitCode = status.BackendState === "Running" ? 0 : 1
+  '; then
+    printf '%s\n' 'Join your tailnet using the sign-in URL from Tailscale.'
+    "$tailscale_bin" up
+  fi
 
-printf '\nTetherbox app  https://%s/\n' "$dns"
-printf 'App token      '
-cat /var/lib/tetherbox/app-token
+  dns=$("$tailscale_bin" status --json | "$node" -e '
+    const status = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    const dns = status.Self?.DNSName
+    if (status.BackendState !== "Running" || !dns) throw new Error("The VM has not joined a tailnet")
+    process.stdout.write(dns.replace(/\.$/, ""))
+  ')
+
+  configure_proxy serve 443 8788
+  if [ "$exposure" = funnel ]; then
+    configure_proxy funnel 8443 8787
+    printf '\nPublic webhook base URL  https://%s:8443\n' "$dns"
+  fi
+
+  printf '\nTetherbox app  https://%s/\n' "$dns"
+  printf 'App token      '
+  cat /var/lib/tetherbox/app-token
+}
+
+case "$phase" in
+  install) install_runtime ;;
+  network) configure_network "$3" ;;
+  *) fail 'Unknown installer step.' ;;
+esac
