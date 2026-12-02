@@ -12,6 +12,7 @@ import { parseJsonColumn } from "./json-column.ts";
 const profileRowSchema = z.object({
   profile_id: z.string(),
   name: z.string(),
+  description: z.string(),
   buddy_json: z.string(),
   model_json: z.string().nullable(),
 });
@@ -21,6 +22,7 @@ type ProfileRow = z.infer<typeof profileRowSchema>;
 function toRecord(row: ProfileRow): ProfileRecord {
   return {
     name: row.name,
+    description: row.description,
     buddy: parseJsonColumn({
       column: "profiles.buddy_json",
       schema: buddySchema,
@@ -45,14 +47,16 @@ export class ProfileTable {
 
   find(id: ProfileId): ProfileRecord | undefined {
     const raw = this.#db
-      .prepare("SELECT profile_id, name, buddy_json, model_json FROM profiles WHERE profile_id = ?")
+      .prepare(
+        "SELECT profile_id, name, description, buddy_json, model_json FROM profiles WHERE profile_id = ?",
+      )
       .get(id);
 
     return raw === undefined ? undefined : toRecord(profileRowSchema.parse(raw));
   }
 
   get(id: ProfileId): ProfileRecord {
-    return this.find(id) ?? { name: id, buddy: defaultBuddy(id), model: null };
+    return this.find(id) ?? { name: id, description: "", buddy: defaultBuddy(id), model: null };
   }
 
   ids(): string[] {
@@ -67,10 +71,11 @@ export class ProfileTable {
 
     this.#db
       .prepare(
-        `INSERT INTO profiles (profile_id, name, buddy_json, model_json, updated_at)
-         VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO profiles (profile_id, name, description, buddy_json, model_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (profile_id) DO UPDATE SET
            name = excluded.name,
+           description = excluded.description,
            buddy_json = excluded.buddy_json,
            model_json = excluded.model_json,
            updated_at = excluded.updated_at`,
@@ -78,6 +83,7 @@ export class ProfileTable {
       .run(
         id,
         next.name,
+        next.description,
         JSON.stringify(next.buddy),
         next.model === null ? null : JSON.stringify(next.model),
         new Date().toISOString(),

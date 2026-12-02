@@ -101,6 +101,7 @@ export function createProfileHandlers({
       await createProfileOnDisk({ profilesDir: config.profilesDir, input });
       records.upsert(input.id, {
         name: input.name,
+        description: input.description ?? "",
         model: input.model ?? null,
         buddy: input.buddy ?? defaultBuddy(input.id),
       });
@@ -111,12 +112,18 @@ export function createProfileHandlers({
 
       return toDetail(profile);
     },
-    async update(id, { name, model, buddy }) {
+    async update(id, { name, description, model, buddy }) {
       const profile = requireProfile(registry, id);
 
-      if (name !== undefined || model !== undefined || buddy !== undefined) {
+      if (
+        name !== undefined ||
+        description !== undefined ||
+        model !== undefined ||
+        buddy !== undefined
+      ) {
         records.upsert(id, {
           ...(name !== undefined && { name }),
+          ...(description !== undefined && { description }),
           ...(model !== undefined && { model }),
           ...(buddy !== undefined && { buddy }),
         });

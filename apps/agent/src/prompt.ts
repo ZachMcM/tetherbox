@@ -104,6 +104,8 @@ export async function readIntegrationConfig(integrationsDir: string): Promise<In
 
 export async function loadSystemPromptAppendix(
   {
+    profileName,
+    profileDescription,
     profileDir,
     integrationsDir,
     enabledIntegrations,
@@ -111,7 +113,13 @@ export async function loadSystemPromptAppendix(
     timezone,
   }: Pick<
     TurnInput,
-    "profileDir" | "integrationsDir" | "enabledIntegrations" | "sessionId" | "timezone"
+    | "profileName"
+    | "profileDescription"
+    | "profileDir"
+    | "integrationsDir"
+    | "enabledIntegrations"
+    | "sessionId"
+    | "timezone"
   >,
   config: IntegrationConfig,
 ): Promise<string[]> {
@@ -134,6 +142,13 @@ export async function loadSystemPromptAppendix(
       ...configLines,
     ].join("\n"),
   ];
+
+  if (profileDescription !== "") {
+    sections.push(
+      `# Profile: ${profileName}\n\nThe user wrote this description of what the profile is for. Follow it as standing instructions. It is already in every turn, so don't copy it into memory.\n\n${profileDescription}`,
+    );
+  }
+
   const memory = await readMemory(profileDir);
 
   if (memory !== undefined) {
