@@ -22,8 +22,14 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
 import type { ComposerEditorHandle } from "../../../components/composer-editor.tsx";
-import { findPendingQuestionnaire } from "../../../components/question-tray.tsx";
-import { SessionComposer } from "../../../components/session-composer.tsx";
+import {
+  findPendingQuestionnaire,
+  type PendingQuestionnaire,
+} from "../../../components/question-tray.tsx";
+import {
+  SessionComposer,
+  type ComposerQuestionState,
+} from "../../../components/session-composer.tsx";
 import {
   SessionTranscript,
   type UserMessageTarget,
@@ -38,13 +44,43 @@ import {
 } from "../../../lib/queries.ts";
 import { buildDisplayItems, leafBefore } from "../../../lib/transcript.ts";
 
+type QuestionTrayState = {
+  kind: "dismissed" | "submitted";
+  toolCallId: string;
+};
+
+function resolveComposerQuestion(
+  pending: PendingQuestionnaire | undefined,
+  trayState: QuestionTrayState | null,
+  setTrayState: (next: QuestionTrayState | null) => void,
+): ComposerQuestionState | null {
+  if (pending === undefined) {
+    return null;
+  }
+
+  if (trayState?.toolCallId === pending.toolCallId) {
+    if (trayState.kind === "dismissed") {
+      return { kind: "dismissed", onReopen: () => setTrayState(null) };
+    }
+
+    return null;
+  }
+
+  return {
+    kind: "open",
+    toolCallId: pending.toolCallId,
+    args: pending.args,
+    onDismiss: () => setTrayState({ kind: "dismissed", toolCallId: pending.toolCallId }),
+  };
+}
+
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
-  const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
+  const [questionTrayState, setQuestionTrayState] = useState<QuestionTrayState | null>(null);
   const composerRef = useRef<ComposerEditorHandle>(null);
   const seenArtifactIds = useRef<Set<string> | null>(null);
 
@@ -146,10 +182,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
     () => findPendingQuestionnaire(items, running),
     [items, running],
   );
-  const activePendingQuestion =
-    pendingQuestionnaire !== undefined && dismissedQuestionId !== pendingQuestionnaire.toolCallId
-      ? pendingQuestionnaire
-      : undefined;
+  const pendingQuestion = resolveComposerQuestion(
+    pendingQuestionnaire,
+    questionTrayState,
+    setQuestionTrayState,
+  );
 
   const sessionLoaded = sessionQuery.data !== undefined;
 
@@ -232,15 +269,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
         onToggleArtifact={(artifactId) =>
           setOpenArtifactId((current) => (current === artifactId ? null : artifactId))
         }
-        {...(pendingQuestionnaire !== undefined &&
-        dismissedQuestionId === pendingQuestionnaire.toolCallId
-          ? {
-              reopenQuestion: {
-                toolCallId: dismissedQuestionId,
-                onReopen: () => setDismissedQuestionId(null),
-              },
-            }
-          : {})}
         canEditMessages={canEditMessages}
         canSubmitCardReply={activeModel !== null}
         busy={sendMutation.isPending || rewindMutation.isPending}
@@ -256,11 +284,31 @@ function SessionView({ sessionId }: { sessionId: string }) {
           });
         }}
         onUndoMessage={(item) => {
+          const targetLeaf = leafBefore(item.parentId);
+
           setEditingMessage(null);
-          rewindMutation.mutate(leafBefore(item.parentId), {
+          rewindMutation.mutate(targetLeaf, {
             onSuccess: () => {
-              setDismissedQuestionId(null);
-              setDraft(isQuestionnaireResponse(item.text) ? "" : item.text);
+              if (isQuestionnaireResponse(item.text)) {
+                setQuestionTrayState(null);
+                setDraft("");
+              } else {
+                const rewoundItems = buildDisplayItems(
+                  sessionQuery.data?.entries ?? [],
+                  undefined,
+                  targetLeaf,
+                  sessionId,
+                );
+                const rewoundPending = findPendingQuestionnaire(rewoundItems, false);
+
+                setQuestionTrayState(
+                  rewoundPending === undefined
+                    ? null
+                    : { kind: "dismissed", toolCallId: rewoundPending.toolCallId },
+                );
+                setDraft(item.text);
+              }
+
               requestAnimationFrame(() => composerRef.current?.focus());
             },
           });
@@ -292,15 +340,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
                 },
               }
         }
-        pendingQuestion={
-          activePendingQuestion === undefined
-            ? null
-            : {
-                toolCallId: activePendingQuestion.toolCallId,
-                args: activePendingQuestion.args,
-                onDismiss: () => setDismissedQuestionId(activePendingQuestion.toolCallId),
-              }
-        }
+        pendingQuestion={pendingQuestion}
         onSend={async ({ text, files }) => {
           if (activeModel === null) {
             return;
@@ -316,8 +356,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
             }),
           });
           setEditingMessage(null);
-          if (activePendingQuestion !== undefined) {
-            setDismissedQuestionId(activePendingQuestion.toolCallId);
+          if (pendingQuestionnaire !== undefined) {
+            setQuestionTrayState({
+              kind: "submitted",
+              toolCallId: pendingQuestionnaire.toolCallId,
+            });
           }
         }}
         onAbort={() => abortMutation.mutate()}

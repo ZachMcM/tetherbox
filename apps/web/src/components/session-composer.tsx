@@ -20,9 +20,9 @@ import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
 import { QuestionTray, useQuestionDraft, type PendingQuestionnaire } from "./question-tray.tsx";
 
-export type ComposerQuestionState = PendingQuestionnaire & {
-  onDismiss: () => void;
-};
+export type ComposerQuestionState =
+  | (PendingQuestionnaire & { kind: "open"; onDismiss: () => void })
+  | { kind: "dismissed"; onReopen: () => void };
 
 export function SessionComposer({
   value,
@@ -59,8 +59,9 @@ export function SessionComposer({
     disabled,
   });
 
-  const activeQuestion =
-    pendingQuestion !== null && editing === null && !running ? pendingQuestion : null;
+  const visibleQuestion = editing === null && !running ? pendingQuestion : null;
+  const activeQuestion = visibleQuestion?.kind === "open" ? visibleQuestion : null;
+  const dismissedQuestion = visibleQuestion?.kind === "dismissed" ? visibleQuestion : null;
   const questionDraft = useQuestionDraft({ activeQuestion, value, onValueChange });
 
   const text = value.trim();
@@ -82,6 +83,7 @@ export function SessionComposer({
         return;
       }
 
+      dictation.abort();
       const formatted = questionDraft.advanceOrFormat();
 
       if (formatted === undefined) {
@@ -91,11 +93,11 @@ export function SessionComposer({
       outgoingText = formatted;
     } else if (!canSend) {
       return;
+    } else {
+      dictation.abort();
     }
 
     const submitted = attachments.attachments;
-
-    dictation.abort();
 
     try {
       await onSend({ text: outgoingText, files: submitted.map((attachment) => attachment.file) });
@@ -118,9 +120,34 @@ export function SessionComposer({
               {editing.keptAttachmentCount > 0 &&
                 `, keeping ${editing.keptAttachmentCount} attachment${editing.keptAttachmentCount === 1 ? "" : "s"}`}
             </span>
-            <Button type="button" variant="ghost" size="xs" onClick={editing.onCancel}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                dictation.abort();
+                editing.onCancel();
+              }}
+            >
               <XIcon className="size-3.5" />
               Cancel
+            </Button>
+          </div>
+        )}
+        {dismissedQuestion !== null && (
+          <div className="mb-2 flex items-center gap-2 px-2 text-xs text-muted-foreground">
+            <span className="flex-1">Question dismissed</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              onClick={() => {
+                dictation.abort();
+                onValueChange("");
+                dismissedQuestion.onReopen();
+              }}
+            >
+              Show
             </Button>
           </div>
         )}
@@ -129,11 +156,15 @@ export function SessionComposer({
             key={activeQuestion.toolCallId}
             args={activeQuestion.args}
             stepIndex={questionDraft.stepIndex}
-            onStepChange={questionDraft.goToStep}
+            onStepChange={(index) => {
+              dictation.abort();
+              questionDraft.goToStep(index);
+            }}
             selectedChoices={questionDraft.currentChoices}
             onToggleChoice={questionDraft.toggleChoice}
             disabled={disabled}
             onDismiss={() => {
+              dictation.abort();
               onValueChange("");
               activeQuestion.onDismiss();
             }}

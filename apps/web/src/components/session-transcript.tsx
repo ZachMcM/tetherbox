@@ -74,7 +74,6 @@ import {
 } from "./integration-request-cards.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
-import { QuestionnaireCard } from "./questionnaire-card.tsx";
 import { ThinkingTrace, ToolTrace } from "./transcript-traces.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
@@ -175,26 +174,55 @@ function isBlockVisible(
   }
 }
 
-export interface ReopenQuestionState {
-  toolCallId: string;
-  onReopen: () => void;
+function QuestionsMessage({
+  args,
+  textSizeClass,
+}: {
+  args: AskQuestionsArgs;
+  textSizeClass: string;
+}) {
+  return (
+    <div className={cn("space-y-3 leading-relaxed text-foreground", textSizeClass)}>
+      {args.title !== undefined && <p className="font-medium">{args.title}</p>}
+      {args.questions.map((question) => (
+        <div key={question.id} className="space-y-1.5">
+          <p>{question.title}</p>
+          {question.description !== undefined && (
+            <p className="text-muted-foreground">{question.description}</p>
+          )}
+          {(question.kind === "single" || question.kind === "multiple") && (
+            <ul className="list-disc space-y-1 pl-5">
+              {question.options.map((option) => (
+                <li key={option.value}>
+                  <span>{option.label}</span>
+                  {option.description !== undefined && (
+                    <span className="text-muted-foreground"> — {option.description}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function ToolBlockView({
   sessionId,
   tool,
+  textSizeClass,
   activeArtifactId,
   onToggleArtifact,
   setupAutoContinue,
-  reopenQuestion,
   reply,
 }: {
   sessionId: string;
   tool: DisplayToolBlock;
+  textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   setupAutoContinue: SetupTurnAutoContinue;
-  reopenQuestion?: ReopenQuestionState;
   reply: ChatCardState;
 }) {
   const view = resolveToolView(tool);
@@ -224,16 +252,7 @@ function ToolBlockView({
         <InlineImageArtifact sessionId={sessionId} artifact={view.artifact} />
       );
     case "questions":
-      return (
-        <QuestionnaireCard
-          tool={tool}
-          args={view.args}
-          reply={reply}
-          {...(reopenQuestion?.toolCallId === tool.toolCallId
-            ? { onReopenTray: reopenQuestion.onReopen }
-            : {})}
-        />
-      );
+      return <QuestionsMessage args={view.args} textSizeClass={textSizeClass} />;
     case "trace":
       return <ToolTrace sessionId={sessionId} tool={tool} />;
     default: {
@@ -270,7 +289,6 @@ function AssistantBlockView({
   activeArtifactId,
   onToggleArtifact,
   setupAutoContinue,
-  reopenQuestion,
   reply,
 }: {
   sessionId: string;
@@ -280,7 +298,6 @@ function AssistantBlockView({
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   setupAutoContinue: SetupTurnAutoContinue;
-  reopenQuestion?: ReopenQuestionState;
   reply: ChatCardState;
 }) {
   switch (block.kind) {
@@ -291,10 +308,10 @@ function AssistantBlockView({
         <ToolBlockView
           sessionId={sessionId}
           tool={block}
+          textSizeClass={textSizeClass}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
           setupAutoContinue={setupAutoContinue}
-          {...(reopenQuestion !== undefined ? { reopenQuestion } : {})}
           reply={reply}
         />
       );
@@ -422,6 +439,7 @@ function UserMessageAttachments({
 function AssistantMessageItem({
   turnId,
   sessionId,
+  blocks,
   visibleBlocks,
   streaming,
   showRunningIndicator,
@@ -429,11 +447,11 @@ function AssistantMessageItem({
   textSizeClass,
   activeArtifactId,
   onToggleArtifact,
-  reopenQuestion,
   reply,
 }: {
   turnId: string;
   sessionId: string;
+  blocks: readonly AssistantBlock[];
   visibleBlocks: readonly AssistantBlock[];
   streaming: boolean;
   showRunningIndicator: boolean;
@@ -441,12 +459,11 @@ function AssistantMessageItem({
   textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  reopenQuestion?: ReopenQuestionState;
   reply: ChatCardState;
 }) {
   const setupToolCallIds = useMemo(
     () =>
-      visibleBlocks.flatMap((block) => {
+      blocks.flatMap((block) => {
         if (block.kind !== "tool") {
           return [];
         }
@@ -457,7 +474,7 @@ function AssistantMessageItem({
           ? [block.toolCallId]
           : [];
       }),
-    [visibleBlocks],
+    [blocks],
   );
   const setupAutoContinue = useSetupTurnAutoContinue({
     turnId,
@@ -471,7 +488,13 @@ function AssistantMessageItem({
         <MessageContent className="gap-3">
           {visibleBlocks.map((block, index) => (
             <AssistantBlockView
-              key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
+              key={
+                block.kind === "tool"
+                  ? block.toolCallId
+                  : block.kind === "thinking"
+                    ? block.id
+                    : `${block.kind}-${index}`
+              }
               sessionId={sessionId}
               block={block}
               streaming={streaming}
@@ -479,7 +502,6 @@ function AssistantMessageItem({
               activeArtifactId={activeArtifactId}
               onToggleArtifact={onToggleArtifact}
               setupAutoContinue={setupAutoContinue}
-              {...(reopenQuestion !== undefined ? { reopenQuestion } : {})}
               reply={reply}
             />
           ))}
@@ -500,7 +522,6 @@ export function SessionTranscript({
   items,
   activeArtifactId,
   onToggleArtifact,
-  reopenQuestion,
   canEditMessages,
   canSubmitCardReply,
   busy,
@@ -512,7 +533,6 @@ export function SessionTranscript({
   items: readonly DisplayItem[];
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  reopenQuestion?: ReopenQuestionState;
   canEditMessages: boolean;
   canSubmitCardReply: boolean;
   busy: boolean;
@@ -652,6 +672,7 @@ export function SessionTranscript({
                   key={item.id}
                   turnId={item.id}
                   sessionId={session.id}
+                  blocks={item.blocks}
                   visibleBlocks={visibleBlocks}
                   streaming={streaming}
                   showRunningIndicator={showRunningIndicator}
@@ -659,7 +680,6 @@ export function SessionTranscript({
                   textSizeClass={textSizeClass}
                   activeArtifactId={activeArtifactId}
                   onToggleArtifact={onToggleArtifact}
-                  {...(reopenQuestion !== undefined ? { reopenQuestion } : {})}
                   reply={reply}
                 />
               );

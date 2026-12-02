@@ -4,9 +4,7 @@ import {
   askQuestionsArgsSchema,
   formatQuestionnaireResponse,
   questionnaireResultSchema,
-  summarizeQuestionnaireAnswers,
   type AskQuestionsArgs,
-  type ParsedQuestionnaireAnswer,
   type QuestionnaireAnswers,
   type QuestionnaireQuestion,
 } from "@tetherbox/core/app";
@@ -28,20 +26,15 @@ export interface PendingQuestionnaire {
   args: AskQuestionsArgs;
 }
 
-export function parseLegacyQuestionnaireResult(
-  args: AskQuestionsArgs,
-  result: unknown,
-): ParsedQuestionnaireAnswer[] | undefined {
+function hasLegacyQuestionnaireResult(result: unknown): boolean {
   if (result === undefined) {
-    return undefined;
+    return false;
   }
 
   try {
-    const parsed = questionnaireResultSchema.safeParse(JSON.parse(formatToolPayload(result)));
-
-    return parsed.success ? summarizeQuestionnaireAnswers(args, parsed.data.answers) : undefined;
+    return questionnaireResultSchema.safeParse(JSON.parse(formatToolPayload(result))).success;
   } catch {
-    return undefined;
+    return false;
   }
 }
 
@@ -70,10 +63,7 @@ export function findPendingQuestionnaire(
       ) {
         const parsed = askQuestionsArgsSchema.safeParse(block.args);
 
-        if (
-          parsed.success &&
-          parseLegacyQuestionnaireResult(parsed.data, block.result) === undefined
-        ) {
+        if (parsed.success && !hasLegacyQuestionnaireResult(block.result)) {
           return { toolCallId: block.toolCallId, args: parsed.data };
         }
       }
@@ -92,6 +82,10 @@ function questionPlaceholder(question: QuestionnaireQuestion): string {
     question.otherPlaceholder ??
     "Type your own answer, or leave this blank to use the selected option"
   );
+}
+
+function missingAnswerMessage(question: QuestionnaireQuestion): string {
+  return question.kind === "text" ? "Type an answer." : "Select an option or type an answer.";
 }
 
 function isQuestionAnswered(
@@ -192,7 +186,7 @@ export function useQuestionDraft({
     }
 
     if (!isQuestionAnswered(currentQuestion, currentChoices, value)) {
-      setError("Select an option or type an answer.");
+      setError(missingAnswerMessage(currentQuestion));
 
       return undefined;
     }
@@ -212,8 +206,12 @@ export function useQuestionDraft({
     });
 
     if (missingIndex !== -1) {
+      const missingQuestion = activeQuestion.args.questions[missingIndex];
+
       goToStep(missingIndex);
-      setError("Select an option or type an answer.");
+      if (missingQuestion !== undefined) {
+        setError(missingAnswerMessage(missingQuestion));
+      }
 
       return undefined;
     }
