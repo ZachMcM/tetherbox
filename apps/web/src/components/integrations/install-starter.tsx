@@ -24,7 +24,7 @@ import { McpStarterUrlField } from "../integration-setup/mcp-starter-url-field.t
 import { integrationParams } from "./installed-integration.tsx";
 import { IntegrationDialog } from "./integration-dialog.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
-import { LogoTile } from "../logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 export function InstallStarter({ starter }: { starter: StarterSummary }) {
   const navigate = useNavigate();

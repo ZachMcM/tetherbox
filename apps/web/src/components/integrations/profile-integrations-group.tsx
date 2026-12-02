@@ -29,7 +29,7 @@ import {
 } from "./installed-integration.tsx";
 import { IntegrationSwitch } from "./integration-switch.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
-import { LogoTile } from "../logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 function ProfileIntegrationRow({
   entry,

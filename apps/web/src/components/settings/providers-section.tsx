@@ -19,7 +19,7 @@ import { ModelPicker } from "../model-picker.tsx";
 import { ProviderIcon } from "../provider-icons.tsx";
 import { SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
-import { LogoTile } from "../logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 export function ProvidersSection() {
   const queryClient = useQueryClient();

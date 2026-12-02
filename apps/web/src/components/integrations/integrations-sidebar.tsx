@@ -31,7 +31,7 @@ import {
   useIntegrationSetupState,
 } from "./installed-integration.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
-import { LogoTile } from "../logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 export const INTEGRATIONS_NAV = [
   { to: "/integrations/starters", label: "Starters", Icon: LayoutGridIcon },

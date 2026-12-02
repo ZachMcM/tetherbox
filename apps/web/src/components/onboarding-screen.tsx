@@ -35,7 +35,7 @@ import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { CenteredSpinner } from "./centered-spinner.tsx";
 import { BackButton } from "./settings/shared.tsx";
-import { LogoTile } from "./logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 function connectionLabel(provider: LlmProviderStatus): string {
   if (provider.hasApiKey && provider.oauthExpires !== undefined) {

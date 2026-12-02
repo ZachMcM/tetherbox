@@ -37,7 +37,7 @@ import {
 import { IntegrationSetupPanel } from "./integrations/integration-setup.tsx";
 import { useRemoveIntegration } from "./integrations/use-remove-integration.ts";
 import { useCliInstallRunner } from "./cli-setup/use-cli-install-runner.ts";
-import { LogoTile } from "./logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 function RequestCard({
   icon,
