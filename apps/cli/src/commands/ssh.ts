@@ -7,9 +7,14 @@ export function registerSsh(program: Command): void {
     .command("ssh")
     .description("Open a shell on the Tetherbox VM, or run a command there")
     .argument("[command...]", "command to run instead of a shell")
+    .passThroughOptions()
     .action(async (command: string[]) => {
-      const { sshAlias } = await readConfig();
+      const config = await readConfig();
 
-      process.exitCode = await runRemote(sshAlias, command);
+      if (config === undefined) {
+        throw new Error('No Tetherbox VM configured. Run "tetherbox install" first.');
+      }
+
+      process.exitCode = await runRemote(config.sshAlias, command);
     });
 }

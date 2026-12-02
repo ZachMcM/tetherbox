@@ -18,8 +18,6 @@ export async function startInternalServer({ socketPath, ...deps }: InternalServe
     server.once("error", reject);
     server.listen(socketPath, resolve);
   });
-  // TODO: Have the installer create a group shared by the daemon and agent users and chgrp the
-  // socket to it, so 0660 lets agent runs connect and nobody else.
   await chmod(socketPath, 0o660);
 
   return server;

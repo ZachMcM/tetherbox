@@ -14,11 +14,15 @@ const configPath = join(
   "config.json",
 );
 
-export async function readConfig(): Promise<CliConfig> {
+export async function readConfig(): Promise<CliConfig | undefined> {
   try {
     return configSchema.parse(JSON.parse(await readFile(configPath, "utf8")));
-  } catch {
-    throw new Error(`No Tetherbox VM configured. Run "tetherbox setup" first.`);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      return undefined;
+    }
+
+    throw new Error(`Could not read Tetherbox config at ${configPath}`, { cause: error });
   }
 }
 

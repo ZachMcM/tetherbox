@@ -1,14 +1,23 @@
 #!/usr/bin/env node
+import { readFileSync } from "node:fs";
 import { Command } from "commander";
-import { registerSetup } from "./commands/setup.ts";
+import { z } from "zod";
+import { registerInstall } from "./commands/install.ts";
 import { registerSsh } from "./commands/ssh.ts";
+import { registerUpdate } from "./commands/update.ts";
+
+const { version } = z
+  .object({ version: z.string() })
+  .parse(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")));
 
 const program = new Command("tetherbox")
   .description("Install and operate a remote Tetherbox VM")
+  .version(version)
   .enablePositionalOptions();
 
-registerSetup(program);
+registerInstall(program, new URL("../install-vm.sh", import.meta.url));
 registerSsh(program);
+registerUpdate(program);
 
 try {
   await program.parseAsync();

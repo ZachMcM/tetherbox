@@ -1,0 +1,143 @@
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+
+permissions:
+  contents: read
+
+jobs:
+  cli:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm --filter @tetherbox/cli build
+      - name: Pack and verify CLI
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
+          sh scripts/package-cli.sh "$version" "$RUNNER_TEMP/package"
+          npm install --prefix "$RUNNER_TEMP/cli-test" "$RUNNER_TEMP/package/"*.tgz
+          cli="$RUNNER_TEMP/cli-test/node_modules/.bin/tetherbox"
+          test "$("$cli" --version)" = "$version"
+          "$cli" install --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: ${{ runner.temp }}/package/*.tgz
+          if-no-files-found: error
+
+  vm:
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: sh scripts/package-vm.sh "$RUNNER_TEMP/vm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vm-${{ matrix.arch }}
+          path: ${{ runner.temp }}/vm/
+          if-no-files-found: error
+
+  runtime:
+    needs: vm
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vm-*
+          merge-multiple: true
+          path: vm
+      - run: sh scripts/package-runtime.sh "${GITHUB_REF_NAME#v}" vm runtime
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime
+          path: runtime/*.tgz
+          if-no-files-found: error
+
+  smoke:
+    needs: runtime
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+          path: runtime
+      - run: sh scripts/smoke-vm.sh runtime/*.tgz "${{ matrix.arch }}"
+
+  npm:
+    needs: [cli, smoke]
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+          path: runtime
+      - uses: actions/download-artifact@v4
+        with:
+          name: cli
+          path: cli
+      - name: Publish runtime and CLI
+        run: |
+          npm install --global npm@11
+          version=${GITHUB_REF_NAME#v}
+          tag=latest
+          if [[ "$version" == *-* ]]; then tag=next; fi
+          for name in runtime cli; do
+            tarball="$name/tetherbox-$name-$version.tgz"
+            if ! npm publish "$tarball" --access public --tag "$tag"; then
+              expected=$(node -e '
+                const { createHash } = require("node:crypto")
+                const { readFileSync } = require("node:fs")
+                console.log("sha512-" + createHash("sha512").update(readFileSync(process.argv[1])).digest("base64"))
+              ' "$tarball")
+              published=$(npm view "@tetherbox/$name@$version" dist.integrity --prefer-online)
+              test "$published" = "$expected"
+            fi
+          done

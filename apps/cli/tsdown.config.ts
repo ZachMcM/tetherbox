@@ -3,6 +3,6 @@ import { defineConfig } from "tsdown";
 export default defineConfig({
   entry: ["src/main.ts"],
   platform: "node",
-  target: "node20",
+  target: "node22",
   format: "esm",
 });

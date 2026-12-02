@@ -30,8 +30,6 @@ export function runAgent(
   input: TurnInput,
   options?: RunAgentOptions,
 ): Promise<void> {
-  // TODO: Install a sudoers rule letting the daemon user run only this command as the agent user,
-  // or switch to `systemd-run --uid` so a run gets its own cgroup with memory and CPU limits.
   const [command, args] = buildAgentCommand({
     user: agent.user,
     command: [process.execPath, agent.entry],
