@@ -1,6 +1,6 @@
 import { track } from "@vercel/analytics";
 
-export type CtaLocation = "header" | "hero" | "install" | "footer-cta" | "footer";
+export type CtaLocation = "header" | "hero" | "vm" | "footer-cta" | "footer";
 
 export function trackInstallCopied(location: CtaLocation) {
   track("install_command_copied", { location });

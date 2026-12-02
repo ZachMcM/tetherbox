@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Card, CardDescription, CardHeader, CardTitle } from "@tetherbox/ui/components/card";
 import { cn } from "@tetherbox/ui/lib/utils";
 
 export function Container({ className, children }: { className?: string; children: ReactNode }) {
@@ -46,33 +47,26 @@ export function SectionHeading({
   );
 }
 
-export function Window({
+export function FeatureCard({
   title,
+  description,
+  figure,
   className,
-  bodyClassName,
-  children,
 }: {
-  title?: ReactNode;
+  title: string;
+  description: string;
+  figure: ReactNode;
   className?: string;
-  bodyClassName?: string;
-  children: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "overflow-hidden rounded-xl border border-border bg-card/70 shadow-[0_24px_80px_-24px_rgb(0_0_0/0.8)] backdrop-blur",
-        className,
-      )}
-    >
-      <div className="flex h-9 items-center gap-2 border-b border-border px-3.5">
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        <span className="size-2.5 rounded-full bg-foreground/15" />
-        {title !== undefined && (
-          <span className="ml-2 truncate font-mono text-[11px] text-muted-foreground">{title}</span>
-        )}
+    <Card className={cn("gap-0 py-0", className)}>
+      <div className="grid h-44 place-items-center border-b border-border px-6 text-foreground">
+        {figure}
       </div>
-      <div className={bodyClassName}>{children}</div>
-    </div>
+      <CardHeader className="py-5">
+        <CardTitle>{title}</CardTitle>
+        <CardDescription className="leading-relaxed">{description}</CardDescription>
+      </CardHeader>
+    </Card>
   );
 }

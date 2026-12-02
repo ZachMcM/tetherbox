@@ -8,7 +8,7 @@
     "dev": "node docker/dev/dev.mjs",
     "dev:daemon": "docker compose -f docker/dev/compose.yaml up --build",
     "dev:web": "pnpm --filter @tetherbox/web dev",
-    "dev:website": "pnpm --filter @tetherbox/website dev",
+    "dev:marketing": "pnpm --filter @tetherbox/marketing dev",
     "dev:token": "docker compose -f docker/dev/compose.yaml exec daemon cat /var/lib/tetherbox/app-token",
     "lint": "oxlint",
     "format": "oxfmt",

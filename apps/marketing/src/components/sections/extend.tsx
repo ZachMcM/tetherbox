@@ -1,0 +1,41 @@
+import { McpFigure, MemoryFigure, ModuleFigure, SkillFigure } from "../figures";
+import { Container, FeatureCard, SectionHeading } from "../section";
+
+export function Extend() {
+  return (
+    <section className="border-b border-border py-24 sm:py-32">
+      <Container>
+        <SectionHeading eyebrow="Grows with you" title="Small core, plain files, room to grow.">
+          The runtime stays small. Integrations and coding harnesses are files you can read and
+          edit, and the agent can write new ones when you ask.
+        </SectionHeading>
+        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <FeatureCard
+            title="Skills and CLIs"
+            description="Wrap any headless CLI in a Markdown skill. Starters cover gh, Claude Code, OpenCode, and more."
+            figure={<SkillFigure />}
+          />
+          <FeatureCard
+            title="TypeScript modules"
+            description="For HTTP APIs, a module calls the service through the secret proxy, so its key stays hidden."
+            figure={<ModuleFigure />}
+          />
+          <FeatureCard
+            title="Remote MCP servers"
+            description="Point a profile at a hosted MCP server. The daemon handles the OAuth sign-in."
+            figure={<McpFigure />}
+          />
+          <FeatureCard
+            title="Memory in Markdown"
+            description="Each profile keeps a short MEMORY.md that loads into every turn, plus a folder for detail."
+            figure={<MemoryFigure />}
+          />
+        </div>
+        <p className="mt-8 text-sm text-muted-foreground">
+          Bring your own model: Anthropic, OpenAI, Codex, Google, OpenRouter, OpenCode, xAI, or
+          GitHub Copilot, with an API key or a subscription login.
+        </p>
+      </Container>
+    </section>
+  );
+}

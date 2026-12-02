@@ -1,9 +1,9 @@
 import type { ComponentProps } from "react";
-import { Buddy } from "../buddy";
 import { GitHubIcon } from "../github-icon";
 import { InstallCommand } from "../install-command";
 import { Container } from "../section";
 import { TrackedLink } from "../tracked-link";
+import { Buddy, Button } from "../ui";
 import { repoUrl } from "@/lib/site";
 
 type Look = Pick<ComponentProps<typeof Buddy>, "shape" | "color" | "gaze">;
@@ -37,17 +37,17 @@ export function Closing() {
         <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
           Free and open source under MIT. Your VM, your models, your files.
         </p>
-        <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-2">
           <InstallCommand location="footer-cta" />
-          <TrackedLink
-            href={repoUrl}
-            target="github"
-            location="footer-cta"
-            className="inline-flex h-11 items-center gap-2 rounded-lg border border-border px-4 text-[14px] text-foreground/90 transition-colors hover:bg-foreground/5"
+          <Button
+            variant="outline"
+            size="lg"
+            nativeButton={false}
+            render={<TrackedLink href={repoUrl} target="github" location="footer-cta" />}
           >
-            <GitHubIcon className="size-4" />
+            <GitHubIcon data-icon="inline-start" />
             View the source
-          </TrackedLink>
+          </Button>
         </div>
       </Container>
     </section>

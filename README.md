@@ -63,6 +63,6 @@ After changing dependencies or source in `core` or `starters`, restart `pnpm dev
 
 ### Marketing site
 
-`apps/website` is the Next.js marketing site. Run `pnpm dev:website` and open http://localhost:3100.
+`apps/marketing` is the Next.js marketing site. Run `pnpm dev:marketing` and open http://localhost:3100.
 
-To deploy it on Vercel, import the repository and set the project's root directory to `apps/website`. Enable Web Analytics and Speed Insights in the project settings. The site reports `install_command_copied` and `outbound_click` custom events.
+To deploy it on Vercel, import the repository and set the project's root directory to `apps/marketing`. Enable Web Analytics and Speed Insights in the project settings. The site reports `install_command_copied` and `outbound_click` custom events.
