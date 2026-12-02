@@ -9,7 +9,7 @@ import {
   Undo2Icon,
 } from "lucide-react";
 import {
-  isAskQuestionsToolName,
+  ASK_QUESTIONS_TOOL_NAME,
   parseRenderUiArgs,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
@@ -124,9 +124,8 @@ function resolveToolView(tool: DisplayToolBlock): ToolView {
     return { kind: "artifact", artifact };
   }
 
-  const questions = isAskQuestionsToolName(tool.toolName)
-    ? parseAskQuestionsArgs(tool.args)
-    : undefined;
+  const questions =
+    tool.toolName === ASK_QUESTIONS_TOOL_NAME ? parseAskQuestionsArgs(tool.args) : undefined;
 
   return questions === undefined ? { kind: "trace" } : { kind: "questions", args: questions };
 }

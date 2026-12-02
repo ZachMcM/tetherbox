@@ -2,14 +2,8 @@ import { z } from "zod";
 import { runIdSchema } from "./ids.ts";
 
 export const ASK_QUESTIONS_TOOL_NAME = "ask_questions";
-const LEGACY_ASK_QUESTIONS_TOOL_NAME = "ask_questionnaire";
 const QUESTIONNAIRE_RESPONSE_PREFIX = "My answers:";
-const LEGACY_QUESTIONNAIRE_RESPONSE_PREFIX = "Questionnaire responses:";
 const QUESTIONNAIRE_SKIPPED_LABEL = "(skipped)";
-
-export function isAskQuestionsToolName(name: string): boolean {
-  return name === ASK_QUESTIONS_TOOL_NAME || name === LEGACY_ASK_QUESTIONS_TOOL_NAME;
-}
 
 const questionFields = {
   id: z.string().trim().min(1).max(64),
@@ -191,11 +185,9 @@ export function parseQuestionnaireResponse(
   args: AskQuestionsArgs,
   text: string,
 ): ParsedQuestionnaireAnswer[] | undefined {
-  const prefix = [QUESTIONNAIRE_RESPONSE_PREFIX, LEGACY_QUESTIONNAIRE_RESPONSE_PREFIX]
-    .map((label) => `${label}\n\n`)
-    .find((candidate) => text.startsWith(candidate));
+  const prefix = `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n`;
 
-  if (prefix === undefined) {
+  if (!text.startsWith(prefix)) {
     return undefined;
   }
 
