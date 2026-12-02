@@ -221,10 +221,16 @@ UNIT
       sudo -u tetherbox-agent -- test -w /run/tetherbox/internal.sock
   }
 
+  unit=/etc/systemd/system/tetherbox.service
+  last_good_unit="$base/last-good.service"
   current=$(readlink "$base/current" || true)
-  if [ "$current" != "$release" ] ||
-    ! cmp -s "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service || ! ready; then
-    install -m 0644 "$temp/tetherbox.service" /etc/systemd/system/tetherbox.service
+  last_good=$(readlink "$base/last-good" || true)
+  if [ "$current" != "$release" ] || ! cmp -s "$temp/tetherbox.service" "$unit" || ! ready; then
+    if [ -n "$last_good" ] && [ "$current" = "$last_good" ] && [ ! -f "$last_good_unit" ] && [ -f "$unit" ]; then
+      install -m 0644 "$unit" "$temp/last-good.service"
+      mv -f "$temp/last-good.service" "$last_good_unit"
+    fi
+    install -m 0644 "$temp/tetherbox.service" "$unit"
     systemctl daemon-reload
     systemctl stop tetherbox
     point_release current "$release"
@@ -240,14 +246,26 @@ UNIT
     if ! ready; then
       journalctl -u tetherbox -n 25 --no-pager >&2 || true
       systemctl stop tetherbox
-      last_good=$(readlink "$base/last-good" || true)
       if [ -n "$last_good" ] && [ "$last_good" != "$release" ]; then
+        rollback=1
+      elif [ -n "$last_good" ] && [ -f "$last_good_unit" ] && ! cmp -s "$last_good_unit" "$unit"; then
+        rollback=1
+      else
+        rollback=0
+      fi
+      if [ "$rollback" = 1 ]; then
+        if [ -f "$last_good_unit" ]; then
+          install -m 0644 "$last_good_unit" "$unit"
+          systemctl daemon-reload || true
+        fi
         point_release current "$last_good"
         systemctl start tetherbox || true
       fi
       fail 'Tetherbox did not start. Check journalctl -u tetherbox and rerun the installer.'
     fi
   fi
+  install -m 0644 "$temp/tetherbox.service" "$temp/last-good.service"
+  mv -f "$temp/last-good.service" "$last_good_unit"
   point_release last-good "$release"
   systemctl enable tetherbox
 }
