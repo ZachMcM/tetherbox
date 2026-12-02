@@ -38,6 +38,10 @@ const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 
 function mapSessionEvent(event: AgentSessionEvent): TurnStreamEvent | undefined {
+  if ("parentToolCallId" in event && event.parentToolCallId !== undefined) {
+    return undefined;
+  }
+
   switch (event.type) {
     case "message_update": {
       const { assistantMessageEvent } = event;
@@ -180,7 +184,7 @@ export async function runTurn(
       agentDir,
       settingsManager,
       extensionFactories: [
-        createCodemodeExtension({ mode: "on" }),
+        createCodemodeExtension({ mode: "only" }),
         createSystemPromptExtension(),
         ...(await createMcpExtensions(input, fetchWithSecret)),
       ],

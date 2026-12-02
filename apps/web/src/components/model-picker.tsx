@@ -20,7 +20,6 @@ import { cn } from "@tetherbox/ui/lib/utils";
 import { appClient, expectOk, queryKeys } from "../lib/api.ts";
 import { modelRefsEqual, nearestEffort, PI_DEFAULT_EFFORT } from "../lib/model-selection.ts";
 import { ProviderIcon } from "./provider-icons.tsx";
-import { LogoTile } from "./logo-tile.tsx";
 
 const PREFERRED_MODEL_IDS: Readonly<Partial<Record<LlmProvider, readonly string[]>>> = {
   anthropic: ["claude-sonnet-4-6", "claude-sonnet-4-5", "claude-opus-4-6"],
@@ -378,9 +377,7 @@ export function ModelPicker({
                         onClick={() => selectModel(option)}
                         className="min-w-0 flex-1 justify-start gap-2 font-normal"
                       >
-                        <LogoTile size="sm">
-                          <ProviderIcon provider={option.provider} />
-                        </LogoTile>
+                        <ProviderIcon provider={option.provider} className="size-4" />
                         <span className="truncate">{option.name}</span>
                         {checked && <CheckIcon className="text-muted-foreground" />}
                         {!searching && index < 9 && (

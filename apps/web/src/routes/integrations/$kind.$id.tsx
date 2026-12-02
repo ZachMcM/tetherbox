@@ -49,7 +49,7 @@ import {
   profilesQueryOptions,
   startersQueryOptions,
 } from "../../lib/queries.ts";
-import { LogoTile } from "../../components/logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 const startersPath = "/integrations/starters";
 

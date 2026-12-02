@@ -310,7 +310,7 @@ const renderUiEnvelopeSchema = z.object({
   spec: z.unknown(),
 });
 
-type RenderUiArgs = Omit<z.infer<typeof renderUiEnvelopeSchema>, "spec"> & { spec: Spec };
+export type RenderUiArgs = Omit<z.infer<typeof renderUiEnvelopeSchema>, "spec"> & { spec: Spec };
 
 export function parseRenderUiArgs(
   input: unknown,

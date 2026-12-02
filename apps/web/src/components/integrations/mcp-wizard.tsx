@@ -23,7 +23,7 @@ import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 import { McpAuthKindSelect } from "../auth-setup/mcp-auth-kind-select.tsx";
 import { McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
-import { LogoTile } from "../logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 export function CustomMcpWizard({
   installed,

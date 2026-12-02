@@ -19,17 +19,17 @@ const VERBOSITY_OPTIONS = [
   {
     value: "compact",
     label: "Compact",
-    description: "Hide thinking blocks and keep tool traces collapsed.",
+    description: "Hide thinking and fold each run of tool calls into one collapsed row.",
   },
   {
     value: "standard",
     label: "Standard",
-    description: "Show thinking and tool traces collapsed by default.",
+    description: "Show thinking and each tool call as its own collapsed row.",
   },
   {
     value: "verbose",
     label: "Verbose",
-    description: "Expand thinking and tool output automatically.",
+    description: "Expand thinking and every tool call.",
   },
 ] as const satisfies readonly {
   value: TranscriptVerbosity;

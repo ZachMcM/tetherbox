@@ -20,7 +20,7 @@ import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";
 import { SectionHeader } from "../../components/settings/shared.tsx";
 import { INTEGRATION_GROUPS, starterGroup } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions, startersQueryOptions } from "../../lib/queries.ts";
-import { LogoTile } from "../../components/logo-tile.tsx";
+import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
 const STARTER_GROUPS = [{ group: "mcp", label: "MCP servers" }, ...INTEGRATION_GROUPS] as const;
 const groupHeading = "font-heading text-sm font-semibold text-muted-foreground mb-2";

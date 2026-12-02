@@ -17,7 +17,10 @@ import type {
 } from "./live/turn-state.ts";
 
 export type DisplayToolBlock = LiveToolCall & { kind: "tool" };
-export type AssistantBlock = LiveAssistantBlock;
+type DisplayThinkingBlock = Extract<LiveAssistantBlock, { kind: "thinking" }> & { id: string };
+export type AssistantBlock =
+  | Exclude<LiveAssistantBlock, { kind: "thinking" }>
+  | DisplayThinkingBlock;
 
 export interface ChatCardState {
   nextUserMessage: string | undefined;
@@ -29,7 +32,7 @@ export type DisplayUserAttachment =
   | { kind: "image"; id: AttachmentId; name: string; src: string }
   | { kind: "file"; id: AttachmentId; name: string; sizeLabel: string; href: string };
 
-export type DisplayItem =
+type TranscriptItem<Block> =
   | {
       kind: "user";
       id: string;
@@ -40,9 +43,11 @@ export type DisplayItem =
   | {
       kind: "assistant";
       id: string;
-      blocks: AssistantBlock[];
+      blocks: Block[];
       streaming?: boolean;
     };
+
+export type DisplayItem = TranscriptItem<AssistantBlock>;
 
 const PI_IMAGE_HINTS = /\n\n(?:\[Image[^\n]*\](?:\n|$))+$/;
 
@@ -52,7 +57,7 @@ interface PersistedToolOutcome {
   durationMs?: number;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
@@ -84,7 +89,7 @@ function extractAssistantBlocks(
   content: unknown,
   toolResults: ReadonlyMap<string, PersistedToolOutcome>,
   liveTools: ReadonlyMap<string, LiveToolCall>,
-): AssistantBlock[] {
+): LiveAssistantBlock[] {
   if (typeof content === "string") {
     return content.trim() === "" ? [] : [{ kind: "text", text: content }];
   }
@@ -93,7 +98,7 @@ function extractAssistantBlocks(
     return [];
   }
 
-  const blocks: AssistantBlock[] = [];
+  const blocks: LiveAssistantBlock[] = [];
 
   for (const part of content) {
     if (!isRecord(part) || typeof part.type !== "string") {
@@ -241,7 +246,7 @@ export function buildDisplayItems(
 
     if (message.role === "toolResult" && typeof message.toolCallId === "string") {
       toolResults.set(message.toolCallId, {
-        result: message.content,
+        result: { content: message.content, details: message.details },
         isError: message.isError === true,
         ...(typeof message.durationMs === "number" ? { durationMs: message.durationMs } : {}),
       });
@@ -260,7 +265,7 @@ export function buildDisplayItems(
     }
   }
 
-  const items: DisplayItem[] = [];
+  const items: TranscriptItem<LiveAssistantBlock>[] = [];
   let persistedUserInLiveTurn = false;
   let persistedStepCount = 0;
 
@@ -336,7 +341,77 @@ export function buildDisplayItems(
     }
   }
 
-  return items;
+  return withThinkingIds(items);
+}
+
+/**
+ * Numbers thinking blocks by assistant step and position in the step, so a block keeps its id
+ * when the live turn is replaced by its persisted entries. Live steps can merge thinking blocks
+ * that the persisted message keeps apart, so numbering restarts in each step to contain the drift.
+ */
+function withThinkingIds(items: readonly TranscriptItem<LiveAssistantBlock>[]): DisplayItem[] {
+  let stepCount = 0;
+
+  return items.map((item) => {
+    if (item.kind === "user") {
+      return item;
+    }
+
+    const step = item.blocks.length > 0 ? stepCount++ : stepCount;
+    let thinkingCount = 0;
+
+    return {
+      ...item,
+      blocks: item.blocks.map((block) =>
+        block.kind === "thinking" ? { ...block, id: `thinking-${step}-${thinkingCount++}` } : block,
+      ),
+    };
+  });
+}
+
+export type ToolRunSlot =
+  | { kind: "lead"; tools: [DisplayToolBlock, ...DisplayToolBlock[]] }
+  | { kind: "folded" };
+
+/** Groups consecutive foldable tool calls across a turn's steps. Thinking does not break a run. */
+export function foldToolRuns(
+  items: readonly DisplayItem[],
+  isFoldable: (tool: DisplayToolBlock) => boolean,
+): Map<string, ToolRunSlot> {
+  const slots = new Map<string, ToolRunSlot>();
+  let run: DisplayToolBlock[] = [];
+  const closeRun = () => {
+    const [lead, ...rest] = run;
+
+    if (lead !== undefined && rest.length > 0) {
+      slots.set(lead.toolCallId, { kind: "lead", tools: [lead, ...rest] });
+
+      for (const tool of rest) {
+        slots.set(tool.toolCallId, { kind: "folded" });
+      }
+    }
+
+    run = [];
+  };
+
+  for (const item of items) {
+    if (item.kind === "user") {
+      closeRun();
+      continue;
+    }
+
+    for (const block of item.blocks) {
+      if (block.kind === "tool" && isFoldable(block)) {
+        run.push(block);
+      } else if (block.kind !== "thinking") {
+        closeRun();
+      }
+    }
+  }
+
+  closeRun();
+
+  return slots;
 }
 
 function extractContentList(value: unknown): readonly unknown[] | undefined {
