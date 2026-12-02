@@ -54,7 +54,7 @@ export function ProfileSelect({
         <SelectValue>
           {selected !== undefined && (
             <>
-              <Buddy {...selected.buddy} size={22} />
+              <Buddy {...selected.buddy} size={28} />
               <span className="truncate max-sm:sr-only">{selected.name}</span>
             </>
           )}
@@ -65,7 +65,7 @@ export function ProfileSelect({
           {profiles.map((profile) => (
             <SelectItem key={profile.id} value={profile.id}>
               <span className="flex items-center gap-2">
-                <Buddy {...profile.buddy} size={24} />
+                <Buddy {...profile.buddy} size={28} />
                 <span>{profile.name}</span>
               </span>
             </SelectItem>
@@ -75,7 +75,7 @@ export function ProfileSelect({
         <SelectGroup>
           <SelectItem value={NEW_PROFILE} className="text-muted-foreground">
             <span className="flex items-center gap-2">
-              <span className="grid size-6 place-items-center">
+              <span className="grid size-7 place-items-center">
                 <PlusIcon />
               </span>
               <span>New profile</span>

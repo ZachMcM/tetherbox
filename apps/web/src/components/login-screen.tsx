@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
+import { buddyColorSchema, buddyShapeSchema, type Buddy as BuddyLook } from "@tetherbox/core/app";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   Field,
@@ -12,12 +14,23 @@ import {
 import { Input } from "@tetherbox/ui/components/input";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { loginWithToken, queryKeys } from "../lib/api.ts";
-import { AsciiCube } from "./ascii-cube.tsx";
+
+function pick<T>(options: readonly T[], fallback: T): T {
+  return options[Math.floor(Math.random() * options.length)] ?? fallback;
+}
+
+function randomLook(): Pick<BuddyLook, "shape" | "color"> {
+  return {
+    shape: pick(buddyShapeSchema.options, "circle"),
+    color: pick(buddyColorSchema.options, "iris"),
+  };
+}
 
 export function LoginScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
   const [token, setToken] = useState("");
+  const [look] = useState(randomLook);
 
   const mutation = useMutation({
     mutationFn: loginWithToken,
@@ -87,7 +100,9 @@ export function LoginScreen() {
         </div>
       </div>
       <div className="relative hidden overflow-hidden bg-secondary text-secondary-foreground lg:flex">
-        <AsciiCube className="absolute inset-0 size-full text-secondary-foreground/22" />
+        <div className="absolute top-1/2 left-[60%] -translate-x-1/2 -translate-y-1/2">
+          <Buddy {...look} gaze="left" size={440} className="opacity-60" />
+        </div>
         <div className="relative flex max-w-lg flex-col justify-center gap-4 px-16">
           <h2 className="font-heading text-4xl font-semibold tracking-tight text-balance">
             Your assistant, on your own VM.
