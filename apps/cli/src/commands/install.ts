@@ -150,6 +150,8 @@ export function registerInstall(program: Command, scriptPath: URL): void {
         p.log.info(`Install VM packages: ${packages.join(", ")}.`);
       }
 
+      p.log.info("Fetch the VM runtime from npm and provision Node.js 24 as needed.");
+
       if (tailscale === "missing") {
         p.log.info("Install Tailscale on the VM.");
       }

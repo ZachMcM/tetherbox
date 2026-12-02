@@ -1,18 +1,19 @@
 #!/bin/sh
 set -eu
 
-archive=$1
-dir=$(cd "$(dirname "$archive")" && pwd)
-archive=$(basename "$archive")
-case "$archive" in
-  tetherbox-linux-x64.tar.gz) platform=linux/amd64 ;;
-  tetherbox-linux-arm64.tar.gz) platform=linux/arm64 ;;
-  *) printf 'Unknown archive %s\n' "$archive" >&2; exit 1 ;;
+package=$1
+arch=$2
+dir=$(cd "$(dirname "$package")" && pwd)
+package=$(basename "$package")
+case "$arch" in
+  x64) platform=linux/amd64 ;;
+  arm64) platform=linux/arm64 ;;
+  *) printf 'Unknown architecture %s\n' "$arch" >&2; exit 1 ;;
 esac
-(cd "$dir" && sha256sum --check "$archive.sha256")
+node_version=$(cat .node-version)
 
-docker run --rm -i --platform "$platform" --mount "type=bind,src=$dir,dst=/release,readonly" debian:12-slim \
-  sh -s -- "$archive" <<'SMOKE'
+docker run --rm -i --platform "$platform" --mount "type=bind,src=$dir,dst=/release,readonly" "node:$node_version-bookworm-slim" \
+  sh -s -- "$package" "$arch" <<'SMOKE'
 set -eu
 
 export DEBIAN_FRONTEND=noninteractive
@@ -26,7 +27,10 @@ install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
 install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/profiles /srv/tetherbox/integrations /srv/tetherbox/sessions
 install -d -o tetherbox -g tetherbox -m 0750 /run/tetherbox
 install -d /opt/tetherbox/current
-tar -xzf "/release/$1" -C /opt/tetherbox/current
+package=$(npm pack --ignore-scripts --pack-destination /tmp "/release/$1")
+tar -xOf "/tmp/$package" "package/tetherbox-linux-$2.tar.gz" > /tmp/vm.tar.gz
+tar -xzf /tmp/vm.tar.gz -C /opt/tetherbox/current
+ln -s /usr/local /opt/tetherbox/current/node
 echo 'tetherbox ALL=(tetherbox-agent) NOPASSWD: ALL' > /etc/sudoers.d/tetherbox
 chmod 0440 /etc/sudoers.d/tetherbox
 

@@ -98,6 +98,49 @@ trap 'rm -rf "$temp"' EXIT
 trap 'exit 1' HUP INT TERM
 release="$base/releases/$version"
 
+install_node() {
+  node_version='@TETHERBOX_NODE_VERSION@'
+  case "$node_version" in
+    24.*) ;;
+    *) fail 'The installer needs the pinned Node version from a packaged CLI release.' ;;
+  esac
+
+  node_dir="$base/node/$node_version"
+  if [ ! -d "$node_dir" ]; then
+    printf 'Installing Node.js %s for Linux %s.\n' "$node_version" "$arch"
+    node_archive="node-v$node_version-linux-$arch.tar.gz"
+    node_url="https://nodejs.org/dist/v$node_version"
+    curl -fsSL --retry 3 "$node_url/$node_archive" -o "$temp/$node_archive"
+    curl -fsSL --retry 3 "$node_url/SHASUMS256.txt" -o "$temp/SHASUMS256.txt"
+    awk -v archive="$node_archive" '$2 == archive' "$temp/SHASUMS256.txt" > "$temp/node.sha256"
+    (cd "$temp" && sha256sum --check --strict node.sha256)
+    mkdir "$temp/node"
+    tar -xzf "$temp/$node_archive" --no-same-owner --strip-components=1 -C "$temp/node"
+    test "$("$temp/node/bin/node" --version)" = "v$node_version"
+    install -d -m 0755 "$base/node"
+    mv -T "$temp/node" "$node_dir"
+  fi
+}
+
+download_runtime() {
+  install_node
+  printf 'Fetching @tetherbox/runtime@%s for Linux %s.\n' "$version" "$arch"
+  (
+    cd "$temp"
+    PATH="$node_dir/bin:$PATH" "$node_dir/bin/npm" pack \
+      --registry=https://registry.npmjs.org --ignore-scripts \
+      --userconfig="$temp/npm-user.conf" --globalconfig="$temp/npm-global.conf" --cache "$temp/npm-cache" \
+      "@tetherbox/runtime@$version"
+  )
+  archive="tetherbox-linux-$arch.tar.gz"
+  tar -xOf "$temp/tetherbox-runtime-$version.tgz" "package/$archive" > "$temp/$archive"
+  mkdir "$temp/runtime"
+  tar -xzf "$temp/$archive" --no-same-owner -C "$temp/runtime"
+  ln -s "$node_dir" "$temp/runtime/node"
+  "$temp/runtime/node/bin/node" -e 'require("node:sqlite")'
+  mv -T "$temp/runtime" "$release"
+}
+
 install_runtime() {
   packages=$(packages_to_install)
   if [ -n "$packages" ]; then
@@ -106,17 +149,8 @@ install_runtime() {
   fi
   check_dependencies
 
-  archive="tetherbox-linux-$arch.tar.gz"
-  downloads="https://github.com/ZachMcM/tetherbox/releases/download/v$version"
   if [ ! -d "$release" ]; then
-    printf 'Downloading Tetherbox %s for Linux %s.\n' "$version" "$arch"
-    curl -fsSL --retry 3 "$downloads/$archive" -o "$temp/$archive"
-    curl -fsSL --retry 3 "$downloads/$archive.sha256" -o "$temp/$archive.sha256"
-    (cd "$temp" && sha256sum --check --strict "$archive.sha256")
-    mkdir "$temp/runtime"
-    tar -xzf "$temp/$archive" --no-same-owner -C "$temp/runtime"
-    "$temp/runtime/node/bin/node" -e 'require("node:sqlite")'
-    mv -T "$temp/runtime" "$release"
+    download_runtime
   fi
 
   if ! getent group tetherbox >/dev/null; then
