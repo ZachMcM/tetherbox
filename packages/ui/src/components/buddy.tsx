@@ -25,7 +25,7 @@ type Mat = readonly [number, number, number, number, number, number, number, num
 const glyph = "#"
 const span = 2.4
 const minSize = 24
-const minOpacity = 0.15
+const defaultMinOpacity = 0.15
 const frameMs = 83
 const blinkPeriod = 4.6
 const blinkLength = 0.18
@@ -148,11 +148,16 @@ interface Frame {
   blink: boolean
 }
 
+interface Ink {
+  cellWidth: number
+  minOpacity: number
+}
+
 function paint(
   context: CanvasRenderingContext2D,
   look: BuddyLook,
   size: number,
-  cellWidth: number,
+  { cellWidth, minOpacity }: Ink,
   frame: Frame
 ) {
   const distance = distances[look.shape]
@@ -288,7 +293,7 @@ function Buddy({
     const look: BuddyLook = { shape, color, gaze }
     const offset = timeOffset(look)
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
-    let cellWidth = 1
+    const ink: Ink = { cellWidth: 1, minOpacity: defaultMinOpacity }
     let disposed = false
     let unsubscribe = () => {}
 
@@ -296,13 +301,13 @@ function Buddy({
       if (!context) return
 
       if (!animated || motion.matches) {
-        paint(context, look, size, cellWidth, { seconds: stillSeconds, blink: false })
+        paint(context, look, size, ink, { seconds: stillSeconds, blink: false })
         return
       }
 
       const seconds = now / 1000 + offset
       const blink = seconds % blinkPeriod > blinkPeriod - blinkLength
-      paint(context, look, size, cellWidth, { seconds, blink })
+      paint(context, look, size, ink, { seconds, blink })
     }
 
     function setup() {
@@ -315,8 +320,11 @@ function Buddy({
       context.font = `700 ${size / rowsForSize(size)}px ui-monospace, monospace`
       context.textAlign = "center"
       context.textBaseline = "middle"
-      context.fillStyle = getComputedStyle(canvas).color
-      cellWidth = context.measureText("M").width
+      const style = getComputedStyle(canvas)
+      const minOpacity = Number.parseFloat(style.getPropertyValue("--buddy-min-opacity"))
+      context.fillStyle = style.color
+      ink.cellWidth = context.measureText("M").width
+      ink.minOpacity = Number.isFinite(minOpacity) ? minOpacity : defaultMinOpacity
       draw(performance.now())
     }
 

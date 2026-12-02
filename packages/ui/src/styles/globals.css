@@ -137,11 +137,13 @@
 
 @layer components {
   [data-slot="buddy"] {
-    color: color-mix(in oklch, var(--buddy-color), black 30%);
+    --buddy-min-opacity: 0.55;
+    color: color-mix(in oklch, var(--buddy-color), black 35%);
     transform-origin: 50% 90%;
   }
 
   .dark [data-slot="buddy"] {
+    --buddy-min-opacity: 0.15;
     color: var(--buddy-color);
   }
 
