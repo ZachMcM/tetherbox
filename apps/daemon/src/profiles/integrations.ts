@@ -33,7 +33,10 @@ export interface LoadedIntegrations {
   issues: ProfileIssue[];
 }
 
-function refs({ integrations, mcpServers }: LoadedIntegrations): IntegrationRef[] {
+export function integrationRefs({
+  integrations,
+  mcpServers,
+}: LoadedIntegrations): IntegrationRef[] {
   return [
     ...integrations.map(({ kind, id }) => ({ kind, id })),
     ...Array.from(mcpServers.keys(), (name) => ({ kind: "mcp" as const, name })),
@@ -106,7 +109,7 @@ export class IntegrationRegistry {
 
   async #reload(finishing?: ProfileId): Promise<LoadedIntegrations> {
     const loaded = await this.read();
-    const installed = refs(loaded).map(integrationKey);
+    const installed = integrationRefs(loaded).map(integrationKey);
     const installedKeys = new Set(installed);
     const known = new Set<IntegrationKey>();
     const canPrune = this.#activeTurns.size === (finishing === undefined ? 0 : 1);
@@ -218,7 +221,7 @@ export class IntegrationRegistry {
   enabledRefs(profile: ProfileId): IntegrationRef[] {
     const enabled = this.#table.enabledKeys(profile);
 
-    return refs(this.#loaded).filter((ref) => enabled.has(integrationKey(ref)));
+    return integrationRefs(this.#loaded).filter((ref) => enabled.has(integrationKey(ref)));
   }
 
   async installStarter(
@@ -246,7 +249,7 @@ export class IntegrationRegistry {
     return this.change(
       `${enabled ? "Enable" : "Disable"} ${key} in ${profile}`,
       async (loaded) => {
-        if (!refs(loaded).some((entry) => integrationKey(entry) === key)) {
+        if (!integrationRefs(loaded).some((entry) => integrationKey(entry) === key)) {
           throw new RpcError(404, `No integration ${key}`);
         }
 

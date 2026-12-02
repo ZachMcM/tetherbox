@@ -1,6 +1,26 @@
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
 
+const DEFAULT_TELEMETRY_ENDPOINT = "https://us.i.posthog.com/capture/";
+
+function emptyToUndefined(value: unknown): unknown {
+  return typeof value === "string" && value.trim() === "" ? undefined : value;
+}
+
+function isDoNotTrackEnabled(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  return normalized !== "" && normalized !== "0" && normalized !== "false";
+}
+
+export type TelemetryConfig =
+  | { kind: "enabled"; endpoint: string; apiKey: string }
+  | { kind: "disabled"; reason: "env" | "unconfigured" };
+
 const envSchema = z.object({
   TETHERBOX_DATA_DIR: z.string().default("/var/lib/tetherbox"),
   TETHERBOX_PROFILES_DIR: z.string().default("/srv/tetherbox/profiles"),
@@ -16,6 +36,13 @@ const envSchema = z.object({
   TETHERBOX_AGENT_USER: z.string().min(1).optional(),
   TETHERBOX_AGENT_ENTRY: z.string().default("/opt/tetherbox/apps/agent/dist/main.mjs"),
   TETHERBOX_TURN_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(900),
+  TETHERBOX_TELEMETRY: z.preprocess(emptyToUndefined, z.stringbool().default(true)),
+  TETHERBOX_TELEMETRY_ENDPOINT: z.preprocess(
+    emptyToUndefined,
+    z.url({ protocol: /^https?$/ }).default(DEFAULT_TELEMETRY_ENDPOINT),
+  ),
+  TETHERBOX_TELEMETRY_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  DO_NOT_TRACK: z.string().optional(),
 });
 
 export interface DaemonConfig {
@@ -31,6 +58,23 @@ export interface DaemonConfig {
   llmOAuthLoopback: boolean;
   webDir: string | undefined;
   agent: { user: string | undefined; entry: string; browserBin: string; timeoutMs: number };
+  telemetry: TelemetryConfig;
+}
+
+function resolveTelemetryConfig(parsed: z.infer<typeof envSchema>): TelemetryConfig {
+  if (!parsed.TETHERBOX_TELEMETRY || isDoNotTrackEnabled(parsed.DO_NOT_TRACK)) {
+    return { kind: "disabled", reason: "env" };
+  }
+
+  if (parsed.TETHERBOX_TELEMETRY_API_KEY === undefined) {
+    return { kind: "disabled", reason: "unconfigured" };
+  }
+
+  return {
+    kind: "enabled",
+    endpoint: parsed.TETHERBOX_TELEMETRY_ENDPOINT,
+    apiKey: parsed.TETHERBOX_TELEMETRY_API_KEY,
+  };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
@@ -54,5 +98,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
       browserBin: resolve(dirname(parsed.TETHERBOX_AGENT_ENTRY), "..", "bin", "agent-browser"),
       timeoutMs: parsed.TETHERBOX_TURN_TIMEOUT_SECONDS * 1000,
     },
+    telemetry: resolveTelemetryConfig(parsed),
   };
 }

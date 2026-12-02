@@ -5,6 +5,7 @@ import { LogOutIcon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { NativeSelect, NativeSelectOption } from "@tetherbox/ui/components/native-select";
+import { Switch } from "@tetherbox/ui/components/switch";
 import { appClient, logout, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
   usePreferences,
@@ -76,6 +77,53 @@ function TimezoneSelect() {
   );
 }
 
+function telemetryDescription(disabledReason: "env" | "unconfigured" | null | undefined): string {
+  switch (disabledReason) {
+    case "env":
+      return "Disabled by environment variable (TETHERBOX_TELEMETRY or DO_NOT_TRACK).";
+    case "unconfigured":
+      return "Telemetry is not configured on this daemon.";
+    default:
+      return "Send anonymous daily heartbeats and turn summaries (model, trigger, status, and built-in starter IDs). Never includes prompts, transcripts, profile names, or custom integration names.";
+  }
+}
+
+function PrivacySettingRow() {
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery(appSettingsQueryOptions);
+  const updateTelemetry = useMutation({
+    mutationFn: async (telemetryEnabled: boolean) =>
+      unwrapJson(await appClient.settings.$patch({ json: { telemetryEnabled } })),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.settings, data),
+  });
+  const disabledReason = settingsQuery.data?.telemetryDisabledReason;
+  const checked = disabledReason === null && (settingsQuery.data?.telemetryEnabled ?? false);
+
+  return (
+    <SettingRow
+      title="Anonymous usage data"
+      description={telemetryDescription(disabledReason)}
+      control={
+        <div className="flex flex-col items-end gap-1">
+          <Switch
+            aria-label="Anonymous usage data"
+            checked={checked}
+            disabled={
+              settingsQuery.data === undefined ||
+              disabledReason !== null ||
+              updateTelemetry.isPending
+            }
+            onCheckedChange={(telemetryEnabled) => updateTelemetry.mutate(telemetryEnabled)}
+          />
+          {updateTelemetry.error !== null && (
+            <FieldError>{updateTelemetry.error.message}</FieldError>
+          )}
+        </div>
+      }
+    />
+  );
+}
+
 export function GeneralSection() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -110,7 +158,7 @@ export function GeneralSection() {
     <div className="space-y-6">
       <SectionHeader
         title="General"
-        description="Configure your timezone, conversations, guided setup, and browser session."
+        description="Configure your timezone, conversations, guided setup, privacy, and browser session."
       />
 
       <SettingGroup title="Time">
@@ -168,6 +216,10 @@ export function GeneralSection() {
       {rerunOnboardingMutation.error !== null && (
         <FieldError>{rerunOnboardingMutation.error.message}</FieldError>
       )}
+
+      <SettingGroup title="Privacy">
+        <PrivacySettingRow />
+      </SettingGroup>
 
       <SettingGroup title="Session">
         <SettingRow

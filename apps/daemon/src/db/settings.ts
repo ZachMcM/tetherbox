@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
   initialOnboardingState,
@@ -15,6 +16,20 @@ const appSettingRowSchema = z.object({
   value_json: z.string(),
 });
 
+const valueJsonRowSchema = z.object({
+  value_json: z.string(),
+});
+
+const TELEMETRY_INSTALL_ID_KEY = "telemetry_install_id";
+const TELEMETRY_PROFILE_SALT_KEY = "telemetry_profile_salt";
+
+export type StoredAppSettings = Omit<AppSettings, "telemetryDisabledReason">;
+
+export interface TelemetryIds {
+  installId: string;
+  profileSalt: string;
+}
+
 export class AppSettingsTable {
   readonly #db: DatabaseSync;
 
@@ -22,7 +37,7 @@ export class AppSettingsTable {
     this.#db = db;
   }
 
-  get(): AppSettings {
+  get(): StoredAppSettings {
     const rows = this.#db
       .prepare("SELECT key, value_json FROM app_settings")
       .all()
@@ -41,22 +56,34 @@ export class AppSettingsTable {
       raw: map.get("onboarding"),
       fallback: initialOnboardingState,
     });
-
     const timezone = parseJsonColumn({
       column: "app_settings.timezone",
       schema: timezoneSchema.nullable(),
       raw: map.get("timezone"),
       fallback: null,
     });
+    const telemetryEnabled = parseJsonColumn({
+      column: "app_settings.telemetry_enabled",
+      schema: z.boolean(),
+      raw: map.get("telemetry_enabled"),
+      fallback: true,
+    });
 
-    return { defaultModel, onboarding, timezone };
+    return { defaultModel, onboarding, timezone, telemetryEnabled };
   }
 
   userTimezone(): string {
     return this.get().timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
-  update(input: UpdateAppSettingsInput): AppSettings {
+  getOrCreateTelemetryIds(): TelemetryIds {
+    return {
+      installId: this.#getOrCreateUuid(TELEMETRY_INSTALL_ID_KEY),
+      profileSalt: this.#getOrCreateUuid(TELEMETRY_PROFILE_SALT_KEY),
+    };
+  }
+
+  update(input: UpdateAppSettingsInput): StoredAppSettings {
     const now = new Date().toISOString();
     const upsert = this.#db.prepare(
       `INSERT INTO app_settings (key, value_json, updated_at)
@@ -78,6 +105,42 @@ export class AppSettingsTable {
       upsert.run("timezone", JSON.stringify(input.timezone), now);
     }
 
+    if (input.telemetryEnabled !== undefined) {
+      upsert.run("telemetry_enabled", JSON.stringify(input.telemetryEnabled), now);
+    }
+
     return this.get();
+  }
+
+  #getOrCreateUuid(key: string): string {
+    const row = this.#db.prepare("SELECT value_json FROM app_settings WHERE key = ?").get(key);
+
+    if (row !== undefined) {
+      const parsed = parseJsonColumn({
+        column: `app_settings.${key}`,
+        schema: z.uuid(),
+        raw: valueJsonRowSchema.parse(row).value_json,
+        fallback: null,
+      });
+
+      if (parsed !== null) {
+        return parsed;
+      }
+    }
+
+    const id = randomUUID();
+    const now = new Date().toISOString();
+
+    this.#db
+      .prepare(
+        `INSERT INTO app_settings (key, value_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT (key) DO UPDATE SET
+           value_json = excluded.value_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(key, JSON.stringify(id), now);
+
+    return id;
   }
 }

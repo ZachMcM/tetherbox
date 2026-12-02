@@ -103,10 +103,15 @@ export type OnboardingState = z.infer<typeof onboardingStateSchema>;
 
 export const initialOnboardingState: OnboardingState = { step: "providers", profileId: null };
 
+export const telemetryDisabledReasonSchema = z.enum(["env", "unconfigured"]);
+export type TelemetryDisabledReason = z.infer<typeof telemetryDisabledReasonSchema>;
+
 export const appSettingsSchema = z.object({
   defaultModel: modelSelectionSchema.nullable(),
   onboarding: onboardingStateSchema,
   timezone: timezoneSchema.nullable(),
+  telemetryEnabled: z.boolean(),
+  telemetryDisabledReason: telemetryDisabledReasonSchema.nullable(),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
 
@@ -114,6 +119,7 @@ export const updateAppSettingsInputSchema = z.object({
   defaultModel: modelSelectionSchema.nullable().optional(),
   onboarding: onboardingStateSchema.optional(),
   timezone: timezoneSchema.optional(),
+  telemetryEnabled: z.boolean().optional(),
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;
 

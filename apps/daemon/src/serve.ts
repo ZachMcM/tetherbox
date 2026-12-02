@@ -25,6 +25,7 @@ import { Scheduler } from "./jobs/scheduler.ts";
 import { CliCatalog } from "./clis/cli-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
 import { TurnRunner } from "./sessions/turns.ts";
+import { Telemetry } from "./telemetry.ts";
 
 export interface DaemonStores {
   secrets: SecretStore;
@@ -97,6 +98,14 @@ export async function serveDaemon(
       );
     }
   });
+  const telemetry = new Telemetry({
+    config: config.telemetry,
+    settings: db.settings,
+    registry,
+    integrations,
+    pollJobs: db.pollJobs,
+    reminders: db.reminders,
+  });
   const turns = new TurnRunner({
     config,
     integrations,
@@ -107,6 +116,7 @@ export async function serveDaemon(
     profiles: db.profiles,
     settings: db.settings,
     events,
+    telemetry,
     async onProfileReloaded(profile) {
       return scheduler.sync(profile);
     },
@@ -134,6 +144,7 @@ export async function serveDaemon(
   await reloadAll();
   poller.loadAll();
   reminders.loadAll();
+  telemetry.start();
 
   const shutdownController = new AbortController();
   const internal = await startInternalServer({
@@ -187,6 +198,7 @@ export async function serveDaemon(
   let shutdownPromise: Promise<void> | undefined;
   const shutdown = () => {
     shutdownPromise ??= (async () => {
+      telemetry.stop();
       scheduler.stopAll();
       poller.stopAll();
       reminders.stopAll();

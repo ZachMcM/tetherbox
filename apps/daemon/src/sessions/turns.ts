@@ -6,6 +6,7 @@ import {
   RpcError,
   runIdSchema,
   sessionIdSchema,
+  type IntegrationRef,
   type ModelSelection,
   type ProfileId,
   type ProfileIssue,
@@ -18,7 +19,7 @@ import {
   type TurnStreamEvent,
   type TurnTrigger,
 } from "@tetherbox/core";
-import { runAgent } from "./agent-spawner.ts";
+import { runAgent, TurnTimeoutError } from "./agent-spawner.ts";
 import type { BrowserSessions } from "../browser/sessions.ts";
 import type { DaemonConfig } from "../config.ts";
 import type { SessionTable } from "../db/sessions.ts";
@@ -28,6 +29,7 @@ import type { DaemonEvent, DaemonEventBus } from "../events.ts";
 import type { LlmOAuth } from "../credentials/llm-oauth.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../profiles/integrations.ts";
 import type { LoadedProfile, ProfileRegistry } from "../profiles/registry.ts";
+import type { Telemetry, TurnTelemetryStatus } from "../telemetry.ts";
 import { readSessionTranscript, sessionTranscriptPath } from "./transcript.ts";
 
 const MAX_SESSION_TITLE_CHARS = 80;
@@ -98,6 +100,7 @@ export interface TurnRunnerDeps {
   settings: AppSettingsTable;
   events: DaemonEventBus;
   integrations: IntegrationRegistry;
+  telemetry: Telemetry;
   onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
   onProfileReloaded(profile: LoadedProfile): Promise<ProfileIssue[]>;
 }
@@ -402,7 +405,9 @@ export class TurnRunner {
     this.#activeBySession.set(sessionId, run);
 
     let started = false;
+    let timedOut = false;
     let integrationTurnStarted = false;
+    let enabledIntegrations: IntegrationRef[] = [];
     let producedText = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
@@ -450,7 +455,7 @@ export class TurnRunner {
         return;
       }
 
-      const enabledIntegrations = await this.#deps.integrations.beginTurn(runId, profileId);
+      enabledIntegrations = await this.#deps.integrations.beginTurn(runId, profileId);
 
       integrationTurnStarted = true;
       if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
@@ -513,6 +518,7 @@ export class TurnRunner {
     } catch (error) {
       if (!controller.signal.aborted) {
         console.error(`run ${runId} for profile ${profileId} session ${sessionId} failed`, error);
+        timedOut = error instanceof TurnTimeoutError;
         finishStatus = "error";
         finishError = "This run failed before it finished. Check the daemon logs.";
       }
@@ -568,6 +574,24 @@ export class TurnRunner {
 
       if (producedText && trigger.kind !== "user" && !controller.signal.aborted) {
         this.#markUnreadAlert(sessionId);
+      }
+
+      if (started) {
+        const turnStatus: TurnTelemetryStatus = controller.signal.aborted
+          ? "aborted"
+          : timedOut
+            ? "timed_out"
+            : finishStatus === "error"
+              ? "failed"
+              : "completed";
+
+        this.#deps.telemetry.captureTurnCompleted({
+          profileId,
+          model,
+          triggerKind: trigger.kind,
+          status: turnStatus,
+          enabledIntegrations,
+        });
       }
 
       if (started && !this.#deletedSessions.has(sessionId)) {

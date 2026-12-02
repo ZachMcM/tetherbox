@@ -8,6 +8,13 @@ import {
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../config.ts";
 
+export class TurnTimeoutError extends Error {
+  constructor(runId: TurnInput["runId"]) {
+    super(`agent run ${runId} timed out`);
+    this.name = "TurnTimeoutError";
+  }
+}
+
 export interface RunAgentOptions {
   onEvent?(event: TurnStreamEvent): void;
   signal?: AbortSignal;
@@ -41,14 +48,18 @@ export function runAgent(
       ...(agent.user === undefined && { HOME: process.env.HOME }),
     },
     stdio: ["pipe", "pipe", "inherit"],
-    timeout: agent.timeoutMs,
-    killSignal: "SIGTERM",
   });
 
   child.stdout.setEncoding("utf8");
 
   let remainder = "";
   let streamError: Error | undefined;
+  let timedOut = false;
+
+  const timeoutTimer = setTimeout(() => {
+    timedOut = true;
+    child.kill("SIGTERM");
+  }, agent.timeoutMs);
 
   const handleLine = (line: string): void => {
     const trimmed = line.trim();
@@ -93,6 +104,7 @@ export function runAgent(
   }
 
   const cleanup = (): void => {
+    clearTimeout(timeoutTimer);
     options?.signal?.removeEventListener("abort", onAbort);
   };
 
@@ -116,7 +128,11 @@ export function runAgent(
       }
 
       if (code !== 0) {
-        reject(new Error(`agent run ${input.runId} exited with ${signal ?? `code ${code}`}`));
+        reject(
+          timedOut
+            ? new TurnTimeoutError(input.runId)
+            : new Error(`agent run ${input.runId} exited with ${signal ?? `code ${code}`}`),
+        );
 
         return;
       }

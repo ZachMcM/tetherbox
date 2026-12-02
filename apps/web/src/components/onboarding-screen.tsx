@@ -49,9 +49,23 @@ type OnboardingCompletion =
   | { kind: "profile-saved"; profileId: ProfileId }
   | { kind: "skip"; profileId: ProfileId | null };
 
-function OnboardingPage({ children }: { children: ReactNode }) {
+function OnboardingPage({
+  children,
+  showTelemetryNotice,
+}: {
+  children: ReactNode;
+  showTelemetryNotice: boolean;
+}) {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-background p-4">{children}</div>
+    <div className="flex min-h-svh flex-col items-center justify-center gap-4 bg-background p-4">
+      {children}
+      {showTelemetryNotice && (
+        <p className="max-w-md text-center text-xs text-muted-foreground">
+          Tetherbox sends anonymous usage counts (models, turn status, and built-in starters) with
+          no prompts or names. You can turn this off anytime in Settings.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -71,6 +85,8 @@ export function OnboardingScreen() {
   const { data: settings } = useSuspenseQuery(appSettingsQueryOptions);
 
   const { onboarding } = settings;
+  const showTelemetryNotice =
+    settings.telemetryDisabledReason === null && settings.telemetryEnabled;
   const profileId = onboarding.step === "completed" ? null : onboarding.profileId;
 
   const profileQuery = useQuery({
@@ -174,7 +190,7 @@ export function OnboardingScreen() {
 
   if (onboarding.step === "profile" && profileQuery.isError && !profileMissing) {
     return (
-      <OnboardingPage>
+      <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle>Couldn't load your profile</CardTitle>
@@ -199,7 +215,7 @@ export function OnboardingScreen() {
     const existingProfile = profileMissing ? undefined : profileQuery.data?.profile;
 
     return (
-      <OnboardingPage>
+      <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
         <Card className="max-h-[90svh] w-full max-w-md px-4">
           {profileId !== null && profileQuery.isPending ? (
             <CenteredSpinner />
@@ -250,7 +266,7 @@ export function OnboardingScreen() {
 
   if (onboarding.step === "model") {
     return (
-      <OnboardingPage>
+      <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
         <Card className="w-full max-w-md">
           <CardHeader>
             <CardTitle>2. Choose a default model</CardTitle>
@@ -298,7 +314,7 @@ export function OnboardingScreen() {
   }
 
   return (
-    <OnboardingPage>
+    <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
       <Card className="w-full max-w-xl">
         <CardHeader>
           {activeProvider !== undefined && (
