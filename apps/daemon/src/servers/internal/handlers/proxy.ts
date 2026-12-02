@@ -1,7 +1,9 @@
 import type { ProxyHandlers } from "@tetherbox/core";
 import type { LlmOAuth } from "../../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
+import { enabledSecretKeys } from "../../../credentials/owned-keys.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
+import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import { proxyLlm } from "../../../proxy/llm-proxy.ts";
 import { proxyWithSecret } from "../../../proxy/secret-proxy.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
@@ -11,14 +13,20 @@ export function createProxyHandlers({
   oauth,
   llmOAuth,
   turns,
+  integrations,
 }: {
   secrets: SecretStore;
   oauth: OAuthStore;
   llmOAuth: LlmOAuth;
   turns: TurnRunner;
+  integrations: IntegrationRegistry;
 }): ProxyHandlers {
   return {
-    withSecret: (_run, request) => proxyWithSecret({ secrets, oauth }, request),
+    withSecret: (run, request) =>
+      proxyWithSecret(
+        { secrets, oauth, declaredKeys: enabledSecretKeys(integrations, run.profileId) },
+        request,
+      ),
     llm(run, provider, request) {
       const model = turns.resolveRunModel(run.runId);
       const authKind = model?.provider === provider ? model.auth : "api-key";

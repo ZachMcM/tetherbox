@@ -1,4 +1,10 @@
-import { RUN_TOKEN_HEADER, SECRET_KEY_HEADER, secretKeySchema } from "@tetherbox/core";
+import {
+  RUN_TOKEN_HEADER,
+  SECRET_KEY_HEADER,
+  secretKeySchema,
+  undeclaredSecretMessage,
+  type SecretKey,
+} from "@tetherbox/core";
 import type { OAuthStore } from "../credentials/oauth-store.ts";
 import type { SecretStore } from "../credentials/secret-store.ts";
 
@@ -8,6 +14,7 @@ const PROXY_PATH = /^\/proxy\/([^/]+)(\/.*)?$/;
 export interface SecretProxyDeps {
   readonly secrets: SecretStore;
   readonly oauth: OAuthStore;
+  readonly declaredKeys: ReadonlySet<SecretKey>;
 }
 
 function matchesPinnedDomain(host: string, domains: readonly string[]): boolean {
@@ -39,10 +46,11 @@ function wrapUpstream(upstream: Response): Response {
 
 /**
  * Forwards `/proxy/<host>/<path>` to `https://<host>/<path>`, injecting the VM's secret or
- * OAuth2 bearer token named in `x-tetherbox-secret` only when `<host>` is one of its pinned domains.
+ * OAuth2 bearer token named in `x-tetherbox-secret` only when an enabled integration declares that
+ * key and `<host>` is one of its pinned domains.
  */
 export async function proxyWithSecret(
-  { secrets, oauth }: SecretProxyDeps,
+  { secrets, oauth, declaredKeys }: SecretProxyDeps,
   request: Request,
 ): Promise<Response> {
   const url = new URL(request.url);
@@ -61,6 +69,10 @@ export async function proxyWithSecret(
 
   if (target === null || target.username !== "" || target.password !== "" || target.port !== "") {
     return fail(400, "target must be a bare https host");
+  }
+
+  if (!declaredKeys.has(key.data)) {
+    return fail(403, undeclaredSecretMessage(key.data));
   }
 
   const secret = await secrets.get(key.data);

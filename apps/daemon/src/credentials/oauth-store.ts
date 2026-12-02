@@ -2,14 +2,14 @@ import { randomBytes } from "node:crypto";
 import { join } from "node:path";
 import type { OAuthClientInformationMixed, OAuthTokens } from "@earendil-works/pi-mcp/oauth";
 import {
-  customOAuthLoginSchema,
   hostnameSchema,
   mcpClientSecretKeys,
   mcpSecretKey,
+  oauthClientSecretKeys,
   RpcError,
   secretKeySchema,
-  type CustomOAuthLoginInput,
   type EntryName,
+  type IntegrationOAuthSecret,
   type McpAuth,
   type McpOAuthStartResult,
   type OAuthStatusEntry,
@@ -225,7 +225,7 @@ interface WebLoginRedirect {
 
 export interface OAuthStore {
   startWebCustomLogin(
-    input: CustomOAuthLoginInput,
+    secret: IntegrationOAuthSecret,
     redirect: WebLoginRedirect,
   ): Promise<{ authorizationUrl: string }>;
   startWebMcpLogin(
@@ -311,58 +311,43 @@ function toSummary(credential: StoredOAuthCredential): OAuthLoginSummary {
   }
 }
 
-async function readSecretValue(
-  secrets: SecretStore,
-  key: SecretKey,
-  label: string,
-): Promise<string> {
+async function readDaemonSecret(secrets: SecretStore, key: SecretKey): Promise<string | undefined> {
   const secret = await secrets.get(key);
 
-  if (secret?.binding.kind !== "daemon") {
-    throw new RpcError(400, `Missing ${label} (${key}).`);
-  }
-
-  return secret.value;
+  return secret?.binding.kind === "daemon" ? secret.value : undefined;
 }
 
 async function prepareCustomFlow(
   secrets: SecretStore,
-  rawInput: CustomOAuthLoginInput,
+  secret: IntegrationOAuthSecret,
 ): Promise<PreparedOAuthFlow> {
-  const input = customOAuthLoginSchema.parse(rawInput);
-  const clientId = await readSecretValue(
-    secrets,
-    input.clientIdSecretKey,
-    `${input.secretKey} OAuth client ID`,
-  );
-  const clientSecret =
-    input.clientSecretSecretKey === undefined
-      ? undefined
-      : await readSecretValue(
-          secrets,
-          input.clientSecretSecretKey,
-          `${input.secretKey} OAuth client secret`,
-        );
+  const keys = oauthClientSecretKeys(secret.key);
+  const clientId = await readDaemonSecret(secrets, keys.clientId);
+  const clientSecret = await readDaemonSecret(secrets, keys.clientSecret);
+
+  if (clientId === undefined) {
+    throw new RpcError(400, `Save the OAuth app's client ID (${keys.clientId}) first.`);
+  }
 
   return {
     config: {
-      label: input.secretKey,
-      authorizationUrl: input.authorizationUrl,
-      tokenUrl: input.tokenUrl,
-      scopes: input.scopes,
+      label: secret.key,
+      authorizationUrl: secret.authorizationUrl,
+      tokenUrl: secret.tokenUrl,
+      scopes: secret.scopes,
       clientId,
       clientSecret,
-      extraAuthParams: input.extraAuthParams,
+      extraAuthParams: secret.extraAuthParams,
     },
     buildCredential: (tokens) => ({
       kind: "custom",
-      secretKey: input.secretKey,
-      authorizationUrl: input.authorizationUrl,
-      tokenUrl: input.tokenUrl,
+      secretKey: secret.key,
+      authorizationUrl: secret.authorizationUrl,
+      tokenUrl: secret.tokenUrl,
       clientId,
       ...(clientSecret !== undefined && { clientSecret }),
-      scopes: input.scopes,
-      domains: input.domains,
+      scopes: secret.scopes,
+      domains: secret.domains,
       ...tokens,
     }),
   };
@@ -465,8 +450,8 @@ export function createOAuthStore(dataDir: string, secrets: SecretStore): OAuthSt
     });
 
   return {
-    async startWebCustomLogin(rawInput, { redirectUri, returnTo }) {
-      const prepared = await prepareCustomFlow(secrets, rawInput);
+    async startWebCustomLogin(secret, { redirectUri, returnTo }) {
+      const prepared = await prepareCustomFlow(secrets, secret);
 
       return webFlows.start(prepared.config, redirectUri, {
         returnTo,
