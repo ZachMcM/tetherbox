@@ -2,7 +2,8 @@ import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "tetherbox-preferences";
 
-export type TranscriptVerbosity = "compact" | "standard" | "verbose";
+export const TOOL_CALL_DISPLAY_MODES = ["show-all", "hide-successful", "hide-all", "zen"] as const;
+export type ToolCallDisplayMode = (typeof TOOL_CALL_DISPLAY_MODES)[number];
 export type SendShortcut = "enter" | "mod-enter";
 
 export const TRANSCRIPT_TEXT_SIZES = ["small", "medium", "large"] as const;
@@ -33,7 +34,7 @@ export const EMPTY_SESSION_FILTER: SessionFilter = {
 };
 
 export interface UiPreferences {
-  verbosity: TranscriptVerbosity;
+  toolCallDisplay: ToolCallDisplayMode;
   sendShortcut: SendShortcut;
   textSize: TranscriptTextSize;
   sessionFilter: SessionFilter;
@@ -41,7 +42,7 @@ export interface UiPreferences {
 }
 
 const DEFAULT_PREFERENCES: UiPreferences = {
-  verbosity: "standard",
+  toolCallDisplay: "show-all",
   sendShortcut: "enter",
   textSize: "medium",
   sessionFilter: EMPTY_SESSION_FILTER,
@@ -75,10 +76,10 @@ function parseSessionFilter(value: unknown): SessionFilter {
   return { profileIds, updatedWithin, statuses };
 }
 
-function parseVerbosity(value: unknown): TranscriptVerbosity {
-  return value === "compact" || value === "standard" || value === "verbose"
-    ? value
-    : DEFAULT_PREFERENCES.verbosity;
+function parseToolCallDisplay(value: unknown): ToolCallDisplayMode {
+  return (
+    TOOL_CALL_DISPLAY_MODES.find((mode) => mode === value) ?? DEFAULT_PREFERENCES.toolCallDisplay
+  );
 }
 
 function parseSendShortcut(value: unknown): SendShortcut {
@@ -108,7 +109,9 @@ function readPreferences(): UiPreferences {
     }
 
     return {
-      verbosity: parseVerbosity("verbosity" in parsed ? parsed.verbosity : undefined),
+      toolCallDisplay: parseToolCallDisplay(
+        "toolCallDisplay" in parsed ? parsed.toolCallDisplay : undefined,
+      ),
       sendShortcut: parseSendShortcut("sendShortcut" in parsed ? parsed.sendShortcut : undefined),
       textSize: parseTextSize("textSize" in parsed ? parsed.textSize : undefined),
       integrationsVisited: "integrationsVisited" in parsed && parsed.integrationsVisited === true,

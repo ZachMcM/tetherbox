@@ -1,9 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import type { ProfileDetail } from "@tetherbox/core/app";
+import { ClockIcon, PlusIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
+
+const ADD_AUTOMATION_PROMPT =
+  "Help me set up a new automation (cron job, reminder, or poll job) for this profile: ";
 
 export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
   const queryClient = useQueryClient();
@@ -35,17 +48,45 @@ export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
     },
   });
 
+  const hasAutomation =
+    profile.cron.length > 0 || profile.pollJobs.length > 0 || profile.reminders.length > 0;
+
+  const addAutomationButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      nativeButton={false}
+      render={<Link to="/" search={{ profile: profileId, prompt: ADD_AUTOMATION_PROMPT }} />}
+    >
+      <PlusIcon data-icon="inline-start" />
+      <span>Add automation</span>
+    </Button>
+  );
+
+  const empty = !hasAutomation ? (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <ClockIcon />
+        </EmptyMedia>
+        <EmptyTitle>No automation configured</EmptyTitle>
+        <EmptyDescription>
+          Ask the assistant to schedule a cron job, reminder, or poll job.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>{addAutomationButton}</EmptyContent>
+    </Empty>
+  ) : undefined;
+
   return (
-    <SettingGroup title="Automation">
-      <SettingRow
-        title="Cron jobs"
-        description={
-          profile.cron.length > 0
-            ? profile.cron.map(({ name, job }) => `${name} (${job.schedule})`).join(", ")
-            : undefined
-        }
-        control={<Badge variant="attribute">{profile.cron.length}</Badge>}
-      />
+    <SettingGroup title="Automation" action={addAutomationButton} empty={empty}>
+      {profile.cron.length > 0 && (
+        <SettingRow
+          title="Cron jobs"
+          description={profile.cron.map(({ name, job }) => `${name} (${job.schedule})`).join(", ")}
+          control={<Badge variant="attribute">{profile.cron.length}</Badge>}
+        />
+      )}
       {profile.pollJobs.map((job) => (
         <SettingRow
           key={`poll-${job.name}`}

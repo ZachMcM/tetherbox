@@ -7,19 +7,22 @@ import { Input } from "@tetherbox/ui/components/input";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { BuddyPicker, BuddyTile } from "../buddy-picker.tsx";
+import { ProfileDescriptionRow } from "./profile-description-row.tsx";
 
-export function ProfileIdentityRow({
+function ProfileNameSection({
   profile,
+  buddy,
   onSaved,
 }: {
   profile: ProfileDetail;
+  buddy: BuddyValue;
   onSaved: (updated: { profile: ProfileDetail }) => void;
 }) {
   const [name, setName] = useState(profile.name);
   const trimmed = name.trim();
   const dirty = trimmed !== "" && trimmed !== profile.name;
 
-  const nameMutation = useMutation({
+  const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
         await appClient.profiles[":profileId"].$patch({
@@ -33,30 +36,16 @@ export function ProfileIdentityRow({
     },
   });
 
-  const buddyMutation = useMutation({
-    scope: { id: `profile-buddy-${profile.id}` },
-    mutationFn: async (buddy: BuddyValue) =>
-      unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId: profile.id },
-          json: { buddy },
-        }),
-      ),
-    onSuccess: onSaved,
-  });
-
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
 
     if (dirty) {
-      nameMutation.mutate();
+      mutation.mutate();
     }
   };
 
-  const buddy = buddyMutation.isPending ? buddyMutation.variables : profile.buddy;
-
   return (
-    <div className="space-y-4 px-4 py-4">
+    <div className="space-y-2">
       <div className="flex items-end gap-4">
         <BuddyTile buddy={buddy} />
         <form onSubmit={handleSubmit} className="flex flex-1 items-end gap-2">
@@ -70,13 +59,42 @@ export function ProfileIdentityRow({
             />
           </Field>
           {dirty && (
-            <Button type="submit" disabled={nameMutation.isPending}>
-              {nameMutation.isPending ? "Saving…" : "Save"}
+            <Button type="submit" disabled={mutation.isPending}>
+              {mutation.isPending ? "Saving…" : "Save"}
             </Button>
           )}
         </form>
       </div>
-      {nameMutation.error !== null && <FieldError>{nameMutation.error.message}</FieldError>}
+      {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
+    </div>
+  );
+}
+
+export function ProfileIdentityRow({
+  profile,
+  onSaved,
+}: {
+  profile: ProfileDetail;
+  onSaved: (updated: { profile: ProfileDetail }) => void;
+}) {
+  const buddyMutation = useMutation({
+    scope: { id: `profile-buddy-${profile.id}` },
+    mutationFn: async (buddy: BuddyValue) =>
+      unwrapJson(
+        await appClient.profiles[":profileId"].$patch({
+          param: { profileId: profile.id },
+          json: { buddy },
+        }),
+      ),
+    onSuccess: onSaved,
+  });
+
+  const buddy = buddyMutation.isPending ? buddyMutation.variables : profile.buddy;
+
+  return (
+    <div className="space-y-4 px-4 py-4">
+      <ProfileNameSection key={profile.name} profile={profile} buddy={buddy} onSaved={onSaved} />
+      <ProfileDescriptionRow key={profile.description} profile={profile} onSaved={onSaved} />
       <BuddyPicker value={buddy} onChange={(next) => buddyMutation.mutate(next)} />
       {buddyMutation.error !== null && <FieldError>{buddyMutation.error.message}</FieldError>}
     </div>

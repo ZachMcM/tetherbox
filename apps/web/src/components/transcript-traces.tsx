@@ -32,7 +32,6 @@ type ToolStatus = DisplayToolBlock["status"];
 function ExpandableTrace({
   sessionId,
   traceId,
-  defaultOpen,
   status,
   icon,
   title,
@@ -42,7 +41,6 @@ function ExpandableTrace({
 }: {
   sessionId: string;
   traceId: string;
-  defaultOpen: boolean;
   status: "running" | "error" | undefined;
   icon: ReactNode;
   title: string;
@@ -50,7 +48,7 @@ function ExpandableTrace({
   done?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useTraceOpen({ sessionId, traceId, defaultOpen });
+  const [open, setOpen] = useTraceOpen({ sessionId, traceId });
 
   return (
     <TraceCollapsible open={open} onOpenChange={setOpen}>
@@ -139,7 +137,7 @@ function ToolDetails({ tool }: { tool: DisplayToolBlock }) {
     const output = tool.status === "running" ? "" : codemodeOutput(tool.result);
 
     return (
-      <div className="space-y-2 text-xs">
+      <div className="flex flex-col gap-3 text-xs">
         <HighlightedFence code={script} language="javascript" className="my-0 max-h-72" />
         {output !== "" && (
           <PayloadSection label="Output">
@@ -151,7 +149,7 @@ function ToolDetails({ tool }: { tool: DisplayToolBlock }) {
   }
 
   return (
-    <div className="space-y-2 text-xs">
+    <div className="flex flex-col gap-3 text-xs">
       <PayloadSection label="Input">
         <Payload text={formatToolPayload(tool.args)} className="max-h-48" />
       </PayloadSection>
@@ -164,111 +162,39 @@ function ToolDetails({ tool }: { tool: DisplayToolBlock }) {
   );
 }
 
-function ToolTraceItem({
-  sessionId,
-  tool,
-  defaultOpen,
-}: {
-  sessionId: string;
-  tool: DisplayToolBlock;
-  defaultOpen: boolean;
-}) {
+export function ToolTrace({ sessionId, tool }: { sessionId: string; tool: DisplayToolBlock }) {
   const isScript = tool.toolName === CODEMODE_TOOL_NAME;
-
-  return (
-    <ExpandableTrace
-      sessionId={sessionId}
-      traceId={tool.toolCallId}
-      defaultOpen={defaultOpen}
-      status={tool.status === "done" ? undefined : tool.status}
-      icon={
-        <ToolStatusIcon
-          status={tool.status}
-          idle={isScript ? <Code2Icon className="size-3.5" /> : <WrenchIcon className="size-3.5" />}
-        />
-      }
-      title={isScript ? codemodeTitle(tool) : tool.toolName}
-      description={formatDuration(tool.durationMs)}
-      done={tool.status === "done"}
-    >
-      <ToolDetails tool={tool} />
-    </ExpandableTrace>
-  );
-}
-
-export function ToolTrace(props: {
-  sessionId: string;
-  tool: DisplayToolBlock;
-  defaultOpen: boolean;
-}) {
-  return (
-    <Trace>
-      <ToolTraceItem {...props} />
-    </Trace>
-  );
-}
-
-function runStatus(tools: readonly DisplayToolBlock[]): ToolStatus {
-  if (tools.some((tool) => tool.status === "running")) {
-    return "running";
-  }
-
-  return tools.some((tool) => tool.status === "error") ? "error" : "done";
-}
-
-export function ToolRunTrace({
-  sessionId,
-  tools,
-  defaultOpen,
-}: {
-  sessionId: string;
-  tools: readonly [DisplayToolBlock, ...DisplayToolBlock[]];
-  defaultOpen: boolean;
-}) {
-  const [first] = tools;
-  const status = runStatus(tools);
 
   return (
     <Trace>
       <ExpandableTrace
         sessionId={sessionId}
-        traceId={`run-${first.toolCallId}`}
-        defaultOpen={defaultOpen}
-        status={status === "done" ? undefined : status}
-        icon={<ToolStatusIcon status={status} idle={<WrenchIcon className="size-3.5" />} />}
-        title={`${status === "running" ? "Using" : "Used"} ${tools.length} tools`}
-        done={status === "done"}
+        traceId={tool.toolCallId}
+        status={tool.status === "done" ? undefined : tool.status}
+        icon={
+          <ToolStatusIcon
+            status={tool.status}
+            idle={
+              isScript ? <Code2Icon className="size-3.5" /> : <WrenchIcon className="size-3.5" />
+            }
+          />
+        }
+        title={isScript ? codemodeTitle(tool) : tool.toolName}
+        description={formatDuration(tool.durationMs)}
+        done={tool.status === "done"}
       >
-        <Trace>
-          {tools.map((tool) => (
-            <ToolTraceItem
-              key={tool.toolCallId}
-              sessionId={sessionId}
-              tool={tool}
-              defaultOpen={defaultOpen}
-            />
-          ))}
-        </Trace>
+        <ToolDetails tool={tool} />
       </ExpandableTrace>
     </Trace>
   );
 }
 
-export function ThinkingTrace({
-  sessionId,
-  block,
-  defaultOpen,
-}: {
-  sessionId: string;
-  block: ThinkingBlock;
-  defaultOpen: boolean;
-}) {
+export function ThinkingTrace({ sessionId, block }: { sessionId: string; block: ThinkingBlock }) {
   return (
     <Trace>
       <ExpandableTrace
         sessionId={sessionId}
         traceId={block.id}
-        defaultOpen={defaultOpen}
         status={block.streaming === true ? "running" : undefined}
         icon={<BrainIcon className="size-3.5" />}
         title={block.streaming === true ? "Thinking…" : "Thought process"}

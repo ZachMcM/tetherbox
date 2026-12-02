@@ -41,7 +41,7 @@ export function ProfileDescriptionRow({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-2 px-4 pb-4">
+    <form onSubmit={handleSubmit} className="space-y-2">
       <Field>
         <FieldLabel htmlFor={`profile-description-${profile.id}`}>Description</FieldLabel>
         <Textarea

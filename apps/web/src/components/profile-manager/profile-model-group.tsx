@@ -3,7 +3,6 @@ import type { ProfileDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
-import { ProfileDescriptionRow } from "./profile-description-row.tsx";
 import { ProfileIdentityRow } from "./profile-identity-row.tsx";
 
 export function ProfileModelGroup({
@@ -28,8 +27,7 @@ export function ProfileModelGroup({
 
   return (
     <SettingGroup title="Profile">
-      <ProfileIdentityRow key={profile.name} profile={profile} onSaved={onUpdated} />
-      <ProfileDescriptionRow key={profile.description} profile={profile} onSaved={onUpdated} />
+      <ProfileIdentityRow profile={profile} onSaved={onUpdated} />
       {profile.model !== null && (
         <SettingRow
           title="Pinned model override"

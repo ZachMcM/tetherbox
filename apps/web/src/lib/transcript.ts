@@ -369,51 +369,6 @@ function withThinkingIds(items: readonly TranscriptItem<LiveAssistantBlock>[]): 
   });
 }
 
-export type ToolRunSlot =
-  | { kind: "lead"; tools: [DisplayToolBlock, ...DisplayToolBlock[]] }
-  | { kind: "folded" };
-
-/** Groups consecutive foldable tool calls across a turn's steps. Thinking does not break a run. */
-export function foldToolRuns(
-  items: readonly DisplayItem[],
-  isFoldable: (tool: DisplayToolBlock) => boolean,
-): Map<string, ToolRunSlot> {
-  const slots = new Map<string, ToolRunSlot>();
-  let run: DisplayToolBlock[] = [];
-  const closeRun = () => {
-    const [lead, ...rest] = run;
-
-    if (lead !== undefined && rest.length > 0) {
-      slots.set(lead.toolCallId, { kind: "lead", tools: [lead, ...rest] });
-
-      for (const tool of rest) {
-        slots.set(tool.toolCallId, { kind: "folded" });
-      }
-    }
-
-    run = [];
-  };
-
-  for (const item of items) {
-    if (item.kind === "user") {
-      closeRun();
-      continue;
-    }
-
-    for (const block of item.blocks) {
-      if (block.kind === "tool" && isFoldable(block)) {
-        run.push(block);
-      } else if (block.kind !== "thinking") {
-        closeRun();
-      }
-    }
-  }
-
-  closeRun();
-
-  return slots;
-}
-
 function extractContentList(value: unknown): readonly unknown[] | undefined {
   if (Array.isArray(value)) {
     return value;

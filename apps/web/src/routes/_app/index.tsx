@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
@@ -27,7 +27,7 @@ import {
   AttachmentList,
   useComposerAttachments,
 } from "../../components/composer-attachments.tsx";
-import { ComposerEditor } from "../../components/composer-editor.tsx";
+import { ComposerEditor, type ComposerEditorHandle } from "../../components/composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "../../components/composer-dictation.tsx";
 import { ModelPicker, resolveAvailableModel } from "../../components/model-picker.tsx";
 import { useProfileNavigation } from "../../components/profile-manager/use-profile-navigation.ts";
@@ -43,17 +43,21 @@ import {
 
 interface HomeSearch {
   profile?: string;
+  prompt?: string;
 }
 
 function HomePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const requestedProfile = Route.useSearch({ select: (search) => search.profile });
+  const requestedPrompt = Route.useSearch({ select: (search) => search.prompt });
   const { preferences } = usePreferences();
 
   const profileNav = useProfileNavigation();
   const openSettings = useOpenSettings();
-  const [draft, setDraft] = useState("");
+  const editorRef = useRef<ComposerEditorHandle>(null);
+  const focusOnReadyRef = useRef(false);
+  const [draft, setDraft] = useState(requestedPrompt ?? "");
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const attachments = useComposerAttachments();
 
@@ -66,6 +70,29 @@ function HomePage() {
 
   const activeProfile = profiles.find((profile) => profile.id === requestedProfile) ?? profiles[0];
   const activeProfileId = activeProfile?.id;
+
+  useEffect(() => {
+    if (requestedPrompt === undefined) {
+      return;
+    }
+
+    setDraft(requestedPrompt);
+    focusOnReadyRef.current = true;
+    void navigate({
+      to: "/",
+      search: (prev) => (prev.profile !== undefined ? { profile: prev.profile } : {}),
+      replace: true,
+    });
+  }, [navigate, requestedPrompt]);
+
+  useEffect(() => {
+    if (!focusOnReadyRef.current || profilesQuery.isPending || activeProfile === undefined) {
+      return;
+    }
+
+    focusOnReadyRef.current = false;
+    editorRef.current?.focus();
+  }, [activeProfile, profilesQuery.isPending]);
 
   const activeModel = resolveAvailableModel(models, [
     chosenModel,
@@ -199,6 +226,7 @@ function HomePage() {
             <PromptInput onSubmit={submit} {...attachments.dropTarget}>
               <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
               <ComposerEditor
+                ref={editorRef}
                 value={draft}
                 onChange={(markdown) => {
                   dictation.abort();
@@ -259,7 +287,11 @@ function HomePage() {
 }
 
 export const Route = createFileRoute("/_app/")({
-  validateSearch: (search: Record<string, unknown>): HomeSearch =>
-    typeof search.profile === "string" && search.profile !== "" ? { profile: search.profile } : {},
+  validateSearch: (search: Record<string, unknown>): HomeSearch => ({
+    ...(typeof search.profile === "string" && search.profile !== ""
+      ? { profile: search.profile }
+      : {}),
+    ...(typeof search.prompt === "string" && search.prompt !== "" ? { prompt: search.prompt } : {}),
+  }),
   component: HomePage,
 });

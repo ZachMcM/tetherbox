@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -55,16 +55,14 @@ import { cn } from "@tetherbox/ui/lib/utils";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@tetherbox/ui/components/trace";
 import { isPanelArtifact, parseArtifactTool, type SessionArtifact } from "../lib/artifacts.ts";
 import type { LiveTurnState } from "../lib/live/turn-state.ts";
-import { TEXT_SIZE_CLASS, usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
+import { TEXT_SIZE_CLASS, usePreferences, type ToolCallDisplayMode } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
-  foldToolRuns,
   type AssistantBlock,
   type ChatCardState,
   type DisplayItem,
   type DisplayToolBlock,
   type DisplayUserAttachment,
-  type ToolRunSlot,
 } from "../lib/transcript.ts";
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
@@ -73,7 +71,7 @@ import { RemoveIntegrationCard, SetupRequestCard } from "./integration-request-c
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
 import { parseAskQuestionsArgs, QuestionnaireCard } from "./questionnaire-card.tsx";
-import { ThinkingTrace, ToolRunTrace, ToolTrace } from "./transcript-traces.tsx";
+import { ThinkingTrace, ToolTrace } from "./transcript-traces.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
 export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "attachments">;
@@ -130,14 +128,47 @@ function resolveToolView(tool: DisplayToolBlock): ToolView {
   return questions === undefined ? { kind: "trace" } : { kind: "questions", args: questions };
 }
 
-function isPlainToolTrace(tool: DisplayToolBlock): boolean {
-  return resolveToolView(tool).kind === "trace";
+function isBlockVisible(
+  block: AssistantBlock,
+  mode: ToolCallDisplayMode,
+  endsTurn: boolean,
+): boolean {
+  switch (block.kind) {
+    case "thinking":
+      return mode === "show-all" || mode === "hide-successful";
+    case "text":
+      return mode !== "zen" || endsTurn;
+    case "tool": {
+      if (resolveToolView(block).kind !== "trace" || block.status === "error") {
+        return true;
+      }
+
+      switch (mode) {
+        case "show-all":
+          return true;
+        case "hide-successful":
+          return block.status === "running";
+        case "hide-all":
+        case "zen":
+          return false;
+        default: {
+          const exhaustive: never = mode;
+
+          return exhaustive;
+        }
+      }
+    }
+    default: {
+      const exhaustive: never = block;
+
+      return exhaustive;
+    }
+  }
 }
 
 function ToolBlockView({
   sessionId,
   tool,
-  defaultOpen,
   activeArtifactId,
   onToggleArtifact,
   questionnaireRunId,
@@ -145,7 +176,6 @@ function ToolBlockView({
 }: {
   sessionId: string;
   tool: DisplayToolBlock;
-  defaultOpen: boolean;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   questionnaireRunId: RunId | undefined;
@@ -181,7 +211,7 @@ function ToolBlockView({
         />
       );
     case "trace":
-      return <ToolTrace sessionId={sessionId} tool={tool} defaultOpen={defaultOpen} />;
+      return <ToolTrace sessionId={sessionId} tool={tool} />;
     default: {
       const exhaustive: never = view;
 
@@ -211,10 +241,8 @@ function AssistantText({
 function AssistantBlockView({
   sessionId,
   block,
-  toolRun,
   streaming,
   textSizeClass,
-  verbosity,
   activeArtifactId,
   onToggleArtifact,
   questionnaireRunId,
@@ -222,32 +250,21 @@ function AssistantBlockView({
 }: {
   sessionId: string;
   block: AssistantBlock;
-  toolRun: ToolRunSlot | undefined;
   streaming: boolean;
   textSizeClass: string;
-  verbosity: TranscriptVerbosity;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   questionnaireRunId: RunId | undefined;
   reply: ChatCardState;
 }) {
-  const expandTraces = verbosity === "verbose";
-
   switch (block.kind) {
     case "thinking":
-      return <ThinkingTrace sessionId={sessionId} block={block} defaultOpen={expandTraces} />;
+      return <ThinkingTrace sessionId={sessionId} block={block} />;
     case "tool":
-      if (toolRun?.kind === "lead") {
-        return (
-          <ToolRunTrace sessionId={sessionId} tools={toolRun.tools} defaultOpen={expandTraces} />
-        );
-      }
-
       return (
         <ToolBlockView
           sessionId={sessionId}
           tool={block}
-          defaultOpen={expandTraces}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
           questionnaireRunId={questionnaireRunId}
@@ -402,13 +419,7 @@ export function SessionTranscript({
 }) {
   const { preferences } = usePreferences();
   const textSizeClass = TEXT_SIZE_CLASS[preferences.textSize];
-  const toolRuns = useMemo(
-    () =>
-      preferences.verbosity === "compact"
-        ? foldToolRuns(items, isPlainToolTrace)
-        : new Map<string, ToolRunSlot>(),
-    [items, preferences.verbosity],
-  );
+  const toolCallDisplay = preferences.toolCallDisplay;
 
   if (items.length === 0 && session.status !== "running") {
     return (
@@ -495,25 +506,32 @@ export function SessionTranscript({
                 );
               }
 
-              const visibleBlocks =
-                preferences.verbosity === "compact"
-                  ? item.blocks.filter(
-                      (block) =>
-                        block.kind !== "thinking" &&
-                        !(
-                          block.kind === "tool" && toolRuns.get(block.toolCallId)?.kind === "folded"
-                        ),
-                    )
-                  : item.blocks;
-
               const streaming = item.streaming === true;
               const nextItem = items[itemIndex + 1];
               const endsTurn =
                 !streaming &&
                 (nextItem === undefined ? session.status !== "running" : nextItem.kind === "user");
-              const markdown = endsTurn ? turnResponseMarkdown(items, itemIndex) : "";
+              const visibleBlocks = item.blocks.filter((block) =>
+                isBlockVisible(block, toolCallDisplay, endsTurn),
+              );
+              const hasVisibleRunningBlock = visibleBlocks.some(
+                (block) =>
+                  (block.kind === "thinking" && block.streaming === true) ||
+                  (block.kind === "tool" && block.status === "running"),
+              );
+              const showRunningIndicator =
+                (streaming && visibleBlocks.length === 0) ||
+                (nextItem === undefined &&
+                  session.status === "running" &&
+                  !streaming &&
+                  !hasVisibleRunningBlock);
+              const markdown = endsTurn
+                ? toolCallDisplay === "zen"
+                  ? extractAssistantMarkdown(visibleBlocks)
+                  : turnResponseMarkdown(items, itemIndex)
+                : "";
 
-              if (visibleBlocks.length === 0 && !streaming && markdown === "") {
+              if (visibleBlocks.length === 0 && !showRunningIndicator && markdown === "") {
                 return null;
               }
 
@@ -530,18 +548,13 @@ export function SessionTranscript({
                 <MessageScrollerItem key={item.id}>
                   <Message align="start">
                     <MessageContent className="gap-3">
-                      {streaming && visibleBlocks.length === 0 && <RunningIndicator />}
                       {visibleBlocks.map((block, index) => (
                         <AssistantBlockView
                           key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
                           sessionId={session.id}
                           block={block}
-                          toolRun={
-                            block.kind === "tool" ? toolRuns.get(block.toolCallId) : undefined
-                          }
                           streaming={streaming}
                           textSizeClass={textSizeClass}
-                          verbosity={preferences.verbosity}
                           activeArtifactId={activeArtifactId}
                           onToggleArtifact={onToggleArtifact}
                           questionnaireRunId={
@@ -554,6 +567,7 @@ export function SessionTranscript({
                           reply={reply}
                         />
                       ))}
+                      {showRunningIndicator && <RunningIndicator />}
                       {markdown !== "" && (
                         <MessageFooter
                           className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}

@@ -23,17 +23,15 @@ function setTraceOpen(sessionId: string, traceId: string, open: boolean): void {
 }
 
 /**
- * Expansion of one transcript trace. A trace follows `defaultOpen` until the user toggles it, and
- * the toggle outlives remounts, such as when a live turn is replaced by its persisted entries.
+ * Expansion of one transcript trace. Traces start collapsed until the user toggles them, and the
+ * toggle outlives remounts, such as when a live turn is replaced by its persisted entries.
  */
 export function useTraceOpen({
   sessionId,
   traceId,
-  defaultOpen,
 }: {
   sessionId: string;
   traceId: string;
-  defaultOpen: boolean;
 }): [boolean, (open: boolean) => void] {
   const toggled = useSyncExternalStore(subscribe, () =>
     togglesBySession.get(sessionId)?.get(traceId),
@@ -43,5 +41,5 @@ export function useTraceOpen({
     [sessionId, traceId],
   );
 
-  return [toggled ?? defaultOpen, setOpen];
+  return [toggled ?? false, setOpen];
 }

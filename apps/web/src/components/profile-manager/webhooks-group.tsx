@@ -1,17 +1,29 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   webhookPath,
   type ProfileDetail,
   type ProfileWebhookSummary,
   type SecretListEntry,
 } from "@tetherbox/core/app";
+import { PlusIcon, WebhookIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@tetherbox/ui/components/empty";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { secretsQueryOptions } from "../../lib/queries.ts";
 import { SecretValueForm } from "../auth-setup/secret-value-form.tsx";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
+
+const ADD_WEBHOOK_PROMPT = "Help me set up a new webhook for this profile: ";
 
 function WebhookRow({
   profile,
@@ -67,14 +79,38 @@ export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
   );
   const secretsQuery = useQuery({ ...secretsQueryOptions, enabled: hasSignedWebhook });
 
-  if (profile.webhooks.length === 0) {
-    return null;
-  }
+  const addWebhookButton = (
+    <Button
+      size="sm"
+      variant="outline"
+      nativeButton={false}
+      render={<Link to="/" search={{ profile: profile.id, prompt: ADD_WEBHOOK_PROMPT }} />}
+    >
+      <PlusIcon data-icon="inline-start" />
+      <span>Add webhook</span>
+    </Button>
+  );
+
+  const empty =
+    profile.webhooks.length === 0 ? (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <WebhookIcon />
+          </EmptyMedia>
+          <EmptyTitle>No webhooks configured</EmptyTitle>
+          <EmptyDescription>Ask the assistant to add a webhook to this profile.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>{addWebhookButton}</EmptyContent>
+      </Empty>
+    ) : undefined;
 
   return (
     <SettingGroup
       title="Webhooks"
       description="Signing secrets stay in the daemon and are never shown to agent runs."
+      action={addWebhookButton}
+      empty={empty}
     >
       {profile.webhooks.map((summary) => (
         <WebhookRow

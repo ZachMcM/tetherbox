@@ -9,30 +9,37 @@ import { appClient, logout, queryKeys, unwrapJson } from "../../lib/api.ts";
 import {
   usePreferences,
   type SendShortcut,
-  type TranscriptVerbosity,
+  type ToolCallDisplayMode,
 } from "../../lib/preferences.ts";
 import { appSettingsQueryOptions } from "../../lib/queries.ts";
 import { browserTimezone, useUpdateTimezone } from "../../lib/timezone.ts";
 import { OptionSelect, SectionHeader, SettingGroup, SettingRow } from "./shared.tsx";
 
-const VERBOSITY_OPTIONS = [
+const TOOL_CALL_DISPLAY_OPTIONS = [
   {
-    value: "compact",
-    label: "Compact",
-    description: "Hide thinking and fold each run of tool calls into one collapsed row.",
+    value: "show-all",
+    label: "Show all",
+    description: "Show thinking and every tool call inline.",
   },
   {
-    value: "standard",
-    label: "Standard",
-    description: "Show thinking and each tool call as its own collapsed row.",
+    value: "hide-successful",
+    label: "Hide successful",
+    description:
+      "Show tool calls while running and hide them once they succeed. Errors stay visible.",
   },
   {
-    value: "verbose",
-    label: "Verbose",
-    description: "Expand thinking and every tool call.",
+    value: "hide-all",
+    label: "Hide all",
+    description:
+      "Hide tool calls and thinking, showing a working indicator while the assistant runs.",
+  },
+  {
+    value: "zen",
+    label: "Zen",
+    description: "Show only your messages, interactive cards, errors, and the final reply.",
   },
 ] as const satisfies readonly {
-  value: TranscriptVerbosity;
+  value: ToolCallDisplayMode;
   label: string;
   description: string;
 }[];
@@ -95,9 +102,9 @@ export function GeneralSection() {
       void navigate({ to: "/onboarding" });
     },
   });
-  const activeVerbosity =
-    VERBOSITY_OPTIONS.find((option) => option.value === preferences.verbosity) ??
-    VERBOSITY_OPTIONS[1];
+  const activeToolCallDisplay =
+    TOOL_CALL_DISPLAY_OPTIONS.find((option) => option.value === preferences.toolCallDisplay) ??
+    TOOL_CALL_DISPLAY_OPTIONS[0];
 
   return (
     <div className="space-y-6">
@@ -116,14 +123,14 @@ export function GeneralSection() {
 
       <SettingGroup title="Conversations">
         <SettingRow
-          title="Transcript verbosity"
-          description={activeVerbosity.description}
+          title="Tool calls in chat"
+          description={activeToolCallDisplay.description}
           control={
             <OptionSelect
-              label="Transcript verbosity"
-              value={preferences.verbosity}
-              options={VERBOSITY_OPTIONS}
-              onChange={(verbosity) => updatePreferences({ verbosity })}
+              label="Tool calls in chat"
+              value={preferences.toolCallDisplay}
+              options={TOOL_CALL_DISPLAY_OPTIONS}
+              onChange={(toolCallDisplay) => updatePreferences({ toolCallDisplay })}
             />
           }
         />
