@@ -38,8 +38,16 @@ function domainFromIntegrationConfig(
   return hostnameSchema.safeParse(host).success ? host : "";
 }
 
+type StoredIntegrationSecret = Exclude<IntegrationSecret, { kind: "oauth" }>;
+
+export function withSharedNote(description: string, sharedWith: readonly string[]): string {
+  return sharedWith.length === 0
+    ? description
+    : `${description} · Also used by ${sharedWith.join(", ")}`;
+}
+
 function describeIntegrationSecretBinding(
-  secret: IntegrationSecret,
+  secret: StoredIntegrationSecret,
   derivedDomain: string,
 ): string {
   if (secret.kind === "fixed") {
@@ -51,7 +59,10 @@ function describeIntegrationSecretBinding(
   return `${hostLabel} (${formatSecretInjection(secret.inject)})`;
 }
 
-function integrationSecretBinding(secret: IntegrationSecret, domain: string): SecretValueBinding {
+function integrationSecretBinding(
+  secret: StoredIntegrationSecret,
+  domain: string,
+): SecretValueBinding {
   if (secret.kind === "fixed") {
     return secret.binding;
   }
@@ -67,10 +78,12 @@ export function IntegrationSecretInlineCard({
   secret,
   integrationConfig,
   isConfigured,
+  sharedWith,
 }: {
-  secret: IntegrationSecret;
+  secret: StoredIntegrationSecret;
   integrationConfig: IntegrationConfig;
   isConfigured: boolean;
+  sharedWith: readonly string[];
 }) {
   const domainId = useId();
   const derivedDomain =
@@ -86,7 +99,7 @@ export function IntegrationSecretInlineCard({
     <div>
       <SettingRow
         title={<span className="break-all font-mono">{secret.key}</span>}
-        description={describeIntegrationSecretBinding(secret, domain)}
+        description={withSharedNote(describeIntegrationSecretBinding(secret, domain), sharedWith)}
         status={isConfigured ? <StatusBadge status="success">Set</StatusBadge> : undefined}
         control={
           isConfigured ? (

@@ -27,6 +27,7 @@ export const queryKeys = {
   sessionArtifact: (sessionId: string, path: string) =>
     ["sessions", sessionId, "artifact", path] as const,
   secrets: ["secrets"] as const,
+  unusedSecrets: ["secrets", "unused"] as const,
   llmStatus: ["llm", "status"] as const,
   llmModels: ["llm", "models"] as const,
   integrations: ["integrations"] as const,

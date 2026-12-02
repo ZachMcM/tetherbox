@@ -66,6 +66,11 @@ export const secretsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.secrets.$get()),
 });
 
+export const unusedSecretsQueryOptions = queryOptions({
+  queryKey: queryKeys.unusedSecrets,
+  queryFn: async () => unwrapJson(await appClient.secrets.unused.$get()),
+});
+
 export const llmStatusQueryOptions = queryOptions({
   queryKey: queryKeys.llmStatus,
   queryFn: async () => unwrapJson(await appClient.llm.status.$get()),
@@ -103,6 +108,10 @@ export async function deleteSecret(key: SecretKey) {
   await expectOk(await appClient.secrets[":key"].$delete({ param: { key } }));
 }
 
+export async function disconnectOAuth(key: SecretKey) {
+  await expectOk(await appClient.oauth[":key"].$delete({ param: { key } }));
+}
+
 export function invalidateCredentialQueries(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.secrets });
   void queryClient.invalidateQueries({ queryKey: queryKeys.oauthLogins });
@@ -112,6 +121,7 @@ export function invalidateIntegrations(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
   void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
   void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.unusedSecrets });
 }
 
 export function invalidateLlmCredentialQueries(queryClient: QueryClient): void {

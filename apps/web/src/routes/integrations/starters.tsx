@@ -17,6 +17,7 @@ import {
 } from "../../components/integrations/installed-integration.tsx";
 import { IntegrationDialog } from "../../components/integrations/integration-dialog.tsx";
 import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";
+import { UnusedSecretsGroup } from "../../components/integrations/unused-secrets-group.tsx";
 import { SectionHeader } from "../../components/settings/shared.tsx";
 import { INTEGRATION_GROUPS, starterGroup } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions, startersQueryOptions } from "../../lib/queries.ts";
@@ -180,6 +181,7 @@ function StartersPage() {
           </div>
         )}
       </div>
+      <UnusedSecretsGroup />
       <IntegrationDialog open={customOpen} onClose={() => setCustomOpen(false)}>
         {customOpen && (
           <CustomMcpWizard

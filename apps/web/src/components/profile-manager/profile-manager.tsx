@@ -11,6 +11,7 @@ import { AutomationGroup } from "./automation-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
 import { ProfileModelGroup } from "./profile-model-group.tsx";
 import { useApplyProfileUpdate } from "./use-profile-update.ts";
+import { WebhooksGroup } from "./webhooks-group.tsx";
 
 export function SettingsManagerHome({
   profileId,
@@ -67,6 +68,7 @@ export function SettingsManagerHome({
 
       <ProfileIntegrationsGroup profileId={profile.id} />
       <AutomationGroup profile={profile} />
+      <WebhooksGroup profile={profile} />
       <DangerZone profile={profile} onDeleted={onDeleted} />
     </div>
   );

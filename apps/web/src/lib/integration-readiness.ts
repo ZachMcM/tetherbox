@@ -1,5 +1,6 @@
 import {
   parseIntegrationConfig,
+  type OAuthStatusEntry,
   type SecretListEntry,
   type IntegrationCliStatusEntry,
   type IntegrationConfig,
@@ -48,6 +49,7 @@ export function integrationFieldKey(integrationId: string, fieldKey: string): st
 
 export interface IntegrationReadinessInput {
   readonly secrets: readonly SecretListEntry[] | undefined;
+  readonly oauthLogins: readonly OAuthStatusEntry[] | undefined;
   readonly cliStatuses: readonly IntegrationCliStatusEntry[] | undefined;
 }
 
@@ -63,15 +65,23 @@ export function getIntegrationReadiness(
   integration: IntegrationSummary,
   input: IntegrationReadinessInput,
 ): IntegrationReadiness {
-  const secretsLoaded = integration.secrets.length === 0 || input.secrets !== undefined;
+  const { secrets, oauthLogins } = input;
+  const usesOAuth = integration.secrets.some((secret) => secret.kind === "oauth");
+  const usesStored = integration.secrets.some((secret) => secret.kind !== "oauth");
+  const secretsLoaded =
+    (!usesStored || secrets !== undefined) && (!usesOAuth || oauthLogins !== undefined);
   const cliLoaded = integration.cli === undefined || input.cliStatuses !== undefined;
   const isStatusLoaded = secretsLoaded && cliLoaded;
 
-  const storedSecretKeys = new Set(input.secrets?.map((entry) => entry.key));
-  const missingSecrets =
-    input.secrets === undefined
-      ? []
-      : integration.secrets.filter((secret) => !storedSecretKeys.has(secret.key));
+  const storedSecretKeys = new Set(secrets?.map((entry) => entry.key));
+  const connectedKeys = new Set(
+    oauthLogins?.flatMap((login) => (login.kind === "custom" ? [login.secretKey] : [])),
+  );
+  const missingSecrets = secretsLoaded
+    ? integration.secrets.filter(
+        (secret) => !(secret.kind === "oauth" ? connectedKeys : storedSecretKeys).has(secret.key),
+      )
+    : [];
   const cliEntry = input.cliStatuses?.find((entry) => entry.integrationId === integration.id);
   const needsBinaryInstall = cliEntry?.status.kind === "missing";
   const needsCliAuth =

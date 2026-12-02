@@ -6,7 +6,7 @@ import {
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
-import { ArrowLeftIcon, KeyRoundIcon, LayoutGridIcon } from "lucide-react";
+import { ArrowLeftIcon, LayoutGridIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -35,7 +35,6 @@ import { LogoTile } from "../logo-tile.tsx";
 
 export const INTEGRATIONS_NAV = [
   { to: "/integrations/starters", label: "Starters", Icon: LayoutGridIcon },
-  { to: "/integrations/credentials", label: "Credentials", Icon: KeyRoundIcon },
 ] as const;
 
 function InstalledMenuItem({
