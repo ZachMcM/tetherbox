@@ -12,6 +12,7 @@ services:
       TETHERBOX_PUBLIC_HOST: 0.0.0.0
       TETHERBOX_AGENT_USER: tetherbox-agent
       TETHERBOX_AGENT_ENTRY: /workspace/apps/agent/src/main.ts
+      TETHERBOX_TELEMETRY: "0"
     ports:
       - "127.0.0.1:${TETHERBOX_DEV_APP_PORT:-8788}:8788"
       - "127.0.0.1:${TETHERBOX_DEV_PUBLIC_PORT:-8787}:8787"

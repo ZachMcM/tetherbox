@@ -24,6 +24,7 @@ const env = {
     "TETHERBOX_AGENT_ENTRY",
     resolve(repoRoot, "apps/agent/src/main.ts"),
   ),
+  TETHERBOX_TELEMETRY: envOrDefault("TETHERBOX_TELEMETRY", "0"),
 };
 
 console.log(`local dev data dir: ${env.TETHERBOX_DATA_DIR}`);

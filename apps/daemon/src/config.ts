@@ -2,6 +2,7 @@ import { dirname, resolve } from "node:path";
 import { z } from "zod";
 
 const DEFAULT_TELEMETRY_ENDPOINT = "https://us.i.posthog.com/capture/";
+const DEFAULT_TELEMETRY_API_KEY = "phc_ovoHxTA9r6BQBvNpbyTdDKPmmHcVgo4wRjSX297J3CQw";
 
 function emptyToUndefined(value: unknown): unknown {
   return typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -41,7 +42,10 @@ const envSchema = z.object({
     emptyToUndefined,
     z.url({ protocol: /^https?$/ }).default(DEFAULT_TELEMETRY_ENDPOINT),
   ),
-  TETHERBOX_TELEMETRY_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  TETHERBOX_TELEMETRY_API_KEY: z.preprocess(
+    emptyToUndefined,
+    z.string().min(1).default(DEFAULT_TELEMETRY_API_KEY),
+  ),
   DO_NOT_TRACK: z.string().optional(),
 });
 
@@ -64,10 +68,6 @@ export interface DaemonConfig {
 function resolveTelemetryConfig(parsed: z.infer<typeof envSchema>): TelemetryConfig {
   if (!parsed.TETHERBOX_TELEMETRY || isDoNotTrackEnabled(parsed.DO_NOT_TRACK)) {
     return { kind: "disabled", reason: "env" };
-  }
-
-  if (parsed.TETHERBOX_TELEMETRY_API_KEY === undefined) {
-    return { kind: "disabled", reason: "unconfigured" };
   }
 
   return {
