@@ -19,152 +19,248 @@ interface BuddyLook {
   gaze: BuddyGaze
 }
 
-type Point = readonly [number, number]
+type Vec = readonly [number, number, number]
+type Mat = readonly [number, number, number, number, number, number, number, number, number]
 
-function polygonVertices(sides: number, center: Point, radius: number, rotation: number): Point[] {
-  return Array.from({ length: sides }, (_, index) => {
-    const angle = rotation + (index * 2 * Math.PI) / sides
-    return [center[0] + radius * Math.cos(angle), center[1] + radius * Math.sin(angle)] as const
-  })
+const glyph = "#"
+const span = 2.8
+const minOpacity = 0.15
+const frameMs = 83
+const blinkPeriod = 4.6
+const blinkLength = 0.18
+const stillSeconds = 0.9
+const maxPixelRatio = 2
+const eyeLean = 0.22
+const light = normalize([-0.5, 0.6, 0.65])
+
+const faces: Record<BuddyShape, { y: number; z: number; spread: number }> = {
+  circle: { y: 0.1, z: 0.94, spread: 0.4 },
+  squircle: { y: 0.04, z: 0.78, spread: 0.42 },
+  triangle: { y: -0.36, z: 0.44, spread: 0.36 },
 }
 
-function roundedPolygonPath(vertices: readonly Point[], cornerRadius: number): string {
-  const [first, second] = vertices
-  if (first === undefined || second === undefined) return ""
-
-  const t = cornerRadius / Math.hypot(second[0] - first[0], second[1] - first[1])
-  const lerp = (a: Point, b: Point): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-  const fmt = (p: Point) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`
-
-  const segments = vertices.map((vertex, index) => {
-    const prev = vertices[(index - 1 + vertices.length) % vertices.length] ?? vertex
-    const next = vertices[(index + 1) % vertices.length] ?? vertex
-    return `${index === 0 ? "M" : "L"}${fmt(lerp(vertex, prev))}Q${fmt(vertex)} ${fmt(lerp(vertex, next))}`
-  })
-
-  return `${segments.join("")}Z`
-}
-
-/** Signed distance to a convex polygon's edges, negative inside. */
-function polygonDistance(vertices: readonly Point[], center: Point) {
-  const edges = vertices.map((p, index) => {
-    const q = vertices[(index + 1) % vertices.length] ?? p
-    const length = Math.hypot(q[0] - p[0], q[1] - p[1])
-    let nx = (q[1] - p[1]) / length
-    let ny = -(q[0] - p[0]) / length
-    if ((center[0] - p[0]) * nx + (center[1] - p[1]) * ny > 0) {
-      nx = -nx
-      ny = -ny
-    }
-    return { p, nx, ny }
-  })
-
-  return (x: number, y: number) =>
-    Math.max(...edges.map((edge) => (x - edge.p[0]) * edge.nx + (y - edge.p[1]) * edge.ny))
-}
-
-function roundRectDistance(center: Point, half: number, radius: number, degrees: number) {
-  const angle = (degrees * Math.PI) / 180
-  return (x: number, y: number) => {
-    const dx = x - center[0]
-    const dy = y - center[1]
-    const qx = Math.abs(dx * Math.cos(angle) - dy * Math.sin(angle)) - (half - radius)
-    const qy = Math.abs(dx * Math.sin(angle) + dy * Math.cos(angle)) - (half - radius)
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius
-  }
-}
-
-interface ShapeGeometry {
-  body: React.ReactNode
-  face: Point
-  spread: number
-  highlight: Point
-  distance: (x: number, y: number) => number
-}
-
-const triangleVertices = polygonVertices(3, [12, 13.8], 12.4, -Math.PI / 2)
-
-const SHAPES: Record<BuddyShape, ShapeGeometry> = {
-  circle: {
-    body: <circle cx="12" cy="12" r="9.8" />,
-    face: [12, 11.4],
-    spread: 3.6,
-    highlight: [7.9, 6.7],
-    distance: (x, y) => Math.hypot(x - 12, y - 12) - 9.8,
-  },
-  squircle: {
-    body: (
-      <rect x="2.8" y="2.8" width="18.4" height="18.4" rx="7" transform="rotate(-10 12 12)" />
-    ),
-    face: [12, 11.6],
-    spread: 3.6,
-    highlight: [7.4, 7],
-    distance: roundRectDistance([12, 12], 9.2, 7, 10),
-  },
-  triangle: {
-    body: <path d={roundedPolygonPath(triangleVertices, 4.4)} />,
-    face: [12, 14.2],
-    spread: 3.2,
-    highlight: [10.2, 8],
-    distance: polygonDistance(triangleVertices, [12, 13.8]),
-  },
-}
-
-const GAZES: Record<BuddyGaze, Point> = {
+const gazes: Record<BuddyGaze, readonly [number, number]> = {
   ahead: [0, 0],
   left: [-1, 0],
   right: [1, 0],
-  up: [0, -1],
-  "up-right": [0.75, -0.75],
-  down: [0, 1],
+  up: [0, 1],
+  "up-right": [0.75, 0.75],
+  down: [0, -1],
 }
 
-const EYE_MARGIN = 2.2
+function normalize(v: Vec): Vec {
+  const length = Math.hypot(...v)
+  return [v[0] / length, v[1] / length, v[2] / length]
+}
 
-function eyePositions({
-  geometry,
-  gaze,
-  half,
-  lean,
-  strokeWidth,
-}: {
-  geometry: ShapeGeometry
-  gaze: Point
-  half: number
-  lean: number
-  strokeWidth: number
-}): Point[] {
-  const [fx, fy] = geometry.face
-  const place = (k: number): Point[] =>
-    [-1, 1].map(
-      (side) => [fx + (side * geometry.spread) / 2 + gaze[0] * 2.4 * k, fy + gaze[1] * 2 * k] as const
-    )
-  const clearance = -(strokeWidth / 2 + EYE_MARGIN)
-  const fits = (k: number) =>
-    place(k).every(
-      ([x, y]) =>
-        geometry.distance(x - lean / 2, y - half) <= clearance &&
-        geometry.distance(x + lean / 2, y + half) <= clearance
-    )
+function sphere(x: number, y: number, z: number) {
+  return Math.hypot(x, y, z) - 1
+}
 
-  if (fits(1)) return place(1)
+function roundedBox(x: number, y: number, z: number) {
+  const half = 0.78
+  const radius = 0.34
+  const qx = Math.abs(x) - (half - radius)
+  const qy = Math.abs(y) - (half - radius)
+  const qz = Math.abs(z) - (half - radius)
+  return (
+    Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) +
+    Math.min(Math.max(qx, qy, qz), 0) -
+    radius
+  )
+}
 
-  let low = 0
-  let high = 1
-  for (let step = 0; step < 10; step++) {
-    const mid = (low + high) / 2
-    if (fits(mid)) low = mid
-    else high = mid
+function triangularPrism(x: number, y: number, z: number) {
+  const k = Math.sqrt(3)
+  const halfSide = 0.86
+  let px = Math.abs(x) - halfSide
+  let py = y + 0.26 + halfSide / k
+
+  if (px + k * py > 0) {
+    const nx = (px - k * py) / 2
+    py = (-k * px - py) / 2
+    px = nx
   }
-  return place(low)
+
+  px -= Math.min(Math.max(px, -2 * halfSide), 0)
+  const flat = -Math.hypot(px, py) * Math.sign(py) - 0.14
+  const depth = Math.abs(z) - 0.34
+  return (
+    Math.min(Math.max(flat, depth), 0) +
+    Math.hypot(Math.max(flat, 0), Math.max(depth, 0)) -
+    0.1
+  )
 }
 
-function animationOffset(look: BuddyLook, salt: number): string {
-  let hash = salt
+const distances: Record<BuddyShape, (x: number, y: number, z: number) => number> = {
+  circle: sphere,
+  squircle: roundedBox,
+  triangle: triangularPrism,
+}
+
+function rowsForSize(size: number) {
+  if (size >= 56) return Math.max(14, Math.round(size / 4))
+  if (size >= 40) return 11
+  if (size >= 28) return 9
+  if (size >= 20) return 7
+  return 6
+}
+
+function timeOffset(look: BuddyLook) {
+  let hash = 7
   for (const char of `${look.shape}${look.color}${look.gaze}`) {
     hash = (hash * 31 + char.charCodeAt(0)) >>> 0
   }
-  return `-${(hash % 90) / 10}s`
+  return (hash % 90) / 10
+}
+
+function pose(shape: BuddyShape, seconds: number) {
+  const still = shape === "circle"
+  const yaw = still ? 0 : 0.5 * Math.sin(seconds * 0.7)
+  const pitch = still ? 0 : 0.28
+  const cy = Math.cos(yaw)
+  const sy = Math.sin(yaw)
+  const cp = Math.cos(pitch)
+  const sp = Math.sin(pitch)
+  const matrix: Mat = [cy, 0, sy, sp * sy, cp, -sp * cy, -cp * sy, sp, cp * cy]
+  return { matrix, bob: 0.04 * Math.sin(seconds * 1.9) }
+}
+
+function toObject(m: Mat, x: number, y: number, z: number): Vec {
+  return [
+    m[0] * x + m[3] * y + m[6] * z,
+    m[1] * x + m[4] * y + m[7] * z,
+    m[2] * x + m[5] * y + m[8] * z,
+  ]
+}
+
+function toView(m: Mat, x: number, y: number, z: number): Vec {
+  return [
+    m[0] * x + m[1] * y + m[2] * z,
+    m[3] * x + m[4] * y + m[5] * z,
+    m[6] * x + m[7] * y + m[8] * z,
+  ]
+}
+
+interface Frame {
+  seconds: number
+  blink: boolean
+}
+
+function paint(
+  context: CanvasRenderingContext2D,
+  look: BuddyLook,
+  size: number,
+  cellWidth: number,
+  frame: Frame
+) {
+  const distance = distances[look.shape]
+  const face = faces[look.shape]
+  const gaze = gazes[look.gaze]
+  const rows = rowsForSize(size)
+  const cellHeight = size / rows
+  const cols = Math.ceil(size / cellWidth)
+  const scale = size / span
+  const { matrix, bob } = pose(look.shape, frame.seconds)
+  const ray = toObject(matrix, 0, 0, -1)
+  const drift = look.shape === "circle" ? 0.1 * Math.sin(frame.seconds * 0.7) : 0
+
+  const eyes = [-1, 1].map((side) => {
+    const [x, y] = toView(
+      matrix,
+      (side * face.spread) / 2 + gaze[0] * 0.2 + drift,
+      face.y + gaze[1] * 0.16,
+      face.z
+    )
+    return [x, y + bob] as const
+  })
+  const eyeWidth = Math.max(0.13, (cellWidth / scale) * 1.05)
+  const eyeHeight = frame.blink
+    ? (cellHeight / scale) * 0.9
+    : Math.max(0.34, (cellHeight / scale) * 2.05)
+
+  const inEye = (x: number, y: number) =>
+    eyes.some(([ex, ey]) => {
+      const dy = y - ey
+      return Math.abs(dy) < eyeHeight / 2 && Math.abs(x - ex - eyeLean * dy) < eyeWidth / 2
+    })
+
+  const surface = (x: number, y: number): Vec | undefined => {
+    const origin = toObject(matrix, x, y, 3)
+    let travelled = 0
+
+    for (let step = 0; step < 48 && travelled < 6; step++) {
+      const point: Vec = [
+        origin[0] + ray[0] * travelled,
+        origin[1] + ray[1] * travelled,
+        origin[2] + ray[2] * travelled,
+      ]
+      const gap = distance(...point)
+      if (gap < 0.002) return point
+      travelled += gap
+    }
+
+    return undefined
+  }
+
+  const brightness = ([px, py, pz]: Vec) => {
+    const e = 0.004
+    const normal = toView(
+      matrix,
+      distance(px + e, py, pz) - distance(px - e, py, pz),
+      distance(px, py + e, pz) - distance(px, py - e, pz),
+      distance(px, py, pz + e) - distance(px, py, pz - e)
+    )
+    const diffuse =
+      (normal[0] * light[0] + normal[1] * light[1] + normal[2] * light[2]) /
+      (Math.hypot(...normal) || 1)
+    return 0.2 + 0.65 * Math.max(diffuse, 0)
+  }
+
+  context.clearRect(0, 0, size, size)
+
+  for (let row = 0; row < rows; row++) {
+    for (let col = 0; col < cols; col++) {
+      const x = ((col + 0.5) * cellWidth - size / 2) / scale
+      const y = (size / 2 - (row + 0.5) * cellHeight) / scale
+
+      if (x * x + (y - bob) * (y - bob) > 2.4 || inEye(x, y)) continue
+
+      const point = surface(x, y - bob)
+      if (point === undefined) continue
+
+      context.globalAlpha = minOpacity + (1 - minOpacity) * brightness(point)
+      context.fillText(glyph, (col + 0.5) * cellWidth, (row + 0.5) * cellHeight)
+    }
+  }
+
+  context.globalAlpha = 1
+}
+
+const frameListeners = new Set<(now: number) => void>()
+let frameRequest = 0
+let lastFrame = 0
+
+function onFrame(now: number) {
+  frameRequest = requestAnimationFrame(onFrame)
+  if (now - lastFrame < frameMs) return
+
+  lastFrame = now
+  for (const listener of frameListeners) listener(now)
+}
+
+function subscribeToFrames(listener: (now: number) => void) {
+  frameListeners.add(listener)
+  if (frameListeners.size === 1) frameRequest = requestAnimationFrame(onFrame)
+
+  return () => {
+    frameListeners.delete(listener)
+    if (frameListeners.size === 0) cancelAnimationFrame(frameRequest)
+  }
+}
+
+function colorVariable(color: BuddyColor): Record<"--buddy-color", string> {
+  return { "--buddy-color": `var(--buddy-${color})` }
 }
 
 function Buddy({
@@ -179,107 +275,87 @@ function Buddy({
 }: BuddyLook & {
   size?: number
   animated?: boolean
-} & Omit<React.ComponentProps<"svg">, "color">) {
-  const id = React.useId()
-  const geometry = SHAPES[shape]
-  const small = size < 24
-  const half = small ? 1.25 : 1.1
-  const strokeWidth = small ? 2.1 : 1.75
-  const gazeVector = GAZES[gaze]
-  const lean = 0.5 + gazeVector[0] * 0.45
-  const eyes = eyePositions({ geometry, gaze: gazeVector, half, lean, strokeWidth })
-  const fill = `var(--buddy-${color})`
-  const [hx, hy] = geometry.highlight
-  const shineX = hx - gazeVector[0] * 0.5
+} & Omit<React.ComponentProps<"canvas">, "color">) {
+  const canvasRef = React.useRef<HTMLCanvasElement>(null)
+
+  React.useEffect(() => {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext("2d")
+    if (!canvas || !context) return
+
+    const look: BuddyLook = { shape, color, gaze }
+    const offset = timeOffset(look)
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
+    let cellWidth = 1
+    let disposed = false
+    let unsubscribe = () => {}
+
+    function draw(now: number) {
+      if (!context) return
+
+      if (!animated || motion.matches) {
+        paint(context, look, size, cellWidth, { seconds: stillSeconds, blink: false })
+        return
+      }
+
+      const seconds = now / 1000 + offset
+      const blink = seconds % blinkPeriod > blinkPeriod - blinkLength
+      paint(context, look, size, cellWidth, { seconds, blink })
+    }
+
+    function setup() {
+      if (!canvas || !context) return
+
+      const ratio = Math.min(window.devicePixelRatio || 1, maxPixelRatio)
+      canvas.width = Math.round(size * ratio)
+      canvas.height = Math.round(size * ratio)
+      context.setTransform(ratio, 0, 0, ratio, 0, 0)
+      context.font = `700 ${size / rowsForSize(size)}px ui-monospace, monospace`
+      context.textAlign = "center"
+      context.textBaseline = "middle"
+      context.fillStyle = getComputedStyle(canvas).color
+      cellWidth = context.measureText("M").width
+      draw(performance.now())
+    }
+
+    function start() {
+      unsubscribe()
+      unsubscribe = animated && !motion.matches ? subscribeToFrames(draw) : () => {}
+      setup()
+    }
+
+    const themeObserver = new MutationObserver(setup)
+    themeObserver.observe(document.documentElement, { attributeFilter: ["class"] })
+    motion.addEventListener("change", start)
+
+    void document.fonts.ready.then(() => {
+      if (!disposed) setup()
+    })
+
+    start()
+
+    return () => {
+      disposed = true
+      unsubscribe()
+      themeObserver.disconnect()
+      motion.removeEventListener("change", start)
+    }
+  }, [shape, color, gaze, size, animated])
 
   return (
-    <svg
+    <canvas
+      ref={canvasRef}
       data-slot="buddy"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
       aria-hidden="true"
-      className={cn("shrink-0 overflow-visible", className)}
-      style={{ width: size, height: size, ...style }}
+      className={cn("shrink-0", className)}
+      style={{
+        width: size,
+        height: size,
+        ...colorVariable(color),
+        ...style,
+      }}
       {...props}
-    >
-      <defs>
-        <radialGradient id={`${id}-fill`} cx="0.34" cy="0.28" r="0.9">
-          <stop offset="0" style={{ stopColor: `color-mix(in oklch, ${fill}, white 55%)` }} />
-          <stop offset="0.42" style={{ stopColor: fill }} />
-          <stop offset="1" style={{ stopColor: `color-mix(in oklch, ${fill}, black 42%)` }} />
-        </radialGradient>
-        <linearGradient id={`${id}-bounce`} x1="0" y1="0" x2="0" y2="1">
-          <stop
-            offset="0"
-            stopOpacity="0"
-            style={{ stopColor: `color-mix(in oklch, ${fill}, white 40%)` }}
-          />
-          <stop
-            offset="1"
-            stopOpacity="0.7"
-            style={{ stopColor: `color-mix(in oklch, ${fill}, white 40%)` }}
-          />
-        </linearGradient>
-        <radialGradient id={`${id}-shadow`}>
-          <stop offset="0" stopColor="black" stopOpacity="0.3" />
-          <stop offset="1" stopColor="black" stopOpacity="0" />
-        </radialGradient>
-        <clipPath id={`${id}-clip`}>{geometry.body}</clipPath>
-      </defs>
-      {size >= 28 && (
-        <ellipse cx="12" cy="22.8" rx="8.5" ry="1.7" fill={`url(#${id}-shadow)`} />
-      )}
-      <g className="buddy-body">
-        <g fill={`url(#${id}-fill)`}>{geometry.body}</g>
-        <g clipPath={`url(#${id}-clip)`}>
-          <ellipse cx="12" cy="22.4" rx="9" ry="3.4" fill={`url(#${id}-bounce)`} />
-          <ellipse
-            cx={shineX}
-            cy={hy}
-            rx="3"
-            ry="1.55"
-            fill="white"
-            opacity="0.75"
-            transform={`rotate(-30 ${hx} ${hy})`}
-          />
-          <circle cx={shineX + 3.2} cy={hy - 1.6} r="0.65" fill="white" opacity="0.6" />
-        </g>
-        <g
-          className={animated ? "buddy-look" : undefined}
-          style={{ animationDelay: animationOffset({ shape, color, gaze }, 7) }}
-        >
-          <g
-            className={animated ? "buddy-blink" : undefined}
-            style={{ animationDelay: animationOffset({ shape, color, gaze }, 13) }}
-            stroke="var(--buddy-eye)"
-            strokeWidth={strokeWidth}
-            strokeLinecap="round"
-          >
-            {eyes.map(([x, y]) => (
-              <line
-                key={x}
-                x1={x - lean / 2}
-                y1={y - half}
-                x2={x + lean / 2}
-                y2={y + half}
-              />
-            ))}
-            {size >= 20 &&
-              eyes.map(([x, y]) => (
-                <circle
-                  key={`glint-${x}`}
-                  cx={x - lean / 2 + 0.15}
-                  cy={y - half + 0.2}
-                  r="0.45"
-                  fill="white"
-                  stroke="none"
-                />
-              ))}
-          </g>
-        </g>
-      </g>
-    </svg>
+    />
   )
 }
 
