@@ -41,6 +41,12 @@ export class PollJobTable {
     return this.#db.prepare("SELECT * FROM poll_jobs").all().map(mapPollJobRow);
   }
 
+  count(): number {
+    return z
+      .object({ count: z.number() })
+      .parse(this.#db.prepare("SELECT COUNT(*) AS count FROM poll_jobs").get()).count;
+  }
+
   upsert(profileId: ProfileId, job: RegisteredPollJob): void {
     this.#db
       .prepare(

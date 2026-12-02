@@ -46,6 +46,12 @@ export class ReminderTable {
       .map(mapReminderRow);
   }
 
+  count(): number {
+    return z
+      .object({ count: z.number() })
+      .parse(this.#db.prepare("SELECT COUNT(*) AS count FROM reminders").get()).count;
+  }
+
   upsert(profileId: ProfileId, reminder: ScheduledReminder): void {
     this.#db
       .prepare(
