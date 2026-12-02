@@ -58,7 +58,9 @@ function RequestCard({
         <LogoTile>{icon}</LogoTile>
       </ItemMedia>
       <ItemContent className="min-w-0">
-        <ItemTitle className="line-clamp-none flex-wrap wrap-anywhere">{title}</ItemTitle>
+        <ItemTitle className="line-clamp-none wrap-anywhere">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{title}</span>
+        </ItemTitle>
         <ItemDescription className="line-clamp-none wrap-break-word">{reason}</ItemDescription>
       </ItemContent>
       {action !== undefined && <ItemActions>{action}</ItemActions>}
@@ -130,20 +132,19 @@ function InstalledSetupCard({
         </Button>
       }
     >
-      <div className="space-y-3">
+      {!ready ? (
         <IntegrationSetupPanel setup={setup} config={config} installRunner={runner} />
-        {ready && reply.nextUserMessage === undefined && (
-          <Button
-            size="sm"
-            disabled={reply.disabled}
-            onClick={() => {
-              void reply.onSubmit(`Set up ${name}.`).catch(() => undefined);
-            }}
-          >
-            Done
-          </Button>
-        )}
-      </div>
+      ) : reply.nextUserMessage === undefined ? (
+        <Button
+          size="sm"
+          disabled={reply.disabled}
+          onClick={() => {
+            void reply.onSubmit(`Set up ${name}.`).catch(() => undefined);
+          }}
+        >
+          Done
+        </Button>
+      ) : undefined}
     </RequestCard>
   );
 }
