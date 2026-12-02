@@ -68,6 +68,7 @@ const SCHEMA = `
   CREATE TABLE profiles (
     profile_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
     buddy_json TEXT NOT NULL,
     model_json TEXT,
     updated_at TEXT NOT NULL
@@ -84,6 +85,7 @@ const MIGRATIONS: readonly string[] = [
     DELETE FROM app_settings WHERE key = 'onboarding_completed';
   `,
   PROFILE_INTEGRATIONS,
+  "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

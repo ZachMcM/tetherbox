@@ -33,9 +33,13 @@ import type { McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { secretBindingSchema } from "../../secrets.ts";
 
+export const PROFILE_DESCRIPTION_MAX_LENGTH = 2000;
+const profileDescriptionSchema = z.string().trim().max(PROFILE_DESCRIPTION_MAX_LENGTH);
+
 export const createProfileInputSchema = z.object({
   id: profileIdSchema,
   name: z.string().trim().min(1),
+  description: profileDescriptionSchema.optional(),
   model: modelSelectionSchema.optional(),
   buddy: buddySchema.optional(),
 });
@@ -43,6 +47,7 @@ export type CreateProfileInput = z.infer<typeof createProfileInputSchema>;
 
 export const updateProfileInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
+  description: profileDescriptionSchema.optional(),
   model: modelSelectionSchema.nullable().optional(),
   buddy: buddySchema.optional(),
 });
@@ -156,6 +161,7 @@ export interface ProfileWebhookSummary {
 
 export interface ProfileRecord {
   name: string;
+  description: string;
   buddy: Buddy;
   model: ModelSelection | null;
 }

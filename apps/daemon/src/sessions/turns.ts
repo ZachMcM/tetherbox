@@ -548,12 +548,16 @@ export class TurnRunner {
       this.#liveEvents.set(runId, [turnStarted]);
       events.emit(turnStarted);
 
+      const record = this.#deps.profiles.get(profileId);
+
       await runAgent(
         config.agent,
         {
           runId,
           runToken,
           profileId,
+          profileName: record.name,
+          profileDescription: record.description,
           sessionId,
           profileDir: profile.dir,
           integrationsDir: this.#deps.integrations.dir,

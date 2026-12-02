@@ -64,6 +64,8 @@ export const turnInputSchema = z.object({
   runId: runIdSchema,
   runToken: z.string().min(32),
   profileId: profileIdSchema,
+  profileName: z.string(),
+  profileDescription: z.string(),
   sessionId: sessionIdSchema,
   integrationsDir: z.string().min(1),
   enabledIntegrations: z.array(integrationRefSchema),
