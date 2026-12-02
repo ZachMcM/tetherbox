@@ -23,7 +23,8 @@ type Vec = readonly [number, number, number]
 type Mat = readonly [number, number, number, number, number, number, number, number, number]
 
 const glyph = "#"
-const span = 2.8
+const span = 2.4
+const minSize = 24
 const minOpacity = 0.15
 const frameMs = 83
 const blinkPeriod = 4.6
@@ -99,7 +100,7 @@ const distances: Record<BuddyShape, (x: number, y: number, z: number) => number>
 }
 
 function rowsForSize(size: number) {
-  if (size >= 56) return Math.max(14, Math.round(size / 4))
+  if (size >= 56) return Math.max(14, Math.round(size / 10))
   if (size >= 40) return 11
   if (size >= 28) return 9
   if (size >= 20) return 7
@@ -267,7 +268,7 @@ function Buddy({
   shape,
   color,
   gaze,
-  size = 16,
+  size: requestedSize = minSize,
   animated = true,
   className,
   style,
@@ -277,6 +278,7 @@ function Buddy({
   animated?: boolean
 } & Omit<React.ComponentProps<"canvas">, "color">) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
+  const size = Math.max(requestedSize, minSize)
 
   React.useEffect(() => {
     const canvas = canvasRef.current
