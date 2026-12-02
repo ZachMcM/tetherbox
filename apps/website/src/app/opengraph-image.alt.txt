@@ -1,0 +1,1 @@
+Tetherbox: your own agent, on your own VM. An app window shows a session transcript next to an animated ASCII buddy.

@@ -10,6 +10,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 | `apps/agent`        | Pi SDK runner. The daemon spawns one process per turn as an unprivileged OS user. Ships the built-in tools and skills and the `agent-browser` wrapper.   |
 | `apps/web`          | Vite + React SPA using TanStack Router, TanStack Query, `@tetherbox/ui`, and `@tetherbox/core/app`. Served by the daemon over Tailscale Serve.           |
 | `apps/cli`          | `tetherbox` CLI that runs on the user's machine and drives the VM over an SSH alias.                                                                     |
+| `apps/website`      | Next.js marketing site with Vercel Web Analytics and Speed Insights. Reuses `@tetherbox/ui` theme tokens and the `Buddy` component.                      |
 | `packages/core`     | Shared zod schemas, branded ids, the TS module contract, and the typed internal and app RPC APIs and clients.                                            |
 | `packages/ui`       | Shared shadcn/ui (`base-nova`) component library and Tailwind v4 theme tokens used by `apps/web`.                                                        |
 | `packages/starters` | Templates for skills, CLIs, modules, and MCP servers that users can install.                                                                             |
@@ -42,6 +43,7 @@ pnpm format        # oxfmt
 pnpm dev           # daemon container and Vite dev server together
 pnpm dev:daemon    # daemon and agent runs in a Linux container (docker/dev)
 pnpm dev:web       # Vite dev server, proxied to the container
+pnpm dev:website   # marketing site on http://localhost:3100
 ```
 
 CI runs `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm build`. There is no test suite.

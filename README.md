@@ -60,3 +60,9 @@ Open http://localhost:5173. Vite proxies API requests to the daemon on port 8788
 Set `TETHERBOX_DEV_APP_PORT` or `TETHERBOX_DEV_PUBLIC_PORT` to publish the container on other host ports (`pnpm dev` forwards `TETHERBOX_DEV_APP_PORT` to Vite automatically; set `VITE_API_TARGET` when running `pnpm dev:web` separately). Daemon state, profiles, and the agent user's home live in Docker volumes. Running `docker compose -f docker/dev/compose.yaml down -v` resets them.
 
 After changing dependencies or source in `core` or `starters`, restart `pnpm dev` to rebuild the daemon image.
+
+### Marketing site
+
+`apps/website` is the Next.js marketing site. Run `pnpm dev:website` and open http://localhost:3100.
+
+To deploy it on Vercel, import the repository and set the project's root directory to `apps/website`. Enable Web Analytics and Speed Insights in the project settings. The site reports `install_command_copied` and `outbound_click` custom events.
