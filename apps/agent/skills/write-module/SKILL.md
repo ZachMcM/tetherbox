@@ -70,7 +70,9 @@ export default {
 
 Secrets never enter the agent process. The daemon injects them on the Unix socket proxy only when the target host matches the secret's pinned domains.
 
-Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files. For a custom OAuth2 login, give the user the secret key, authorization and token URLs, API hostname, and scopes to enter under [Integrations → Credentials](/integrations/credentials).
+Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files.
+
+The proxy only injects secrets that the manifest of an integration enabled in this profile declares. List every key from `requiredSecrets` in the manifest's `secrets`. The user sets each one on the module's integration page, which the `request_setup` card links to.
 
 ## Manifest
 
@@ -120,6 +122,25 @@ Write `modules/<name>/integration.json` next to `index.ts`. The integration page
 }
 ```
 
+- For an API that signs in with OAuth2 and the user's own OAuth app, declare an `oauth` secret. The integration page collects the app's client ID and secret (stored as `<KEY>_CLIENT_ID` and `<KEY>_CLIENT_SECRET`) and runs the sign-in. The proxy sends the access token as a bearer token only to `domains`, and refreshes it when it expires.
+
+```json
+{
+  "name": "Example",
+  "secrets": [
+    {
+      "kind": "oauth",
+      "key": "EXAMPLE_OAUTH",
+      "authorizationUrl": "https://example.com/oauth/authorize",
+      "tokenUrl": "https://example.com/oauth/token",
+      "scopes": ["read"],
+      "domains": ["api.example.com"]
+    }
+  ]
+}
+```
+
+- Add `"extraAuthParams"` to an `oauth` secret for extra authorization URL parameters, such as `{ "access_type": "offline" }` when the provider needs it to issue a refresh token.
 - Declare a `connectionCheck` when possible. Add `"setupNote"` for any manual step the user must do outside Tetherbox.
 
 ## Finish setup

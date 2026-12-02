@@ -27,6 +27,7 @@ import {
   type InternalClient,
   type IntegrationRef,
   type ModuleContext,
+  undeclaredSecretMessage,
 } from "@tetherbox/core";
 import { Type } from "typebox";
 import { createPdfAwareReadTool } from "./read-tool.ts";
@@ -74,7 +75,7 @@ function createProfileTools(
     name: "check_secret",
     label: "Check secret",
     description:
-      "Report whether a secret key (such as LINEAR_API_KEY) is stored and its binding kind, without revealing its value. Never ask for a secret value in chat.",
+      "Report whether a secret key (such as LINEAR_API_KEY) that an enabled integration or a webhook declares is stored, and its binding kind, without revealing its value. Never ask for a secret value in chat.",
     parameters: Type.Object({ key: Type.String({ pattern: SECRET_KEY_PATTERN }) }),
     async execute(_toolCallId, params) {
       const response = await client.rpc.secrets[":key"].$get({ param: { key: params.key } });
@@ -85,16 +86,26 @@ function createProfileTools(
 
       const result = await response.json();
 
-      return text(
-        result.exists ? `${params.key} is set (${result.kind}).` : `${params.key} is not set.`,
-      );
+      switch (result.status) {
+        case "undeclared":
+          return text(undeclaredSecretMessage(params.key));
+        case "missing":
+          return text(`${params.key} is not set.`);
+        case "set":
+          return text(`${params.key} is set (${result.kind}).`);
+        default: {
+          const exhaustive: never = result;
+
+          return exhaustive;
+        }
+      }
     },
   });
   const proxyFetch = defineTool({
     name: "fetch_with_secret",
     label: "Fetch with secret",
     description:
-      "Send an HTTPS request through the daemon's domain-pinned secret proxy, injecting the named proxy-bound secret without exposing its value. Use this to probe APIs while reverse-engineering or testing an integration before writing a module.",
+      "Send an HTTPS request through the daemon's domain-pinned secret proxy, injecting the named proxy-bound secret or OAuth token without exposing its value. The key must be declared by an integration enabled in this profile. Use this to probe APIs while reverse-engineering or testing an integration.",
     parameters: Type.Object({
       secretKey: Type.String({ pattern: SECRET_KEY_PATTERN }),
       url: Type.String({ minLength: 1 }),
