@@ -1,24 +1,24 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
-  BrainIcon,
-  CheckCircle2Icon,
   CheckIcon,
   CopyIcon,
   FileTextIcon,
   MessageSquareIcon,
   PencilIcon,
   Undo2Icon,
-  WrenchIcon,
 } from "lucide-react";
 import {
-  ASK_QUESTIONNAIRE_TOOL_NAME,
+  isAskQuestionsToolName,
   parseRenderUiArgs,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
   RENDER_UI_TOOL_NAME,
   REQUEST_SETUP_TOOL_NAME,
   requestSetupArgsSchema,
+  type AskQuestionsArgs,
+  type RemoveIntegrationArgs,
+  type RequestSetupArgs,
   type RunId,
   type SessionRecord,
 } from "@tetherbox/core/app";
@@ -51,27 +51,19 @@ import {
 } from "@tetherbox/ui/components/message-scroller";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { cn } from "@tetherbox/ui/lib/utils";
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@tetherbox/ui/components/trace";
-import { isPanelArtifact, parseArtifactTool } from "../lib/artifacts.ts";
+import { Trace, TraceIcon, TraceLine, TraceTitle } from "@tetherbox/ui/components/trace";
+import { isPanelArtifact, parseArtifactTool, type SessionArtifact } from "../lib/artifacts.ts";
 import type { LiveTurnState } from "../lib/live/turn-state.ts";
 import { TEXT_SIZE_CLASS, usePreferences, type TranscriptVerbosity } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
-  formatToolPayload,
+  foldToolRuns,
   type AssistantBlock,
   type ChatCardState,
   type DisplayItem,
   type DisplayToolBlock,
   type DisplayUserAttachment,
+  type ToolRunSlot,
 } from "../lib/transcript.ts";
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
@@ -79,7 +71,8 @@ import { InlineImageArtifact } from "./inline-image-artifact.tsx";
 import { RemoveIntegrationCard, SetupRequestCard } from "./integration-request-cards.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
-import { parseAskQuestionnaireArgs, QuestionnaireCard } from "./questionnaire-card.tsx";
+import { parseAskQuestionsArgs, QuestionnaireCard } from "./questionnaire-card.tsx";
+import { ThinkingTrace, ToolRunTrace, ToolTrace } from "./transcript-traces.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
 export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "attachments">;
@@ -87,63 +80,58 @@ export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "att
 const MESSAGE_ACTIONS_CLASS =
   "gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100";
 
-function ToolStatusIcon({ status }: { status: DisplayToolBlock["status"] }) {
-  switch (status) {
-    case "running":
-      return <Spinner className="size-3.5" />;
-    case "error":
-      return <AlertCircleIcon className="size-3.5" />;
-    case "done":
-      return <WrenchIcon className="size-3.5" />;
-    default: {
-      const exhaustive: never = status;
+type ToolView =
+  | { kind: "setup"; args: RequestSetupArgs }
+  | { kind: "remove-integration"; args: RemoveIntegrationArgs }
+  | { kind: "render-ui"; args: Extract<ReturnType<typeof parseRenderUiArgs>, { ok: true }>["data"] }
+  | { kind: "artifact"; artifact: SessionArtifact }
+  | { kind: "questions"; args: AskQuestionsArgs }
+  | { kind: "trace" };
 
-      return exhaustive;
+function resolveToolView(tool: DisplayToolBlock): ToolView {
+  if (tool.status === "error") {
+    return { kind: "trace" };
+  }
+
+  if (tool.toolName === REQUEST_SETUP_TOOL_NAME) {
+    const args = requestSetupArgsSchema.safeParse(tool.args);
+
+    if (args.success) {
+      return { kind: "setup", args: args.data };
     }
   }
+
+  if (tool.toolName === REMOVE_INTEGRATION_TOOL_NAME) {
+    const args = removeIntegrationArgsSchema.safeParse(tool.args);
+
+    if (args.success) {
+      return { kind: "remove-integration", args: args.data };
+    }
+  }
+
+  if (tool.toolName === RENDER_UI_TOOL_NAME) {
+    const renderUi = parseRenderUiArgs(tool.args);
+
+    if (renderUi.ok) {
+      return { kind: "render-ui", args: renderUi.data };
+    }
+  }
+
+  const artifact = parseArtifactTool(tool);
+
+  if (artifact !== undefined) {
+    return { kind: "artifact", artifact };
+  }
+
+  const questions = isAskQuestionsToolName(tool.toolName)
+    ? parseAskQuestionsArgs(tool.args)
+    : undefined;
+
+  return questions === undefined ? { kind: "trace" } : { kind: "questions", args: questions };
 }
 
-function ToolTraceItem({ tool, defaultOpen }: { tool: DisplayToolBlock; defaultOpen: boolean }) {
-  const status = tool.status === "done" ? undefined : tool.status;
-  const duration =
-    tool.durationMs !== undefined ? `${(tool.durationMs / 1000).toFixed(1)}s` : undefined;
-
-  return (
-    <TraceCollapsible key={defaultOpen ? "open" : "closed"} defaultOpen={defaultOpen}>
-      <TraceCollapsibleTrigger>
-        <TraceLine {...(status !== undefined ? { status } : {})}>
-          <TraceIcon>
-            <ToolStatusIcon status={tool.status} />
-          </TraceIcon>
-          <TraceTitle>{tool.toolName}</TraceTitle>
-          {duration !== undefined && <TraceDescription>{duration}</TraceDescription>}
-          {tool.status === "done" && (
-            <TraceIcon>
-              <CheckCircle2Icon className="size-3.5 text-muted-foreground/70" />
-            </TraceIcon>
-          )}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <div className="space-y-2 text-xs">
-          <div>
-            <div className="mb-1 font-medium text-foreground/80">Input</div>
-            <pre className="max-h-48 overflow-auto rounded-lg bg-muted p-2.5 font-mono text-xs text-foreground">
-              {formatToolPayload(tool.args)}
-            </pre>
-          </div>
-          {tool.result !== undefined && (
-            <div>
-              <div className="mb-1 font-medium text-foreground/80">Output</div>
-              <pre className="max-h-64 overflow-auto rounded-lg bg-muted p-2.5 font-mono text-xs text-foreground">
-                {formatToolPayload(tool.result)}
-              </pre>
-            </div>
-          )}
-        </div>
-      </TraceCollapsibleContent>
-    </TraceCollapsible>
-  );
+function isPlainToolTrace(tool: DisplayToolBlock): boolean {
+  return resolveToolView(tool).kind === "trace";
 }
 
 function ToolBlockView({
@@ -163,69 +151,43 @@ function ToolBlockView({
   questionnaireRunId: RunId | undefined;
   reply: ChatCardState;
 }) {
-  if (tool.toolName === REQUEST_SETUP_TOOL_NAME && tool.status !== "error") {
-    const args = requestSetupArgsSchema.safeParse(tool.args);
+  const view = resolveToolView(tool);
 
-    if (args.success) {
-      return <SetupRequestCard args={args.data} reply={reply} />;
+  switch (view.kind) {
+    case "setup":
+      return <SetupRequestCard args={view.args} reply={reply} />;
+    case "remove-integration":
+      return <RemoveIntegrationCard args={view.args} reply={reply} />;
+    case "render-ui":
+      return <GenerativeUiCard title={view.args.title} spec={view.args.spec} />;
+    case "artifact":
+      return isPanelArtifact(view.artifact) ? (
+        <ArtifactCard
+          artifact={view.artifact}
+          active={activeArtifactId === view.artifact.id}
+          onToggle={() => onToggleArtifact(view.artifact.id)}
+        />
+      ) : (
+        <InlineImageArtifact sessionId={sessionId} artifact={view.artifact} />
+      );
+    case "questions":
+      return (
+        <QuestionnaireCard
+          sessionId={sessionId}
+          runId={questionnaireRunId}
+          tool={tool}
+          args={view.args}
+          reply={reply}
+        />
+      );
+    case "trace":
+      return <ToolTrace sessionId={sessionId} tool={tool} defaultOpen={defaultOpen} />;
+    default: {
+      const exhaustive: never = view;
+
+      return exhaustive;
     }
   }
-
-  if (tool.toolName === REMOVE_INTEGRATION_TOOL_NAME && tool.status !== "error") {
-    const args = removeIntegrationArgsSchema.safeParse(tool.args);
-
-    if (args.success) {
-      return <RemoveIntegrationCard args={args.data} reply={reply} />;
-    }
-  }
-
-  const renderUi =
-    tool.toolName === RENDER_UI_TOOL_NAME && tool.status !== "error"
-      ? parseRenderUiArgs(tool.args)
-      : undefined;
-
-  if (renderUi?.ok === true) {
-    return <GenerativeUiCard title={renderUi.data.title} spec={renderUi.data.spec} />;
-  }
-
-  const artifact = parseArtifactTool(tool);
-
-  if (artifact !== undefined) {
-    if (!isPanelArtifact(artifact)) {
-      return <InlineImageArtifact sessionId={sessionId} artifact={artifact} />;
-    }
-
-    return (
-      <ArtifactCard
-        artifact={artifact}
-        active={activeArtifactId === artifact.id}
-        onToggle={() => onToggleArtifact(artifact.id)}
-      />
-    );
-  }
-
-  const questionnaireArgs =
-    tool.toolName === ASK_QUESTIONNAIRE_TOOL_NAME && tool.status !== "error"
-      ? parseAskQuestionnaireArgs(tool.args)
-      : undefined;
-
-  if (questionnaireArgs !== undefined) {
-    return (
-      <QuestionnaireCard
-        sessionId={sessionId}
-        runId={questionnaireRunId}
-        tool={tool}
-        args={questionnaireArgs}
-        reply={reply}
-      />
-    );
-  }
-
-  return (
-    <Trace>
-      <ToolTraceItem tool={tool} defaultOpen={defaultOpen} />
-    </Trace>
-  );
 }
 
 function AssistantText({
@@ -249,6 +211,7 @@ function AssistantText({
 function AssistantBlockView({
   sessionId,
   block,
+  toolRun,
   streaming,
   textSizeClass,
   verbosity,
@@ -259,6 +222,7 @@ function AssistantBlockView({
 }: {
   sessionId: string;
   block: AssistantBlock;
+  toolRun: ToolRunSlot | undefined;
   streaming: boolean;
   textSizeClass: string;
   verbosity: TranscriptVerbosity;
@@ -271,28 +235,14 @@ function AssistantBlockView({
 
   switch (block.kind) {
     case "thinking":
-      if (verbosity === "compact") {
-        return null;
+      return <ThinkingTrace sessionId={sessionId} block={block} defaultOpen={expandTraces} />;
+    case "tool":
+      if (toolRun?.kind === "lead") {
+        return (
+          <ToolRunTrace sessionId={sessionId} tools={toolRun.tools} defaultOpen={expandTraces} />
+        );
       }
 
-      return (
-        <Trace>
-          <TraceCollapsible key={expandTraces ? "open" : "closed"} defaultOpen={expandTraces}>
-            <TraceCollapsibleTrigger>
-              <TraceLine {...(block.streaming ? { status: "running" as const } : {})}>
-                <TraceIcon>
-                  <BrainIcon className="size-3.5" />
-                </TraceIcon>
-                <TraceTitle>{block.streaming ? "Thinking…" : "Thought process"}</TraceTitle>
-              </TraceLine>
-            </TraceCollapsibleTrigger>
-            <TraceCollapsibleContent>
-              <div className="whitespace-pre-wrap text-xs">{block.text}</div>
-            </TraceCollapsibleContent>
-          </TraceCollapsible>
-        </Trace>
-      );
-    case "tool":
       return (
         <ToolBlockView
           sessionId={sessionId}
@@ -452,6 +402,13 @@ export function SessionTranscript({
 }) {
   const { preferences } = usePreferences();
   const textSizeClass = TEXT_SIZE_CLASS[preferences.textSize];
+  const toolRuns = useMemo(
+    () =>
+      preferences.verbosity === "compact"
+        ? foldToolRuns(items, isPlainToolTrace)
+        : new Map<string, ToolRunSlot>(),
+    [items, preferences.verbosity],
+  );
 
   if (items.length === 0 && session.status !== "running") {
     return (
@@ -472,7 +429,7 @@ export function SessionTranscript({
   }
 
   return (
-    <MessageScrollerProvider>
+    <MessageScrollerProvider autoScroll>
       <MessageScroller className="flex-1">
         <MessageScrollerViewport>
           <MessageScrollerContent className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
@@ -540,7 +497,12 @@ export function SessionTranscript({
 
               const visibleBlocks =
                 preferences.verbosity === "compact"
-                  ? item.blocks.filter((block) => block.kind !== "thinking")
+                  ? item.blocks.filter(
+                      (block) =>
+                        block.kind !== "thinking" &&
+                        (block.kind !== "tool" ||
+                          toolRuns.get(block.toolCallId)?.kind !== "folded"),
+                    )
                   : item.blocks;
 
               const streaming = item.streaming === true;
@@ -573,6 +535,9 @@ export function SessionTranscript({
                           key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
                           sessionId={session.id}
                           block={block}
+                          toolRun={
+                            block.kind === "tool" ? toolRuns.get(block.toolCallId) : undefined
+                          }
                           streaming={streaming}
                           textSizeClass={textSizeClass}
                           verbosity={preferences.verbosity}
