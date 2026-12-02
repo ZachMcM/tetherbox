@@ -212,3 +212,109 @@ export function AlwaysOnFigure() {
     </Svg>
   );
 }
+
+export function SkillFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <rect x="62" y="16" width="96" height="88" rx="12" className={panel} />
+      <text x="76" y="36" className={label}>
+        SKILL.md
+      </text>
+      {[50, 62, 74, 86].map((y, index) => (
+        <rect
+          key={y}
+          x="76"
+          y={y}
+          width={[64, 48, 58, 36][index]}
+          height="4"
+          rx="2"
+          className="fill-foreground/20"
+        />
+      ))}
+    </Svg>
+  );
+}
+
+export function ModuleFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <rect x="62" y="16" width="96" height="88" rx="12" className={panel} />
+      <text x="76" y="36" className={label}>
+        index.ts
+      </text>
+      <text x="76" y="64" className="fill-foreground/60 font-mono text-[20px]">
+        {"{ }"}
+      </text>
+      <rect x="76" y="78" width="54" height="4" rx="2" className="fill-foreground/20" />
+      <rect x="76" y="88" width="38" height="4" rx="2" className="fill-foreground/20" />
+    </Svg>
+  );
+}
+
+const mcpNodes = [
+  { x: 52, y: 32 },
+  { x: 168, y: 32 },
+  { x: 52, y: 88 },
+  { x: 168, y: 88 },
+];
+
+export function McpFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      {mcpNodes.map((node) => (
+        <path key={`${node.x}-${node.y}`} d={`M110 60 L${node.x} ${node.y}`} className={line} />
+      ))}
+      {mcpNodes.map((node, index) => (
+        <Dot
+          key={`dot-${node.x}-${node.y}`}
+          path={`M${node.x} ${node.y} L110 60`}
+          delay={index * 0.7}
+        />
+      ))}
+      {mcpNodes.map((node) => (
+        <circle
+          key={`node-${node.x}-${node.y}`}
+          cx={node.x}
+          cy={node.y}
+          r="10"
+          className="fill-card stroke-foreground/35"
+        />
+      ))}
+      <rect
+        x="90"
+        y="42"
+        width="40"
+        height="36"
+        rx="10"
+        className="fill-card stroke-foreground/50"
+      />
+      <text x="110" y="63" textAnchor="middle" className={label}>
+        mcp
+      </text>
+    </Svg>
+  );
+}
+
+export function MemoryFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <rect x="62" y="16" width="96" height="88" rx="12" className={panel} />
+      <text x="76" y="36" className={label}>
+        MEMORY.md
+      </text>
+      {[50, 62, 74].map((y, index) => (
+        <rect
+          key={y}
+          x="76"
+          y={y}
+          width={[58, 66, 40][index]}
+          height="4"
+          rx="2"
+          className="fill-foreground/20"
+        />
+      ))}
+      <rect x="76" y="86" width="30" height="4" rx="2" className="fill-foreground/20" />
+      <rect x="109" y="83" width="2" height="10" rx="1" className="fill-foreground/70" />
+    </Svg>
+  );
+}
