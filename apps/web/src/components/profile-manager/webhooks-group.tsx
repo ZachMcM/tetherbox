@@ -7,6 +7,7 @@ import {
   type SecretListEntry,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
+import { FieldError } from "@tetherbox/ui/components/field";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { secretsQueryOptions } from "../../lib/queries.ts";
 import { SecretValueForm } from "../auth-setup/secret-value-form.tsx";
@@ -84,7 +85,9 @@ export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
         />
       ))}
       {secretsQuery.error !== null && (
-        <div className="px-4 py-3 text-xs text-destructive">{secretsQuery.error.message}</div>
+        <div className="px-4 py-3">
+          <FieldError>{secretsQuery.error.message}</FieldError>
+        </div>
       )}
     </SettingGroup>
   );

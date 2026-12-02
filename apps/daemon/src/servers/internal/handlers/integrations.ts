@@ -30,9 +30,10 @@ export function createAgentIntegrationHandlers({
   async function setupChecks(loaded: LoadedIntegrations) {
     const [secretEntries, logins] = await Promise.all([secrets.list(), oauth.list()]);
     const storedSecrets = new Map(secretEntries.map(({ key, binding }) => [key, binding]));
-    const mcpLogins = new Set(
-      logins.flatMap((entry) => (entry.kind === "mcp" ? [entry.secretKey] : [])),
-    );
+    const loginKeys = (kind: "custom" | "mcp") =>
+      new Set(logins.flatMap((entry) => (entry.kind === kind ? [entry.secretKey] : [])));
+    const mcpLogins = loginKeys("mcp");
+    const customLogins = loginKeys("custom");
 
     return {
       async file(integration: Integration) {
@@ -40,7 +41,11 @@ export function createAgentIntegrationHandlers({
           return true;
         }
 
-        if (integration.secrets.some((secret) => !storedSecrets.has(secret.key))) {
+        if (
+          integration.secrets.some(
+            (secret) => !(secret.kind === "oauth" ? customLogins : storedSecrets).has(secret.key),
+          )
+        ) {
           return true;
         }
 

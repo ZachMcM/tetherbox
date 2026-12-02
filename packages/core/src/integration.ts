@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { entryNameSchema, secretKeySchema, type EntryName, type SecretKey } from "./ids.ts";
+import {
+  entryNameSchema,
+  SECRET_KEY_MAX_LENGTH,
+  secretKeySchema,
+  type EntryName,
+  type SecretKey,
+} from "./ids.ts";
 import {
   mcpClientSecretKeys,
   mcpSecretKey,
@@ -7,11 +13,11 @@ import {
   mcpServerUrlSchema,
   type McpServer,
 } from "./mcp.ts";
-import { httpsUrlSchema } from "./oauth.ts";
+import { httpsUrlSchema, nonEmptyHostnamesSchema, nonEmptyStringsSchema } from "./oauth.ts";
 import { integrationsLayout } from "./paths.ts";
-import { hostnameSchema, proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
+import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
 
-const OAUTH_KEY_MAX_LENGTH = 128 - "_CLIENT_SECRET".length;
+const OAUTH_KEY_MAX_LENGTH = SECRET_KEY_MAX_LENGTH - "_CLIENT_SECRET".length;
 
 export const integrationIdSchema = z
   .string()
@@ -74,15 +80,14 @@ export const integrationSecretSchema = z.discriminatedUnion("kind", [
     ),
     authorizationUrl: httpsUrlSchema,
     tokenUrl: httpsUrlSchema,
-    scopes: z.tuple([z.string().min(1)], z.string().min(1)),
-    domains: z.tuple([hostnameSchema], hostnameSchema),
+    scopes: nonEmptyStringsSchema,
+    domains: nonEmptyHostnamesSchema,
     extraAuthParams: z.record(z.string().min(1), z.string()).optional(),
   }),
 ]);
 export type IntegrationSecret = z.infer<typeof integrationSecretSchema>;
 export type IntegrationOAuthSecret = Extract<IntegrationSecret, { kind: "oauth" }>;
 
-/** The keys holding the OAuth app's client ID and secret for an `oauth` integration secret. */
 export function oauthClientSecretKeys(key: SecretKey): {
   clientId: SecretKey;
   clientSecret: SecretKey;

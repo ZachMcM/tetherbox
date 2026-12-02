@@ -14,8 +14,8 @@ const appReturnPathSchema = z
 
 export const oauthStartQuerySchema = z.object({ returnTo: appReturnPathSchema });
 
-const nonEmptyHostnamesSchema = z.tuple([hostnameSchema], hostnameSchema);
-const nonEmptyStringsSchema = z.tuple([z.string().min(1)], z.string().min(1));
+export const nonEmptyHostnamesSchema = z.tuple([hostnameSchema], hostnameSchema);
+export const nonEmptyStringsSchema = z.tuple([z.string().min(1)], z.string().min(1));
 
 export const oauthStatusEntrySchema = z.discriminatedUnion("kind", [
   z.object({

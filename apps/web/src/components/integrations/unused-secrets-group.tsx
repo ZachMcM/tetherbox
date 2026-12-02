@@ -39,6 +39,16 @@ export function UnusedSecretsGroup() {
   });
   const unused = query.data?.unused ?? [];
 
+  if (query.error !== null) {
+    return (
+      <SettingGroup title="Unused secrets">
+        <div className="px-4 py-3">
+          <FieldError>{query.error.message}</FieldError>
+        </div>
+      </SettingGroup>
+    );
+  }
+
   if (unused.length === 0) {
     return null;
   }
