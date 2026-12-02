@@ -67,7 +67,7 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to
 - `install.command` is the user-space command run when the user clicks Install. Omit `install` when the binary needs root or a system package, and say so in `"setupNote"`.
 - Omit `auth` when the CLI has no login. `checkCommand` must exit 0 only when signed in.
 - Declare required non-secret values such as remote hosts in `configFields`. Field kinds are `string`, `host-port`, and `url`. Read the values from the prompt's integration config.
-- Declare any daemon-managed `secrets` and a `connectionCheck` if the CLI can verify the connection.
+- Declare every daemon-managed secret the skill uses in `secrets` (see the `write-module` skill for the kinds), and a `connectionCheck` if the CLI can verify the connection.
 
 ## Finish setup
 

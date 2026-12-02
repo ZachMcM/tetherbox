@@ -185,7 +185,7 @@ function RemoveIntegration({ entry, name }: { entry: InstalledIntegration; name:
   const description =
     entry.kind === "mcp"
       ? "Deletes its server file and sign-in from this VM."
-      : "Deletes its files and saved settings from this VM. Secrets and sign-ins it uses stay in Credentials.";
+      : "Deletes its files and saved settings from this VM. Secrets and sign-ins it declares stay stored, and appear under Unused secrets on the Starters page once nothing else declares them.";
 
   return (
     <SettingGroup title="Remove">

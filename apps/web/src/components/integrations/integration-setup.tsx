@@ -1,6 +1,12 @@
 import { useId, useState, type FormEvent } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { IntegrationConfig, IntegrationSummary } from "@tetherbox/core/app";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  integrationKey,
+  ownedSecretKeys,
+  type IntegrationConfig,
+  type IntegrationSummary,
+  type SecretKey,
+} from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, unwrapJson } from "../../lib/api.ts";
@@ -11,6 +17,7 @@ import {
 } from "../../lib/integration-readiness.ts";
 import { integrationsQueryOptions, invalidateIntegrations } from "../../lib/queries.ts";
 import { IntegrationSecretInlineCard } from "../auth-setup/inline-cards.tsx";
+import { IntegrationOAuthCard } from "../auth-setup/integration-oauth-card.tsx";
 import { CliAuthFlowPanel } from "../cli-setup/cli-auth-flow-panel.tsx";
 import type { CliInstallRunner } from "../cli-setup/use-cli-install-runner.ts";
 import { IntegrationConfigFields } from "../integration-setup/integration-config-fields.tsx";
@@ -106,6 +113,16 @@ function FileIntegrationSetup({
   error: Error | null;
   installRunner: CliInstallRunner;
 }) {
+  const installed = useQuery(integrationsQueryOptions).data?.integrations ?? [];
+  const otherOwners = (key: SecretKey) =>
+    installed.flatMap((entry) =>
+      entry.kind !== "mcp" &&
+      integrationKey(entry.integration) !== integrationKey(integration) &&
+      ownedSecretKeys(entry.integration).includes(key)
+        ? [entry.integration.name]
+        : [],
+    );
+
   return (
     <>
       {integration.configFields.length > 0 && (
@@ -122,14 +139,28 @@ function FileIntegrationSetup({
           ) : !readiness.isStatusLoaded ? (
             <CenteredSpinner />
           ) : (
-            integration.secrets.map((secret) => (
-              <IntegrationSecretInlineCard
-                key={secret.key}
-                secret={secret}
-                integrationConfig={config}
-                isConfigured={!readiness.missingSecrets.some((item) => item.key === secret.key)}
-              />
-            ))
+            integration.secrets.map((secret) => {
+              const isSet = !readiness.missingSecrets.some((item) => item.key === secret.key);
+              const sharedWith = otherOwners(secret.key);
+
+              return secret.kind === "oauth" ? (
+                <IntegrationOAuthCard
+                  key={secret.key}
+                  owner={integration}
+                  secret={secret}
+                  isConnected={isSet}
+                  sharedWith={sharedWith}
+                />
+              ) : (
+                <IntegrationSecretInlineCard
+                  key={secret.key}
+                  secret={secret}
+                  integrationConfig={config}
+                  isConfigured={isSet}
+                  sharedWith={sharedWith}
+                />
+              );
+            })
           )}
         </SettingGroup>
       )}

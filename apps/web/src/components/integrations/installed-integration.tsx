@@ -8,7 +8,11 @@ import {
 } from "@tetherbox/core/app";
 import { getIntegrationReadiness } from "../../lib/integration-readiness.ts";
 import { integrationHasUnfinishedSteps } from "../../lib/integration-steps.ts";
-import { cliStatusQueryOptions, secretsQueryOptions } from "../../lib/queries.ts";
+import {
+  cliStatusQueryOptions,
+  oauthLoginsQueryOptions,
+  secretsQueryOptions,
+} from "../../lib/queries.ts";
 import { useMcpConnection } from "../auth-setup/mcp-connect-form.tsx";
 import { IntegrationIcon } from "../integration-icons.tsx";
 import { findMcpStarter, McpServerIcon, useMcpStarters } from "./mcp-server-info.tsx";
@@ -60,7 +64,12 @@ export function useIntegrationSetupState(entry: InstalledIntegration, config: In
   const integration = entry.kind === "mcp" ? undefined : entry.integration;
   const secrets = useQuery({
     ...secretsQueryOptions,
-    enabled: (integration?.secrets.length ?? 0) > 0,
+    enabled: integration?.secrets.some((secret) => secret.kind !== "oauth") === true,
+  });
+  const logins = useQuery({
+    ...oauthLoginsQueryOptions,
+    enabled: integration?.secrets.some((secret) => secret.kind === "oauth") === true,
+    refetchOnWindowFocus: "always",
   });
   const statuses = useQuery({
     ...cliStatusQueryOptions,
@@ -80,6 +89,7 @@ export function useIntegrationSetupState(entry: InstalledIntegration, config: In
 
   const readiness = getIntegrationReadiness(entry.integration, {
     secrets: secrets.data?.secrets,
+    oauthLogins: logins.data?.logins,
     cliStatuses: statuses.data?.clis,
   });
 
@@ -92,6 +102,6 @@ export function useIntegrationSetupState(entry: InstalledIntegration, config: In
       integrationConfig: config,
     }),
     readiness,
-    error: secrets.error ?? statuses.error,
+    error: secrets.error ?? logins.error ?? statuses.error,
   };
 }

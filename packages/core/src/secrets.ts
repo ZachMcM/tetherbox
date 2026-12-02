@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { secretKeySchema } from "./ids.ts";
+import { secretKeySchema, type SecretKey } from "./ids.ts";
 import { llmProviderSchema } from "./llm-auth.ts";
 
 export const hostnameSchema = z
@@ -48,7 +48,18 @@ export const secretListSchema = z.array(secretListEntrySchema);
 export type SecretListEntry = z.infer<typeof secretListEntrySchema>;
 
 export type SecretCheckKind = SecretKind | "oauth";
-export type SecretCheckResult = { exists: false } | { exists: true; kind: SecretCheckKind };
+export type SecretCheckResult =
+  | { status: "undeclared" }
+  | { status: "missing" }
+  | { status: "set"; kind: SecretCheckKind };
+
+export function undeclaredSecretMessage(key: string): string {
+  return `${key} is not declared by any integration enabled in this profile. Add it to the "secrets" in that integration's integration.json, run validate_profile, then call request_setup for the integration so the user can set it.`;
+}
+
+export type UnusedSecret =
+  | { kind: "secret"; key: SecretKey; binding: SecretBinding }
+  | { kind: "oauth"; key: SecretKey; domains: [string, ...string[]] };
 
 export function formatSecretInjection(inject: SecretInjection): string {
   switch (inject.kind) {

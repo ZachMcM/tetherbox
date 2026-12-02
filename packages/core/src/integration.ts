@@ -1,8 +1,23 @@
 import { z } from "zod";
-import { entryNameSchema, secretKeySchema, type EntryName } from "./ids.ts";
-import { mcpServerSchema, mcpServerUrlSchema, type McpServer } from "./mcp.ts";
+import {
+  entryNameSchema,
+  SECRET_KEY_MAX_LENGTH,
+  secretKeySchema,
+  type EntryName,
+  type SecretKey,
+} from "./ids.ts";
+import {
+  mcpClientSecretKeys,
+  mcpSecretKey,
+  mcpServerSchema,
+  mcpServerUrlSchema,
+  type McpServer,
+} from "./mcp.ts";
+import { httpsUrlSchema, nonEmptyHostnamesSchema, nonEmptyStringsSchema } from "./oauth.ts";
 import { integrationsLayout } from "./paths.ts";
 import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
+
+const OAUTH_KEY_MAX_LENGTH = SECRET_KEY_MAX_LENGTH - "_CLIENT_SECRET".length;
 
 export const integrationIdSchema = z
   .string()
@@ -57,8 +72,31 @@ export const integrationSecretSchema = z.discriminatedUnion("kind", [
       .object({ integrationId: integrationIdSchema, key: z.string().min(1) })
       .optional(),
   }),
+  z.object({
+    kind: z.literal("oauth"),
+    key: secretKeySchema.refine(
+      (key) => key.length <= OAUTH_KEY_MAX_LENGTH,
+      `use at most ${OAUTH_KEY_MAX_LENGTH} characters so the client credential keys fit`,
+    ),
+    authorizationUrl: httpsUrlSchema,
+    tokenUrl: httpsUrlSchema,
+    scopes: nonEmptyStringsSchema,
+    domains: nonEmptyHostnamesSchema,
+    extraAuthParams: z.record(z.string().min(1), z.string()).optional(),
+  }),
 ]);
 export type IntegrationSecret = z.infer<typeof integrationSecretSchema>;
+export type IntegrationOAuthSecret = Extract<IntegrationSecret, { kind: "oauth" }>;
+
+export function oauthClientSecretKeys(key: SecretKey): {
+  clientId: SecretKey;
+  clientSecret: SecretKey;
+} {
+  return {
+    clientId: secretKeySchema.parse(`${key}_CLIENT_ID`),
+    clientSecret: secretKeySchema.parse(`${key}_CLIENT_SECRET`),
+  };
+}
 
 const commandSchema = z.tuple([z.string().min(1)], z.string());
 
@@ -309,6 +347,32 @@ export function starterRef(
   return starter.kind === "mcp"
     ? { kind: "mcp", name: starter.id }
     : { kind: starter.kind, id: starter.id };
+}
+
+/**
+ * The stored secret and sign-in keys an integration owns: the secrets its manifest declares, or an
+ * MCP server's sign-in or API key and its OAuth app's client credentials.
+ */
+export function ownedSecretKeys(
+  owner:
+    | { kind: "mcp"; name: EntryName }
+    | { kind: IntegrationKind; secrets: readonly IntegrationSecret[] },
+): SecretKey[] {
+  if (owner.kind === "mcp") {
+    const { clientId, clientSecret } = mcpClientSecretKeys(owner.name);
+
+    return [mcpSecretKey(owner.name), clientId, clientSecret];
+  }
+
+  return owner.secrets.flatMap((secret) => {
+    if (secret.kind !== "oauth") {
+      return [secret.key];
+    }
+
+    const { clientId, clientSecret } = oauthClientSecretKeys(secret.key);
+
+    return [secret.key, clientId, clientSecret];
+  });
 }
 
 export function integrationKey(ref: IntegrationRef): IntegrationKey {

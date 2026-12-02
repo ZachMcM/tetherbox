@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { webhookPath, type ProfileDetail } from "@tetherbox/core/app";
+import type { ProfileDetail } from "@tetherbox/core/app";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
@@ -45,20 +45,6 @@ export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
             : undefined
         }
         control={<Badge variant="attribute">{profile.cron.length}</Badge>}
-      />
-      <SettingRow
-        title="Webhooks"
-        description={
-          profile.webhooks.length > 0
-            ? profile.webhooks
-                .map(
-                  ({ name, webhook }) =>
-                    `${webhookPath(profile.id, name)} (${webhook.verify.kind})`,
-                )
-                .join(", ")
-            : undefined
-        }
-        control={<Badge variant="attribute">{profile.webhooks.length}</Badge>}
       />
       {profile.pollJobs.map((job) => (
         <SettingRow

@@ -38,7 +38,7 @@ The webhook is served at `/hooks/<profile id>/<name>` on the daemon's public URL
 
 `verify` is required:
 
-- `hmac-sha256` checks the named header against an HMAC of the body. Use `check_secret` to confirm `secretKey` has a `daemon` binding. If setup is needed, send the user to [Integrations → Credentials](/integrations/credentials) to set that key and binding. Keep the value out of chat.
+- `hmac-sha256` checks the named header against an HMAC of the body. Use `check_secret` to confirm `secretKey` has a `daemon` binding. If it is missing, ask the user to set it under Webhooks on this profile's settings page (`/settings/profiles?manage=<profile id>`), which lists each webhook's signing secret. Keep the value out of chat.
 - `{ "kind": "public" }` accepts any request. The URL is reachable from the internet, so use it only when the user asks for it and the sender cannot sign requests.
 
 ## Removing

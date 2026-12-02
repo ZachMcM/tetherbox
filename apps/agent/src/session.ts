@@ -210,7 +210,7 @@ export async function runTurn(
         async hasSecret(secretKey) {
           const response = await client.rpc.secrets[":key"].$get({ param: { key: secretKey } });
 
-          return response.ok && (await response.json()).exists;
+          return response.ok && (await response.json()).status === "set";
         },
       },
       integrationConfig,

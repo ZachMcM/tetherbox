@@ -15,7 +15,6 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as IntegrationsIndexRouteImport } from './routes/integrations/index'
-import { Route as IntegrationsCredentialsRouteImport } from './routes/integrations/credentials'
 import { Route as IntegrationsStartersRouteImport } from './routes/integrations/starters'
 import { Route as SettingsIndexRouteImport } from './routes/settings/index'
 import { Route as SettingsTabRouteImport } from './routes/settings/$tab'
@@ -51,11 +50,6 @@ const IntegrationsIndexRoute = IntegrationsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => IntegrationsRoute,
 } as any)
-const IntegrationsCredentialsRoute = IntegrationsCredentialsRouteImport.update({
-  id: '/credentials',
-  path: '/credentials',
-  getParentRoute: () => IntegrationsRoute,
-} as any)
 const IntegrationsStartersRoute = IntegrationsStartersRouteImport.update({
   id: '/starters',
   path: '/starters',
@@ -87,7 +81,6 @@ export interface FileRoutesByFullPath {
   '/integrations': typeof IntegrationsRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/settings': typeof SettingsRouteWithChildren
-  '/integrations/credentials': typeof IntegrationsCredentialsRoute
   '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
   '/integrations/': typeof IntegrationsIndexRoute
@@ -97,7 +90,6 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/onboarding': typeof OnboardingRoute
-  '/integrations/credentials': typeof IntegrationsCredentialsRoute
   '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
   '/': typeof AppIndexRoute
@@ -112,7 +104,6 @@ export interface FileRoutesById {
   '/integrations': typeof IntegrationsRouteWithChildren
   '/onboarding': typeof OnboardingRoute
   '/settings': typeof SettingsRouteWithChildren
-  '/integrations/credentials': typeof IntegrationsCredentialsRoute
   '/integrations/starters': typeof IntegrationsStartersRoute
   '/settings/$tab': typeof SettingsTabRoute
   '/_app/': typeof AppIndexRoute
@@ -128,7 +119,6 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/onboarding'
     | '/settings'
-    | '/integrations/credentials'
     | '/integrations/starters'
     | '/settings/$tab'
     | '/integrations/'
@@ -138,7 +128,6 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/onboarding'
-    | '/integrations/credentials'
     | '/integrations/starters'
     | '/settings/$tab'
     | '/'
@@ -152,7 +141,6 @@ export interface FileRouteTypes {
     | '/integrations'
     | '/onboarding'
     | '/settings'
-    | '/integrations/credentials'
     | '/integrations/starters'
     | '/settings/$tab'
     | '/_app/'
@@ -213,13 +201,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IntegrationsIndexRouteImport
       parentRoute: typeof IntegrationsRoute
     }
-    '/integrations/credentials': {
-      id: '/integrations/credentials'
-      path: '/credentials'
-      fullPath: '/integrations/credentials'
-      preLoaderRoute: typeof IntegrationsCredentialsRouteImport
-      parentRoute: typeof IntegrationsRoute
-    }
     '/integrations/starters': {
       id: '/integrations/starters'
       path: '/starters'
@@ -271,14 +252,12 @@ const AppRouteChildren: AppRouteChildren = {
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface IntegrationsRouteChildren {
-  IntegrationsCredentialsRoute: typeof IntegrationsCredentialsRoute
   IntegrationsStartersRoute: typeof IntegrationsStartersRoute
   IntegrationsIndexRoute: typeof IntegrationsIndexRoute
   IntegrationsKindIdRoute: typeof IntegrationsKindIdRoute
 }
 
 const IntegrationsRouteChildren: IntegrationsRouteChildren = {
-  IntegrationsCredentialsRoute: IntegrationsCredentialsRoute,
   IntegrationsStartersRoute: IntegrationsStartersRoute,
   IntegrationsIndexRoute: IntegrationsIndexRoute,
   IntegrationsKindIdRoute: IntegrationsKindIdRoute,

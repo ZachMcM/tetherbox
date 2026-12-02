@@ -20,8 +20,11 @@ export type BrowserSignInId = z.infer<typeof browserSignInIdSchema>;
 export const attachmentIdSchema = z.uuid().brand<"AttachmentId">();
 export type AttachmentId = z.infer<typeof attachmentIdSchema>;
 
+export const SECRET_KEY_MAX_LENGTH = 128;
+
 export const secretKeySchema = z
   .string()
-  .regex(/^[A-Z][A-Z0-9_]{0,127}$/)
+  .max(SECRET_KEY_MAX_LENGTH)
+  .regex(/^[A-Z][A-Z0-9_]*$/)
   .brand<"SecretKey">();
 export type SecretKey = z.infer<typeof secretKeySchema>;

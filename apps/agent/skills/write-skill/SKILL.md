@@ -24,7 +24,7 @@ Keep profile-specific facts such as team names and project links in `memory/`. T
 
 ## Add the manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. Declare any `secrets`, `configFields`, or `connectionCheck` the workflow needs. Omit `cli` for a workflow without a CLI. Tetherbox derives `id` and `kind` from the directory path.
+Write `skills/<name>/integration.json` next to `SKILL.md`. Declare any `secrets`, `configFields`, or `connectionCheck` the workflow needs. `check_secret` and `fetch_with_secret` only reach secrets that an enabled integration declares, so list every key the workflow uses. The `write-module` skill shows the secret kinds. Omit `cli` for a workflow without a CLI. Tetherbox derives `id` and `kind` from the directory path.
 
 ```json
 {
