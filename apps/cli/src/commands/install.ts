@@ -3,10 +3,10 @@ import * as p from "@clack/prompts";
 import type { Command } from "commander";
 import { z } from "zod";
 import { readConfig, writeConfig } from "../config.ts";
-import { captureRemote, runRemote } from "../remote.ts";
+import { captureRemote } from "../remote.ts";
+import { releaseVersionSchema, runVmInstaller } from "../vm-installer.ts";
 
 const docs = "https://github.com/ZachMcM/tetherbox/blob/main/docs";
-const versionSchema = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 const aliasSchema = z
   .string()
   .trim()
@@ -15,7 +15,7 @@ const probeSchema = z.tuple(
   [
     z.string().regex(/^[a-z0-9._-]+$/),
     z.enum(["x64", "arm64"]),
-    z.union([versionSchema, z.literal("")]),
+    z.union([releaseVersionSchema, z.literal("")]),
     z.enum(["present", "missing"]),
   ],
   z.string().regex(/^[a-z0-9][a-z0-9+.-]+$/),
@@ -113,7 +113,7 @@ export function registerInstall(program: Command, scriptPath: URL): void {
     .option("--yes", "Apply the installation plan without confirmation")
     .option("--funnel", "Expose the public webhook server using Tailscale Funnel")
     .action(async (sshAlias: string | undefined, options: { yes?: boolean; funnel?: boolean }) => {
-      const version = versionSchema.parse(program.version());
+      const version = releaseVersionSchema.parse(program.version());
       const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
       const config = sshAlias === undefined ? await readConfig() : undefined;
       const initialAlias = sshAlias ?? (interactive ? undefined : config?.sshAlias);
@@ -170,10 +170,12 @@ export function registerInstall(program: Command, scriptPath: URL): void {
         }
       }
 
-      const remoteInstaller = ["sudo", "--", "/bin/sh", "-c", script, "tetherbox-install"];
-
       p.log.step("Installing and verifying the Tetherbox service");
-      const installCode = await runRemote(target, [...remoteInstaller, "install", version]);
+      const installCode = await runVmInstaller({
+        alias: target,
+        script,
+        step: ["install", version],
+      });
 
       if (installCode !== 0) {
         process.exitCode = installCode;
@@ -187,12 +189,11 @@ export function registerInstall(program: Command, scriptPath: URL): void {
       p.log.info(
         `If Tailscale prints a sign-in link, open it on your workstation. See ${docs}/tailscale.md.`,
       );
-      const networkCode = await runRemote(target, [
-        ...remoteInstaller,
-        "network",
-        version,
-        options.funnel ? "funnel" : "private",
-      ]);
+      const networkCode = await runVmInstaller({
+        alias: target,
+        script,
+        step: ["network", version, options.funnel ? "funnel" : "private"],
+      });
 
       if (networkCode !== 0) {
         process.exitCode = networkCode;

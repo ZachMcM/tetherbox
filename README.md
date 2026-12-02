@@ -18,9 +18,21 @@ The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian
 
 The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, explicitly run the installer with `--funnel`. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. To turn it off, run `sudo tailscale funnel --https=8443 off` on the VM.
 
-Run the same `npx @tetherbox/cli@latest install` command to update or finish an interrupted installation. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and browser logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
+If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and browser logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
 See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
+
+## Update Tetherbox
+
+Run:
+
+```sh
+tetherbox update
+```
+
+If you used `npx` for setup and the command is unavailable in your shell, run `npx @tetherbox/cli@latest update` once. The updater installs the CLI globally so you can use `tetherbox update` thereafter. It needs write access to your npm global prefix.
+
+The command updates the workstation CLI to the latest stable release and applies the matching daemon, agent, web app, and dependencies on the saved VM. It uses the existing SSH alias and Tailscale configuration. If the new service fails its health check, the VM attempts to restore the last healthy release. The CLI stays updated, and you can rerun the same command after fixing the error.
 
 ## Development
 

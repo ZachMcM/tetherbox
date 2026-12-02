@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { z } from "zod";
 import { registerInstall } from "./commands/install.ts";
 import { registerSsh } from "./commands/ssh.ts";
+import { registerUpdate } from "./commands/update.ts";
 
 const { version } = z
   .object({ version: z.string() })
@@ -16,6 +17,7 @@ const program = new Command("tetherbox")
 
 registerInstall(program, new URL("../install-vm.sh", import.meta.url));
 registerSsh(program);
+registerUpdate(program);
 
 try {
   await program.parseAsync();

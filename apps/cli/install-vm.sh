@@ -86,6 +86,9 @@ case "$version" in
   ''|*[!0-9A-Za-z.-]*|[!0-9]*) fail 'Invalid release version.' ;;
 esac
 [ "$(id -u)" = 0 ] || fail 'Run the VM installer as root.'
+if [ "$phase" = update ] && [ ! -d "$base/last-good" ]; then
+  fail 'No healthy Tetherbox install was found on this VM. Run tetherbox install first.'
+fi
 
 install -d -m 0755 "$base" "$base/releases"
 exec 9>"$base/install.lock"
@@ -291,6 +294,17 @@ configure_network() {
 
 case "$phase" in
   install) install_runtime ;;
+  update)
+    for link in current last-good; do
+      target=$(readlink "$base/$link" || true)
+      installed=${target##*/}
+      if [ -n "$installed" ] &&
+        [ "$(printf '%s\n' "${installed%%-*}" "$version" | LC_ALL=C sort -V | tail -n 1)" != "$version" ]; then
+        fail "VM release $installed is newer than $version."
+      fi
+    done
+    install_runtime
+    ;;
   network) configure_network "$3" ;;
   *) fail 'Unknown installer step.' ;;
 esac
