@@ -17,9 +17,9 @@ export function Hero() {
               Your own agent, on your own VM.
             </h1>
             <p className="mt-6 max-w-[54ch] text-[17px] leading-relaxed text-muted-foreground sm:text-lg">
-              Tetherbox is a self-hosted personal assistant for engineers. It keeps your calendar,
-              inbox, and errands moving, hands coding work to the agents you already use, and runs
-              on a Linux box you control. Your API keys never leave it.
+              Tetherbox is an open-source personal agent you host yourself. It keeps your calendar,
+              inbox, and errands moving, hands coding work to the agents you already use, and calls
+              your APIs without ever seeing your keys.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-2">
               <InstallCommand location="hero" className="w-full sm:w-auto" />

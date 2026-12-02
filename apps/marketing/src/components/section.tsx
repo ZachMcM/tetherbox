@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { Card, CardDescription, CardHeader, CardTitle } from "@tetherbox/ui/components/card";
 import { cn } from "@tetherbox/ui/lib/utils";
 
 export function Container({ className, children }: { className?: string; children: ReactNode }) {
@@ -47,26 +46,15 @@ export function SectionHeading({
   );
 }
 
-export function FeatureCard({
-  title,
-  description,
-  figure,
-  className,
-}: {
-  title: string;
-  description: string;
-  figure: ReactNode;
-  className?: string;
-}) {
+export function WindowCard({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <Card className={cn("gap-0 py-0", className)}>
-      <div className="grid h-44 place-items-center border-b border-border px-6 text-foreground">
-        <div className="w-full max-w-60">{figure}</div>
+    <div className={cn("overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10", className)}>
+      <div className="flex items-center gap-1.5 border-b border-border px-4 py-3">
+        {[0, 1, 2].map((dot) => (
+          <span key={dot} className="size-2.5 rounded-full bg-foreground/15" />
+        ))}
       </div>
-      <CardHeader className="py-5">
-        <CardTitle>{title}</CardTitle>
-        <CardDescription className="leading-relaxed">{description}</CardDescription>
-      </CardHeader>
-    </Card>
+      {children}
+    </div>
   );
 }

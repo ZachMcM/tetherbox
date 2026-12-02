@@ -5,8 +5,8 @@ import { Container } from "../section";
 const pillars: { fig: string; title: string; body: string; figure: ReactNode }[] = [
   {
     fig: "Fig 0.1",
-    title: "Code Mode by default",
-    body: "The model writes one script that calls your tools, instead of a long chain of single tool calls. Fewer round trips, smaller context.",
+    title: "Fewer tokens per turn",
+    body: "Code Mode is on by default. The model writes one script that calls your tools instead of a long chain of single calls, so each turn makes fewer round trips and carries less context.",
     figure: <CodeModeFigure />,
   },
   {

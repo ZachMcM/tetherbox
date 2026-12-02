@@ -9,6 +9,7 @@ const columns = [
     links: [
       { label: "Features", href: "#features" },
       { label: "Security", href: "#security" },
+      { label: "Compare", href: "#compare" },
       { label: "Install", href: "#vm" },
     ],
   },
@@ -37,7 +38,7 @@ export function SiteFooter() {
         <div className="col-span-3 sm:col-span-1">
           <Wordmark className="text-[15px]" />
           <p className="mt-3 max-w-[30ch] text-[13px] leading-relaxed text-muted-foreground">
-            A self-hosted personal agent for engineers.
+            An open-source personal agent on your own VM.
           </p>
         </div>
         {columns.map((column) => (
