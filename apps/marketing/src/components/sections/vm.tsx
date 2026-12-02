@@ -1,26 +1,29 @@
-import { Card } from "@tetherbox/ui/components/card";
-import { VmFigure } from "../figures";
+import { RollbackFigure, SharedBrowserFigure, SshInstallFigure, TailnetFigure } from "../figures";
 import { InstallCommand } from "../install-command";
-import { Container, SectionHeading } from "../section";
+import { Container, FeatureCard, SectionHeading } from "../section";
 import { TrackedLink } from "../tracked-link";
 import { docsUrl } from "@/lib/site";
 
 const points = [
   {
-    title: "One command from your laptop",
+    title: "Installs from your laptop",
     body: "The installer drives the VM over SSH, shows the plan, and changes nothing until you say yes.",
+    figure: <SshInstallFigure />,
   },
   {
     title: "Private on your tailnet",
     body: "Tailscale Serve puts the app on HTTPS inside your tailnet. Nothing listens on the public internet unless you pass --funnel for webhooks.",
+    figure: <TailnetFigure />,
   },
   {
     title: "One browser, signed in once",
     body: "Every run shares a Chromium on the VM. When a site needs a login, you sign in from the chat.",
+    figure: <SharedBrowserFigure />,
   },
   {
     title: "Updates that roll back",
     body: "tetherbox update upgrades the CLI and the VM together. If the new service fails its health check, the VM tries to restore the last healthy release.",
+    figure: <RollbackFigure />,
   },
 ];
 
@@ -39,15 +42,14 @@ export function Vm() {
           profiles, and browser logins stay on it.
           <InstallCommand location="vm" className="mt-6 flex w-full sm:w-auto" />
         </SectionHeading>
-        <Card className="mt-16 px-6 py-10 sm:px-16">
-          <VmFigure />
-        </Card>
-        <div className="mt-12 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {points.map((point) => (
-            <div key={point.title}>
-              <h3 className="text-base font-medium">{point.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{point.body}</p>
-            </div>
+            <FeatureCard
+              key={point.title}
+              title={point.title}
+              description={point.body}
+              figure={point.figure}
+            />
           ))}
         </div>
         <p className="mt-12 text-sm text-muted-foreground">

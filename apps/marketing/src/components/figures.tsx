@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from "react";
-import { cn } from "@tetherbox/ui/lib/utils";
 
 const line = "fill-none stroke-foreground/25";
 const strong = "fill-none stroke-foreground/50";
@@ -16,17 +15,9 @@ function Dot({ path, delay }: { path: string; delay?: number }) {
   );
 }
 
-function Svg({
-  viewBox,
-  className,
-  children,
-}: {
-  viewBox: string;
-  className?: string;
-  children: ReactNode;
-}) {
+function Svg({ viewBox, children }: { viewBox: string; children: ReactNode }) {
   return (
-    <svg viewBox={viewBox} className={cn("h-auto w-full", className)} aria-hidden="true">
+    <svg viewBox={viewBox} className="h-auto w-full" aria-hidden="true">
       {children}
     </svg>
   );
@@ -339,183 +330,105 @@ export function PollFigure() {
   );
 }
 
-const proxyIn = "M196 110 L380 110";
-const proxyOut = "M560 110 L744 70";
-const proxyBlocked = "M560 110 L690 150";
-const stackedProxyIn = "M160 72 L160 136";
-const stackedProxyOut = "M160 232 L78 304";
+const runSlots = ["env", "stdin", "files"];
 
-export function SecretProxyFigure() {
+export function UnprivilegedRunFigure() {
   return (
-    <>
-      <Svg viewBox="24 36 912 152" className="hidden md:block">
-        <rect x="36" y="70" width="160" height="80" rx="16" className={panel} />
-        <text
-          x="116"
-          y="106"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          agent run
-        </text>
-        <text x="116" y="124" textAnchor="middle" className={label}>
-          no keys inside
-        </text>
+    <Svg viewBox="0 0 220 120">
+      <rect x="40" y="16" width="140" height="88" rx="14" className={panel} />
+      <text x="56" y="36" className={label}>
+        tetherbox-agent
+      </text>
+      {runSlots.map((slot, index) => (
+        <g key={slot}>
+          <text x="56" y={58 + index * 16} className={label}>
+            {slot}
+          </text>
+          <rect
+            x="96"
+            y={51 + index * 16}
+            width="68"
+            height="10"
+            rx="5"
+            className="fill-none stroke-foreground/25"
+            strokeDasharray="2 3"
+          />
+        </g>
+      ))}
+    </Svg>
+  );
+}
 
-        <path d={proxyIn} className={line} />
-        <Dot path={proxyIn} />
-        <Dot path={proxyIn} delay={1.6} />
+const pinnedPath = "M56 60 C80 60 88 36 112 36";
 
-        <rect
-          x="380"
-          y="56"
-          width="180"
-          height="108"
-          rx="18"
-          className="fill-card stroke-foreground/45"
-        />
-        <circle cx="452" cy="96" r="9" className={strong} />
-        <path
-          d="M461 96 L490 96 M482 96 L482 104 M474 96 L474 102"
-          className={strong}
-          strokeLinecap="round"
-        />
-        <text
-          x="470"
-          y="132"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          daemon
-        </text>
-        <text x="470" y="148" textAnchor="middle" className={label}>
-          adds the credential
-        </text>
+export function PinnedHostFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <circle cx="40" cy="60" r="16" className="fill-card stroke-foreground/45" />
+      <circle cx="35" cy="60" r="4.5" className={strong} />
+      <path
+        d="M39.5 60 L50 60 M47 60 L47 64 M44 60 L44 63"
+        className={strong}
+        strokeLinecap="round"
+      />
 
-        <path d={proxyOut} className={line} />
-        <Dot path={proxyOut} delay={0.8} />
-        <rect x="744" y="44" width="180" height="52" rx="14" className={panel} />
-        <text
-          x="834"
-          y="74"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          api.github.com
-        </text>
+      <path d={pinnedPath} className={line} />
+      <Dot path={pinnedPath} />
+      <rect x="112" y="24" width="92" height="24" rx="12" className={panel} />
+      <text x="158" y="39" textAnchor="middle" className="fill-foreground/75 font-mono text-[9px]">
+        api.github.com
+      </text>
 
-        <path d={proxyBlocked} className={line} strokeDasharray="3 4" />
-        <path d="M684 144 L696 156 M696 144 L684 156" className={strong} strokeLinecap="round" />
-        <rect
-          x="744"
-          y="124"
-          width="180"
-          height="52"
-          rx="14"
-          className="fill-none stroke-foreground/20"
-          strokeDasharray="3 4"
-        />
-        <text
-          x="834"
-          y="148"
-          textAnchor="middle"
-          className="fill-foreground/40 font-mono text-[12px]"
-        >
-          paste.example.com
-        </text>
-        <text
-          x="834"
-          y="164"
-          textAnchor="middle"
-          className="fill-foreground/40 font-mono text-[9px]"
-        >
-          not pinned
-        </text>
-      </Svg>
-      <Svg viewBox="0 0 320 364" className="mx-auto max-w-sm md:hidden">
-        <rect x="80" y="8" width="160" height="64" rx="16" className={panel} />
-        <text
-          x="160"
-          y="36"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          agent run
-        </text>
-        <text x="160" y="54" textAnchor="middle" className={label}>
-          no keys inside
-        </text>
+      <path d="M56 60 C80 60 88 84 112 84" className={line} strokeDasharray="2 3" />
+      <circle cx="84" cy="72" r="6" className="fill-card" />
+      <path
+        d="M80.5 68.5 L87.5 75.5 M87.5 68.5 L80.5 75.5"
+        className={strong}
+        strokeLinecap="round"
+      />
+      <rect
+        x="112"
+        y="72"
+        width="92"
+        height="24"
+        rx="12"
+        className="fill-none stroke-foreground/20"
+        strokeDasharray="2 3"
+      />
+      <text x="158" y="87" textAnchor="middle" className="fill-foreground/40 font-mono text-[9px]">
+        any other host
+      </text>
+    </Svg>
+  );
+}
 
-        <path d={stackedProxyIn} className={line} />
-        <Dot path={stackedProxyIn} />
+const tokenRows = [
+  { name: "daemon", y: 38, real: true },
+  { name: "agent", y: 82, real: false },
+];
 
-        <rect
-          x="70"
-          y="136"
-          width="180"
-          height="96"
-          rx="18"
-          className="fill-card stroke-foreground/45"
-        />
-        <circle cx="142" cy="168" r="9" className={strong} />
-        <path
-          d="M151 168 L180 168 M172 168 L172 176 M164 168 L164 174"
-          className={strong}
-          strokeLinecap="round"
-        />
-        <text
-          x="160"
-          y="200"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          daemon
-        </text>
-        <text x="160" y="216" textAnchor="middle" className={label}>
-          adds the credential
-        </text>
-
-        <path d={stackedProxyOut} className={line} />
-        <Dot path={stackedProxyOut} delay={0.8} />
-        <rect x="4" y="304" width="148" height="52" rx="14" className={panel} />
-        <text
-          x="78"
-          y="334"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          api.github.com
-        </text>
-
-        <path d="M160 232 L230 280" className={line} strokeDasharray="3 4" />
-        <path d="M230 280 L242 292 M242 280 L230 292" className={strong} strokeLinecap="round" />
-        <rect
-          x="168"
-          y="304"
-          width="148"
-          height="52"
-          rx="14"
-          className="fill-none stroke-foreground/20"
-          strokeDasharray="3 4"
-        />
-        <text
-          x="242"
-          y="328"
-          textAnchor="middle"
-          className="fill-foreground/40 font-mono text-[12px]"
-        >
-          paste.example.com
-        </text>
-        <text
-          x="242"
-          y="344"
-          textAnchor="middle"
-          className="fill-foreground/40 font-mono text-[9px]"
-        >
-          not pinned
-        </text>
-      </Svg>
-    </>
+export function PlaceholderTokenFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      {tokenRows.map((row) => (
+        <g key={row.name}>
+          <text x="20" y={row.y + 3} className={label}>
+            {row.name}
+          </text>
+          <rect x="66" y={row.y - 12} width="136" height="24" rx="12" className={panel} />
+          {Array.from({ length: 12 }, (_, index) => (
+            <circle
+              key={index}
+              cx={81 + index * 9.6}
+              cy={row.y}
+              r="2.2"
+              className={row.real ? "fill-foreground/70" : "fill-none stroke-foreground/45"}
+            />
+          ))}
+        </g>
+      ))}
+      <path d="M134 54 L134 66" className={line} strokeDasharray="2 3" />
+    </Svg>
   );
 }
 
@@ -625,96 +538,168 @@ export function MemoryFigure() {
   );
 }
 
-const tailnet = "M220 120 L420 120";
-const stackedTailnet = "M160 80 L160 150";
-const vmServices = ["daemon", "agent runs", "chromium"];
+const sshPath = "M84 60 L136 60";
 
-export function VmFigure() {
+export function SshInstallFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <rect x="12" y="38" width="72" height="44" rx="14" className={panel} />
+      <text x="48" y="63" textAnchor="middle" className={label}>
+        laptop
+      </text>
+      <path d={sshPath} className={line} />
+      <Dot path={sshPath} />
+      <text x="110" y="52" textAnchor="middle" className={label}>
+        ssh
+      </text>
+      <rect
+        x="136"
+        y="38"
+        width="72"
+        height="44"
+        rx="14"
+        className="fill-card stroke-foreground/45"
+      />
+      <text x="172" y="63" textAnchor="middle" className="fill-foreground/75 font-mono text-[9px]">
+        vm
+      </text>
+    </Svg>
+  );
+}
+
+const tailnetPath = "M62 68 L98 68";
+
+function Node({ x, y }: { x: number; y: number }) {
   return (
     <>
-      <Svg viewBox="28 20 704 200" className="hidden md:block">
-        <rect x="40" y="76" width="180" height="88" rx="16" className={panel} />
-        <text
-          x="130"
-          y="116"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          your laptop
-        </text>
-        <text x="130" y="134" textAnchor="middle" className={label}>
-          browser · tetherbox cli
-        </text>
-
-        <path d={tailnet} className={line} strokeDasharray="3 4" />
-        <Dot path={tailnet} />
-        <Dot path="M420 120 L220 120" delay={1.6} />
-        <text x="320" y="106" textAnchor="middle" className={label}>
-          tailnet · https
-        </text>
-
-        <rect
-          x="420"
-          y="28"
-          width="300"
-          height="184"
-          rx="20"
-          className="fill-card stroke-foreground/45"
-        />
-        <text x="444" y="56" className="fill-foreground/80 font-mono text-[12px]">
-          your vm
-        </text>
-        {vmServices.map((name, index) => (
-          <g key={name}>
-            <rect x="444" y={72 + index * 42} width="252" height="32" rx="10" className={panel} />
-            <circle cx="462" cy={88 + index * 42} r="3" className="fill-foreground/60" />
-            <text x="474" y={91 + index * 42} className={label}>
-              {name}
-            </text>
-          </g>
-        ))}
-      </Svg>
-      <Svg viewBox="0 0 320 358" className="mx-auto max-w-sm md:hidden">
-        <rect x="50" y="8" width="220" height="72" rx="16" className={panel} />
-        <text
-          x="160"
-          y="40"
-          textAnchor="middle"
-          className="fill-foreground/80 font-mono text-[12px]"
-        >
-          your laptop
-        </text>
-        <text x="160" y="58" textAnchor="middle" className={label}>
-          browser · tetherbox cli
-        </text>
-
-        <path d={stackedTailnet} className={line} strokeDasharray="3 4" />
-        <Dot path={stackedTailnet} />
-        <text x="172" y="119" className={label}>
-          tailnet · https
-        </text>
-
-        <rect
-          x="10"
-          y="150"
-          width="300"
-          height="200"
-          rx="20"
-          className="fill-card stroke-foreground/45"
-        />
-        <text x="32" y="178" className="fill-foreground/80 font-mono text-[12px]">
-          your vm
-        </text>
-        {vmServices.map((name, index) => (
-          <g key={name}>
-            <rect x="32" y={194 + index * 44} width="256" height="34" rx="10" className={panel} />
-            <circle cx="50" cy={211 + index * 44} r="3" className="fill-foreground/60" />
-            <text x="62" y={215 + index * 44} className={label}>
-              {name}
-            </text>
-          </g>
-        ))}
-      </Svg>
+      <circle cx={x} cy={y} r="10" className="fill-card stroke-foreground/45" />
+      <circle cx={x} cy={y} r="3" className="fill-foreground/70" />
     </>
+  );
+}
+
+export function TailnetFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <rect
+        x="16"
+        y="16"
+        width="128"
+        height="88"
+        rx="16"
+        className="fill-foreground/[0.03] stroke-foreground/30"
+        strokeDasharray="3 4"
+      />
+      <text x="30" y="34" className={label}>
+        tailnet
+      </text>
+      <path d={tailnetPath} className={line} />
+      <Dot path={tailnetPath} />
+      <Node x={52} y={68} />
+      <Node x={108} y={68} />
+      <text x="52" y="92" textAnchor="middle" className={label}>
+        you
+      </text>
+      <text x="108" y="92" textAnchor="middle" className={label}>
+        vm
+      </text>
+
+      <path d="M182 68 L144 68" className={line} strokeDasharray="2 3" />
+      <circle cx="163" cy="68" r="6" className="fill-card" />
+      <path
+        d="M159.5 64.5 L166.5 71.5 M166.5 64.5 L159.5 71.5"
+        className={strong}
+        strokeLinecap="round"
+      />
+      <circle
+        cx="192"
+        cy="68"
+        r="10"
+        className="fill-none stroke-foreground/25"
+        strokeDasharray="2 3"
+      />
+      <text x="192" y="92" textAnchor="middle" className="fill-foreground/40 font-mono text-[9px]">
+        public
+      </text>
+    </Svg>
+  );
+}
+
+const browserRuns = [30, 60, 90];
+
+function browserPath(y: number) {
+  return `M68 ${y} C94 ${y} 96 60 122 60`;
+}
+
+export function SharedBrowserFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      {browserRuns.map((y, index) => (
+        <g key={y}>
+          <rect x="20" y={y - 9} width="48" height="18" rx="9" className={panel} />
+          <text x="44" y={y + 3} textAnchor="middle" className={label}>
+            run
+          </text>
+          <path d={browserPath(y)} className={line} />
+          <Dot path={browserPath(y)} delay={index * 1.1} />
+        </g>
+      ))}
+      <rect
+        x="122"
+        y="26"
+        width="80"
+        height="68"
+        rx="12"
+        className="fill-card stroke-foreground/45"
+      />
+      <path d="M122 42 L202 42" className={line} />
+      {[133, 140, 147].map((x) => (
+        <circle key={x} cx={x} cy="34" r="1.8" className="fill-foreground/35" />
+      ))}
+      <circle cx="162" cy="68" r="9" className={strong} />
+      <path
+        d="M158 68 L161 71 L166.5 65"
+        className="fill-none stroke-foreground/70"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+const rollbackPath = "M156 60 C140 28 80 28 64 60";
+
+export function RollbackFigure() {
+  return (
+    <Svg viewBox="0 0 220 120">
+      <path d="M24 72 L196 72" className={line} />
+      <circle cx="60" cy="72" r="9" className="fill-card stroke-foreground/60" />
+      <circle cx="60" cy="72" r="3" className="fill-foreground/70" />
+      <circle
+        cx="160"
+        cy="72"
+        r="9"
+        className="fill-card stroke-foreground/30"
+        strokeDasharray="2 3"
+      />
+      <path d="M157 69 L163 75 M163 69 L157 75" className={strong} strokeLinecap="round" />
+      <text x="60" y="98" textAnchor="middle" className={label}>
+        v1.4
+      </text>
+      <text x="160" y="98" textAnchor="middle" className={label}>
+        v1.5
+      </text>
+      <path d={rollbackPath} className={strong} />
+      <path
+        d="M69.8 54.2 L64 60 L63.6 51.1"
+        className={strong}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Dot path={rollbackPath} />
+      <text x="110" y="26" textAnchor="middle" className={label}>
+        restore
+      </text>
+    </Svg>
   );
 }

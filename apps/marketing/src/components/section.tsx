@@ -61,7 +61,7 @@ export function FeatureCard({
   return (
     <Card className={cn("gap-0 py-0", className)}>
       <div className="grid h-44 place-items-center border-b border-border px-6 text-foreground">
-        {figure}
+        <div className="w-full max-w-60">{figure}</div>
       </div>
       <CardHeader className="py-5">
         <CardTitle>{title}</CardTitle>
