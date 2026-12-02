@@ -1,12 +1,12 @@
 import type { FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
-  askQuestionnaireArgsSchema,
+  askQuestionsArgsSchema,
   parseQuestionnaireResponse,
   formatQuestionnaireResponse,
   questionnaireResultSchema,
   summarizeQuestionnaireAnswers,
-  type AskQuestionnaireArgs,
+  type AskQuestionsArgs,
   type ParsedQuestionnaireAnswer,
   type QuestionnaireAnswers,
   type QuestionnaireQuestion,
@@ -35,13 +35,13 @@ import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { appClient, expectOk } from "../lib/api.ts";
 import { formatToolPayload, type ChatCardState, type DisplayToolBlock } from "../lib/transcript.ts";
 
-export function parseAskQuestionnaireArgs(args: unknown): AskQuestionnaireArgs | undefined {
-  const parsed = askQuestionnaireArgsSchema.safeParse(args);
+export function parseAskQuestionsArgs(args: unknown): AskQuestionsArgs | undefined {
+  const parsed = askQuestionsArgsSchema.safeParse(args);
 
   return parsed.success ? parsed.data : undefined;
 }
 
-function parseQuestionnaireResult(args: AskQuestionnaireArgs, resultText: string) {
+function parseQuestionnaireResult(args: AskQuestionsArgs, resultText: string) {
   try {
     const result = questionnaireResultSchema.safeParse(JSON.parse(resultText));
 
@@ -90,7 +90,7 @@ function AnsweredSummary({
   args,
   answers,
 }: {
-  args: AskQuestionnaireArgs;
+  args: AskQuestionsArgs;
   answers: ParsedQuestionnaireAnswer[];
 }) {
   return (
@@ -110,7 +110,7 @@ function QuestionnaireForm({
   disabled,
   onSubmit,
 }: {
-  args: AskQuestionnaireArgs;
+  args: AskQuestionsArgs;
   disabled: boolean;
   onSubmit: (answers: QuestionnaireAnswers) => Promise<void>;
 }) {
@@ -174,7 +174,7 @@ export function QuestionnaireCard({
   sessionId: string;
   runId: RunId | undefined;
   tool: DisplayToolBlock;
-  args: AskQuestionnaireArgs;
+  args: AskQuestionsArgs;
   reply: ChatCardState;
 }) {
   const resultText = tool.result === undefined ? "" : formatToolPayload(tool.result);
@@ -201,7 +201,7 @@ export function QuestionnaireCard({
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 gap-2.5">
           <ListChecksIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 text-sm font-semibold">{args.title ?? "Questionnaire"}</div>
+          <div className="min-w-0 text-sm font-semibold">{args.title ?? "A few questions"}</div>
         </div>
         <StatusBadge status={answered ? "success" : "attention"}>
           {answered ? "Answered" : canRespond ? "Needs input" : "Closed"}

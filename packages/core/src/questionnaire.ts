@@ -1,9 +1,15 @@
 import { z } from "zod";
 import { runIdSchema } from "./ids.ts";
 
-export const ASK_QUESTIONNAIRE_TOOL_NAME = "ask_questionnaire";
-const QUESTIONNAIRE_RESPONSE_PREFIX = "Questionnaire responses:";
+export const ASK_QUESTIONS_TOOL_NAME = "ask_questions";
+const LEGACY_ASK_QUESTIONS_TOOL_NAME = "ask_questionnaire";
+const QUESTIONNAIRE_RESPONSE_PREFIX = "My answers:";
+const LEGACY_QUESTIONNAIRE_RESPONSE_PREFIX = "Questionnaire responses:";
 const QUESTIONNAIRE_SKIPPED_LABEL = "(skipped)";
+
+export function isAskQuestionsToolName(name: string): boolean {
+  return name === ASK_QUESTIONS_TOOL_NAME || name === LEGACY_ASK_QUESTIONS_TOOL_NAME;
+}
 
 const questionFields = {
   id: z.string().trim().min(1).max(64),
@@ -38,7 +44,7 @@ export const questionnaireQuestionSchema = z.discriminatedUnion("kind", [
 ]);
 export type QuestionnaireQuestion = z.infer<typeof questionnaireQuestionSchema>;
 
-export const askQuestionnaireArgsSchema = z
+export const askQuestionsArgsSchema = z
   .object({
     title: z.string().trim().min(1).max(200).optional(),
     questions: z.array(questionnaireQuestionSchema).min(1).max(12),
@@ -74,11 +80,11 @@ export const askQuestionnaireArgsSchema = z
       }
     });
   });
-export type AskQuestionnaireArgs = z.infer<typeof askQuestionnaireArgsSchema>;
+export type AskQuestionsArgs = z.infer<typeof askQuestionsArgsSchema>;
 
 export const questionnaireRequestSchema = z.object({
   toolCallId: z.string().min(1),
-  questionnaire: askQuestionnaireArgsSchema,
+  questionnaire: askQuestionsArgsSchema,
 });
 export type QuestionnaireRequest = z.infer<typeof questionnaireRequestSchema>;
 
@@ -115,7 +121,7 @@ function questionHeader(title: string, index: number): string {
 }
 
 export function summarizeQuestionnaireAnswers(
-  args: AskQuestionnaireArgs,
+  args: AskQuestionsArgs,
   answers: QuestionnaireAnswers,
 ): ParsedQuestionnaireAnswer[] {
   return args.questions.map((question) => {
@@ -138,7 +144,7 @@ export function summarizeQuestionnaireAnswers(
 }
 
 export function formatQuestionnaireResponse(
-  args: AskQuestionnaireArgs,
+  args: AskQuestionsArgs,
   answers: QuestionnaireAnswers,
 ): string {
   const blocks = summarizeQuestionnaireAnswers(args, answers).map(
@@ -149,7 +155,7 @@ export function formatQuestionnaireResponse(
 }
 
 export function questionnaireAnswersMatch(
-  args: AskQuestionnaireArgs,
+  args: AskQuestionsArgs,
   answers: QuestionnaireAnswers,
 ): boolean {
   if (answers.length !== args.questions.length) {
@@ -182,12 +188,14 @@ export function questionnaireAnswersMatch(
 }
 
 export function parseQuestionnaireResponse(
-  args: AskQuestionnaireArgs,
+  args: AskQuestionsArgs,
   text: string,
 ): ParsedQuestionnaireAnswer[] | undefined {
-  const prefix = `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n`;
+  const prefix = [QUESTIONNAIRE_RESPONSE_PREFIX, LEGACY_QUESTIONNAIRE_RESPONSE_PREFIX]
+    .map((label) => `${label}\n\n`)
+    .find((candidate) => text.startsWith(candidate));
 
-  if (!text.startsWith(prefix)) {
+  if (prefix === undefined) {
     return undefined;
   }
 

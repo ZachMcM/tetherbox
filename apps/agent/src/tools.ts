@@ -3,8 +3,8 @@ import { basename, relative, resolve, sep } from "node:path";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   ARTIFACT_FILE_EXTENSIONS,
-  ASK_QUESTIONNAIRE_TOOL_NAME,
-  askQuestionnaireArgsSchema,
+  ASK_QUESTIONS_TOOL_NAME,
+  askQuestionsArgsSchema,
   displayFileArgsSchema,
   inferArtifactKindFromPath,
   inferFileKindFromPath,
@@ -316,18 +316,18 @@ function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
     otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
   };
 
-  const askQuestionnaire = defineTool({
-    name: ASK_QUESTIONNAIRE_TOOL_NAME,
-    label: "Ask questionnaire",
+  const askQuestions = defineTool({
+    name: ASK_QUESTIONS_TOOL_NAME,
+    label: "Ask questions",
     description:
-      "Show an interactive questionnaire in chat for single choice, multiple choice, or freeform answers. Waits for the user to submit and returns their answers so you can continue the turn.",
+      "Ask the user a few questions inline in chat, as single choice, multiple choice, or freeform answers. Waits for the user to submit and returns their answers so you can continue the turn.",
     exposure: "model-only",
     parameters: Type.Object({
       title: Type.Optional(
         Type.String({
           minLength: 1,
           maxLength: 200,
-          description: "Optional heading shown above the questionnaire.",
+          description: "Optional heading shown above the questions.",
         }),
       ),
       questions: Type.Array(
@@ -344,10 +344,10 @@ function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
       ),
     }),
     async execute(toolCallId, params, signal) {
-      const parsed = askQuestionnaireArgsSchema.safeParse(params);
+      const parsed = askQuestionsArgsSchema.safeParse(params);
 
       if (!parsed.success) {
-        throw new Error(`ask_questionnaire: ${parsed.error.message}`);
+        throw new Error(`${ASK_QUESTIONS_TOOL_NAME}: ${parsed.error.message}`);
       }
 
       const response = await client.rpc.questionnaire.$post(
@@ -356,14 +356,14 @@ function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
       );
 
       if (!response.ok) {
-        throw await failure(response, "Waiting for questionnaire");
+        throw await failure(response, "Waiting for answers");
       }
 
       return json(await response.json());
     },
   });
 
-  return [askQuestionnaire];
+  return [askQuestions];
 }
 
 function createPollTools(client: InternalClient): ToolDefinition[] {
