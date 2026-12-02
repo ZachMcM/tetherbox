@@ -249,7 +249,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: REQUEST_SETUP_TOOL_NAME,
     label: "Request setup",
     description:
-      "Show an inline card where the user can set up an integration or sign in to a website. Give a one-sentence reason and end your turn.",
+      "Show an inline card where the user can set up an integration or sign in to a website. Give a one-sentence reason. This hands off to the user and ends the turn.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -280,14 +280,14 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     async execute(_id, params) {
       requestSetupArgsSchema.parse(params);
 
-      return text("Showed the user a setup card. End your turn now so they can finish setup.");
+      return text("Showed the user a setup card. Waiting for them to finish setup.");
     },
   });
   const remove = defineTool({
     name: REMOVE_INTEGRATION_TOOL_NAME,
     label: "Remove integration",
     description:
-      "Ask the user to confirm removing an integration from every profile. End your turn after showing the confirmation.",
+      "Ask the user to confirm removing an integration from every profile. This hands off to the user and ends the turn.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -299,14 +299,14 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     async execute(_id, params) {
       removeIntegrationArgsSchema.parse(params);
 
-      return text("Showed the user a removal confirmation. End your turn now.");
+      return text("Showed the user a removal confirmation. Waiting for their decision.");
     },
   });
 
   return [list, install, setEnabled, requestSetup, remove];
 }
 
-function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
+function createQuestionnaireTools(): ToolDefinition[] {
   const questionFields = {
     id: Type.String({ minLength: 1, maxLength: 64 }),
     title: Type.String({ minLength: 1, maxLength: 300 }),
@@ -316,14 +316,16 @@ function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
   const choiceFields = {
     ...questionFields,
     options: Type.Array(
-      Type.Object({
-        value: Type.String({ minLength: 1, maxLength: 120 }),
-        label: Type.String({ minLength: 1, maxLength: 200 }),
-        description: Type.Optional(Type.String({ minLength: 1, maxLength: 400 })),
-      }),
+      Type.Object(
+        {
+          value: Type.String({ minLength: 1, maxLength: 120 }),
+          label: Type.String({ minLength: 1, maxLength: 200 }),
+          description: Type.Optional(Type.String({ minLength: 1, maxLength: 400 })),
+        },
+        strictToolObject,
+      ),
       { minItems: 1, maxItems: 20 },
     ),
-    allowOther: Type.Optional(Type.Boolean()),
     otherPlaceholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
   };
 
@@ -331,46 +333,47 @@ function createQuestionnaireTools(client: InternalClient): ToolDefinition[] {
     name: ASK_QUESTIONS_TOOL_NAME,
     label: "Ask questions",
     description:
-      "Ask the user a few questions inline in chat, as single choice, multiple choice, or freeform answers. Waits for the user to submit and returns their answers so you can continue the turn.",
+      "Ask the user one or more structured questions (single choice, multiple choice, or freeform text). This hands off to the user and ends the turn so they can answer in the next turn.",
     exposure: "model-only",
-    parameters: Type.Object({
-      title: Type.Optional(
-        Type.String({
-          minLength: 1,
-          maxLength: 200,
-          description: "Optional heading shown above the questions.",
-        }),
-      ),
-      questions: Type.Array(
-        Type.Union([
-          Type.Object({ kind: Type.Literal("single"), ...choiceFields }),
-          Type.Object({ kind: Type.Literal("multiple"), ...choiceFields }),
-          Type.Object({
-            kind: Type.Literal("text"),
-            ...questionFields,
-            placeholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    parameters: Type.Object(
+      {
+        title: Type.Optional(
+          Type.String({
+            minLength: 1,
+            maxLength: 200,
+            description: "Optional heading shown above the questions.",
           }),
-        ]),
-        { minItems: 1, maxItems: 12 },
-      ),
-    }),
-    async execute(toolCallId, params, signal) {
+        ),
+        questions: Type.Array(
+          Type.Union([
+            Type.Object({ kind: Type.Literal("single"), ...choiceFields }, strictToolObject),
+            Type.Object({ kind: Type.Literal("multiple"), ...choiceFields }, strictToolObject),
+            Type.Object(
+              {
+                kind: Type.Literal("text"),
+                ...questionFields,
+                placeholder: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+              },
+              strictToolObject,
+            ),
+          ]),
+          { minItems: 1, maxItems: 12 },
+        ),
+      },
+      strictToolObject,
+    ),
+    async execute(_toolCallId, params) {
       const parsed = askQuestionsArgsSchema.safeParse(params);
 
       if (!parsed.success) {
         throw new Error(`${ASK_QUESTIONS_TOOL_NAME}: ${parsed.error.message}`);
       }
 
-      const response = await client.rpc.questionnaire.$post(
-        { json: { toolCallId, questionnaire: parsed.data } },
-        { init: signal === undefined ? {} : { signal } },
+      const count = parsed.data.questions.length;
+
+      return text(
+        `Asked the user ${count} ${count === 1 ? "question" : "questions"}. Waiting for their reply.`,
       );
-
-      if (!response.ok) {
-        throw await failure(response, "Waiting for answers");
-      }
-
-      return json(await response.json());
     },
   });
 
@@ -771,7 +774,7 @@ export function createBuiltinTools(
     ...createProfileTools(client, fetchWithSecret),
     ...createIntegrationTools(client),
     ...createPresentationTools(profileDir),
-    ...createQuestionnaireTools(client),
+    ...createQuestionnaireTools(),
     ...createPollTools(client),
     ...createReminderTools(client),
   ];

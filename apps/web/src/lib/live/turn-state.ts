@@ -27,7 +27,6 @@ export interface LiveTurnState {
   baselineEntryCount: number;
   leaf: SessionLeaf | null;
   steps: LiveAssistantStep[];
-  waitingQuestionnaires: ReadonlySet<string>;
 }
 
 function finishStreamingThinking(blocks: readonly LiveAssistantBlock[]): LiveAssistantBlock[] {
@@ -107,17 +106,6 @@ export function applyTurnEventToState(
   }
 
   switch (event.kind) {
-    case "questionnaire_waiting": {
-      const waitingQuestionnaires = new Set(current.waitingQuestionnaires);
-
-      if (event.waiting) {
-        waitingQuestionnaires.add(event.toolCallId);
-      } else {
-        waitingQuestionnaires.delete(event.toolCallId);
-      }
-
-      return { ...current, waitingQuestionnaires };
-    }
     case "thinking_delta":
       return {
         ...current,

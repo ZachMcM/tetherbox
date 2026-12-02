@@ -18,6 +18,11 @@ import {
 } from "./composer-attachments.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
+import { QuestionTray, useQuestionDraft, type PendingQuestionnaire } from "./question-tray.tsx";
+
+export type ComposerQuestionState = PendingQuestionnaire & {
+  onDismiss: () => void;
+};
 
 export function SessionComposer({
   value,
@@ -29,6 +34,7 @@ export function SessionComposer({
   error = null,
   model,
   editing = null,
+  pendingQuestion = null,
   onSend,
   onAbort,
 }: {
@@ -41,6 +47,7 @@ export function SessionComposer({
   error?: string | null;
   model: ModelSelection | null;
   editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
+  pendingQuestion?: ComposerQuestionState | null;
   onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
@@ -52,25 +59,48 @@ export function SessionComposer({
     disabled,
   });
 
+  const activeQuestion =
+    pendingQuestion !== null && editing === null && !running ? pendingQuestion : null;
+  const questionDraft = useQuestionDraft({ activeQuestion, value, onValueChange });
+
   const text = value.trim();
   const canSend =
-    !disabled &&
-    model !== null &&
-    (text !== "" || attachments.attachments.length > 0 || (editing?.keptAttachmentCount ?? 0) > 0);
-  const displayedError = error ?? attachments.error ?? dictation.error;
+    activeQuestion !== null
+      ? !disabled && model !== null && questionDraft.canAdvance
+      : !disabled &&
+        model !== null &&
+        (text !== "" ||
+          attachments.attachments.length > 0 ||
+          (editing?.keptAttachmentCount ?? 0) > 0);
+  const displayedError = questionDraft.error ?? error ?? attachments.error ?? dictation.error;
 
   const submit = async () => {
-    const submitted = attachments.attachments;
+    let outgoingText = text;
 
-    if (!canSend) {
+    if (activeQuestion !== null) {
+      if (disabled || model === null) {
+        return;
+      }
+
+      const formatted = questionDraft.advanceOrFormat();
+
+      if (formatted === undefined) {
+        return;
+      }
+
+      outgoingText = formatted;
+    } else if (!canSend) {
       return;
     }
+
+    const submitted = attachments.attachments;
 
     dictation.abort();
 
     try {
-      await onSend({ text, files: submitted.map((attachment) => attachment.file) });
+      await onSend({ text: outgoingText, files: submitted.map((attachment) => attachment.file) });
       onValueChange("");
+      questionDraft.reset();
       attachments.remove(...submitted.map((attachment) => attachment.id));
     } catch {
       return;
@@ -94,6 +124,21 @@ export function SessionComposer({
             </Button>
           </div>
         )}
+        {activeQuestion !== null && (
+          <QuestionTray
+            key={activeQuestion.toolCallId}
+            args={activeQuestion.args}
+            stepIndex={questionDraft.stepIndex}
+            onStepChange={questionDraft.goToStep}
+            selectedChoices={questionDraft.currentChoices}
+            onToggleChoice={questionDraft.toggleChoice}
+            disabled={disabled}
+            onDismiss={() => {
+              onValueChange("");
+              activeQuestion.onDismiss();
+            }}
+          />
+        )}
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
           <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
           <ComposerEditor
@@ -101,9 +146,10 @@ export function SessionComposer({
             value={value}
             onChange={(markdown) => {
               dictation.abort();
+              questionDraft.clearError();
               onValueChange(markdown);
             }}
-            placeholder="Reply…"
+            placeholder={questionDraft.placeholder ?? "Reply…"}
             disabled={disabled}
             sendShortcut={preferences.sendShortcut}
             onSubmit={() => void submit()}
@@ -122,6 +168,10 @@ export function SessionComposer({
               />
               {running ? (
                 <PromptInputStop stopping={aborting} onClick={onAbort} />
+              ) : activeQuestion !== null ? (
+                <Button type="submit" size="sm" className="rounded-full px-3.5" disabled={!canSend}>
+                  {questionDraft.isLastQuestion ? "Submit" : "Next"}
+                </Button>
               ) : (
                 <PromptInputSubmit disabled={!canSend} />
               )}

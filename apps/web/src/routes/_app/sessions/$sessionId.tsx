@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import type { AttachmentId, ModelSelection, SessionLeaf } from "@tetherbox/core/app";
+import {
+  isQuestionnaireResponse,
+  type AttachmentId,
+  type ModelSelection,
+  type SessionLeaf,
+} from "@tetherbox/core/app";
 import { LayersIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Buddy } from "@tetherbox/ui/components/buddy";
@@ -17,6 +22,7 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
 import type { ComposerEditorHandle } from "../../../components/composer-editor.tsx";
+import { findPendingQuestionnaire } from "../../../components/question-tray.tsx";
 import { SessionComposer } from "../../../components/session-composer.tsx";
 import {
   SessionTranscript,
@@ -38,6 +44,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
+  const [dismissedQuestionId, setDismissedQuestionId] = useState<string | null>(null);
   const composerRef = useRef<ComposerEditorHandle>(null);
   const seenArtifactIds = useRef<Set<string> | null>(null);
 
@@ -69,6 +76,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
       text: string;
       model: ModelSelection;
       leaf?: SessionLeaf;
+      dedupeKey?: string;
       files?: File[];
       attachmentIds?: AttachmentId[];
     }) => {
@@ -134,6 +142,14 @@ function SessionView({ sessionId }: { sessionId: string }) {
     [sessionQuery.data?.entries, liveTurn, session?.leaf, sessionId],
   );
   const artifacts = useMemo(() => extractPanelArtifacts(items), [items]);
+  const pendingQuestionnaire = useMemo(
+    () => findPendingQuestionnaire(items, running),
+    [items, running],
+  );
+  const activePendingQuestion =
+    pendingQuestionnaire !== undefined && dismissedQuestionId !== pendingQuestionnaire.toolCallId
+      ? pendingQuestionnaire
+      : undefined;
 
   const sessionLoaded = sessionQuery.data !== undefined;
 
@@ -212,26 +228,39 @@ function SessionView({ sessionId }: { sessionId: string }) {
       <SessionTranscript
         session={session}
         items={items}
-        liveTurn={liveTurn}
         activeArtifactId={activeArtifact?.id ?? null}
         onToggleArtifact={(artifactId) =>
           setOpenArtifactId((current) => (current === artifactId ? null : artifactId))
         }
+        {...(pendingQuestionnaire !== undefined &&
+        dismissedQuestionId === pendingQuestionnaire.toolCallId
+          ? {
+              reopenQuestion: {
+                toolCallId: dismissedQuestionId,
+                onReopen: () => setDismissedQuestionId(null),
+              },
+            }
+          : {})}
         canEditMessages={canEditMessages}
         canSubmitCardReply={activeModel !== null}
         busy={sendMutation.isPending || rewindMutation.isPending}
-        onCardSubmit={async (message) => {
+        onCardSubmit={async (message, options) => {
           if (activeModel === null) {
             throw new Error("Select a model before replying.");
           }
 
-          await sendMutation.mutateAsync({ text: message, model: activeModel });
+          await sendMutation.mutateAsync({
+            text: message,
+            model: activeModel,
+            ...(options?.dedupeKey !== undefined ? { dedupeKey: options.dedupeKey } : {}),
+          });
         }}
         onUndoMessage={(item) => {
           setEditingMessage(null);
           rewindMutation.mutate(leafBefore(item.parentId), {
             onSuccess: () => {
-              setDraft(item.text);
+              setDismissedQuestionId(null);
+              setDraft(isQuestionnaireResponse(item.text) ? "" : item.text);
               requestAnimationFrame(() => composerRef.current?.focus());
             },
           });
@@ -263,6 +292,15 @@ function SessionView({ sessionId }: { sessionId: string }) {
                 },
               }
         }
+        pendingQuestion={
+          activePendingQuestion === undefined
+            ? null
+            : {
+                toolCallId: activePendingQuestion.toolCallId,
+                args: activePendingQuestion.args,
+                onDismiss: () => setDismissedQuestionId(activePendingQuestion.toolCallId),
+              }
+        }
         onSend={async ({ text, files }) => {
           if (activeModel === null) {
             return;
@@ -278,6 +316,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
             }),
           });
           setEditingMessage(null);
+          if (activePendingQuestion !== undefined) {
+            setDismissedQuestionId(activePendingQuestion.toolCallId);
+          }
         }}
         onAbort={() => abortMutation.mutate()}
       />
