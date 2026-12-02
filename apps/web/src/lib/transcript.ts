@@ -345,31 +345,35 @@ export function buildDisplayItems(
 }
 
 /**
- * Numbers thinking blocks in transcript order, so a block keeps its id when the live turn is
- * replaced by its persisted entries.
+ * Numbers thinking blocks by assistant step and position in the step, so a block keeps its id
+ * when the live turn is replaced by its persisted entries. Live steps can merge thinking blocks
+ * that the persisted message keeps apart, so numbering restarts in each step to contain the drift.
  */
 function withThinkingIds(items: readonly TranscriptItem<LiveAssistantBlock>[]): DisplayItem[] {
-  let thinkingCount = 0;
+  let stepCount = 0;
 
-  return items.map((item) =>
-    item.kind === "user"
-      ? item
-      : {
-          ...item,
-          blocks: item.blocks.map((block) =>
-            block.kind === "thinking" ? { ...block, id: `thinking-${thinkingCount++}` } : block,
-          ),
-        },
-  );
+  return items.map((item) => {
+    if (item.kind === "user") {
+      return item;
+    }
+
+    const step = item.blocks.length > 0 ? stepCount++ : stepCount;
+    let thinkingCount = 0;
+
+    return {
+      ...item,
+      blocks: item.blocks.map((block) =>
+        block.kind === "thinking" ? { ...block, id: `thinking-${step}-${thinkingCount++}` } : block,
+      ),
+    };
+  });
 }
 
-export type ToolRunSlot = { kind: "lead"; tools: DisplayToolBlock[] } | { kind: "folded" };
+export type ToolRunSlot =
+  | { kind: "lead"; tools: [DisplayToolBlock, ...DisplayToolBlock[]] }
+  | { kind: "folded" };
 
-/**
- * Groups consecutive tool calls that `isFoldable` accepts, across the assistant steps of a turn.
- * Thinking blocks do not break a run. The first call of each run of two or more maps to the
- * whole run and the rest map to `folded`.
- */
+/** Groups consecutive foldable tool calls across a turn's steps. Thinking does not break a run. */
 export function foldToolRuns(
   items: readonly DisplayItem[],
   isFoldable: (tool: DisplayToolBlock) => boolean,
@@ -380,7 +384,7 @@ export function foldToolRuns(
     const [lead, ...rest] = run;
 
     if (lead !== undefined && rest.length > 0) {
-      slots.set(lead.toolCallId, { kind: "lead", tools: run });
+      slots.set(lead.toolCallId, { kind: "lead", tools: [lead, ...rest] });
 
       for (const tool of rest) {
         slots.set(tool.toolCallId, { kind: "folded" });

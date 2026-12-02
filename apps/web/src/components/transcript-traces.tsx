@@ -222,15 +222,11 @@ export function ToolRunTrace({
   defaultOpen,
 }: {
   sessionId: string;
-  tools: readonly DisplayToolBlock[];
+  tools: readonly [DisplayToolBlock, ...DisplayToolBlock[]];
   defaultOpen: boolean;
 }) {
   const [first] = tools;
   const status = runStatus(tools);
-
-  if (first === undefined) {
-    return null;
-  }
 
   return (
     <Trace>

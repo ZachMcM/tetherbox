@@ -18,6 +18,7 @@ import {
   requestSetupArgsSchema,
   type AskQuestionsArgs,
   type RemoveIntegrationArgs,
+  type RenderUiArgs,
   type RequestSetupArgs,
   type RunId,
   type SessionRecord,
@@ -83,7 +84,7 @@ const MESSAGE_ACTIONS_CLASS =
 type ToolView =
   | { kind: "setup"; args: RequestSetupArgs }
   | { kind: "remove-integration"; args: RemoveIntegrationArgs }
-  | { kind: "render-ui"; args: Extract<ReturnType<typeof parseRenderUiArgs>, { ok: true }>["data"] }
+  | { kind: "render-ui"; args: RenderUiArgs }
   | { kind: "artifact"; artifact: SessionArtifact }
   | { kind: "questions"; args: AskQuestionsArgs }
   | { kind: "trace" };
@@ -500,8 +501,9 @@ export function SessionTranscript({
                   ? item.blocks.filter(
                       (block) =>
                         block.kind !== "thinking" &&
-                        (block.kind !== "tool" ||
-                          toolRuns.get(block.toolCallId)?.kind !== "folded"),
+                        !(
+                          block.kind === "tool" && toolRuns.get(block.toolCallId)?.kind === "folded"
+                        ),
                     )
                   : item.blocks;
 
