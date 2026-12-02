@@ -19,8 +19,14 @@ export function createSecretHandlers({
   return {
     list: () => secrets.list(),
     async listUnused() {
+      const loaded = await integrations.reload();
+
+      if (loaded.issues.length > 0) {
+        return [];
+      }
+
       const owned = new Set([
-        ...integrationSecretKeys(await integrations.reload()),
+        ...integrationSecretKeys(loaded),
         ...webhookSecretKeys(registry.all()),
       ]);
       const unusedSecrets = (await secrets.list()).flatMap(({ key, binding }): UnusedSecret[] =>

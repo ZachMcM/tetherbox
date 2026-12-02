@@ -57,7 +57,6 @@ export function undeclaredSecretMessage(key: string): string {
   return `${key} is not declared by any integration enabled in this profile. Add it to the "secrets" in that integration's integration.json, run validate_profile, then call request_setup for the integration so the user can set it.`;
 }
 
-/** A stored secret or OAuth connection that no integration or webhook declares. */
 export type UnusedSecret =
   | { kind: "secret"; key: SecretKey; binding: SecretBinding }
   | { kind: "oauth"; key: SecretKey; domains: [string, ...string[]] };

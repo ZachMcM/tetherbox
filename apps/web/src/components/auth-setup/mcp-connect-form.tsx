@@ -8,11 +8,8 @@ import {
   type InstalledIntegration,
   type SecretListEntry,
 } from "@tetherbox/core/app";
-import { LinkIcon } from "lucide-react";
-import { Button } from "@tetherbox/ui/components/button";
-import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, unwrapJson } from "../../lib/api.ts";
-import { currentAppPath, openAuthWindow } from "../../lib/auth-window.ts";
+import { currentAppPath } from "../../lib/auth-window.ts";
 import { findMcpLogin } from "../../lib/auth-status.ts";
 import {
   deleteSecret,
@@ -21,8 +18,7 @@ import {
   oauthLoginsQueryOptions,
   secretsQueryOptions,
 } from "../../lib/queries.ts";
-import { AuthorizationPendingAlert } from "./authorization-pending-alert.tsx";
-import { OAuthAppCredentialsForm } from "./oauth-app-credentials-form.tsx";
+import { OAuthAppSignIn, OAuthSignInButton } from "./oauth-app-sign-in.tsx";
 import { SecretValueForm } from "./secret-value-form.tsx";
 
 function serverHost(server: McpServer): string {
@@ -84,91 +80,45 @@ function McpSignInButton(
   ),
 ) {
   const { name, useExistingClient } = props;
-  const [authUrl, setAuthUrl] = useState<string | null>(null);
-  const mutation = useMutation({
-    mutationFn: async () =>
-      unwrapJson(
-        await appClient.integrations.mcp[":name"].oauth.start.$post({
-          param: { name },
-          query: {
-            returnTo: currentAppPath(),
-            ...(useExistingClient && { client: "existing" as const }),
-          },
-        }),
-      ),
-    onSuccess: (data) => {
-      if (data.kind === "client-required") {
+
+  return (
+    <OAuthSignInButton
+      label={useExistingClient ? "Sign in with this OAuth app" : "Sign in"}
+      start={async () => {
+        const result = await unwrapJson(
+          await appClient.integrations.mcp[":name"].oauth.start.$post({
+            param: { name },
+            query: {
+              returnTo: currentAppPath(),
+              ...(useExistingClient && { client: "existing" as const }),
+            },
+          }),
+        );
+
+        if (result.kind === "redirect") {
+          return result.authorizationUrl;
+        }
+
         if (!props.useExistingClient) {
           props.onClientRequired();
         }
 
-        return;
-      }
-
-      setAuthUrl(data.authorizationUrl);
-      openAuthWindow(data.authorizationUrl);
-    },
-  });
-
-  const signInLabel = useExistingClient ? "Sign in with this OAuth app" : "Sign in";
-
-  return (
-    <div className="space-y-2.5">
-      <Button
-        type="button"
-        size="sm"
-        disabled={mutation.isPending}
-        onClick={() => mutation.mutate()}
-      >
-        <LinkIcon data-icon="inline-start" />
-        <span>
-          {mutation.isPending ? "Starting…" : authUrl !== null ? "Reopen sign-in" : signInLabel}
-        </span>
-      </Button>
-      {authUrl !== null && <AuthorizationPendingAlert url={authUrl} />}
-      {mutation.error !== null && <FieldError>{mutation.error.message}</FieldError>}
-    </div>
+        return undefined;
+      }}
+    />
   );
 }
 
 function McpAppSignIn({ name, server }: { name: EntryName; server: McpServer }) {
   const host = serverHost(server);
-  const keys = mcpClientSecretKeys(name);
-  const secretsQuery = useQuery(secretsQueryOptions);
-  const [editing, setEditing] = useState(false);
-  const saved = secretsQuery.data?.secrets.some(
-    (entry) =>
-      entry.key === keys.clientId &&
-      entry.binding.kind === "mcp-client" &&
-      entry.binding.host === host,
-  );
-
-  if (secretsQuery.isError) {
-    return <FieldError>{secretsQuery.error.message}</FieldError>;
-  }
-
-  if (saved === undefined) {
-    return <p className="text-xs text-muted-foreground">Loading OAuth app credentials…</p>;
-  }
-
-  if (!saved || editing) {
-    return (
-      <OAuthAppCredentialsForm
-        keys={keys}
-        binding={{ kind: "mcp-client", host }}
-        host={host}
-        onSaved={() => setEditing(false)}
-      />
-    );
-  }
 
   return (
-    <div className="space-y-2.5">
-      <McpSignInButton name={name} useExistingClient />
-      <Button type="button" variant="ghost" size="xs" onClick={() => setEditing(true)}>
-        Change OAuth app credentials
-      </Button>
-    </div>
+    <OAuthAppSignIn
+      keys={mcpClientSecretKeys(name)}
+      binding={{ kind: "mcp-client", host }}
+      host={host}
+      signIn={<McpSignInButton name={name} useExistingClient />}
+    />
   );
 }
 
