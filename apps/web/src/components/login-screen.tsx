@@ -61,7 +61,10 @@ export function LoginScreen() {
               <FieldGroup>
                 <div className="flex flex-col items-center gap-2 text-center">
                   <h1 className="font-heading text-2xl font-semibold">Sign in to Tetherbox</h1>
-                  <FieldDescription>Use the app token from your VM.</FieldDescription>
+                  <FieldDescription>
+                    Use the app token shown by{" "}
+                    <code className="font-mono text-xs">tetherbox install</code>.
+                  </FieldDescription>
                 </div>
                 <Field data-invalid={mutation.error !== null}>
                   <FieldLabel htmlFor="app-token">App token</FieldLabel>
@@ -90,10 +93,6 @@ export function LoginScreen() {
                 </Field>
               </FieldGroup>
             </form>
-            <FieldDescription className="px-6 text-center">
-              Use the app token shown by{" "}
-              <code className="font-mono text-xs">tetherbox install</code>.
-            </FieldDescription>
           </div>
         </div>
       </div>
