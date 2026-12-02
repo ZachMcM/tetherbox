@@ -66,6 +66,7 @@ export const sendSessionMessageInputSchema = z
     attachmentIds: z.array(attachmentIdSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).default([]),
     model: modelSelectionSchema.optional(),
     leaf: sessionLeafSchema.optional(),
+    dedupeKey: z.string().trim().min(1).max(200).optional(),
   })
   .refine((input) => input.text.length > 0 || input.attachmentIds.length > 0, {
     message: "Message must include text or at least one attachment",

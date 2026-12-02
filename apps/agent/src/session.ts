@@ -12,10 +12,13 @@ import {
   type AgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
+  ASK_QUESTIONS_TOOL_NAME,
   createInternalClient,
   createSecretProxyFetch,
   isPromptImageMimeType,
   integrationPath,
+  REMOVE_INTEGRATION_TOOL_NAME,
+  REQUEST_SETUP_TOOL_NAME,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
   type TurnInput,
@@ -36,6 +39,11 @@ import { createWebSearchTool } from "./web-search.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
+const USER_HANDOFF_TOOL_NAMES = new Set<string>([
+  ASK_QUESTIONS_TOOL_NAME,
+  REQUEST_SETUP_TOOL_NAME,
+  REMOVE_INTEGRATION_TOOL_NAME,
+]);
 
 function mapSessionEvent(event: AgentSessionEvent): TurnStreamEvent | undefined {
   if ("parentToolCallId" in event && event.parentToolCallId !== undefined) {
@@ -242,6 +250,26 @@ export async function runTurn(
         ...moduleTools,
       ],
     });
+    const previousFinishTurn = session.agent.finishTurn;
+
+    session.agent.finishTurn = async (turn, signal) => {
+      const decision = (await previousFinishTurn?.(turn, signal)) ?? undefined;
+
+      if (decision?.action === "end") {
+        return decision;
+      }
+
+      if (
+        turn.toolResults.some(
+          (result) => !result.isError && USER_HANDOFF_TOOL_NAMES.has(result.toolName),
+        )
+      ) {
+        return { action: "end" };
+      }
+
+      return decision;
+    };
+
     const unsubscribe = session.subscribe((event) => {
       const mapped = mapSessionEvent(event);
 

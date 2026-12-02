@@ -42,6 +42,8 @@ export function createSessionHandlers({
   reminders: ReminderStore;
   turns: TurnRunner;
 }): SessionHandlers {
+  const seenDedupeKeys = new Map<SessionId, Set<string>>();
+
   const requireSession = (sessionId: SessionId): SessionRecord => {
     const session = sessions.get(sessionId);
 
@@ -124,40 +126,69 @@ export function createSessionHandlers({
 
       return { session, entries };
     },
-    async sendMessage(sessionId, { text, attachmentIds, model, leaf }) {
+    async sendMessage(sessionId, { text, attachmentIds, model, leaf, dedupeKey }) {
       const session = requireSession(sessionId);
 
       requireProfile(registry, session.profileId);
 
-      const attachments = await resolveSessionAttachments(
-        config.sessionsDir,
-        session.profileId,
-        sessionId,
-        attachmentIds,
-      );
+      let recordedKey: Set<string> | undefined;
 
-      if (leaf !== undefined) {
-        await moveLeaf(session, leaf);
-      }
+      if (dedupeKey !== undefined) {
+        let keys = seenDedupeKeys.get(sessionId);
 
-      if (session.title === DEFAULT_SESSION_TITLE) {
-        const renamed = sessions.rename(sessionId, sessionTitleFromUserMessage(text, attachments));
-
-        if (renamed !== undefined) {
-          events.emit({ kind: "session_updated", session: renamed });
+        if (keys?.has(dedupeKey)) {
+          return { accepted: true, sessionId };
         }
+
+        if (keys === undefined) {
+          keys = new Set();
+          seenDedupeKeys.set(sessionId, keys);
+        }
+
+        keys.add(dedupeKey);
+        recordedKey = keys;
       }
 
-      turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
+      try {
+        const attachments = await resolveSessionAttachments(
+          config.sessionsDir,
+          session.profileId,
+          sessionId,
+          attachmentIds,
+        );
 
-      return { accepted: true, sessionId };
-    },
-    answerQuestionnaire(sessionId, reply) {
-      requireSession(sessionId);
-      turns.answerQuestionnaire(sessionId, reply);
+        if (leaf !== undefined) {
+          await moveLeaf(session, leaf);
+        }
+
+        if (session.title === DEFAULT_SESSION_TITLE) {
+          const renamed = sessions.rename(
+            sessionId,
+            sessionTitleFromUserMessage(text, attachments),
+          );
+
+          if (renamed !== undefined) {
+            events.emit({ kind: "session_updated", session: renamed });
+          }
+        }
+
+        turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
+
+        return { accepted: true, sessionId };
+      } catch (error) {
+        if (dedupeKey !== undefined) {
+          recordedKey?.delete(dedupeKey);
+        }
+
+        throw error;
+      }
     },
     async rewind(sessionId, { leaf }) {
-      return moveLeaf(requireSession(sessionId), leaf);
+      const updated = await moveLeaf(requireSession(sessionId), leaf);
+
+      seenDedupeKeys.delete(sessionId);
+
+      return updated;
     },
     abort(sessionId) {
       requireSession(sessionId);
@@ -187,6 +218,7 @@ export function createSessionHandlers({
       const session = requireSession(sessionId);
 
       await turns.cancelSession(sessionId);
+      seenDedupeKeys.delete(sessionId);
       poller.cancelBySession(sessionId);
       reminders.cancelBySession(sessionId);
       sessions.delete(sessionId);

@@ -2,7 +2,6 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { profileIdSchema, type ProfileId, type SessionId } from "../../../ids.ts";
-import { questionnaireReplySchema, type QuestionnaireReply } from "../../../questionnaire.ts";
 import type { SessionRecord, TranscriptEntry } from "../../../session.ts";
 import { profileIdParam, sessionIdParam } from "../../params.ts";
 import {
@@ -24,7 +23,6 @@ export interface SessionHandlers {
     sessionId: SessionId,
     input: SendSessionMessageInput,
   ): Promise<{ accepted: true; sessionId: SessionId }>;
-  answerQuestionnaire(sessionId: SessionId, reply: QuestionnaireReply): void;
   rewind(sessionId: SessionId, input: RewindSessionInput): Promise<SessionRecord>;
   abort(sessionId: SessionId): { aborted: boolean };
   update(sessionId: SessionId, input: UpdateSessionInput): SessionRecord;
@@ -60,16 +58,6 @@ export function createSessionRoutes(handlers: SessionHandlers) {
           await handlers.sendMessage(c.req.valid("param").sessionId, c.req.valid("json")),
           202,
         ),
-    )
-    .post(
-      "/sessions/:sessionId/questionnaire",
-      zValidator("param", sessionIdParam),
-      zValidator("json", questionnaireReplySchema),
-      (c) => {
-        handlers.answerQuestionnaire(c.req.valid("param").sessionId, c.req.valid("json"));
-
-        return c.body(null, 204);
-      },
     )
     .post(
       "/sessions/:sessionId/rewind",

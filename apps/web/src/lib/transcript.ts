@@ -25,7 +25,7 @@ export type AssistantBlock =
 export interface ChatCardState {
   nextUserMessage: string | undefined;
   disabled: boolean;
-  onSubmit: (message: string) => Promise<void>;
+  onSubmit: (message: string, options?: { dedupeKey?: string }) => Promise<void>;
 }
 
 export type DisplayUserAttachment =

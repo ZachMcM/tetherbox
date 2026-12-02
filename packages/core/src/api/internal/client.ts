@@ -1,6 +1,6 @@
 import { hc } from "hono/client";
 import { Agent, fetch as undiciFetch, type Dispatcher } from "undici";
-import { QUESTIONNAIRE_RPC_PATH, type InternalApi } from "./routes/index.ts";
+import type { InternalApi } from "./routes/index.ts";
 import { RUN_TOKEN_HEADER, SECRET_KEY_HEADER } from "../headers.ts";
 
 const SOCKET_ORIGIN = "http://tetherbox";
@@ -17,15 +17,7 @@ export interface InternalClientOptions {
 }
 
 function createSocketFetch({ socketPath, runToken }: InternalClientOptions): typeof fetch {
-  const dispatcher = new Agent({ connect: { socketPath } }).compose(
-    (dispatch) => (options, handler) =>
-      dispatch(
-        options.method === "POST" && options.path === QUESTIONNAIRE_RPC_PATH
-          ? { ...options, headersTimeout: 0 }
-          : options,
-        handler,
-      ),
-  );
+  const dispatcher = new Agent({ connect: { socketPath } });
 
   return (input, init) => {
     const headers = new Headers(init?.headers);

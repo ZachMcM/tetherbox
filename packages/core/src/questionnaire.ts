@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { runIdSchema } from "./ids.ts";
 
 export const ASK_QUESTIONS_TOOL_NAME = "ask_questions";
 const QUESTIONNAIRE_RESPONSE_PREFIX = "My answers:";
@@ -23,11 +22,10 @@ const choiceFields = {
     )
     .min(1)
     .max(20),
-  allowOther: z.boolean().optional(),
   otherPlaceholder: z.string().trim().min(1).max(200).optional(),
 };
 
-export const questionnaireQuestionSchema = z.discriminatedUnion("kind", [
+const questionnaireQuestionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("single"), ...choiceFields }),
   z.object({ kind: z.literal("multiple"), ...choiceFields }),
   z.object({
@@ -76,12 +74,6 @@ export const askQuestionsArgsSchema = z
   });
 export type AskQuestionsArgs = z.infer<typeof askQuestionsArgsSchema>;
 
-export const questionnaireRequestSchema = z.object({
-  toolCallId: z.string().min(1),
-  questionnaire: askQuestionsArgsSchema,
-});
-export type QuestionnaireRequest = z.infer<typeof questionnaireRequestSchema>;
-
 export const questionnaireResultSchema = z.object({
   answers: z
     .array(
@@ -95,30 +87,15 @@ export const questionnaireResultSchema = z.object({
 });
 export type QuestionnaireAnswers = z.infer<typeof questionnaireResultSchema>["answers"];
 
-export const questionnaireReplySchema = questionnaireResultSchema.extend({
-  runId: runIdSchema,
-  toolCallId: questionnaireRequestSchema.shape.toolCallId,
-});
-export type QuestionnaireReply = z.infer<typeof questionnaireReplySchema>;
-
-export interface ParsedQuestionnaireAnswer {
-  title: string;
-  answer: string;
-}
-
 function normalizeInline(value: string): string {
   return value.trim().replace(/\s*\n+\s*/g, " ");
 }
 
-function questionHeader(title: string, index: number): string {
-  return `${index + 1}. ${normalizeInline(title)}\nAnswer: `;
-}
-
-export function summarizeQuestionnaireAnswers(
+export function formatQuestionnaireResponse(
   args: AskQuestionsArgs,
   answers: QuestionnaireAnswers,
-): ParsedQuestionnaireAnswer[] {
-  return args.questions.map((question) => {
+): string {
+  const blocks = args.questions.map((question, index) => {
     const answer = answers.find(({ questionId }) => questionId === question.id);
     const options = question.kind === "text" ? [] : question.options;
     const labels = (answer?.choices ?? []).map(
@@ -129,86 +106,15 @@ export function summarizeQuestionnaireAnswers(
       labels.push(answer.text);
     }
 
-    return {
-      title: question.title,
-      answer:
-        labels.length > 0 ? labels.map(normalizeInline).join(", ") : QUESTIONNAIRE_SKIPPED_LABEL,
-    };
-  });
-}
+    const summary =
+      labels.length > 0 ? labels.map(normalizeInline).join(", ") : QUESTIONNAIRE_SKIPPED_LABEL;
 
-export function formatQuestionnaireResponse(
-  args: AskQuestionsArgs,
-  answers: QuestionnaireAnswers,
-): string {
-  const blocks = summarizeQuestionnaireAnswers(args, answers).map(
-    ({ title, answer }, index) => `${questionHeader(title, index)}${answer}`,
-  );
+    return `${index + 1}. ${normalizeInline(question.title)}\nAnswer: ${summary}`;
+  });
 
   return `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n${blocks.join("\n\n")}`;
 }
 
-export function questionnaireAnswersMatch(
-  args: AskQuestionsArgs,
-  answers: QuestionnaireAnswers,
-): boolean {
-  if (answers.length !== args.questions.length) {
-    return false;
-  }
-
-  return args.questions.every((question) => {
-    const answer = answers.find(({ questionId }) => questionId === question.id);
-
-    if (answer === undefined) {
-      return false;
-    }
-
-    const { choices, text } = answer;
-    const count = choices.length + (text === undefined ? 0 : 1);
-
-    if (
-      (count === 0 && question.required !== false) ||
-      (count > 1 && question.kind !== "multiple") ||
-      (text !== undefined && question.kind !== "text" && !question.allowOther) ||
-      new Set(choices).size !== choices.length
-    ) {
-      return false;
-    }
-
-    const options = question.kind === "text" ? [] : question.options;
-
-    return choices.every((choice) => options.some(({ value }) => value === choice));
-  });
-}
-
-export function parseQuestionnaireResponse(
-  args: AskQuestionsArgs,
-  text: string,
-): ParsedQuestionnaireAnswer[] | undefined {
-  const prefix = `${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n`;
-
-  if (!text.startsWith(prefix)) {
-    return undefined;
-  }
-
-  const blocks = text.slice(prefix.length).split("\n\n");
-
-  if (blocks.length !== args.questions.length) {
-    return undefined;
-  }
-
-  const answers: ParsedQuestionnaireAnswer[] = [];
-
-  for (const [index, question] of args.questions.entries()) {
-    const header = questionHeader(question.title, index);
-    const block = blocks[index];
-
-    if (block === undefined || !block.startsWith(header)) {
-      return undefined;
-    }
-
-    answers.push({ title: question.title, answer: block.slice(header.length) });
-  }
-
-  return answers;
+export function isQuestionnaireResponse(text: string): boolean {
+  return text.startsWith(`${QUESTIONNAIRE_RESPONSE_PREFIX}\n\n`);
 }

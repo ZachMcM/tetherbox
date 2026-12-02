@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import {
   ASK_QUESTIONS_TOOL_NAME,
+  askQuestionsArgsSchema,
   parseRenderUiArgs,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
@@ -20,7 +21,6 @@ import {
   type RemoveIntegrationArgs,
   type RenderUiArgs,
   type RequestSetupArgs,
-  type RunId,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -54,7 +54,6 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@tetherbox/ui/components/trace";
 import { isPanelArtifact, parseArtifactTool, type SessionArtifact } from "../lib/artifacts.ts";
-import type { LiveTurnState } from "../lib/live/turn-state.ts";
 import { TEXT_SIZE_CLASS, usePreferences, type ToolCallDisplayMode } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
@@ -67,10 +66,14 @@ import {
 import { useSmoothText } from "../lib/use-smooth-text.ts";
 import { ArtifactCard } from "./artifact-card.tsx";
 import { InlineImageArtifact } from "./inline-image-artifact.tsx";
-import { RemoveIntegrationCard, SetupRequestCard } from "./integration-request-cards.tsx";
+import {
+  RemoveIntegrationCard,
+  SetupRequestCard,
+  useSetupTurnAutoContinue,
+  type SetupTurnAutoContinue,
+} from "./integration-request-cards.tsx";
 import { GenerativeUiCard } from "./generative-ui.tsx";
 import { Markdown } from "./markdown.tsx";
-import { parseAskQuestionsArgs, QuestionnaireCard } from "./questionnaire-card.tsx";
 import { ThinkingTrace, ToolTrace } from "./transcript-traces.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
@@ -122,10 +125,15 @@ function resolveToolView(tool: DisplayToolBlock): ToolView {
     return { kind: "artifact", artifact };
   }
 
-  const questions =
-    tool.toolName === ASK_QUESTIONS_TOOL_NAME ? parseAskQuestionsArgs(tool.args) : undefined;
+  if (tool.toolName === ASK_QUESTIONS_TOOL_NAME) {
+    const questions = askQuestionsArgsSchema.safeParse(tool.args);
 
-  return questions === undefined ? { kind: "trace" } : { kind: "questions", args: questions };
+    if (questions.success) {
+      return { kind: "questions", args: questions.data };
+    }
+  }
+
+  return { kind: "trace" };
 }
 
 function isBlockVisible(
@@ -166,26 +174,69 @@ function isBlockVisible(
   }
 }
 
+function QuestionsMessage({
+  args,
+  textSizeClass,
+}: {
+  args: AskQuestionsArgs;
+  textSizeClass: string;
+}) {
+  return (
+    <div className={cn("space-y-3 leading-relaxed text-foreground", textSizeClass)}>
+      {args.title !== undefined && <p className="font-medium">{args.title}</p>}
+      {args.questions.map((question) => (
+        <div key={question.id} className="space-y-1.5">
+          <p>{question.title}</p>
+          {question.description !== undefined && (
+            <p className="text-muted-foreground">{question.description}</p>
+          )}
+          {(question.kind === "single" || question.kind === "multiple") && (
+            <ul className="list-disc space-y-1 pl-5">
+              {question.options.map((option) => (
+                <li key={option.value}>
+                  <span>{option.label}</span>
+                  {option.description !== undefined && (
+                    <span className="text-muted-foreground"> — {option.description}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ToolBlockView({
   sessionId,
   tool,
+  textSizeClass,
   activeArtifactId,
   onToggleArtifact,
-  questionnaireRunId,
+  setupAutoContinue,
   reply,
 }: {
   sessionId: string;
   tool: DisplayToolBlock;
+  textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  questionnaireRunId: RunId | undefined;
+  setupAutoContinue: SetupTurnAutoContinue;
   reply: ChatCardState;
 }) {
   const view = resolveToolView(tool);
 
   switch (view.kind) {
     case "setup":
-      return <SetupRequestCard args={view.args} reply={reply} />;
+      return (
+        <SetupRequestCard
+          toolCallId={tool.toolCallId}
+          args={view.args}
+          reply={reply}
+          autoContinue={setupAutoContinue}
+        />
+      );
     case "remove-integration":
       return <RemoveIntegrationCard args={view.args} reply={reply} />;
     case "render-ui":
@@ -201,15 +252,7 @@ function ToolBlockView({
         <InlineImageArtifact sessionId={sessionId} artifact={view.artifact} />
       );
     case "questions":
-      return (
-        <QuestionnaireCard
-          sessionId={sessionId}
-          runId={questionnaireRunId}
-          tool={tool}
-          args={view.args}
-          reply={reply}
-        />
-      );
+      return <QuestionsMessage args={view.args} textSizeClass={textSizeClass} />;
     case "trace":
       return <ToolTrace sessionId={sessionId} tool={tool} />;
     default: {
@@ -245,7 +288,7 @@ function AssistantBlockView({
   textSizeClass,
   activeArtifactId,
   onToggleArtifact,
-  questionnaireRunId,
+  setupAutoContinue,
   reply,
 }: {
   sessionId: string;
@@ -254,7 +297,7 @@ function AssistantBlockView({
   textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
-  questionnaireRunId: RunId | undefined;
+  setupAutoContinue: SetupTurnAutoContinue;
   reply: ChatCardState;
 }) {
   switch (block.kind) {
@@ -265,9 +308,10 @@ function AssistantBlockView({
         <ToolBlockView
           sessionId={sessionId}
           tool={block}
+          textSizeClass={textSizeClass}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
-          questionnaireRunId={questionnaireRunId}
+          setupAutoContinue={setupAutoContinue}
           reply={reply}
         />
       );
@@ -392,10 +436,90 @@ function UserMessageAttachments({
   );
 }
 
+function AssistantMessageItem({
+  turnId,
+  sessionId,
+  blocks,
+  visibleBlocks,
+  streaming,
+  showRunningIndicator,
+  markdown,
+  textSizeClass,
+  activeArtifactId,
+  onToggleArtifact,
+  reply,
+}: {
+  turnId: string;
+  sessionId: string;
+  blocks: readonly AssistantBlock[];
+  visibleBlocks: readonly AssistantBlock[];
+  streaming: boolean;
+  showRunningIndicator: boolean;
+  markdown: string;
+  textSizeClass: string;
+  activeArtifactId: string | null;
+  onToggleArtifact: (artifactId: string) => void;
+  reply: ChatCardState;
+}) {
+  const setupToolCallIds = useMemo(
+    () =>
+      blocks.flatMap((block) => {
+        if (block.kind !== "tool") {
+          return [];
+        }
+
+        const view = resolveToolView(block);
+
+        return view.kind === "setup" && view.args.target.kind === "integration"
+          ? [block.toolCallId]
+          : [];
+      }),
+    [blocks],
+  );
+  const setupAutoContinue = useSetupTurnAutoContinue({
+    turnId,
+    toolCallIds: setupToolCallIds,
+    reply,
+  });
+
+  return (
+    <MessageScrollerItem>
+      <Message align="start">
+        <MessageContent className="gap-3">
+          {visibleBlocks.map((block, index) => (
+            <AssistantBlockView
+              key={
+                block.kind === "tool"
+                  ? block.toolCallId
+                  : block.kind === "thinking"
+                    ? block.id
+                    : `${block.kind}-${index}`
+              }
+              sessionId={sessionId}
+              block={block}
+              streaming={streaming}
+              textSizeClass={textSizeClass}
+              activeArtifactId={activeArtifactId}
+              onToggleArtifact={onToggleArtifact}
+              setupAutoContinue={setupAutoContinue}
+              reply={reply}
+            />
+          ))}
+          {showRunningIndicator && <RunningIndicator />}
+          {markdown !== "" && (
+            <MessageFooter className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}>
+              <CopyResponseButton markdown={markdown} />
+            </MessageFooter>
+          )}
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  );
+}
+
 export function SessionTranscript({
   session,
   items,
-  liveTurn,
   activeArtifactId,
   onToggleArtifact,
   canEditMessages,
@@ -407,7 +531,6 @@ export function SessionTranscript({
 }: {
   session: SessionRecord;
   items: readonly DisplayItem[];
-  liveTurn: Pick<LiveTurnState, "runId" | "waitingQuestionnaires"> | undefined;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
   canEditMessages: boolean;
@@ -545,39 +668,20 @@ export function SessionTranscript({
               };
 
               return (
-                <MessageScrollerItem key={item.id}>
-                  <Message align="start">
-                    <MessageContent className="gap-3">
-                      {visibleBlocks.map((block, index) => (
-                        <AssistantBlockView
-                          key={block.kind === "tool" ? block.toolCallId : `${block.kind}-${index}`}
-                          sessionId={session.id}
-                          block={block}
-                          streaming={streaming}
-                          textSizeClass={textSizeClass}
-                          activeArtifactId={activeArtifactId}
-                          onToggleArtifact={onToggleArtifact}
-                          questionnaireRunId={
-                            block.kind === "tool" &&
-                            block.status === "running" &&
-                            liveTurn?.waitingQuestionnaires.has(block.toolCallId)
-                              ? liveTurn.runId
-                              : undefined
-                          }
-                          reply={reply}
-                        />
-                      ))}
-                      {showRunningIndicator && <RunningIndicator />}
-                      {markdown !== "" && (
-                        <MessageFooter
-                          className={cn(MESSAGE_ACTIONS_CLASS, "has-data-copied:opacity-100")}
-                        >
-                          <CopyResponseButton markdown={markdown} />
-                        </MessageFooter>
-                      )}
-                    </MessageContent>
-                  </Message>
-                </MessageScrollerItem>
+                <AssistantMessageItem
+                  key={item.id}
+                  turnId={item.id}
+                  sessionId={session.id}
+                  blocks={item.blocks}
+                  visibleBlocks={visibleBlocks}
+                  streaming={streaming}
+                  showRunningIndicator={showRunningIndicator}
+                  markdown={markdown}
+                  textSizeClass={textSizeClass}
+                  activeArtifactId={activeArtifactId}
+                  onToggleArtifact={onToggleArtifact}
+                  reply={reply}
+                />
               );
             })}
 

@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -89,27 +89,168 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
   return { query, entry, isNameLoading, name: displayName ?? id };
 }
 
+export interface SetupCardReadiness {
+  ready: boolean;
+  transitioned: boolean;
+  blocked?: boolean;
+  name: string;
+}
+
+export interface SetupTurnAutoContinue {
+  report: (toolCallId: string, state: SetupCardReadiness) => void;
+  continueSetup: (fallbackName: string) => void;
+  autoSubmitFailed: boolean;
+  autoSubmitting: boolean;
+  hasBlockedCard: boolean;
+}
+
+export function useSetupTurnAutoContinue({
+  turnId,
+  toolCallIds,
+  reply,
+}: {
+  turnId: string;
+  toolCallIds: readonly string[];
+  reply: ChatCardState;
+}): SetupTurnAutoContinue {
+  const [states, setStates] = useState<Record<string, SetupCardReadiness>>({});
+  const [autoSubmitting, setAutoSubmitting] = useState(false);
+  const [autoSubmitFailed, setAutoSubmitFailed] = useState(false);
+  const submittedRef = useRef(false);
+  const { nextUserMessage, disabled, onSubmit } = reply;
+  const dedupeKey = `setup:${turnId}`;
+  const idsKey = toolCallIds.join(",");
+
+  useEffect(() => {
+    submittedRef.current = false;
+    setAutoSubmitting(false);
+    setAutoSubmitFailed(false);
+  }, [turnId, idsKey]);
+
+  const report = useCallback((toolCallId: string, next: SetupCardReadiness) => {
+    setStates((previous) => {
+      const current = previous[toolCallId];
+
+      if (
+        current?.ready === next.ready &&
+        current.transitioned === next.transitioned &&
+        current.blocked === next.blocked &&
+        current.name === next.name
+      ) {
+        return previous;
+      }
+
+      return { ...previous, [toolCallId]: next };
+    });
+  }, []);
+
+  const continueSetup = useCallback(
+    (fallbackName: string) => {
+      const names = toolCallIds.flatMap((id) => {
+        const entry = states[id];
+
+        return entry?.ready ? [entry.name] : [];
+      });
+      const label = names.length > 0 ? names.join(", ") : fallbackName;
+
+      void onSubmit(`Set up ${label}.`, { dedupeKey }).catch(() => undefined);
+    },
+    [dedupeKey, onSubmit, states, toolCallIds],
+  );
+
+  useEffect(() => {
+    if (
+      toolCallIds.length === 0 ||
+      submittedRef.current ||
+      autoSubmitFailed ||
+      nextUserMessage !== undefined ||
+      disabled
+    ) {
+      return;
+    }
+
+    const reported = toolCallIds.map((id) => states[id]);
+
+    if (reported.some((entry) => entry === undefined || !entry.ready)) {
+      return;
+    }
+
+    if (!reported.some((entry) => entry?.transitioned === true)) {
+      return;
+    }
+
+    submittedRef.current = true;
+    setAutoSubmitting(true);
+
+    const names = reported.flatMap((entry) => (entry === undefined ? [] : [entry.name]));
+
+    void onSubmit(`Set up ${names.join(", ")}.`, { dedupeKey })
+      .catch(() => {
+        setAutoSubmitFailed(true);
+      })
+      .finally(() => {
+        setAutoSubmitting(false);
+      });
+  }, [autoSubmitFailed, dedupeKey, disabled, nextUserMessage, onSubmit, states, toolCallIds]);
+
+  const hasBlockedCard = toolCallIds.some((id) => states[id]?.blocked === true);
+
+  return { report, continueSetup, autoSubmitFailed, autoSubmitting, hasBlockedCard };
+}
+
 function InstalledSetupCard({
+  toolCallId,
   entry,
   config,
   name,
   href,
   reason,
   reply,
+  autoContinue,
 }: {
+  toolCallId: string;
   entry: InstalledIntegration;
   config: IntegrationConfig;
   name: string;
   href: string;
   reason: string;
   reply: ChatCardState;
+  autoContinue: SetupTurnAutoContinue;
 }) {
   const setup = useIntegrationSetupState(entry, config);
   const runner = useCliInstallRunner();
-  const ready =
+  const isLoaded =
     setup.kind === "mcp"
-      ? setup.connection.connected
-      : setup.error === null && setup.readiness.isStatusLoaded && !setup.needsSetup;
+      ? setup.connection.loaded
+      : setup.error === null && setup.readiness.isStatusLoaded;
+  const ready = setup.kind === "mcp" ? setup.connection.connected : isLoaded && !setup.needsSetup;
+  const sawNotReadyRef = useRef(false);
+  const [transitioned, setTransitioned] = useState(false);
+  const { report } = autoContinue;
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return;
+    }
+
+    if (!ready) {
+      sawNotReadyRef.current = true;
+      setTransitioned(false);
+      report(toolCallId, { ready: false, transitioned: false, name });
+
+      return;
+    }
+
+    const didTransition = sawNotReadyRef.current;
+
+    setTransitioned(didTransition);
+    report(toolCallId, { ready: true, transitioned: didTransition, name });
+  }, [isLoaded, name, ready, report, toolCallId]);
+
+  const showFallbackContinue =
+    ready &&
+    reply.nextUserMessage === undefined &&
+    (!transitioned || autoContinue.autoSubmitFailed || autoContinue.hasBlockedCard);
 
   return (
     <RequestCard
@@ -134,15 +275,18 @@ function InstalledSetupCard({
     >
       {!ready ? (
         <IntegrationSetupPanel setup={setup} config={config} installRunner={runner} />
-      ) : reply.nextUserMessage === undefined ? (
+      ) : autoContinue.autoSubmitting ? (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Spinner className="size-3.5" />
+          <span>Continuing…</span>
+        </div>
+      ) : showFallbackContinue ? (
         <Button
           size="sm"
           disabled={reply.disabled}
-          onClick={() => {
-            void reply.onSubmit(`Set up ${name}.`).catch(() => undefined);
-          }}
+          onClick={() => autoContinue.continueSetup(name)}
         >
-          Done
+          Continue
         </Button>
       ) : undefined}
     </RequestCard>
@@ -150,25 +294,39 @@ function InstalledSetupCard({
 }
 
 function IntegrationSetupCard({
+  toolCallId,
   ref,
   reason,
   reply,
+  autoContinue,
 }: {
+  toolCallId: string;
   ref: IntegrationRef;
   reason: string;
   reply: ChatCardState;
+  autoContinue: SetupTurnAutoContinue;
 }) {
   const { query, entry, name } = useIntegrationCardTarget(ref);
+  const { report } = autoContinue;
+  const uninstalled = !query.isPending && query.error === null && entry === undefined;
+
+  useEffect(() => {
+    if (uninstalled) {
+      report(toolCallId, { ready: false, transitioned: false, blocked: true, name });
+    }
+  }, [name, report, toolCallId, uninstalled]);
 
   if (entry !== undefined && query.data !== undefined) {
     return (
       <InstalledSetupCard
+        toolCallId={toolCallId}
         entry={entry}
         config={query.data.config}
         name={name}
         href={integrationPagePath(ref)}
         reason={reason}
         reply={reply}
+        autoContinue={autoContinue}
       />
     );
   }
@@ -227,15 +385,27 @@ function BrowserLoginCard({
 }
 
 export function SetupRequestCard({
+  toolCallId,
   args: { target, reason },
   reply,
+  autoContinue,
 }: {
+  toolCallId: string;
   args: RequestSetupArgs;
   reply: ChatCardState;
+  autoContinue: SetupTurnAutoContinue;
 }) {
   switch (target.kind) {
     case "integration":
-      return <IntegrationSetupCard ref={target.ref} reason={reason} reply={reply} />;
+      return (
+        <IntegrationSetupCard
+          toolCallId={toolCallId}
+          ref={target.ref}
+          reason={reason}
+          reply={reply}
+          autoContinue={autoContinue}
+        />
+      );
     case "browser-login":
       return <BrowserLoginCard url={target.url} reason={reason} reply={reply} />;
     default: {

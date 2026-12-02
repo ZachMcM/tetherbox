@@ -1,10 +1,4 @@
 import { Hono, type Context } from "hono";
-import { zValidator } from "@hono/zod-validator";
-import {
-  questionnaireRequestSchema,
-  type QuestionnaireAnswers,
-  type QuestionnaireRequest,
-} from "../../../questionnaire.ts";
 import { RpcError } from "../../errors.ts";
 import { bearerToken, RUN_TOKEN_HEADER } from "../../headers.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
@@ -14,8 +8,6 @@ import { createProfileValidationRoutes, type ProfileValidationHandlers } from ".
 import { createProxyRoutes, type ProxyHandlers } from "./proxy.ts";
 import { createReminderRoutes, type ReminderHandlers } from "./reminders.ts";
 import { createSecretCheckRoutes, type SecretCheckHandlers } from "./secrets.ts";
-
-export const QUESTIONNAIRE_RPC_PATH = "/rpc/questionnaire";
 
 export type { RunContext };
 export {
@@ -34,11 +26,6 @@ export type {
 
 export interface InternalApiHandlers {
   resolveRun(runToken: string): RunContext | undefined;
-  waitForQuestionnaire(
-    run: RunContext,
-    request: QuestionnaireRequest,
-    signal: AbortSignal,
-  ): Promise<QuestionnaireAnswers>;
   secrets: SecretCheckHandlers;
   profile: ProfileValidationHandlers;
   integrations: AgentIntegrationHandlers;
@@ -99,15 +86,6 @@ export function createInternalApi(handlers: InternalApiHandlers) {
       c.set("run", run);
       await next();
     })
-    .post(QUESTIONNAIRE_RPC_PATH, zValidator("json", questionnaireRequestSchema), async (c) =>
-      c.json({
-        answers: await handlers.waitForQuestionnaire(
-          c.get("run"),
-          c.req.valid("json"),
-          c.req.raw.signal,
-        ),
-      }),
-    )
     .route("/", createSecretCheckRoutes(handlers.secrets))
     .route("/", createProfileValidationRoutes(handlers.profile))
     .route("/", createAgentIntegrationRoutes(handlers.integrations))
