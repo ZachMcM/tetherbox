@@ -113,7 +113,6 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "24"
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - uses: actions/download-artifact@v4
         with:
@@ -130,7 +129,7 @@ jobs:
           tag=latest
           if [[ "$version" == *-* ]]; then tag=next; fi
           for name in runtime cli; do
-            tarball="$name/tetherbox-$name-$version.tgz"
+            tarball="./$name/tetherbox-$name-$version.tgz"
             if ! npm publish "$tarball" --access public --tag "$tag"; then
               expected=$(node -e '
                 const { createHash } = require("node:crypto")
