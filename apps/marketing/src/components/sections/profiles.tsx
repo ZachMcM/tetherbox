@@ -39,7 +39,7 @@ const profiles: Profile[] = [
   {
     name: "Side projects",
     look: { shape: "squircle", color: "lime", gaze: "up" },
-    description: "Hand coding tasks to Claude Code or Cursor, and tell me when the PR is up.",
+    description: "Hand coding tasks to Cursor or OpenCode, and tell me when the PR is up.",
     integrations: ["GitHub", "Cursor"],
     jobs: "2 poll jobs",
   },

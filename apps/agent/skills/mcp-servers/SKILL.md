@@ -7,7 +7,7 @@ description: Connect a remote MCP server with an `mcp/<name>.json` file in the i
 
 Call `list_integrations` first. Use `install_starter` when a starter covers the service. Otherwise, use the vendor's hosted MCP server. The daemon manages sign-in based on the server file's `auth` field.
 
-Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or servers that only speak SSE.
+Tetherbox runs on a 1 GB RAM VPS and supports remote (HTTP) MCP servers only. Do not add stdio servers, servers that only speak SSE, or local MCP server processes on the VM. If a service only offers a local MCP server or would require running a persistent daemon, heavy runtime, or more than 1 GB RAM on the VM, stop, explain the resource impact to the user, and confirm before taking another approach (such as calling a remote HTTP API or running it on the user's workstation).
 
 ## Add a server
 

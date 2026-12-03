@@ -7,7 +7,6 @@ import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
 import { starterGroup, type StarterGroup } from "../lib/integration-readiness.ts";
 
 const PROVIDER_ICON_INTEGRATIONS: Readonly<Record<string, LlmProvider>> = {
-  claude: "anthropic",
   opencode: "opencode",
 };
 

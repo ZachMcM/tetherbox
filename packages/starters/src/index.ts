@@ -2,7 +2,6 @@ import { fileURLToPath } from "node:url";
 import {
   integrationSchema,
   mcpStarterSchema,
-  type IntegrationCliInstall,
   type IntegrationInput,
   type McpAuth,
   type McpStarterInput,
@@ -19,13 +18,6 @@ function proxySecret(
   inject: SecretInjection = { kind: "bearer" },
 ): IntegrationSecretInput {
   return { kind: "fixed", key, binding: { kind: "proxy", domains, inject } };
-}
-
-function npmUserInstall(packageName: string): IntegrationCliInstall {
-  return {
-    description: `Install ${packageName} into ~/.local`,
-    command: ["sh", "-c", `npm install -g --prefix "$HOME/.local" ${packageName}`],
-  };
 }
 
 const GH_USER_INSTALL_SCRIPT = [
@@ -131,39 +123,10 @@ const integrationStarterInputs = [
     },
   },
   {
-    kind: "skill",
-    id: "paseo",
-    name: "Paseo",
-    description: "Dispatch and monitor coding agent sessions on a Paseo daemon",
-    cli: {
-      binary: "paseo",
-      install: npmUserInstall("@getpaseo/cli"),
-      auth: {
-        loginCommand: ["paseo", "hub", "login"],
-      },
-    },
-    configFields: [
-      {
-        key: "host",
-        kind: "host-port",
-        prompt: "Paseo daemon host:port (Tailscale MagicDNS host from `tailscale status`)",
-        placeholder: "workstation.tailnet.ts.net:6767",
-      },
-    ],
-    connectionCheck: {
-      kind: "command",
-      command: ["paseo", "--host", "{{host}}", "ls"],
-    },
-  },
-  {
-    kind: "skill",
+    kind: "module",
     id: "opencode",
     name: "OpenCode",
-    description: "Dispatch and monitor coding sessions on an OpenCode server",
-    cli: {
-      binary: "opencode",
-      install: npmUserInstall("opencode-ai"),
-    },
+    description: "Dispatch and monitor coding sessions on a remote OpenCode server",
     configFields: [
       {
         key: "serverUrl",
@@ -175,23 +138,10 @@ const integrationStarterInputs = [
     connectionCheck: {
       kind: "http",
       urlField: "serverUrl",
+      path: "/global/health",
     },
     setupNote:
       "Keep `opencode serve` running on your workstation over Tailscale (for example via launchd on macOS or systemd --user on Linux) so Tetherbox can reach it.",
-  },
-  {
-    kind: "skill",
-    id: "claude",
-    name: "Claude Code",
-    description: "Dispatch and monitor Claude Code Cloud sessions",
-    cli: {
-      binary: "claude",
-      install: npmUserInstall("@anthropic-ai/claude-code"),
-      auth: {
-        checkCommand: ["claude", "auth", "status"],
-        loginCommand: ["claude", "auth", "login"],
-      },
-    },
   },
   {
     kind: "module",

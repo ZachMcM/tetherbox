@@ -6,7 +6,7 @@ Test `ssh -t <alias> 'sudo -v'` from your workstation. Check the [SSH guide](ssh
 
 ## The VM fails its prerequisite check
 
-Use a Linux VM with glibc, running systemd, and an x86-64 or ARM64 CPU. Setup tells you which tools are missing before it asks to change the VM.
+Use a Linux VM with at least 1 GB RAM, glibc, running systemd, and an x86-64 or ARM64 CPU. Setup tells you which tools are missing before it asks to change the VM.
 
 Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git`. Other compatible systems need the VM prerequisites from the [quickstart](../README.md#install-on-a-vm).
 

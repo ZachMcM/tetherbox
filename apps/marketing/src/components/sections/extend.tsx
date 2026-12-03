@@ -6,18 +6,18 @@ export function Extend() {
     <section className="border-b border-border py-24 sm:py-32">
       <Container>
         <SectionHeading eyebrow="Grows with you" title="Small core, plain files, room to grow.">
-          The runtime stays small. Integrations and coding harnesses are files you can read and
-          edit, and the agent can write new ones when you ask.
+          The runtime stays small enough for a 1 GB RAM VPS. Integrations are plain files that call
+          remote APIs or your workstation, and the agent can write new ones when you ask.
         </SectionHeading>
         <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FeatureCard
             title="Skills and CLIs"
-            description="Wrap any headless CLI in a Markdown skill. Starters cover gh, Claude Code, OpenCode, and more."
+            description="Wrap a small headless CLI in a Markdown skill. Starters cover gh, Orca, and Rex."
             figure={<SkillFigure />}
           />
           <FeatureCard
             title="TypeScript modules"
-            description="For HTTP APIs. Calls go through Tetherbox, so the key never reaches the agent."
+            description="Zero-install clients for HTTP APIs, including Cursor and remote OpenCode servers. Secrets stay behind the proxy."
             figure={<ModuleFigure />}
           />
           <FeatureCard

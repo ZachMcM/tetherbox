@@ -9,4 +9,4 @@ export const siteUrl = new URL(
 );
 
 export const siteDescription =
-  "Tetherbox is an open-source personal agent you host on your own Linux VM. Bring your own model and keys. The agent uses your accounts without ever seeing the keys.";
+  "Tetherbox is an open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your own model and keys. The agent uses your accounts without ever seeing the keys.";

@@ -51,9 +51,27 @@ export async function checkConnection({
       return { ok: false, error: `Missing ${check.urlField}` };
     }
 
-    const targetUrl = check.path !== undefined ? URL.parse(check.path, rawUrl) : URL.parse(rawUrl);
+    const baseUrl = URL.parse(rawUrl);
 
-    if (targetUrl === null || (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:")) {
+    if (baseUrl === null || (baseUrl.protocol !== "http:" && baseUrl.protocol !== "https:")) {
+      return { ok: false, error: `Invalid URL for ${check.urlField}` };
+    }
+
+    if (check.path !== undefined && (baseUrl.search !== "" || baseUrl.hash !== "")) {
+      return {
+        ok: false,
+        error: `Invalid URL for ${check.urlField}: omit query string and fragment`,
+      };
+    }
+
+    const targetUrl =
+      check.path !== undefined
+        ? URL.parse(
+            `${baseUrl.origin}${baseUrl.pathname.replace(/\/+$/, "")}/${check.path.replace(/^\/+/, "")}`,
+          )
+        : baseUrl;
+
+    if (targetUrl === null) {
       return { ok: false, error: `Invalid URL for ${check.urlField}` };
     }
 

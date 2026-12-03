@@ -31,7 +31,7 @@ const runs: Run[] = [
     time: "16:45",
     trigger: "Poll job",
     profile: "Side projects",
-    result: "Claude Code finished the retry fix. PR #31 is up and CI passed.",
+    result: "OpenCode finished the retry fix. PR #31 is up and CI passed.",
   },
 ];
 

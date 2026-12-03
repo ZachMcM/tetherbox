@@ -2,21 +2,21 @@
 
 # tetherbox
 
-A lean, open-source personal agent that runs on your own Linux VM. Bring your own model and keys. The agent calls your APIs through Tetherbox and never sees the keys.
+A lean, open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your own model and keys. The agent calls your APIs through Tetherbox and never sees the keys.
 
 - **Profiles** keep work, personal, and side projects apart, each with its own memory, integrations, and jobs.
 - **Cron jobs, webhooks, reminders, and poll jobs** start turns on their own while you're away.
 - **Code Mode** is on by default. The model writes one script per step instead of a long chain of tool calls, so turns use fewer tokens.
 - **Skills, TypeScript modules, and remote MCP servers** are plain files on the VM. The agent can write new ones when you ask.
-- **Coding work** goes to the harness you already use, such as Claude Code, Cursor, or OpenCode.
+- **Coding work** runs off the VM, dispatched to tools like Cursor, OpenCode, Orca, or Rex on your workstation or in the cloud.
 
 ## How it compares
 
-OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both chat from messaging apps like Telegram and Slack, and both have large skill catalogs. Tetherbox keeps a smaller core and a different trust model. API keys and OAuth tokens stay with the daemon, which adds them to outgoing requests only for the hosts they belong to. Agent runs are unprivileged processes that never hold them.
+OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both chat from messaging apps like Telegram and Slack, and both have large skill catalogs. Tetherbox keeps a smaller core, runs on a 1 GB RAM VPS with no local browser or coding tools on the box, and uses a different trust model. API keys and OAuth tokens stay with the daemon, which adds them to outgoing requests only for the hosts they belong to. Agent runs are unprivileged processes that never hold them.
 
 ## Install on a VM
 
-You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM you can reach by SSH with sudo access. Connect your workstation to the tailnet where you plan to run Tetherbox.
+You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM with at least 1 GB RAM that you can reach by SSH with sudo access. Connect your workstation to the tailnet where you plan to run Tetherbox.
 
 ```sh
 npx @tetherbox/cli@latest install
