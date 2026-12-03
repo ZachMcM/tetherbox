@@ -88,12 +88,7 @@ const days: { label: string; sessions: SessionRow[] }[] = [
   {
     label: "Today",
     sessions: [
-      {
-        title: "Clear my afternoon for the flight",
-        profile: personal,
-        trigger: "user",
-        active: true,
-      },
+      { title: "Fix the checkout 500s", profile: work, trigger: "user", active: true },
       { title: "Morning brief", profile: personal, trigger: "cron" },
       { title: "Hand the onboarding fix to T3 Code", profile: sideProjects, trigger: "poll" },
       { title: "Call the landlord about the lease", profile: personal, trigger: "reminder" },
@@ -231,6 +226,10 @@ function MockTrace({
   );
 }
 
+function InlineCode({ children }: { children: ReactNode }) {
+  return <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.875em]">{children}</code>;
+}
+
 function Transcript() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-6 sm:px-6">
@@ -238,7 +237,8 @@ function Transcript() {
         <MessageContent className="items-end gap-2">
           <Bubble variant="secondary" align="end">
             <BubbleContent className="text-base leading-relaxed whitespace-pre-wrap">
-              My flight to Lisbon moved up to 4:10. Can you clear my afternoon and let people know?
+              Checkout has been throwing 500s since lunch. Can you find what broke and get Claude
+              Code on a fix?
             </BubbleContent>
           </Bubble>
         </MessageContent>
@@ -248,15 +248,19 @@ function Transcript() {
           <MockTrace icon={<BrainIcon className="size-3.5" />} title="Thought process" />
           <MockTrace
             icon={<Code2Icon className="size-3.5" />}
-            title="Ran script: calendar.listEvents, calendar.moveEvent, gmail.send"
-            description="3.2s"
+            title="Ran script: sentry.getIssue, github.listCommits, claudeCode.start"
+            description="2.8s"
             done
           />
           <div className="min-w-0 space-y-2.5 text-base leading-relaxed">
             <p>
-              Done. Your 1:1 with Sam, the dentist, and book club are now tomorrow at the same
-              times, and each organizer has an email from you. I&apos;ll remind you to leave at
-              2:00.
+              It&apos;s #482, merged at 12:40. It made <InlineCode>coupon</InlineCode> required in{" "}
+              <InlineCode>applyDiscount</InlineCode>, but guest carts don&apos;t send one. Sentry
+              has 214 errors since then, all from guest checkouts.
+            </p>
+            <p>
+              Claude Code is writing the fix on a branch of <InlineCode>acme/web</InlineCode>.
+              I&apos;ll message you here when the PR is up.
             </p>
           </div>
         </MessageContent>
@@ -306,14 +310,12 @@ export function AppMockup() {
               className="mr-2 data-vertical:h-4 data-vertical:self-center"
             />
             <div className="flex shrink-0 items-center gap-2 text-sm font-medium">
-              <Buddy {...personal.buddy} size={20} animated={false} />
-              <span>{personal.name}</span>
+              <Buddy {...work.buddy} size={20} animated={false} />
+              <span>{work.name}</span>
             </div>
-            <span className="truncate text-sm text-muted-foreground">
-              Clear my afternoon for the flight
-            </span>
+            <span className="truncate text-sm text-muted-foreground">Fix the checkout 500s</span>
           </header>
-          <div className="flex min-h-0 flex-1 flex-col justify-end overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-hidden">
             <Transcript />
           </div>
           <Composer />
