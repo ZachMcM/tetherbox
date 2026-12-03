@@ -18,7 +18,7 @@ set -eu
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq --no-install-recommends ca-certificates chromium curl git sudo xvfb xauth >/dev/null
+apt-get install -y -qq --no-install-recommends ca-certificates curl git sudo >/dev/null
 
 groupadd --system tetherbox
 useradd --system --gid tetherbox --home-dir /var/lib/tetherbox tetherbox
@@ -60,9 +60,4 @@ sudo -u tetherbox-agent -- test -w /run/tetherbox/internal.sock
 sudo -u tetherbox-agent -- test ! -r /var/lib/tetherbox/app-token
 curl -fsS --oauth2-bearer "$(cat /var/lib/tetherbox/app-token)" \
   http://127.0.0.1:8788/api/auth/status | grep -q '"authenticated":true'
-
-sudo -u tetherbox-agent -H -- env PATH="$PATH" TETHERBOX_BROWSER_SESSION=smoke \
-  "$PWD/apps/agent/bin/agent-browser" open http://127.0.0.1:8788/
-sudo -u tetherbox-agent -H -- env PATH="$PATH" TETHERBOX_BROWSER_SESSION=smoke \
-  "$PWD/apps/agent/bin/agent-browser" close
 SMOKE

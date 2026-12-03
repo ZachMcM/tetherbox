@@ -25,27 +25,10 @@ check_platform() {
   . /etc/os-release
 }
 
-native_browser() {
-  browser=$(runtime_command chromium || runtime_command chromium-browser) || return 1
-  if [ "${ID:-}" = ubuntu ] && [ "$browser" = /usr/bin/chromium-browser ] &&
-    [ "$(dpkg-query -W -f='${db:Status-Status}' chromium-browser 2>/dev/null)" = installed ]; then
-    return 1
-  fi
-  case "$(readlink -f "$browser")" in
-    /usr/bin/snap|/snap/*) return 1 ;;
-  esac
-}
-
 packages_to_install() {
   case "${ID:-}" in
     debian|ubuntu)
-      set -- ca-certificates curl git xvfb xauth
-      if ! native_browser; then
-        if [ "$ID" != debian ] || [ -n "$browser" ]; then
-          fail 'Put native Chromium in /usr/local/bin, /usr/bin, or /bin. The daemon cannot use the Chromium Snap.'
-        fi
-        set -- "$@" chromium
-      fi
+      set -- ca-certificates curl git
       for package do
         if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
           printf '%s\n' "$package"
@@ -56,10 +39,9 @@ packages_to_install() {
 }
 
 check_dependencies() {
-  for dependency in curl git Xvfb xauth; do
+  for dependency in curl git; do
     runtime_command "$dependency" >/dev/null || fail "Install $dependency under /usr/local/bin, /usr/bin, or /bin."
   done
-  native_browser || fail 'Put native Chromium in /usr/local/bin, /usr/bin, or /bin. The daemon cannot use the Chromium Snap.'
 }
 
 base=/opt/tetherbox

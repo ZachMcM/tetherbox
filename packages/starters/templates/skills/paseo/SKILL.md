@@ -10,7 +10,7 @@ Use the `paseo` CLI to dispatch and monitor coding agents on the user's remote P
 ## Auth and connection
 
 - Pass `paseo.host` via `--host` or `PASEO_HOST`.
-- If Hub needs sign-in, call `request_setup` with `target: { kind: "integration", ref: { kind: "skill", id: "paseo" } }` and a one-sentence `reason`, then end your turn.
+- If Hub needs sign-in, call `request_setup` with `ref: { kind: "skill", id: "paseo" }` and a one-sentence `reason`, then end your turn.
 
 ## Dispatching and monitoring sessions
 

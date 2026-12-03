@@ -26,11 +26,11 @@ Enter your [VM's SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/
 
 Use `install --yes <alias>` to skip the plan confirmation. SSH and sudo prompts, and any Tailscale sign-in, still apply.
 
-The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian setup installs Chromium automatically. On Ubuntu, provide a native Chromium executable named `chromium` or `chromium-browser` under `/usr/local/bin`, `/usr/bin`, or `/bin` before setup. On other eligible distros, also provide `curl`, `git`, Xvfb, `xauth`, and Tailscale. Setup provisions a pinned Node 24 release and npm on the VM as needed.
+The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git` automatically. On other eligible distros, provide `curl`, `git`, and Tailscale before setup. Setup provisions a pinned Node 24 release and npm on the VM as needed.
 
 The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, explicitly run the installer with `--funnel`. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. To turn it off, run `sudo tailscale funnel --https=8443 off` on the VM.
 
-If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and browser logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
+If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
 See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
 

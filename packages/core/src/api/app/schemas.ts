@@ -1,12 +1,5 @@
 import { z } from "zod";
-import { browserLoginUrlSchema, browserViewportSchema } from "../../browser.ts";
-import {
-  attachmentIdSchema,
-  profileIdSchema,
-  type BrowserSignInId,
-  type EntryName,
-  type ProfileId,
-} from "../../ids.ts";
+import { attachmentIdSchema, profileIdSchema, type EntryName, type ProfileId } from "../../ids.ts";
 import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
 import type { CliInstallJobState } from "../../cli.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
@@ -138,16 +131,6 @@ export const cliAuthRespondInputSchema = z.object({
   value: z.string(),
 });
 export type CliAuthRespondInput = z.infer<typeof cliAuthRespondInputSchema>;
-
-export const startBrowserSignInInputSchema = z.object({
-  url: browserLoginUrlSchema,
-  viewport: browserViewportSchema,
-});
-export type StartBrowserSignInInput = z.infer<typeof startBrowserSignInInputSchema>;
-
-export interface BrowserSignIn {
-  id: BrowserSignInId;
-}
 
 export const integrationConfigInputSchema = z.object({
   config: z.record(z.string(), z.string()),

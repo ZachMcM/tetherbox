@@ -146,6 +146,6 @@ Write `modules/<name>/integration.json` next to `index.ts`. The integration page
 ## Finish setup
 
 1. Check that Node can import the module. Run `validate_profile` and fix any reported issues.
-2. Call `request_setup` with `target: { kind: "integration", ref: { kind: "module", id: "<name>" } }` and a one-sentence `reason`. End your turn.
+2. Call `request_setup` with `ref: { kind: "module", id: "<name>" }` and a one-sentence `reason`. End your turn.
 3. When the user confirms setup, call `check_secret` for each required key and confirm its binding is `proxy` or `oauth`. Test a read-only HTTPS endpoint with `fetch_with_secret`. If the binding or pinned host is wrong, call `request_setup` again.
 4. Check status codes, pagination, and response shapes. For redirects, inspect the `location` header since the proxy leaves redirects to you. Fix the module when responses differ from what it expects.

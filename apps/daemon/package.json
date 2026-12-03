@@ -18,7 +18,6 @@
     "@earendil-works/pi-ai": "catalog:",
     "@earendil-works/pi-mcp": "catalog:",
     "@hono/node-server": "catalog:",
-    "@hono/node-ws": "catalog:",
     "@tetherbox/core": "workspace:*",
     "@tetherbox/starters": "workspace:*",
     "croner": "catalog:",

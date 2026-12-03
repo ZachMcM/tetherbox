@@ -179,9 +179,6 @@ catalogs:
     '@hono/node-server':
       specifier: 2.1.11
       version: 2.1.11
-    '@hono/node-ws':
-      specifier: 1.3.2
-      version: 1.3.2
     '@hono/zod-validator':
       specifier: 0.9.1
       version: 0.9.1
@@ -197,9 +194,6 @@ catalogs:
     '@types/turndown':
       specifier: 5.0.6
       version: 5.0.6
-    agent-browser:
-      specifier: 0.45.0
-      version: 0.45.0
     commander:
       specifier: 15.1.0
       version: 15.1.0
@@ -283,9 +277,6 @@ importers:
       '@tetherbox/core':
         specifier: workspace:*
         version: link:../../packages/core
-      agent-browser:
-        specifier: 'catalog:'
-        version: 0.45.0
       linkedom:
         specifier: 'catalog:'
         version: 0.18.15
@@ -348,9 +339,6 @@ importers:
       '@hono/node-server':
         specifier: 'catalog:'
         version: 2.1.11(hono@4.13.21)
-      '@hono/node-ws':
-        specifier: 'catalog:'
-        version: 1.3.2(@hono/node-server@2.1.11(hono@4.13.21))(hono@4.13.21)
       '@tetherbox/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -632,45 +620,6 @@ importers:
         version: 7.0.2
 
 packages:
-
-  '@agent-browser/cli-darwin-arm64@0.45.0':
-    resolution: {integrity: sha512-5oXJso0waXDJ4JhRlf0HMFWPfzCVGCDsAmQKrN05cDluqCCUj55ImWK0XEtiFkjwdJDpHJIJV3f6OOJD+K85Bg==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@agent-browser/cli-darwin-x64@0.45.0':
-    resolution: {integrity: sha512-ILY9co+hxsupMFvKsh+qi3+5I2QiDM44eEgf/3S8scKpP4rVX/vXEk6gScJQ9fw4qQyg37A58JLqbVSZbKUsbw==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@agent-browser/cli-linux-arm64-gnu@0.45.0':
-    resolution: {integrity: sha512-CpYFt3QaKtnKoytgXHt/pdQjN5ZSC179YrXXhLATEGxNhyJgfuSyHGPrAtfSJ1EKDEWwhcf7Lm1yn7UKBiT8XQ==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@agent-browser/cli-linux-arm64-musl@0.45.0':
-    resolution: {integrity: sha512-LN9wXyxic18Lotfdm0K3KN/Q5dHkYJgXL+ppx4PyGMe2p0mGdOmvQsrNLF+e2iyk9+KLWWN8Y7DnJ9kejrGs3w==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@agent-browser/cli-linux-x64-gnu@0.45.0':
-    resolution: {integrity: sha512-3Ep+BDxFHLEqPElw/68w1OWJNs+/ucQ9RvJ47O2weqsXCLvjiDF2pmVhteXcMgbH0hUI3QK6+LG3/2ZIuC2jBQ==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@agent-browser/cli-linux-x64-musl@0.45.0':
-    resolution: {integrity: sha512-Tv3kZpTPFUZ7HFJj4yv5RX7ZkYaopnV9ARanKqpNI2H+hyHpV1Nb9icVLyshZdUCMRyU5rem6+YD5ZIXjv2HOg==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@agent-browser/cli-win32-x64-msvc@0.45.0':
-    resolution: {integrity: sha512-rxOyErhSwNpEh9o+fJke8NCGrVRJ0j3BtdsX7HV5qpHq2OE0UDPgkIZFPaz+bzjRLCmqTNXLh20NAFqWDYXoRQ==}
-    cpu: [x64, arm64]
-    os: [win32]
 
   '@alloc/quick-lru@5.3.0':
     resolution: {integrity: sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA==}
@@ -1054,13 +1003,6 @@ packages:
     engines: {node: '>=20'}
     peerDependencies:
       hono: ^4 || ^5.0.0-0
-
-  '@hono/node-ws@1.3.2':
-    resolution: {integrity: sha512-+AmbA68lcspwOTzqTTZlehv0uT5Uc0CPKzTjEOa57LFDz2uyj77Tof1DKu1Eiri2WO1ig4WA1vayExdYDtu5Lg==}
-    engines: {node: '>=18.14.1'}
-    peerDependencies:
-      '@hono/node-server': ^2.1.6
-      hono: ^4.6.0
 
   '@hono/zod-validator@0.9.1':
     resolution: {integrity: sha512-iiv6w0qrIc0arfvCtUqBWsvl4fXjzaTcQcCJTTtCnkawF9HHGE+KjEl0ox3gQJ6rKZEgE3mLExlQCF72M+mNuw==}
@@ -2839,11 +2781,6 @@ packages:
   agent-base@9.0.0:
     resolution: {integrity: sha512-TQf59BsZnytt8GdJKLPfUZ54g/iaUL2OWDSFCCvMOhsHduDQxO8xC4PNeyIkVcA5KwL2phPSv0douC0fgWzmnA==}
     engines: {node: '>= 20'}
-
-  agent-browser@0.45.0:
-    resolution: {integrity: sha512-lzdtbRwTthLy/2FyxYBWpiI7rg6CGojoVjym1UP59hWwdTYDGSO13XwzQiEvYaInvDstHmNC5UBW7rXp6vMXMA==}
-    engines: {node: '>=22.0.0'}
-    hasBin: true
 
   ajv-formats@2.1.1:
     resolution: {integrity: sha512-Wx0Kx52hxE7C18hkMEggYlEifqWZtYaRgouJor+WMdPnQyEK13vgEWyVNup7SoeeoLMsr4kf5h6dOW11I15MUA==}
@@ -5183,27 +5120,6 @@ packages:
 
 snapshots:
 
-  '@agent-browser/cli-darwin-arm64@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-darwin-x64@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-linux-arm64-gnu@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-linux-arm64-musl@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-linux-x64-gnu@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-linux-x64-musl@0.45.0':
-    optional: true
-
-  '@agent-browser/cli-win32-x64-msvc@0.45.0':
-    optional: true
-
   '@alloc/quick-lru@5.3.0': {}
 
   '@anthropic-ai/sdk@0.129.0(zod@4.6.7)':
@@ -5838,15 +5754,6 @@ snapshots:
   '@hono/node-server@2.1.11(hono@4.13.21)':
     dependencies:
       hono: 4.13.21
-
-  '@hono/node-ws@1.3.2(@hono/node-server@2.1.11(hono@4.13.21))(hono@4.13.21)':
-    dependencies:
-      '@hono/node-server': 2.1.11(hono@4.13.21)
-      hono: 4.13.21
-      ws: 8.23.0
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
 
   '@hono/zod-validator@0.9.1(hono@4.13.21)(zod@4.6.7)':
     dependencies:
@@ -7173,16 +7080,6 @@ snapshots:
   agent-base@7.1.4: {}
 
   agent-base@9.0.0: {}
-
-  agent-browser@0.45.0:
-    optionalDependencies:
-      '@agent-browser/cli-darwin-arm64': 0.45.0
-      '@agent-browser/cli-darwin-x64': 0.45.0
-      '@agent-browser/cli-linux-arm64-gnu': 0.45.0
-      '@agent-browser/cli-linux-arm64-musl': 0.45.0
-      '@agent-browser/cli-linux-x64-gnu': 0.45.0
-      '@agent-browser/cli-linux-x64-musl': 0.45.0
-      '@agent-browser/cli-win32-x64-msvc': 0.45.0
 
   ajv-formats@2.1.1(ajv@8.20.0):
     optionalDependencies:

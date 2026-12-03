@@ -1,8 +1,6 @@
 import { serve } from "@hono/node-server";
 import { loadOrCreateAppToken } from "./servers/app/app-token.ts";
 import { createAppServer } from "./servers/app/server.ts";
-import { BrowserSessions } from "./browser/sessions.ts";
-import { BrowserSignIns } from "./browser/sign-ins.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
 import { CliInstallJobs } from "./clis/install-jobs.ts";
@@ -55,11 +53,6 @@ export async function serveDaemon(
     table: db.profileIntegrations,
   });
   const clis = new CliCatalog(integrations);
-  const browserSessions = new BrowserSessions({
-    runner: agentRunner,
-    bin: config.agent.browserBin,
-  });
-  const browserSignIns = new BrowserSignIns({ browserSessions });
   const cliStatus = new CliStatusProbe({ runner: agentRunner, clis });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, clis, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, clis, events });
@@ -111,7 +104,6 @@ export async function serveDaemon(
     integrations,
     registry,
     llmOAuth,
-    browserSessions,
     sessions: db.sessions,
     profiles: db.profiles,
     settings: db.settings,
@@ -164,7 +156,7 @@ export async function serveDaemon(
     hostname: config.publicHost,
     port: config.publicPort,
   });
-  const { app, injectWebSocket } = createAppServer({
+  const app = createAppServer({
     config,
     appToken,
     integrations,
@@ -183,13 +175,10 @@ export async function serveDaemon(
     cliInstalls,
     cliAuthFlows,
     agentRunner,
-    browserSignIns,
     clis,
     shutdownSignal: shutdownController.signal,
   });
   const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });
-
-  injectWebSocket(appServer);
 
   console.log(
     `tetherbox daemon serving ${registry.all().length} profile(s) (app http://${config.appHost}:${config.appPort}, public http://${config.publicHost}:${config.publicPort})`,
@@ -205,7 +194,6 @@ export async function serveDaemon(
       llmWebAuth.stopAll();
       cliInstalls.stop();
       cliAuthFlows.stop();
-      browserSignIns.stop();
       shutdownController.abort();
       internal.close();
       publicServer.close();

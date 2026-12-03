@@ -29,16 +29,6 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: true,
         xfwd: true,
-        ws: true,
-        // The proxy forwards the original host for HTTP requests but not for WebSocket upgrades,
-        // and the daemon compares it with the page's origin.
-        configure: (proxy) => {
-          proxy.on("proxyReqWs", (proxyRequest, request) => {
-            if (request.headers.host !== undefined) {
-              proxyRequest.setHeader("x-forwarded-host", request.headers.host);
-            }
-          });
-        },
       },
     },
   },
