@@ -1,0 +1,71 @@
+# Design
+
+Each section below names a constraint Tetherbox holds to, why it holds, and what it costs you. See [Architecture](architecture.md) for how the pieces fit together.
+
+## The VM has 1 GB of RAM
+
+Tetherbox targets the cheapest VPS tier. The daemon, a couple of agent runs, and short CLI calls fit in 1 GB. A headless browser, a language server, or a coding agent building a repo do not.
+
+So the VM coordinates and other machines do the heavy work. Integrations are thin clients that call remote APIs and exit. The built-in skills tell the agent to stop and ask before installing anything that needs a persistent daemon, a large runtime, or more memory than the VM has.
+
+You give up local browser automation and coding on the VM itself.
+
+## Coding happens off the VM
+
+Coding agents need a checkout, a toolchain, and room to build. Your workstation or a cloud sandbox already has those. Tetherbox dispatches the work through starters for Rex, Orca, Cursor, and OpenCode, then registers a poll job to pick the result back up when it finishes.
+
+This keeps the VM small and keeps code where you can review it. It means coding tasks need your workstation online or a cloud runner configured.
+
+## The agent never holds a secret
+
+An agent reads web pages, emails, and API responses that it did not write. Any of them can contain instructions. If the agent process held your API keys, a prompt injection could send them anywhere.
+
+The daemon keeps every key and token. It adds one to an outgoing request only when an enabled integration declares that key and the request goes to a domain the integration pinned it to. A compromised turn can misuse an API you connected, against the host it belongs to. It cannot read the key or send it to another host.
+
+The cost is that every integration declares its secrets and domains up front, and an SDK that insists on reading a key from the environment cannot be used directly. CLI logins are the one place a credential sits where the agent can reach it.
+
+## One process per turn
+
+The daemon spawns a fresh process as `tetherbox-agent` for each turn. That user cannot read the daemon's data directory. The process gets a run token that the daemon revokes when the turn ends, and nothing else.
+
+A crash or a runaway turn takes down one run, not the service. Memory use drops back to the daemon's baseline between turns. Integration changes made during a turn load cleanly in the next one. The cost is process startup on every turn.
+
+## Code Mode by default
+
+With Code Mode, the model writes one script per step that calls tools as functions, loops, and filters results before they reach the context. A task that would take ten tool calls with ten round trips through the model takes one. Turns use fewer tokens and finish sooner.
+
+Remote MCP servers default to `"exposure": "codemode"` for the same reason. Their tools become functions the script can call and search, instead of entries in the model's tool list.
+
+## Remote MCP servers only
+
+A stdio MCP server is a process that stays running on the VM for every session that uses it. Several of them would exhaust 1 GB. Remote HTTP MCP servers cost nothing on the VM, and the vendor keeps them current.
+
+When a service offers only a local MCP server, the agent writes a module against its HTTP API or wraps its CLI.
+
+## A CLI skill before an SDK
+
+When a tool has a clean headless CLI, a Markdown skill that explains its flags is the whole integration. There is no dependency to install or update, and the CLI's own `--help` stays the source of truth. Modules exist for HTTP APIs, especially when a credential must stay behind the proxy.
+
+## Everything the agent changes is a file in git
+
+Memory, cron jobs, webhooks, artifacts, skills, modules, and MCP server configs are all plain files. Each profile directory is a git repo, and so is the integrations directory. The daemon commits the integrations directory after every turn.
+
+You can read exactly what the agent knows and what it can do, see when it changed, and revert one change with `git revert`. The agent uses the same history to answer "when did this change?" without keeping dated notes in memory.
+
+The cost is that there is no structured database of facts to query. The agent finds memory by reading file descriptions and grepping.
+
+## Profiles separate contexts
+
+A profile has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written in one profile can be enabled in another without copying it.
+
+Work memory never leaks into a personal turn, and a personal integration's credentials are never declared in a work turn.
+
+## Private by default
+
+The app listens on localhost and reaches your devices only through Tailscale Serve, so it is not on the public internet. Webhooks need a public URL, so you turn on Funnel for the webhook server explicitly. Each webhook must verify an HMAC signature unless you deliberately mark it public.
+
+## A small core
+
+The daemon handles sessions and live streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Services, coding harnesses, and notification channels are integrations: starters you install, or files the agent writes.
+
+Tetherbox ships fewer integrations than other self-hosted agents. In return, the code that holds your credentials stays small enough to read.
