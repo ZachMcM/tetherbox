@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { integrationPagePath } from "@tetherbox/core/app";
-import { createFileRoute, Outlet, useLocation } from "@tanstack/react-router";
+import { createFileRoute, Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ChevronRightIcon } from "lucide-react";
 import { Separator } from "@tetherbox/ui/components/separator";
@@ -9,10 +9,46 @@ import {
   IntegrationsSidebar,
   INTEGRATIONS_NAV,
 } from "../components/integrations/integrations-sidebar.tsx";
+import { CustomIntegrationWizard } from "../components/integrations/custom-integration-wizard.tsx";
 import { installedName, installedRef } from "../components/integrations/installed-integration.tsx";
+import { IntegrationDialog } from "../components/integrations/integration-dialog.tsx";
+import { CustomMcpWizard } from "../components/integrations/mcp-wizard.tsx";
 import { useMcpStarters } from "../components/integrations/mcp-server-info.tsx";
 import { integrationsQueryOptions } from "../lib/queries.ts";
 import { usePreferences } from "../lib/preferences.ts";
+
+const ADD_INTEGRATION_DIALOGS = ["mcp", "custom"] as const;
+
+type AddIntegrationDialog = (typeof ADD_INTEGRATION_DIALOGS)[number];
+
+interface IntegrationsSearch {
+  add?: AddIntegrationDialog;
+}
+
+function AddIntegrationDialogs() {
+  const navigate = useNavigate();
+  const { add } = Route.useSearch();
+  const { data } = useQuery(integrationsQueryOptions);
+  const close = () => void navigate({ to: ".", search: ({ add: _closed, ...rest }) => rest });
+
+  return (
+    <IntegrationDialog open={add !== undefined} onClose={close}>
+      {add === "mcp" && (
+        <CustomMcpWizard
+          installed={data?.integrations ?? []}
+          onCreated={(name) =>
+            void navigate({ to: "/integrations/$kind/$id", params: { kind: "mcp", id: name } })
+          }
+        />
+      )}
+      {add === "custom" && (
+        <CustomIntegrationWizard
+          onSubmit={(prompt) => void navigate({ to: "/", search: { prompt } })}
+        />
+      )}
+    </IntegrationDialog>
+  );
+}
 
 function IntegrationsLayout() {
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -57,10 +93,16 @@ function IntegrationsLayout() {
           </div>
         </div>
       </SidebarInset>
+      <AddIntegrationDialogs />
     </>
   );
 }
 
 export const Route = createFileRoute("/integrations")({
+  validateSearch: (search: Record<string, unknown>): IntegrationsSearch => {
+    const add = ADD_INTEGRATION_DIALOGS.find((dialog) => dialog === search.add);
+
+    return add === undefined ? {} : { add };
+  },
   component: IntegrationsLayout,
 });

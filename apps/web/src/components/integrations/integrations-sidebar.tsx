@@ -6,10 +6,11 @@ import {
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
-import { ArrowLeftIcon, LayoutGridIcon } from "lucide-react";
+import { ArrowLeftIcon, LayoutGridIcon, SparklesIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -30,6 +31,7 @@ import {
   integrationParams,
   useIntegrationSetupState,
 } from "./installed-integration.tsx";
+import { McpIcon } from "../integration-icons.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
 import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
@@ -132,6 +134,26 @@ export function IntegrationsSidebar({ pathname }: { pathname: string }) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<Link to="." search={(previous) => ({ ...previous, add: "mcp" })} />}
+            >
+              <McpIcon className="size-4" />
+              <span>Add MCP server</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              render={<Link to="." search={(previous) => ({ ...previous, add: "custom" })} />}
+            >
+              <SparklesIcon className="size-4" />
+              <span>Add custom integration</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   );

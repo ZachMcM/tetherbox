@@ -30,22 +30,17 @@ export function SectionHeader({
   title,
   description,
   onBack,
-  action,
 }: {
   title: ReactNode;
   description: string;
   onBack?: (() => void) | undefined;
-  action?: ReactNode;
 }) {
   return (
     <div className="space-y-4">
       {onBack !== undefined && <BackButton onClick={onBack} />}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
-          <p className="mt-1 text-sm wrap-break-word text-muted-foreground">{description}</p>
-        </div>
-        {action}
+      <div>
+        <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+        <p className="mt-1 text-sm wrap-break-word text-muted-foreground">{description}</p>
       </div>
     </div>
   );
