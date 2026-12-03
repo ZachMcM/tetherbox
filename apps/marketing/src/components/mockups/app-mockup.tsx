@@ -248,7 +248,7 @@ function Transcript() {
           <MockTrace icon={<BrainIcon className="size-3.5" />} title="Thought process" />
           <MockTrace
             icon={<Code2Icon className="size-3.5" />}
-            title="Ran script: sentry.getIssue, github.listCommits, t3Code.startThread"
+            title="Ran script: sentry_get_issue, github_list_commits, t3code_start_thread, register_poll_job"
             description="2.8s"
             done
           />
