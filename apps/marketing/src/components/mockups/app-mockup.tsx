@@ -237,8 +237,8 @@ function Transcript() {
         <MessageContent className="items-end gap-2">
           <Bubble variant="secondary" align="end">
             <BubbleContent className="text-base leading-relaxed whitespace-pre-wrap">
-              Checkout has been throwing 500s since lunch. Can you find what broke and get Claude
-              Code on a fix?
+              Checkout has been throwing 500s since lunch. Can you find what broke and get T3 Code
+              on a fix?
             </BubbleContent>
           </Bubble>
         </MessageContent>
@@ -248,7 +248,7 @@ function Transcript() {
           <MockTrace icon={<BrainIcon className="size-3.5" />} title="Thought process" />
           <MockTrace
             icon={<Code2Icon className="size-3.5" />}
-            title="Ran script: sentry.getIssue, github.listCommits, claudeCode.start"
+            title="Ran script: sentry.getIssue, github.listCommits, t3Code.startThread"
             description="2.8s"
             done
           />
@@ -259,8 +259,8 @@ function Transcript() {
               has 214 errors since then, all from guest checkouts.
             </p>
             <p>
-              Claude Code is writing the fix on a branch of <InlineCode>acme/web</InlineCode>.
-              I&apos;ll message you here when the PR is up.
+              T3 Code is writing the fix on a branch of <InlineCode>acme/web</InlineCode>. I&apos;ll
+              message you here when the PR is up.
             </p>
           </div>
         </MessageContent>
