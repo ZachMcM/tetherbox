@@ -18,6 +18,14 @@ const rows: Row[] = [
     },
   },
   {
+    label: "VM footprint",
+    cells: {
+      Tetherbox: "Runs on a 1 GB RAM VPS. No local browser or coding tools on the box.",
+      OpenClaw: "Runs a gateway with local browser automation and channel bridges.",
+      "Hermes Agent": "Runs locally with built-in terminal, browser, and coding tools.",
+    },
+  },
+  {
     label: "Extending it",
     cells: {
       Tetherbox: "Skills, TypeScript modules, and remote MCP servers, as plain files on your VM.",
@@ -38,7 +46,7 @@ const rows: Row[] = [
 const fits = [
   {
     title: "Pick Tetherbox if",
-    body: "you want a small agent you can read end to end, separate profiles for work and personal, and keys the agent can't reach.",
+    body: "you want a small agent that runs on a 1 GB RAM VPS, separate profiles for work and personal, and keys the agent can't reach.",
   },
   {
     title: "Pick OpenClaw or Hermes if",

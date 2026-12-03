@@ -5,9 +5,13 @@ description: Wrap a mature CLI as a markdown skill invoked through bash.
 
 # Wrapping a CLI as a skill
 
-Call `list_integrations` and check for a starter before wrapping a CLI. Write `skills/<name>/SKILL.md` for a headless CLI when no starter or hosted MCP server fits.
+Call `list_integrations` and check for a starter before wrapping a CLI. Write `skills/<name>/SKILL.md` for a headless CLI when no starter, hosted MCP server, or simple HTTP API module fits.
 
-If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service only exposes an HTTP API, write a TypeScript module instead (see the `write-module` skill).
+If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service exposes a clean HTTP API and the CLI is heavy, write a zero-install TypeScript module instead (see the `write-module` skill).
+
+## Stay within the 1 GB RAM VM budget
+
+Tetherbox runs on a 1 GB RAM VPS. Wrap only small, one-shot CLI clients that call an external service or the user's workstation and exit, rather than local servers, browsers, or coding tools on the VM. If a CLI needs a large runtime or dependency tree, starts a persistent background daemon, runs heavy local compute, or could push the VM past 1 GB RAM, stop, explain the resource impact to the user, and confirm before installing or building it.
 
 ## Inspect the CLI first
 

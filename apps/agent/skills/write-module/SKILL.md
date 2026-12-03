@@ -5,9 +5,13 @@ description: Write a TypeScript module for a service's HTTP API, including rever
 
 # Writing a TypeScript module
 
-Call `list_integrations` to check for a starter. Write `modules/<name>/index.ts` when no starter, hosted MCP server, or headless CLI fits. Keep credentials behind the daemon's domain-pinned proxy.
+Call `list_integrations` to check for a starter. Write `modules/<name>/index.ts` when no starter or hosted MCP server fits, or when a service exposes an HTTP/REST/RPC API you can call directly without installing a CLI. Keep credentials behind the daemon's domain-pinned proxy.
 
 If the API is undocumented, learn the hostname and auth scheme from vendor docs, OpenAPI specs, or unauthenticated responses. Write the initial module and manifest, then finish setup before probing authenticated endpoints.
+
+## Stay within the 1 GB RAM VM budget
+
+Tetherbox runs on a 1 GB RAM VPS. Write modules as thin remote clients that make HTTP/REST/RPC calls to external services or the user's workstation, keep responses bounded, and avoid heavy local compute or persistent background daemons on the VM. If a task requires heavier local compute, large in-memory data, extra runtimes, or more than 1 GB RAM, stop, explain the resource impact to the user, and confirm before building it.
 
 ## Runtime rules
 

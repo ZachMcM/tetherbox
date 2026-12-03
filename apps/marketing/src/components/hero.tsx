@@ -34,7 +34,7 @@ export function Hero() {
               </Button>
             </div>
             <p className="mt-5 font-mono text-[11px] text-muted-foreground">
-              x86-64 or ARM64 · glibc and systemd · Reached over Tailscale · MIT
+              1 GB RAM Linux VM · x86-64 or ARM64 · Reached over Tailscale · MIT
             </p>
           </div>
           <div className="relative hidden size-[340px] place-items-center lg:grid">

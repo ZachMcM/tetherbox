@@ -5,6 +5,10 @@ description: Save a reusable workflow or prompt as a skill in the integrations d
 
 # Writing a workflow skill
 
+## Stay within the 1 GB RAM VM budget
+
+Tetherbox runs on a 1 GB RAM VPS. Design workflow skills to coordinate external services or the user's workstation through remote MCP servers, zero-install TypeScript modules, or small one-shot CLIs that exit when done, rather than local servers, browsers, or coding tools on the VM. If a workflow needs heavier local compute, a persistent background daemon, a large dependency tree, or more than 1 GB RAM, stop, explain the resource impact to the user, and confirm before building or installing it.
+
 ## Write the skill
 
 Choose a name of at most 63 characters using lowercase letters and digits separated by single hyphens, such as `weekly-update`. Write `skills/<name>/SKILL.md` in the integrations directory with YAML frontmatter. Match `name` to the directory and use `description` to say when to use the skill.

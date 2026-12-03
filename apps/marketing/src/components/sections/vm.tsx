@@ -3,6 +3,7 @@ import { InstallCommand } from "../install-command";
 import { Container, Eyebrow, WindowCard } from "../section";
 
 const points = [
+  "Runs on a 1 GB RAM VPS",
   "Installs over SSH once you approve the plan",
   "Private on your tailnet by default",
   "Updates roll back if the health check fails",
@@ -55,7 +56,8 @@ export function Vm() {
             It lives on a box you own.
           </h2>
           <p className="mt-5 text-[17px] leading-relaxed text-muted-foreground">
-            Any x86-64 or ARM64 Linux VM. Your data and logins stay on it.
+            Any x86-64 or ARM64 Linux VM with 1 GB RAM. No local browser or coding tools on the box,
+            and your data and logins stay on it.
           </p>
           <InstallCommand location="vm" className="mt-7 flex w-full sm:w-auto" />
           <ul className="mt-8 grid gap-2.5 text-[15px] text-muted-foreground">
