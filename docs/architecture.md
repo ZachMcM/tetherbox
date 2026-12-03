@@ -27,7 +27,7 @@ tetherbox CLI ── ssh ──▶ VM (install and update)
 The daemon listens on three sockets:
 
 - The **app server** (localhost:8788, exposed through Tailscale Serve on 443) serves the web app and `/api/*`, which requires the app token.
-- The **public server** (localhost:8787, exposed through Funnel on 8443 only when you install with `--funnel`) receives webhooks and OAuth callbacks. Treat every route on it as internet-facing.
+- The **public server** (localhost:8787, exposed through Funnel on 8443 only after `tetherbox funnel on` or `install --funnel`) receives webhooks and OAuth callbacks. Treat every route on it as internet-facing.
 - The **internal Unix socket** (`/run/tetherbox/internal.sock`) is the only way an agent run talks to the daemon.
 
 ## A turn, start to finish

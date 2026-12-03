@@ -63,13 +63,16 @@ if [ "$phase" = probe ]; then
   exit 0
 fi
 
-version=$2
-case "$version" in
-  ''|*[!0-9A-Za-z.-]*|[!0-9]*) fail 'Invalid release version.' ;;
-esac
+if [ "$phase" != funnel ]; then
+  version=$2
+  case "$version" in
+    ''|*[!0-9A-Za-z.-]*|[!0-9]*) fail 'Invalid release version.' ;;
+  esac
+  release="$base/releases/$version"
+fi
 [ "$(id -u)" = 0 ] || fail 'Run the VM installer as root.'
-if [ "$phase" = update ] && [ ! -d "$base/last-good" ]; then
-  fail 'No healthy Tetherbox install was found on this VM. Run tetherbox install first.'
+if [ "$phase" = update ] || [ "$phase" = funnel ]; then
+  [ -d "$base/last-good" ] || fail 'No healthy Tetherbox install was found on this VM. Run tetherbox install first.'
 fi
 
 install -d -m 0755 "$base" "$base/releases"
@@ -78,7 +81,6 @@ flock -n 9 || fail 'Another Tetherbox installation is in progress.'
 temp=$(mktemp -d "$base/.install.XXXXXX")
 trap 'rm -rf "$temp"' EXIT
 trap 'exit 1' HUP INT TERM
-release="$base/releases/$version"
 
 install_node() {
   node_version='@TETHERBOX_NODE_VERSION@'
@@ -252,11 +254,10 @@ UNIT
   systemctl enable tetherbox
 }
 
-configure_proxy() {
+listener_state() {
   mode=$1
   port=$2
-  upstream=$3
-  target="http://127.0.0.1:$upstream"
+  target="http://127.0.0.1:$3"
   "$tailscale_bin" serve status --json > "$temp/serve.json"
   "$node" -e '
     const [file, host, target, mode] = process.argv.slice(1)
@@ -269,17 +270,64 @@ configure_proxy() {
       process.exit(1)
     }
     if (handlers.length === 0 && !config.TCP?.[port] && !publicListener) {
+      process.stdout.write("free")
       process.exit(0)
     }
     if (handlers.length === 1 && handlers[0][0] === "/" &&
         handlers[0][1].Proxy === target && config.TCP?.[port]?.HTTPS &&
         publicListener === (mode === "funnel")) {
+      process.stdout.write("configured")
       process.exit(0)
     }
     console.error("Tailscale listener " + host + " is already configured. Inspect it with tailscale serve status.")
     process.exit(1)
   ' "$temp/serve.json" "$dns:$port" "$target" "$mode"
-  "$tailscale_bin" "$mode" --bg --https="$port" "$target"
+}
+
+configure_proxy() {
+  mode=$1
+  port=$2
+  upstream=$3
+  listener_state "$mode" "$port" "$upstream" >/dev/null
+  "$tailscale_bin" "$mode" --bg --https="$port" "http://127.0.0.1:$upstream"
+}
+
+read_tailnet_dns() {
+  "$tailscale_bin" status --json | "$node" -e '
+    const status = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    const dns = status.Self?.DNSName
+    if (status.BackendState !== "Running" || !dns) throw new Error("The VM has not joined a tailnet")
+    process.stdout.write(dns.replace(/\.$/, ""))
+  '
+}
+
+enable_public_webhooks() {
+  configure_proxy funnel 8443 8787
+  printf '\nPublic webhook base URL  https://%s:8443\n' "$dns"
+}
+
+toggle_funnel() {
+  state=$1
+  case "$state" in
+    on|off) ;;
+    *) fail 'Funnel state must be on or off.' ;;
+  esac
+  systemctl is-active --quiet tetherbox || fail 'Tetherbox is not running. Check journalctl -u tetherbox.'
+  tailscale_bin=$(runtime_command tailscale) || fail 'Tailscale is not installed. Run tetherbox install first.'
+  node="$base/current/node/bin/node"
+  dns=$(read_tailnet_dns)
+
+  if [ "$state" = on ]; then
+    enable_public_webhooks
+    return
+  fi
+  listener=$(listener_state funnel 8443 8787)
+  if [ "$listener" = free ]; then
+    printf 'Public webhooks are already off.\n'
+  else
+    "$tailscale_bin" funnel --https=8443 off
+    printf 'Public webhooks are off.\n'
+  fi
 }
 
 configure_network() {
@@ -308,17 +356,11 @@ configure_network() {
     "$tailscale_bin" up
   fi
 
-  dns=$("$tailscale_bin" status --json | "$node" -e '
-    const status = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
-    const dns = status.Self?.DNSName
-    if (status.BackendState !== "Running" || !dns) throw new Error("The VM has not joined a tailnet")
-    process.stdout.write(dns.replace(/\.$/, ""))
-  ')
+  dns=$(read_tailnet_dns)
 
   configure_proxy serve 443 8788
   if [ "$exposure" = funnel ]; then
-    configure_proxy funnel 8443 8787
-    printf '\nPublic webhook base URL  https://%s:8443\n' "$dns"
+    enable_public_webhooks
   fi
 
   printf '\nTetherbox app  https://%s/\n' "$dns"
@@ -340,5 +382,6 @@ case "$phase" in
     install_runtime
     ;;
   network) configure_network "$3" ;;
+  funnel) toggle_funnel "$2" ;;
   *) fail 'Unknown installer step.' ;;
 esac

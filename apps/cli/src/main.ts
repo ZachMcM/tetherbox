@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { z } from "zod";
+import { registerFunnel } from "./commands/funnel.ts";
 import { registerInstall } from "./commands/install.ts";
 import { registerSsh } from "./commands/ssh.ts";
 import { registerUpdate } from "./commands/update.ts";
@@ -15,7 +16,10 @@ const program = new Command("tetherbox")
   .version(version)
   .enablePositionalOptions();
 
-registerInstall(program, new URL("../install-vm.sh", import.meta.url));
+const installerScript = new URL("../install-vm.sh", import.meta.url);
+
+registerInstall(program, installerScript);
+registerFunnel(program, installerScript);
 registerSsh(program);
 registerUpdate(program);
 

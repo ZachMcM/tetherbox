@@ -6,4 +6,4 @@ The setup wizard checks the VM's Tailscale state after starting the Tetherbox se
 
 Tetherbox uses Tailscale Serve on port 443. If Tailscale asks you to enable HTTPS, follow the prompt or ask a tailnet admin to enable MagicDNS and HTTPS certificates. If Serve reports an existing listener, inspect it with `sudo tailscale serve status` on the VM. Free the port if you intend to use it for Tetherbox, then rerun setup. [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) · [Enable HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates)
 
-When setup prints the HTTPS URL and app token, open the URL from a device on the tailnet and enter the token. If you enable public webhooks with `--funnel`, the separate webhook URL uses port 8443. To turn off that public endpoint, run `sudo tailscale funnel --https=8443 off` on the VM.
+When setup prints the HTTPS URL and app token, open the URL from a device on the tailnet and enter the token. If you enable public webhooks with `tetherbox funnel on` or `install --funnel`, the separate webhook URL uses port 8443. To turn off that public endpoint, run `tetherbox funnel off`.

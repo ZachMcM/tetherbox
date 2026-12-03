@@ -32,7 +32,7 @@ Use `install --yes <alias>` to skip the plan confirmation. SSH and sudo prompts,
 
 The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git` automatically. On other eligible distros, provide `curl`, `git`, and Tailscale before setup. Setup provisions a pinned Node 24 release and npm on the VM as needed.
 
-The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, explicitly run the installer with `--funnel`. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. To turn it off, run `sudo tailscale funnel --https=8443 off` on the VM.
+The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, run `tetherbox funnel on`, or pass `--funnel` to the installer. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. Run `tetherbox funnel off` to turn it off. Both commands use the saved VM unless you pass an SSH alias.
 
 If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
