@@ -6,7 +6,7 @@ import {
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
-import { ArrowLeftIcon, LayoutGridIcon, SparklesIcon } from "lucide-react";
+import { ArrowLeftIcon, LayoutGridIcon, WrenchIcon } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -148,7 +148,7 @@ export function IntegrationsSidebar({ pathname }: { pathname: string }) {
             <SidebarMenuButton
               render={<Link to="." search={(previous) => ({ ...previous, add: "custom" })} />}
             >
-              <SparklesIcon className="size-4" />
+              <WrenchIcon className="size-4" />
               <span>Add custom integration</span>
             </SidebarMenuButton>
           </SidebarMenuItem>

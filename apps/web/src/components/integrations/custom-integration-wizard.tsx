@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { SparklesIcon } from "lucide-react";
+import { WrenchIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
@@ -83,7 +83,7 @@ export function CustomIntegrationWizard({ onSubmit }: { onSubmit: (prompt: strin
       <WizardShell
         icon={
           <LogoTile size="sm">
-            <SparklesIcon />
+            <WrenchIcon />
           </LogoTile>
         }
         title="Build a custom integration"
