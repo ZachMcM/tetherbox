@@ -35,10 +35,6 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     name: z.string(),
     prompt: z.string(),
   }),
-  z.object({
-    kind: z.literal("memory"),
-    sessionIds: z.array(sessionIdSchema).min(1),
-  }),
 ]);
 export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
 

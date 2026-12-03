@@ -1,3 +1,4 @@
+import { sessionTriggerKindSchema, type SessionTriggerKind } from "@tetherbox/core/app";
 import { useSyncExternalStore } from "react";
 
 const STORAGE_KEY = "tetherbox-preferences";
@@ -25,12 +26,14 @@ export interface SessionFilter {
   profileIds: string[];
   updatedWithin: UpdatedWithin;
   statuses: SessionStatusFilter[];
+  triggerKinds: SessionTriggerKind[];
 }
 
 export const EMPTY_SESSION_FILTER: SessionFilter = {
   profileIds: [],
   updatedWithin: "any",
   statuses: [],
+  triggerKinds: [],
 };
 
 export interface UiPreferences {
@@ -57,6 +60,10 @@ function isSessionStatusFilter(value: unknown): value is SessionStatusFilter {
   return SESSION_STATUS_FILTERS.some((option) => option === value);
 }
 
+function isSessionTriggerKind(value: unknown): value is SessionTriggerKind {
+  return sessionTriggerKindSchema.safeParse(value).success;
+}
+
 function parseSessionFilter(value: unknown): SessionFilter {
   if (typeof value !== "object" || value === null) {
     return EMPTY_SESSION_FILTER;
@@ -72,8 +79,12 @@ function parseSessionFilter(value: unknown): SessionFilter {
     "statuses" in value && Array.isArray(value.statuses)
       ? value.statuses.filter(isSessionStatusFilter)
       : [];
+  const triggerKinds =
+    "triggerKinds" in value && Array.isArray(value.triggerKinds)
+      ? value.triggerKinds.filter(isSessionTriggerKind)
+      : [];
 
-  return { profileIds, updatedWithin, statuses };
+  return { profileIds, updatedWithin, statuses, triggerKinds };
 }
 
 function parseToolCallDisplay(value: unknown): ToolCallDisplayMode {

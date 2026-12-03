@@ -232,20 +232,16 @@ export async function loadSystemPromptAppendix(
   return sections;
 }
 
-export function formatTrigger({
-  trigger,
-  timezone,
-  sessionFile,
-}: Pick<TurnInput, "trigger" | "timezone" | "sessionFile">): string {
+export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
   const currentTime = formatCurrentTime(new Date(), timezone);
-  const body = formatTriggerBody(trigger, dirname(sessionFile));
+  const body = formatTriggerBody(trigger);
 
   return trigger.kind === "user"
     ? `${currentTime}\n\n${body}`
     : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
 }
 
-function formatTriggerBody(trigger: TurnTrigger, sessionsDir: string): string {
+function formatTriggerBody(trigger: TurnTrigger): string {
   switch (trigger.kind) {
     case "user": {
       if (trigger.attachments.length === 0) {
@@ -264,12 +260,6 @@ function formatTriggerBody(trigger: TurnTrigger, sessionsDir: string): string {
       return `Poll job "${trigger.job}" status: ${trigger.status}.\n\n${trigger.prompt}\n\n${trigger.output}`;
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
-    case "memory":
-      return [
-        "Daily memory upkeep. Follow the Upkeep section of the memory skill for these session transcripts:",
-        "",
-        ...trigger.sessionIds.map((id) => `- ${join(sessionsDir, `${id}.jsonl`)}`),
-      ].join("\n");
     default: {
       const exhaustive: never = trigger;
 

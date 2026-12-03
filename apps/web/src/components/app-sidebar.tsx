@@ -6,7 +6,6 @@ import {
   ArchiveIcon,
   BellIcon,
   BlocksIcon,
-  BrainIcon,
   ClockIcon,
   PlusIcon,
   SearchIcon,
@@ -39,6 +38,7 @@ import { useOpenCommandPalette } from "./command-palette.tsx";
 import {
   SessionFilterPopover,
   STATUS_FILTER_LABELS,
+  TRIGGER_KIND_FILTER_LABELS,
   UPDATED_WITHIN_LABELS,
 } from "./session-filter-popover.tsx";
 import { TetherboxWordmark } from "./tetherbox-wordmark.tsx";
@@ -67,8 +67,6 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
       return <ActivityIcon className={iconClass} />;
     case "reminder":
       return <BellIcon className={iconClass} />;
-    case "memory":
-      return <BrainIcon className={iconClass} />;
     case "user":
       return null;
     default: {
@@ -161,6 +159,16 @@ function ActiveFilterChips({
             remove: () => onChange({ ...filter, updatedWithin: "any" }),
           },
         ]),
+    ...filter.triggerKinds.map((kind) => ({
+      key: `type-${kind}`,
+      label: TRIGGER_KIND_FILTER_LABELS[kind],
+      buddy: undefined,
+      remove: () =>
+        onChange({
+          ...filter,
+          triggerKinds: filter.triggerKinds.filter((entry) => entry !== kind),
+        }),
+    })),
     ...filter.statuses.map((status) => ({
       key: `status-${status}`,
       label: STATUS_FILTER_LABELS[status],

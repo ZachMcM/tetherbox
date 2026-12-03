@@ -8,28 +8,16 @@ import {
 } from "@tetherbox/core";
 import { Cron } from "croner";
 import type { LoadedProfile } from "../profiles/registry.ts";
-import { MEMORY_UPKEEP_SCHEDULE } from "./memory-upkeep.ts";
 
 export type CronFire = (profile: LoadedProfile, name: EntryName, job: CronJob) => void;
 
 export class Scheduler {
   readonly #jobs = new Map<ProfileId, Cron[]>();
   readonly #onFire: CronFire;
-  readonly #onMemoryUpkeep: () => Promise<void>;
   readonly #userTimezone: () => string;
-  #memoryUpkeep: Cron | undefined;
 
-  constructor({
-    onFire,
-    onMemoryUpkeep,
-    userTimezone,
-  }: {
-    onFire: CronFire;
-    onMemoryUpkeep: () => Promise<void>;
-    userTimezone: () => string;
-  }) {
+  constructor(onFire: CronFire, userTimezone: () => string) {
     this.#onFire = onFire;
-    this.#onMemoryUpkeep = onMemoryUpkeep;
     this.#userTimezone = userTimezone;
   }
 
@@ -61,13 +49,6 @@ export class Scheduler {
   }
 
   syncAll(profiles: readonly LoadedProfile[]): ProfileIssue[] {
-    this.#memoryUpkeep?.stop();
-    this.#memoryUpkeep = new Cron(
-      MEMORY_UPKEEP_SCHEDULE,
-      { timezone: this.#userTimezone(), protect: true },
-      () => this.#onMemoryUpkeep(),
-    );
-
     const active = new Set(profiles.map((profile) => profile.id));
 
     for (const profileId of this.#jobs.keys()) {
@@ -94,9 +75,6 @@ export class Scheduler {
   }
 
   stopAll(): void {
-    this.#memoryUpkeep?.stop();
-    this.#memoryUpkeep = undefined;
-
     for (const profileId of this.#jobs.keys()) {
       this.remove(profileId);
     }

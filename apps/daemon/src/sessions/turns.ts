@@ -114,8 +114,6 @@ function deriveSessionTitle(trigger: TurnTrigger): string {
       return `Poll: ${trigger.job}`;
     case "reminder":
       return `Reminder: ${trigger.name}`;
-    case "memory":
-      return "Memory upkeep";
     default: {
       const exhaustive: never = trigger;
 
@@ -216,10 +214,6 @@ export class TurnRunner {
     this.#queuedProfile.set(sessionId, profileId);
 
     return sessionId;
-  }
-
-  async waitForSession(sessionId: SessionId): Promise<void> {
-    await this.#queues.get(sessionId);
   }
 
   isRunning(sessionId: SessionId): boolean {
@@ -567,21 +561,11 @@ export class TurnRunner {
         }
       }
 
-      if (trigger.kind === "memory" && controller.signal.aborted) {
-        finishStatus = "error";
-        finishError = "Memory upkeep stopped before it finished.";
-      }
-
       if (started || finishStatus === "error") {
         this.#setSessionStatus(sessionId, finishStatus, finishError);
       }
 
-      if (
-        producedText &&
-        trigger.kind !== "user" &&
-        trigger.kind !== "memory" &&
-        !controller.signal.aborted
-      ) {
+      if (producedText && trigger.kind !== "user" && !controller.signal.aborted) {
         this.#markUnreadAlert(sessionId);
       }
 
