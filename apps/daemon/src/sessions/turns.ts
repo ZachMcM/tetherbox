@@ -12,8 +12,9 @@ import {
   type RunContext,
   type RunId,
   type SessionId,
-  type TurnAttachment,
   type SessionLeaf,
+  type SessionTriggerKind,
+  type TurnAttachment,
   type TurnModelAuth,
   type TurnStreamEvent,
   type TurnTrigger,
@@ -102,7 +103,7 @@ export interface TurnRunnerDeps {
   onProfileReloaded(profile: LoadedProfile): Promise<ProfileIssue[]>;
 }
 
-function deriveSessionTitle(trigger: TurnTrigger): string {
+function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTriggerKind }>): string {
   switch (trigger.kind) {
     case "user":
       return sessionTitleFromUserMessage(trigger.text, trigger.attachments);
@@ -110,10 +111,6 @@ function deriveSessionTitle(trigger: TurnTrigger): string {
       return `Cron: ${trigger.job}`;
     case "webhook":
       return `Webhook: ${trigger.hook}`;
-    case "poll":
-      return `Poll: ${trigger.job}`;
-    case "reminder":
-      return `Reminder: ${trigger.name}`;
     default: {
       const exhaustive: never = trigger;
 
@@ -174,6 +171,10 @@ export class TurnRunner {
     }
 
     if (existing === undefined) {
+      if (trigger.kind === "poll" || trigger.kind === "reminder") {
+        throw new RpcError(404, `session "${sessionId}" not found`);
+      }
+
       const created = this.#deps.sessions.create({
         id: sessionId,
         profileId,
@@ -183,11 +184,21 @@ export class TurnRunner {
       });
 
       this.#deps.events.emit({ kind: "session_updated", session: created });
-    } else if (model !== undefined) {
-      const updated = this.#deps.sessions.setModelIfUnset(sessionId, model);
+    } else {
+      if (existing.archivedAt !== null) {
+        const unarchived = this.#deps.sessions.setArchived(sessionId, false);
 
-      if (updated !== undefined) {
-        this.#deps.events.emit({ kind: "session_updated", session: updated });
+        if (unarchived !== undefined) {
+          this.#deps.events.emit({ kind: "session_updated", session: unarchived });
+        }
+      }
+
+      if (model !== undefined) {
+        const updated = this.#deps.sessions.setModelIfUnset(sessionId, model);
+
+        if (updated !== undefined) {
+          this.#deps.events.emit({ kind: "session_updated", session: updated });
+        }
       }
     }
 

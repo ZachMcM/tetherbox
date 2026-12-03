@@ -71,7 +71,10 @@ export async function serveDaemon(
     runner: agentRunner,
     profileDir: (profileId) => registry.get(profileId)?.dir,
     onFire(profileId, registered, outcome) {
-      if (registry.get(profileId) !== undefined) {
+      if (
+        registry.get(profileId) !== undefined &&
+        db.sessions.get(registered.sessionId) !== undefined
+      ) {
         turns.enqueue(
           profileId,
           { kind: "poll", job: registered.name, prompt: registered.job.prompt, ...outcome },
@@ -83,7 +86,7 @@ export async function serveDaemon(
   const reminders = new ReminderStore(db.reminders, (profileId, reminder) => {
     const profile = registry.get(profileId);
 
-    if (profile !== undefined) {
+    if (profile !== undefined && db.sessions.get(reminder.sessionId) !== undefined) {
       turns.enqueue(
         profileId,
         { kind: "reminder", name: reminder.name, prompt: reminder.prompt },

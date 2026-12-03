@@ -147,7 +147,12 @@ export class ReminderStore {
     }
 
     this.cancel(profileId, name);
-    this.#onFire(profileId, reminder);
+
+    try {
+      this.#onFire(profileId, reminder);
+    } catch (error) {
+      console.error(`failed to start follow-up turn for reminder ${reminder.name}`, error);
+    }
   }
 
   #clearTimer(profileId: ProfileId, name: EntryName): void {
