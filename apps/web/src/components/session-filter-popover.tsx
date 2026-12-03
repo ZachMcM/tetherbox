@@ -31,8 +31,6 @@ export const TRIGGER_KIND_FILTER_LABELS: Record<SessionTriggerKind, string> = {
   user: "Chats",
   cron: "Scheduled",
   webhook: "Webhooks",
-  poll: "Polls",
-  reminder: "Reminders",
 };
 
 export const STATUS_FILTER_LABELS: Record<SessionStatusFilter, string> = {

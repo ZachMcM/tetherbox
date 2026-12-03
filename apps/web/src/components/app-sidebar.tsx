@@ -2,9 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
 import {
-  ActivityIcon,
   ArchiveIcon,
-  BellIcon,
   BlocksIcon,
   ClockIcon,
   PlusIcon,
@@ -63,10 +61,6 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
       return <ClockIcon className={iconClass} />;
     case "webhook":
       return <WebhookIcon className={iconClass} />;
-    case "poll":
-      return <ActivityIcon className={iconClass} />;
-    case "reminder":
-      return <BellIcon className={iconClass} />;
     case "user":
       return null;
     default: {

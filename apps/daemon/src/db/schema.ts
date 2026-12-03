@@ -86,6 +86,7 @@ const MIGRATIONS: readonly string[] = [
   `,
   PROFILE_INTEGRATIONS,
   "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
+  "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */
