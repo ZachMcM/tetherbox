@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { integrationKey, starterRef } from "@tetherbox/core/app";
 import { AlertCircleIcon, SearchIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -9,14 +9,12 @@ import { Card } from "@tetherbox/ui/components/card";
 import { Empty, EmptyHeader, EmptyTitle } from "@tetherbox/ui/components/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
 import { CenteredSpinner } from "../../components/centered-spinner.tsx";
-import { IntegrationIcon, McpIcon } from "../../components/integration-icons.tsx";
+import { IntegrationIcon } from "../../components/integration-icons.tsx";
 import { InstallStarter } from "../../components/integrations/install-starter.tsx";
 import {
   findInstalled,
   integrationParams,
 } from "../../components/integrations/installed-integration.tsx";
-import { IntegrationDialog } from "../../components/integrations/integration-dialog.tsx";
-import { CustomMcpWizard } from "../../components/integrations/mcp-wizard.tsx";
 import { UnusedSecretsGroup } from "../../components/integrations/unused-secrets-group.tsx";
 import { SectionHeader } from "../../components/settings/shared.tsx";
 import { INTEGRATION_GROUPS, starterGroup } from "../../lib/integration-readiness.ts";
@@ -51,11 +49,9 @@ function StarterCard({
 }
 
 function StartersPage() {
-  const navigate = useNavigate();
   const installed = useQuery(integrationsQueryOptions);
   const catalog = useQuery(startersQueryOptions);
   const [search, setSearch] = useState("");
-  const [customOpen, setCustomOpen] = useState(false);
   const filter = search.trim().toLowerCase();
   const matches = (catalog.data?.starters ?? []).filter(
     (starter) =>
@@ -161,38 +157,10 @@ function StartersPage() {
                 </section>
               );
             })}
-            {(filter === "" || matches.length > 0) && (
-              <section>
-                <h3 className={groupHeading}>Other</h3>
-                <div className={cardGrid}>
-                  <StarterCard
-                    icon={<McpIcon />}
-                    title="Any remote MCP server"
-                    description="Connect an MCP server by URL."
-                    action={
-                      <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
-                        Add
-                      </Button>
-                    }
-                  />
-                </div>
-              </section>
-            )}
           </div>
         )}
       </div>
       <UnusedSecretsGroup />
-      <IntegrationDialog open={customOpen} onClose={() => setCustomOpen(false)}>
-        {customOpen && (
-          <CustomMcpWizard
-            installed={installed.data?.integrations ?? []}
-            onCreated={(name) => {
-              setCustomOpen(false);
-              void navigate({ to: "/integrations/$kind/$id", params: { kind: "mcp", id: name } });
-            }}
-          />
-        )}
-      </IntegrationDialog>
     </div>
   );
 }
