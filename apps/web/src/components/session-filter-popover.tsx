@@ -1,4 +1,9 @@
-import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
+import {
+  sessionTriggerKindSchema,
+  type ProfileSummary,
+  type SessionRecord,
+  type SessionTriggerKind,
+} from "@tetherbox/core/app";
 import { ListFilterIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
@@ -22,6 +27,14 @@ export const UPDATED_WITHIN_LABELS: Record<UpdatedWithin, string> = {
   "30d": "30 days",
 };
 
+export const TRIGGER_KIND_FILTER_LABELS: Record<SessionTriggerKind, string> = {
+  user: "Chats",
+  cron: "Scheduled",
+  webhook: "Webhooks",
+  poll: "Polls",
+  reminder: "Reminders",
+};
+
 export const STATUS_FILTER_LABELS: Record<SessionStatusFilter, string> = {
   running: "Running",
   unread: "Unread",
@@ -30,7 +43,10 @@ export const STATUS_FILTER_LABELS: Record<SessionStatusFilter, string> = {
 
 function activeFilterCount(filter: SessionFilter): number {
   return (
-    filter.profileIds.length + (filter.updatedWithin === "any" ? 0 : 1) + filter.statuses.length
+    filter.profileIds.length +
+    (filter.updatedWithin === "any" ? 0 : 1) +
+    filter.statuses.length +
+    filter.triggerKinds.length
   );
 }
 
@@ -121,6 +137,26 @@ export function SessionFilterPopover({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+
+        <Separator className="my-2" />
+        <FilterHeading>Type</FilterHeading>
+        {sessionTriggerKindSchema.options.map((kind) => (
+          <label
+            key={kind}
+            className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-1 text-sm hover:bg-muted"
+          >
+            <Checkbox
+              checked={filter.triggerKinds.includes(kind)}
+              onCheckedChange={() =>
+                onChange({ ...filter, triggerKinds: toggle(filter.triggerKinds, kind) })
+              }
+            />
+            <span className="flex-1">{TRIGGER_KIND_FILTER_LABELS[kind]}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {sessions.filter((session) => session.triggerKind === kind).length}
+            </span>
+          </label>
+        ))}
 
         <Separator className="my-2" />
         <FilterHeading>Status</FilterHeading>

@@ -28,7 +28,7 @@ check_platform() {
 packages_to_install() {
   case "${ID:-}" in
     debian|ubuntu)
-      set -- ca-certificates curl git
+      set -- ca-certificates curl git jq
       for package do
         if [ "$(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null)" != installed ]; then
           printf '%s\n' "$package"

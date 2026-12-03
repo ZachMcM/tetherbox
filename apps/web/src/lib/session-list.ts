@@ -38,6 +38,10 @@ export function matchesSessionFilter(
     return false;
   }
 
+  if (filter.triggerKinds.length > 0 && !filter.triggerKinds.includes(session.triggerKind)) {
+    return false;
+  }
+
   if (filter.statuses.length === 0) {
     return true;
   }

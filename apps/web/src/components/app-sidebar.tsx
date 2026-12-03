@@ -38,6 +38,7 @@ import { useOpenCommandPalette } from "./command-palette.tsx";
 import {
   SessionFilterPopover,
   STATUS_FILTER_LABELS,
+  TRIGGER_KIND_FILTER_LABELS,
   UPDATED_WITHIN_LABELS,
 } from "./session-filter-popover.tsx";
 import { TetherboxWordmark } from "./tetherbox-wordmark.tsx";
@@ -158,6 +159,16 @@ function ActiveFilterChips({
             remove: () => onChange({ ...filter, updatedWithin: "any" }),
           },
         ]),
+    ...filter.triggerKinds.map((kind) => ({
+      key: `type-${kind}`,
+      label: TRIGGER_KIND_FILTER_LABELS[kind],
+      buddy: undefined,
+      remove: () =>
+        onChange({
+          ...filter,
+          triggerKinds: filter.triggerKinds.filter((entry) => entry !== kind),
+        }),
+    })),
     ...filter.statuses.map((status) => ({
       key: `status-${status}`,
       label: STATUS_FILTER_LABELS[status],

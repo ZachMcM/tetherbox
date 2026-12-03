@@ -21,10 +21,10 @@ description: Draft a weekly project update from recent activity, blockers, and u
 
 # Weekly update
 
-Find the project and its work tracker through `MEMORY.md`. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
+Find the project and its work tracker in memory. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
 ```
 
-Keep profile-specific facts such as team names and project links in `memory/`. Tell the skill which context to look up through `MEMORY.md`.
+Keep profile-specific facts such as team names and project links in `memory/`. Tell the skill which context to look up in memory.
 
 ## Add the manifest
 
