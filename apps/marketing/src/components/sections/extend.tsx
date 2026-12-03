@@ -17,7 +17,7 @@ export function Extend() {
           />
           <FeatureCard
             title="TypeScript modules"
-            description="For HTTP APIs, a module calls the service through the secret proxy, so its key stays hidden."
+            description="For HTTP APIs. Calls go through Tetherbox, so the key never reaches the agent."
             figure={<ModuleFigure />}
           />
           <FeatureCard

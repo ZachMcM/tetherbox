@@ -8,6 +8,7 @@ import { docsUrl, repoUrl } from "@/lib/site";
 const links = [
   { href: "#features", label: "Features" },
   { href: "#security", label: "Security" },
+  { href: "#compare", label: "Compare" },
   { href: "#vm", label: "Install" },
 ];
 

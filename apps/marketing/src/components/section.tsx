@@ -47,6 +47,19 @@ export function SectionHeading({
   );
 }
 
+export function WindowCard({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10", className)}>
+      <div className="flex items-center gap-1.5 border-b border-border px-4 py-3">
+        {[0, 1, 2].map((dot) => (
+          <span key={dot} className="size-2.5 rounded-full bg-foreground/15" />
+        ))}
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export function FeatureCard({
   title,
   description,

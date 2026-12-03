@@ -1,73 +1,80 @@
-import { RollbackFigure, SharedBrowserFigure, SshInstallFigure, TailnetFigure } from "../figures";
+import { CheckIcon } from "lucide-react";
 import { InstallCommand } from "../install-command";
-import { Container, FeatureCard, SectionHeading } from "../section";
-import { TrackedLink } from "../tracked-link";
-import { docsUrl } from "@/lib/site";
+import { Container, Eyebrow, WindowCard } from "../section";
 
 const points = [
-  {
-    title: "Installs from your laptop",
-    body: "The installer drives the VM over SSH, shows the plan, and changes nothing until you say yes.",
-    figure: <SshInstallFigure />,
-  },
-  {
-    title: "Private on your tailnet",
-    body: "Tailscale Serve puts the app on HTTPS inside your tailnet. Nothing listens on the public internet unless you pass --funnel for webhooks.",
-    figure: <TailnetFigure />,
-  },
-  {
-    title: "One browser, signed in once",
-    body: "Every run shares a Chromium on the VM. When a site needs a login, you sign in from the chat.",
-    figure: <SharedBrowserFigure />,
-  },
-  {
-    title: "Updates that roll back",
-    body: "tetherbox update upgrades the CLI and the VM together. If the new service fails its health check, the VM tries to restore the last healthy release.",
-    figure: <RollbackFigure />,
-  },
+  "Installs over SSH once you approve the plan",
+  "Private on your tailnet by default",
+  "One shared browser, signed in once",
+  "Updates roll back if the health check fails",
 ];
 
-const docLinks = [
-  { label: "SSH setup", file: "ssh.md" },
-  { label: "Tailscale", file: "tailscale.md" },
-  { label: "troubleshooting", file: "troubleshooting.md" },
+type TerminalLine =
+  | { kind: "command"; text: string }
+  | { kind: "log"; glyph: string; text: string };
+
+const terminal: TerminalLine[] = [
+  { kind: "command", text: "npx @tetherbox/cli@latest install homebox" },
+  { kind: "log", glyph: "◇", text: "Checking SSH and VM prerequisites on homebox" },
+  { kind: "log", glyph: "●", text: "Install Tetherbox 0.1.0 on homebox (debian, x64)." },
+  { kind: "log", glyph: "●", text: "Set up private Tailscale access." },
+  { kind: "log", glyph: "◇", text: "Apply this plan to the VM? Yes" },
+  { kind: "log", glyph: "◆", text: "The Tetherbox service is running." },
 ];
+
+function TerminalRow({ line }: { line: TerminalLine }) {
+  switch (line.kind) {
+    case "command":
+      return (
+        <p className="mb-2 text-foreground">
+          <span className="text-muted-foreground">$ </span>
+          {line.text}
+        </p>
+      );
+    case "log":
+      return (
+        <p className="flex gap-3">
+          <span className="w-3 shrink-0 text-foreground/40">{line.glyph}</span>
+          <span>{line.text}</span>
+        </p>
+      );
+    default: {
+      const exhaustive: never = line;
+
+      return exhaustive;
+    }
+  }
+}
 
 export function Vm() {
   return (
     <section id="vm" className="border-b border-border py-24 sm:py-32">
-      <Container>
-        <SectionHeading eyebrow="Your VM" title="It lives on a box you own.">
-          Any x86-64 or ARM64 Linux VM with glibc and systemd. Your conversations, credentials,
-          profiles, and browser logins stay on it.
-          <InstallCommand location="vm" className="mt-6 flex w-full sm:w-auto" />
-        </SectionHeading>
-        <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {points.map((point) => (
-            <FeatureCard
-              key={point.title}
-              title={point.title}
-              description={point.body}
-              figure={point.figure}
-            />
-          ))}
+      <Container className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
+        <div>
+          <Eyebrow className="mb-5">Your VM</Eyebrow>
+          <h2 className="text-[2rem] leading-[1.08] font-medium tracking-[-0.03em] text-balance sm:text-[2.6rem]">
+            It lives on a box you own.
+          </h2>
+          <p className="mt-5 text-[17px] leading-relaxed text-muted-foreground">
+            Any x86-64 or ARM64 Linux VM. Your data and logins stay on it.
+          </p>
+          <InstallCommand location="vm" className="mt-7 flex w-full sm:w-auto" />
+          <ul className="mt-8 grid gap-2.5 text-[15px] text-muted-foreground">
+            {points.map((point) => (
+              <li key={point} className="flex items-center gap-2.5">
+                <CheckIcon className="size-4 shrink-0 text-foreground/50" />
+                {point}
+              </li>
+            ))}
+          </ul>
         </div>
-        <p className="mt-12 text-sm text-muted-foreground">
-          Stuck? Read{" "}
-          {docLinks.map((link, index) => (
-            <span key={link.file}>
-              <TrackedLink
-                href={`${docsUrl}/${link.file}`}
-                target={`docs-${link.file}`}
-                location="vm"
-                className="text-foreground underline underline-offset-4"
-              >
-                {link.label}
-              </TrackedLink>
-              {index < docLinks.length - 2 ? ", " : index === docLinks.length - 2 ? ", or " : "."}
-            </span>
-          ))}
-        </p>
+        <WindowCard>
+          <div className="p-5 font-mono text-[12px] leading-7 break-words text-muted-foreground sm:text-[13px]">
+            {terminal.map((line) => (
+              <TerminalRow key={line.text} line={line} />
+            ))}
+          </div>
+        </WindowCard>
       </Container>
     </section>
   );

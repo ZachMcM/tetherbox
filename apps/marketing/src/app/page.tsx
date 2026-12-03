@@ -1,5 +1,6 @@
 import { Hero } from "@/components/hero";
 import { Closing } from "@/components/sections/closing";
+import { Compare } from "@/components/sections/compare";
 import { Extend } from "@/components/sections/extend";
 import { IntegrationsStrip } from "@/components/sections/integrations-strip";
 import { Pillars } from "@/components/sections/pillars";
@@ -21,6 +22,7 @@ export default function Home() {
         <Profiles />
         <Triggers />
         <Security />
+        <Compare />
         <Extend />
         <Vm />
         <Closing />
