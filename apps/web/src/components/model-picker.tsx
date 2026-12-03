@@ -508,7 +508,7 @@ function ProviderTabs({
               {index === 0 && (
                 <Separator
                   orientation={vertical ? "horizontal" : "vertical"}
-                  className={vertical ? "w-6" : "h-6"}
+                  className={vertical ? "w-6" : "h-6 data-vertical:self-center"}
                 />
               )}
             </Fragment>
