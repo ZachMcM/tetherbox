@@ -1,8 +1,9 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import type {
-  ExtensionFactory,
-  NormalizedBuildSystemPromptOptions,
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, join, relative } from "node:path";
+import {
+  parseFrontmatter,
+  type ExtensionFactory,
+  type NormalizedBuildSystemPromptOptions,
 } from "@earendil-works/pi-coding-agent";
 import {
   formatAttachedFiles,
@@ -15,11 +16,15 @@ import {
   type IntegrationConfig,
   type TurnTrigger,
 } from "@tetherbox/core";
+import { z } from "zod";
 
 const MEMORY_PROMPT_BYTES = 8 * 1024;
+const MAX_MEMORY_FILES_LISTED = 100;
+
+const memoryFrontmatterSchema = z.object({ description: z.string().trim().min(1) });
 
 const RUNTIME_PROMPT = `You are Tetherbox, an engineer's assistant. Your replies stream to the active session.
-The profile working directory holds ${profileLayout.memory}, ${profileLayout.memoryDir}/, cron/, webhooks/, and artifacts/. ${profileLayout.memory} indexes ${profileLayout.memoryDir}/. Read relevant memory files and follow the memory skill when editing. Use profile-jobs for cron jobs and webhooks.
+The profile working directory holds ${profileLayout.memory}, ${profileLayout.memoryDir}/, cron/, webhooks/, and artifacts/. The memory section lists every ${profileLayout.memoryDir}/ file with its description. Read the ones relevant to the request, search past sessions when memory doesn't cover it, and follow the memory skill when editing memory. Use profile-jobs for cron jobs and webhooks.
 Profiles load enabled integrations from the shared VM directory at turn start. New agent integrations start enabled only in this profile. After building one, tell the user they can turn it on for other profiles from its integration page. Edit integrations enabled here or created in this session. Ask before other edits.
 To connect a service, call list_integrations. Reuse an installed integration or call install_starter with known non-secret config. Otherwise try a hosted MCP server (mcp-servers), a zero-install API module (write-module), or a small one-shot CLI skill (wrap-cli). Use write-skill for workflows. Keep additions within a 1 GB RAM VM budget. Build thin remote clients that talk to external services or the user's workstation, and confirm with the user before installing heavy packages, local runtimes, or background daemons on the VM.
 Use set_integration_enabled in this profile. To remove an integration, call remove_integration and end your turn.
@@ -88,7 +93,75 @@ function capMemory(memory: string): string {
 
   const kept = bytes.subarray(0, MEMORY_PROMPT_BYTES).toString("utf8");
 
-  return `${kept}\n\n[${profileLayout.memory} is ${bytes.length} bytes and was cut at ${MEMORY_PROMPT_BYTES}. Consolidate it: move details into ${profileLayout.memoryDir}/ and keep one index line per topic.]`;
+  return `${kept}\n\n[${profileLayout.memory} is ${bytes.length} bytes and was cut at ${MEMORY_PROMPT_BYTES}. Consolidate it: move details into ${profileLayout.memoryDir}/.]`;
+}
+
+async function listMemoryFiles(profileDir: string): Promise<string[]> {
+  try {
+    const entries = await readdir(join(profileDir, profileLayout.memoryDir), {
+      recursive: true,
+      withFileTypes: true,
+    });
+
+    return entries
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+      .map((entry) => relative(profileDir, join(entry.parentPath, entry.name)))
+      .toSorted();
+  } catch {
+    return [];
+  }
+}
+
+async function readMemoryDescription(path: string): Promise<string | undefined> {
+  try {
+    const { frontmatter } = parseFrontmatter(await readFile(path, "utf8"));
+    const parsed = memoryFrontmatterSchema.safeParse(frontmatter);
+
+    return parsed.success ? parsed.data.description.replace(/\s+/g, " ") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function formatMemoryIndex(profileDir: string): Promise<string | undefined> {
+  const files = await listMemoryFiles(profileDir);
+
+  if (files.length === 0) {
+    return undefined;
+  }
+
+  const listed = files.slice(0, MAX_MEMORY_FILES_LISTED);
+  const lines = await Promise.all(
+    listed.map(async (path) => {
+      const description = await readMemoryDescription(join(profileDir, path));
+
+      return `- ${path}: ${description ?? "(no description)"}`;
+    }),
+  );
+
+  if (files.length > listed.length) {
+    lines.push(`- …and ${files.length - listed.length} more. Use ls or grep to find them.`);
+  }
+
+  return lines.join("\n");
+}
+
+async function formatMemorySection(profileDir: string): Promise<string | undefined> {
+  const [memory, index] = await Promise.all([
+    readMemory(profileDir),
+    formatMemoryIndex(profileDir),
+  ]);
+  const parts: string[] = [];
+
+  if (memory !== undefined) {
+    parts.push(`## ${profileLayout.memory}\n\n${capMemory(memory).trimEnd()}`);
+  }
+
+  if (index !== undefined) {
+    parts.push(`## ${profileLayout.memoryDir}/\n\n${index}`);
+  }
+
+  return parts.length === 0 ? undefined : `# Memory\n\n${parts.join("\n\n")}`;
 }
 
 export async function readIntegrationConfig(integrationsDir: string): Promise<IntegrationConfig> {
@@ -109,6 +182,7 @@ export async function loadSystemPromptAppendix(
     integrationsDir,
     enabledIntegrations,
     sessionId,
+    sessionFile,
     timezone,
   }: Pick<
     TurnInput,
@@ -118,6 +192,7 @@ export async function loadSystemPromptAppendix(
     | "integrationsDir"
     | "enabledIntegrations"
     | "sessionId"
+    | "sessionFile"
     | "timezone"
   >,
   config: IntegrationConfig,
@@ -132,7 +207,7 @@ export async function loadSystemPromptAppendix(
       : [],
   );
   const sections = [
-    `# Active session\n\n- sessionId: ${sessionId}\n- The user's timezone is ${timezone}. Each message starts with the current time there.`,
+    `# Active session\n\n- sessionId: ${sessionId}\n- The user's timezone is ${timezone}. Each message starts with the current time there.\n- Past sessions in this profile: ${dirname(sessionFile)}/<sessionId>.jsonl. Search them with the memory skill's recipe.`,
     [
       "# Integrations",
       "",
@@ -148,25 +223,29 @@ export async function loadSystemPromptAppendix(
     );
   }
 
-  const memory = await readMemory(profileDir);
+  const memory = await formatMemorySection(profileDir);
 
   if (memory !== undefined) {
-    sections.push(`# Memory (${profileLayout.memory})\n\n${capMemory(memory)}`);
+    sections.push(memory);
   }
 
   return sections;
 }
 
-export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
+export function formatTrigger({
+  trigger,
+  timezone,
+  sessionFile,
+}: Pick<TurnInput, "trigger" | "timezone" | "sessionFile">): string {
   const currentTime = formatCurrentTime(new Date(), timezone);
-  const body = formatTriggerBody(trigger);
+  const body = formatTriggerBody(trigger, dirname(sessionFile));
 
   return trigger.kind === "user"
     ? `${currentTime}\n\n${body}`
     : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
 }
 
-function formatTriggerBody(trigger: TurnTrigger): string {
+function formatTriggerBody(trigger: TurnTrigger, sessionsDir: string): string {
   switch (trigger.kind) {
     case "user": {
       if (trigger.attachments.length === 0) {
@@ -185,6 +264,12 @@ function formatTriggerBody(trigger: TurnTrigger): string {
       return `Poll job "${trigger.job}" status: ${trigger.status}.\n\n${trigger.prompt}\n\n${trigger.output}`;
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
+    case "memory":
+      return [
+        "Daily memory upkeep. Follow the Upkeep section of the memory skill for these session transcripts:",
+        "",
+        ...trigger.sessionIds.map((id) => `- ${join(sessionsDir, `${id}.jsonl`)}`),
+      ].join("\n");
     default: {
       const exhaustive: never = trigger;
 

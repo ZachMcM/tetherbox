@@ -13,6 +13,7 @@ import type { LlmOAuth } from "./credentials/llm-oauth.ts";
 import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
 import { dropStaleMcpCredentials } from "./credentials/mcp-logins.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
+import { runMemoryUpkeep } from "./jobs/memory-upkeep.ts";
 import { Poller } from "./jobs/poller.ts";
 import { reconcileProfileRecords } from "./profiles/records.ts";
 import { IntegrationRegistry } from "./profiles/integrations.ts";
@@ -56,16 +57,17 @@ export async function serveDaemon(
   const cliStatus = new CliStatusProbe({ runner: agentRunner, clis });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, clis, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, clis, events });
-  const scheduler = new Scheduler(
-    (profile, name, job) => {
+  const scheduler = new Scheduler({
+    onFire(profile, name, job) {
       turns.enqueue(
         profile.id,
         { kind: "cron", job: name, prompt: job.prompt },
         { sessionId: job.sessionId },
       );
     },
-    () => db.settings.userTimezone(),
-  );
+    onMemoryUpkeep: () => runMemoryUpkeep({ registry, sessions: db.sessions, turns }),
+    userTimezone: () => db.settings.userTimezone(),
+  });
   const poller = new Poller({
     table: db.pollJobs,
     runner: agentRunner,

@@ -6,6 +6,7 @@ import {
   ArchiveIcon,
   BellIcon,
   BlocksIcon,
+  BrainIcon,
   ClockIcon,
   PlusIcon,
   SearchIcon,
@@ -66,6 +67,8 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
       return <ActivityIcon className={iconClass} />;
     case "reminder":
       return <BellIcon className={iconClass} />;
+    case "memory":
+      return <BrainIcon className={iconClass} />;
     case "user":
       return null;
     default: {

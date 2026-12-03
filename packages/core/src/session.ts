@@ -4,7 +4,14 @@ import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { modelSelectionSchema } from "./profile.ts";
 import { sessionLeafSchema, turnStreamEventSchema, turnTriggerSchema } from "./turn.ts";
 
-export const sessionTriggerKindSchema = z.enum(["user", "cron", "webhook", "poll", "reminder"]);
+export const sessionTriggerKindSchema = z.enum([
+  "user",
+  "cron",
+  "webhook",
+  "poll",
+  "reminder",
+  "memory",
+]);
 export type SessionTriggerKind = z.infer<typeof sessionTriggerKindSchema>;
 
 export const sessionStatusSchema = z.enum(["idle", "running", "error"]);

@@ -1,7 +1,7 @@
 FROM node:24-bookworm
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends sudo \
+  && apt-get install -y --no-install-recommends jq sudo \
   && rm -rf /var/lib/apt/lists/*
 
 RUN corepack enable

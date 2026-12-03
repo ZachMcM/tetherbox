@@ -279,10 +279,7 @@ export async function runTurn(
       await session.bindExtensions({});
       const images = await loadPromptImages(input.trigger);
 
-      await session.prompt(
-        formatTrigger(input.trigger, input.timezone),
-        images.length > 0 ? { images } : undefined,
-      );
+      await session.prompt(formatTrigger(input), images.length > 0 ? { images } : undefined);
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });
     } finally {
       unsubscribe();

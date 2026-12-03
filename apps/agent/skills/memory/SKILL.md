@@ -1,6 +1,6 @@
 ---
 name: memory
-description: How this profile's memory is laid out, and how to read, add to, and tidy it. Use before changing MEMORY.md or anything in memory/.
+description: How this profile's memory is laid out, how to read, write, and search it, and how to run memory upkeep. Use before changing MEMORY.md or anything in memory/, or when searching past sessions.
 ---
 
 # Memory
@@ -9,31 +9,55 @@ Memory holds facts and context about this profile in plain Markdown. Use `write-
 
 ## Layout
 
-- `MEMORY.md` is the index. It is loaded into every turn, so keep it short. It holds the few facts that matter on every turn (who the user is, standing preferences) and one line per top-level file or folder in `memory/` saying what is in it.
-- `memory/<topic>.md` holds the detail for one topic.
-- `memory/<topic>/` groups related files once a topic needs more than one. Give the folder an `INDEX.md` with one line per file, and point to it from `MEMORY.md`.
+- `MEMORY.md` holds the few facts that matter on every turn, such as who the user is and standing preferences. It loads into every turn, so keep it short and don't list files in it.
+- `memory/<topic>.md` holds the detail for one topic. Group related files in folders, such as `memory/projects/billing-v2.md`.
+- Every file in `memory/` starts with frontmatter holding a one-line `description`. Each turn's prompt lists every file in `memory/` with its description. Say what the file holds, not why it exists.
 
-```
-MEMORY.md
-  - Prefers short, direct replies.
-  - memory/projects/   → one file per active project (see INDEX.md)
-  - memory/people.md    → teammates, roles, and contact details
+```markdown
+---
+description: Teammates on the payments team, their roles, and how to reach them.
+---
 
-memory/projects/INDEX.md
-  - billing-v2.md → migration status, contacts
+# People
+
+...
 ```
 
 ## Reading
 
-Read the index line first, then open only the files that matter for the current request. Use `grep` across `memory/` when you are not sure where something lives.
+Pick files from the memory list in the prompt and open only the ones that matter for the current request. Use `grep -ri` across `memory/` when no description fits.
 
 ## Writing
 
 - Update the existing file for a topic instead of adding a new one.
-- When you add, rename, or delete a file, update the index line that points to it.
 - Replace facts that changed instead of appending a contradiction.
+- Keep the `description` accurate when a file's contents change.
 - Commit memory changes with a message that says what changed.
 
-## Consolidating
+If the prompt says `MEMORY.md` was cut, move detail out of it into `memory/` files until only the facts that matter on every turn are left.
 
-If the turn's prompt says `MEMORY.md` was cut, move detail out of it into `memory/` until only the always-relevant facts and the index lines are left. When a folder in `memory/` passes about five files without an `INDEX.md`, add one.
+## Searching past sessions
+
+The prompt names this profile's session transcript directory. Each session is a JSONL file. This prints one line per user or assistant message with the session id, timestamp, role, and text, and skips tool output:
+
+```sh
+cd <transcript directory>
+jq -r '
+  select(.type == "message" and (.message.role == "user" or .message.role == "assistant"))
+  | (.message.content
+      | if type == "string" then . else map(select(.type == "text") | .text) | join("\n") end) as $text
+  | select($text != "")
+  | "\(input_filename | rtrimstr(".jsonl"))\t\(.timestamp)\t\(.message.role)\t\($text | gsub("\n"; " "))"
+' *.jsonl | grep -i '<term>'
+```
+
+Pipe through `sort -k2,2` for time order, or pass a single file instead of `*.jsonl` to read one session. Only search this profile's directory. When a search answers something memory should have known, save it.
+
+## Upkeep
+
+A daily background run lists the transcripts of sessions that changed since the last upkeep. For that run:
+
+1. Read each listed transcript with the recipe above. Skip any that don't exist.
+2. Save durable facts the sessions taught: decisions, preferences, people, project status, and corrections. Skip one-off requests and anything already in memory.
+3. Fix memory as you go. Add a `description` to any file the prompt lists as `(no description)`. Remove lines in `MEMORY.md` that only point to files, and delete `INDEX.md` files. Merge duplicate files and delete facts that are no longer true.
+4. Commit, then reply with one or two sentences on what changed, or that nothing did.
