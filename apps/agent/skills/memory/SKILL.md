@@ -58,12 +58,16 @@ Pipe through `sort -k2,2` for time order, or pass a single file instead of `*.js
 Upkeep reviews recent sessions and tidies memory. Run it when the user asks, or when a cron job's prompt says to run memory upkeep.
 
 1. Record the start time with `date -u +%FT%TZ`. Read the cursor from `memory/.last-upkeep`. If it is missing, use 7 days ago.
-2. List the 20 most recently changed transcripts since the cursor. Leave out this session and sessions started by a background run:
+2. List the 20 most recently changed transcripts since the cursor. Leave out this session and sessions whose first message came from a background run:
 
    ```sh
    cd <transcript directory>
-   find . -name '*.jsonl' ! -name '<sessionId>.jsonl' -newermt '<cursor>' \
-     -exec grep -L 'This is a background run and nobody is watching' {} + | xargs -r ls -t | head -20
+   find . -name '*.jsonl' ! -name '<sessionId>.jsonl' -newermt '<cursor>' -print0 | xargs -0 -r ls -t |
+     while read -r f; do
+       jq -e -n 'first(inputs | select(.type == "message" and .message.role == "user")).message.content
+         | if type == "string" then . else map(.text // "") | join("") end
+         | contains("This is a background run and nobody is watching") | not' "$f" >/dev/null && echo "$f"
+     done | head -20
    ```
 
 3. Read each one with the search recipe. Save durable facts the user stated or confirmed: decisions, preferences, people, project status, and corrections. Skip one-off requests and anything already in memory.
@@ -76,7 +80,7 @@ Upkeep reviews recent sessions and tidies memory. Run it when the user asks, or 
 
 ### Scheduling upkeep
 
-When `MEMORY.md` was cut, several files have no description, or memory contradicts itself, offer the user a nightly upkeep job. Each run uses their model, so create it only after they agree. Follow `profile-jobs` and leave out `sessionId` so each run starts a fresh session:
+When `MEMORY.md` was cut, several files have no description, or memory contradicts itself, offer the user a nightly upkeep job and create it only after they agree. Each run uses their model. Follow `profile-jobs` and leave out `sessionId` so each run starts a fresh session:
 
 ```json
 {
