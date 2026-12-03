@@ -1,11 +1,15 @@
 import { z } from "zod";
 import { runRemote } from "./remote.ts";
 
+export const funnelStates = ["on", "off"] as const;
+export type FunnelState = (typeof funnelStates)[number];
+
 export const releaseVersionSchema = z.string().regex(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/);
 
 type InstallerStep =
   | [phase: "install" | "update", version: string]
-  | [phase: "network", version: string, exposure: "private" | "funnel"];
+  | [phase: "network", version: string, exposure: "private" | "funnel"]
+  | [phase: "funnel", state: FunnelState];
 
 export function runVmInstaller({
   alias,

@@ -25,7 +25,7 @@ Good candidates are tasks you repeat with small variations: a weekly status upda
 Background turns are where Tetherbox earns its keep. Ask the agent to set them up in plain language:
 
 - **Cron jobs.** "Every weekday at 9, summarize yesterday's merged PRs and anything waiting on my review."
-- **Webhooks.** "When GitHub sends a failed check run on main, find the cause and tell me." Webhooks need a public URL, so install with `--funnel`. The agent asks you to set the signing secret in the profile's settings.
+- **Webhooks.** "When GitHub sends a failed check run on main, find the cause and tell me." Webhooks need a public URL, so run `tetherbox funnel on`. The agent asks you to set the signing secret in the profile's settings.
 - **Reminders.** "Remind me Thursday at 3 to follow up on the vendor contract."
 - **Poll jobs.** The agent registers these itself when it hands off work that finishes later, like a CI run, a deploy, or a coding session.
 
