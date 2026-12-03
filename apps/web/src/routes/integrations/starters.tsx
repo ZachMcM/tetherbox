@@ -57,8 +57,6 @@ function StartersPage() {
   const [search, setSearch] = useState("");
   const { add } = Route.useSearch();
   const customOpen = add === "mcp";
-  const setCustomOpen = (open: boolean) =>
-    void navigate({ to: "/integrations/starters", search: open ? { add: "mcp" } : {} });
   const filter = search.trim().toLowerCase();
   const matches = (catalog.data?.starters ?? []).filter(
     (starter) =>
@@ -71,6 +69,16 @@ function StartersPage() {
       <SectionHeader
         title="Starters"
         description="Integrations Tetherbox ships. Install one to make it available to your profiles."
+        action={
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link to="/integrations/starters" search={{ add: "mcp" }} />}
+          >
+            <McpIcon data-icon="inline-start" />
+            Add MCP server
+          </Button>
+        }
       />
       {(installed.data?.issues.length ?? 0) > 0 && (
         <Alert variant="destructive">
@@ -164,35 +172,20 @@ function StartersPage() {
                 </section>
               );
             })}
-            {(filter === "" || matches.length > 0) && (
-              <section>
-                <h3 className={groupHeading}>Other</h3>
-                <div className={cardGrid}>
-                  <StarterCard
-                    icon={<McpIcon />}
-                    title="Any remote MCP server"
-                    description="Connect an MCP server by URL."
-                    action={
-                      <Button size="sm" variant="outline" onClick={() => setCustomOpen(true)}>
-                        Add
-                      </Button>
-                    }
-                  />
-                </div>
-              </section>
-            )}
           </div>
         )}
       </div>
       <UnusedSecretsGroup />
-      <IntegrationDialog open={customOpen} onClose={() => setCustomOpen(false)}>
+      <IntegrationDialog
+        open={customOpen}
+        onClose={() => void navigate({ to: "/integrations/starters", search: {} })}
+      >
         {customOpen && (
           <CustomMcpWizard
             installed={installed.data?.integrations ?? []}
-            onCreated={(name) => {
-              setCustomOpen(false);
-              void navigate({ to: "/integrations/$kind/$id", params: { kind: "mcp", id: name } });
-            }}
+            onCreated={(name) =>
+              void navigate({ to: "/integrations/$kind/$id", params: { kind: "mcp", id: name } })
+            }
           />
         )}
       </IntegrationDialog>

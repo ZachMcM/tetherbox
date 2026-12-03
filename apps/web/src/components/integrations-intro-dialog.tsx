@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import { ArrowRightIcon, BlocksIcon, KeyRoundIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
@@ -8,6 +8,7 @@ import {
   ResponsiveDialog,
   ResponsiveDialogContent,
   ResponsiveDialogDescription,
+  ResponsiveDialogFooter,
   ResponsiveDialogTitle,
 } from "@tetherbox/ui/components/responsive-dialog";
 import { usePreferences } from "../lib/preferences.ts";
@@ -135,7 +136,6 @@ function Highlight({
 }
 
 export function IntegrationsIntroDialog() {
-  const navigate = useNavigate();
   const { preferences, updatePreferences } = usePreferences();
   const hasProfile = (useQuery(profilesQueryOptions).data?.profiles.length ?? 0) > 0;
   const [delayElapsed, setDelayElapsed] = useState(false);
@@ -152,11 +152,6 @@ export function IntegrationsIntroDialog() {
   }, [pending]);
 
   const dismiss = () => updatePreferences({ integrationsVisited: true });
-
-  const addMcpServer = () => {
-    dismiss();
-    void navigate({ to: "/integrations/starters", search: { add: "mcp" } });
-  };
 
   return (
     <ResponsiveDialog
@@ -197,7 +192,7 @@ export function IntegrationsIntroDialog() {
             </Highlight>
           </ul>
         </div>
-        <div className="flex flex-col gap-2 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:flex-row-reverse sm:items-center sm:px-6 sm:pb-6">
+        <ResponsiveDialogFooter className="mx-0 mt-5 mb-0 flex-col px-5 pb-[max(1rem,env(safe-area-inset-bottom))] sm:flex-row-reverse sm:justify-start sm:px-6">
           <Button
             nativeButton={false}
             render={<Link to="/integrations/starters" onClick={dismiss} />}
@@ -205,14 +200,10 @@ export function IntegrationsIntroDialog() {
             Browse integrations
             <ArrowRightIcon data-icon="inline-end" />
           </Button>
-          <Button variant="outline" onClick={addMcpServer}>
-            <McpIcon data-icon="inline-start" />
-            Add MCP server
-          </Button>
-          <Button variant="ghost" className="sm:mr-auto" onClick={dismiss}>
+          <Button variant="destructive-outline" onClick={dismiss}>
             Not now
           </Button>
-        </div>
+        </ResponsiveDialogFooter>
       </ResponsiveDialogContent>
     </ResponsiveDialog>
   );
