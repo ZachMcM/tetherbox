@@ -19,13 +19,6 @@ import {
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
-import {
-  CodeBlock,
-  CodeBlockContent,
-  CodeBlockHeader,
-  CodeBlockLine,
-  CodeBlockTitle,
-} from "@tetherbox/ui/components/code-block";
 import { InputGroupButton } from "@tetherbox/ui/components/input-group";
 import { Message, MessageContent } from "@tetherbox/ui/components/message";
 import {
@@ -52,12 +45,13 @@ import {
 } from "@tetherbox/ui/components/sidebar";
 import {
   Trace,
+  TraceCollapsible,
+  TraceCollapsibleTrigger,
+  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
-  TraceDescription,
 } from "@tetherbox/ui/components/trace";
-import { useHighlightedCode } from "@tetherbox/ui/hooks/use-highlighted-code";
 import { Wordmark } from "../wordmark";
 
 type BuddyLook = Pick<ComponentProps<typeof Buddy>, "shape" | "color" | "gaze">;
@@ -121,15 +115,6 @@ const triggerIcons: Record<Exclude<Trigger, "user">, typeof ClockIcon> = {
   poll: ActivityIcon,
   reminder: BellIcon,
 };
-
-const script = `const events = await calendar.listEvents({ date: "today", after: "12:00" });
-
-for (const event of events) {
-  await calendar.moveEvent({ id: event.id, to: "tomorrow" });
-  await gmail.send({ to: event.organizer, subject: \`Moving \${event.title}\` });
-}
-
-return events.map((event) => event.title);`;
 
 function StatusMark({ trigger }: { trigger: Trigger }) {
   if (trigger === "user") return null;
@@ -215,49 +200,33 @@ function MockSidebar() {
   );
 }
 
-function ScriptFence() {
-  const lines = useHighlightedCode(script, "javascript");
-
-  return (
-    <CodeBlock size="sm" className="my-0">
-      <CodeBlockHeader>
-        <CodeBlockTitle>javascript</CodeBlockTitle>
-      </CodeBlockHeader>
-      <CodeBlockContent>
-        {lines.map((line, index) => (
-          <CodeBlockLine key={index}>{line}</CodeBlockLine>
-        ))}
-      </CodeBlockContent>
-    </CodeBlock>
-  );
-}
-
 function MockTrace({
   icon,
   title,
   description,
-  done,
-  children,
+  done = false,
 }: {
   icon: ReactNode;
   title: string;
   description?: string;
-  done: boolean;
-  children?: ReactNode;
+  done?: boolean;
 }) {
   return (
     <Trace>
-      <TraceLine>
-        <TraceIcon>{icon}</TraceIcon>
-        <TraceTitle>{title}</TraceTitle>
-        {description !== undefined && <TraceDescription>{description}</TraceDescription>}
-        {done && (
-          <TraceIcon>
-            <CheckCircle2Icon className="size-3.5 text-muted-foreground/70" />
-          </TraceIcon>
-        )}
-      </TraceLine>
-      {children !== undefined && <div className="mt-2 text-xs">{children}</div>}
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>{icon}</TraceIcon>
+            <TraceTitle>{title}</TraceTitle>
+            {description !== undefined && <TraceDescription>{description}</TraceDescription>}
+            {done && (
+              <TraceIcon>
+                <CheckCircle2Icon className="size-3.5 text-muted-foreground/70" />
+              </TraceIcon>
+            )}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+      </TraceCollapsible>
     </Trace>
   );
 }
@@ -276,19 +245,13 @@ function Transcript() {
       </Message>
       <Message align="start">
         <MessageContent className="gap-3">
-          <MockTrace
-            icon={<BrainIcon className="size-3.5" />}
-            title="Thought process"
-            done={false}
-          />
+          <MockTrace icon={<BrainIcon className="size-3.5" />} title="Thought process" />
           <MockTrace
             icon={<Code2Icon className="size-3.5" />}
             title="Ran script: calendar.listEvents, calendar.moveEvent, gmail.send"
             description="3.2s"
             done
-          >
-            <ScriptFence />
-          </MockTrace>
+          />
           <div className="min-w-0 space-y-2.5 text-base leading-relaxed">
             <p>
               Done. Your 1:1 with Sam, the dentist, and book club are now tomorrow at the same
