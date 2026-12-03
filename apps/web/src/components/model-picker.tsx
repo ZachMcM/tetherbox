@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from "react";
+import { Fragment, useMemo, useState, type KeyboardEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   LlmModelOption,
@@ -9,13 +9,16 @@ import type {
 } from "@tetherbox/core/app";
 import { CheckIcon, ChevronDownIcon, CogIcon, SearchIcon, StarIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from "@tetherbox/ui/components/drawer";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
 import { Kbd } from "@tetherbox/ui/components/kbd";
 import { Popover, PopoverContent, PopoverTrigger } from "@tetherbox/ui/components/popover";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { toast } from "@tetherbox/ui/components/toast";
 import { Tabs, TabsList, TabsTrigger } from "@tetherbox/ui/components/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@tetherbox/ui/components/toggle-group";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@tetherbox/ui/components/tooltip";
+import { useIsMobile } from "@tetherbox/ui/hooks/use-mobile";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { appClient, expectOk, queryKeys } from "../lib/api.ts";
 import { modelRefsEqual, nearestEffort, PI_DEFAULT_EFFORT } from "../lib/model-selection.ts";
@@ -152,6 +155,7 @@ export function ModelPicker({
   placeholder?: string;
 }) {
   const queryClient = useQueryClient();
+  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [chosenTab, setChosenTab] = useState<string | null>(null);
@@ -258,47 +262,119 @@ export function ModelPicker({
     }
   };
 
+  const trigger = (
+    <Button
+      type="button"
+      variant={variant}
+      disabled={disabled}
+      className={cn(
+        "justify-between",
+        variant === "outline" && "font-normal",
+        variant === "ghost" && "px-2",
+        variant === "ghost" ? "max-w-full sm:max-w-72" : "w-full",
+      )}
+    />
+  );
+
+  const triggerLabel = (
+    <>
+      <span className="flex min-w-0 items-center gap-1.5">
+        {value !== null && <ProviderIcon provider={value.provider} className="size-3.5" />}
+        <span className="truncate">{selectedOption?.name ?? value?.id ?? placeholder}</span>
+        {activeEffortLabel !== undefined && (
+          <span
+            className={cn("shrink-0 text-muted-foreground", variant === "ghost" && "max-sm:hidden")}
+          >
+            {activeEffortLabel}
+          </span>
+        )}
+      </span>
+      <ChevronDownIcon
+        className={cn(
+          "shrink-0",
+          variant === "ghost" ? "size-4 text-muted-foreground" : "size-3.5 opacity-50",
+        )}
+      />
+    </>
+  );
+
+  const selectTab = (next: string) => {
+    setChosenTab(next);
+    setSearch("");
+  };
+
+  const selectEffort = (effort: ModelEffort) => {
+    if (value !== null) {
+      onChange({ ...value, effort });
+    }
+  };
+
+  const modelList = (
+    <ModelList
+      models={listedModels}
+      value={value}
+      emptyMessage={emptyMessage}
+      showShortcuts={!isMobile && !searching}
+      onSelect={selectModel}
+      onToggleFavorite={(model) => favoriteMutation.mutate({ model, favorite: !model.favorite })}
+    />
+  );
+
+  if (isMobile) {
+    return (
+      <div className="min-w-0">
+        <Drawer open={open} onOpenChange={handleOpenChange} showSwipeHandle>
+          <DrawerTrigger render={trigger}>{triggerLabel}</DrawerTrigger>
+          <DrawerContent className="h-[min(36rem,calc(100dvh-6rem))]">
+            <DrawerTitle className="sr-only">Choose a model</DrawerTitle>
+            <div className="flex flex-col gap-2 px-3 pt-2">
+              <ModelSearch value={search} onChange={setSearch} />
+              <ProviderTabs
+                orientation="horizontal"
+                groups={groups}
+                value={searching ? null : activeTab}
+                onValueChange={selectTab}
+              />
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-2 pb-1.5">
+              {modelList}
+            </div>
+            {effortOptions.length > 0 && (
+              <div className="flex flex-col gap-1.5 border-t border-border px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                <span className="text-xs text-muted-foreground">Reasoning</span>
+                <ToggleGroup
+                  variant="outline"
+                  spacing={1}
+                  className="grid w-full grid-cols-3"
+                  value={activeEffort === undefined ? [] : [activeEffort]}
+                  onValueChange={(next) => {
+                    const effort = effortOptions.find((entry) => entry.level === next[0]);
+
+                    if (effort !== undefined) {
+                      selectEffort(effort.level);
+                    }
+                  }}
+                >
+                  {effortOptions.map((entry) => (
+                    <ToggleGroupItem key={entry.level} value={entry.level}>
+                      {entry.label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+            )}
+          </DrawerContent>
+        </Drawer>
+      </div>
+    );
+  }
+
   return (
     // Base UI renders focus-guard spans beside the open trigger; this box keeps them from
     // changing the parent's `space-y-*` margins.
     <div className="min-w-0">
       <Popover open={open} onOpenChange={handleOpenChange}>
-        <PopoverTrigger
-          render={
-            <Button
-              type="button"
-              variant={variant}
-              disabled={disabled}
-              className={cn(
-                "justify-between",
-                variant === "outline" && "font-normal",
-                variant === "ghost" && "px-2",
-                variant === "ghost" ? "max-w-full sm:max-w-72" : "w-full",
-              )}
-            />
-          }
-        >
-          <span className="flex min-w-0 items-center gap-1.5">
-            {value !== null && <ProviderIcon provider={value.provider} className="size-3.5" />}
-            <span className="truncate">{selectedOption?.name ?? value?.id ?? placeholder}</span>
-            {activeEffortLabel !== undefined && (
-              <span
-                className={cn(
-                  "shrink-0 text-muted-foreground",
-                  variant === "ghost" && "max-sm:hidden",
-                )}
-              >
-                {activeEffortLabel}
-              </span>
-            )}
-          </span>
-          <ChevronDownIcon
-            className={cn(
-              "shrink-0",
-              variant === "ghost" ? "size-4 text-muted-foreground" : "size-3.5 opacity-50",
-            )}
-          />
-        </PopoverTrigger>
+        <PopoverTrigger render={trigger}>{triggerLabel}</PopoverTrigger>
         <PopoverContent
           side={side}
           align={align}
@@ -310,107 +386,19 @@ export function ModelPicker({
           )}
           onKeyDown={handleShortcut}
         >
-          <Tabs
+          <ProviderTabs
             orientation="vertical"
+            groups={groups}
             value={searching ? null : activeTab}
-            onValueChange={(next) => {
-              setChosenTab(String(next));
-              setSearch("");
-            }}
-            className="shrink-0 gap-0 border-r border-border p-1.5"
-          >
-            <TabsList variant="line" className="gap-2">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <TabsTrigger value={FAVORITES_TAB} aria-label="Favorites" className="size-10" />
-                  }
-                >
-                  <StarIcon className="size-5" />
-                </TooltipTrigger>
-                <TooltipContent side="right">Favorites</TooltipContent>
-              </Tooltip>
-              <Separator className="w-6" />
-              {groups.map((group) => (
-                <Tooltip key={group.key}>
-                  <TooltipTrigger
-                    render={
-                      <TabsTrigger value={group.key} aria-label={group.label} className="size-10" />
-                    }
-                  >
-                    <ProviderIcon provider={group.provider} className="size-5" />
-                  </TooltipTrigger>
-                  <TooltipContent side="right">{group.label}</TooltipContent>
-                </Tooltip>
-              ))}
-            </TabsList>
-          </Tabs>
+            onValueChange={selectTab}
+            className="border-r border-border p-1.5"
+          />
 
           <div className="flex min-w-0 flex-1 flex-col">
             <div className="p-2">
-              <InputGroup>
-                <InputGroupAddon>
-                  <SearchIcon />
-                </InputGroupAddon>
-                <InputGroupInput
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder="Search models…"
-                  autoFocus
-                />
-              </InputGroup>
+              <ModelSearch value={search} onChange={setSearch} autoFocus />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
-              {listedModels.length === 0 ? (
-                <p className="py-6 text-center text-xs text-muted-foreground">{emptyMessage}</p>
-              ) : (
-                listedModels.map((option, index) => {
-                  const checked = value !== null && modelRefsEqual(option, value);
-
-                  return (
-                    <div key={modelKey(option)} className="group/model flex items-center gap-1">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        title={option.id}
-                        aria-pressed={checked}
-                        onClick={() => selectModel(option)}
-                        className="min-w-0 flex-1 justify-start gap-2 font-normal"
-                      >
-                        <ProviderIcon provider={option.provider} className="size-4" />
-                        <span className="truncate">{option.name}</span>
-                        {checked && <CheckIcon className="text-muted-foreground" />}
-                        {!searching && index < 9 && (
-                          <Kbd className="ml-auto">
-                            {SHORTCUT_MODIFIER}
-                            {index + 1}
-                          </Kbd>
-                        )}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={option.favorite ? "Remove from favorites" : "Add to favorites"}
-                        aria-pressed={option.favorite}
-                        onClick={() =>
-                          favoriteMutation.mutate({ model: option, favorite: !option.favorite })
-                        }
-                        className={cn(
-                          "text-muted-foreground",
-                          !option.favorite &&
-                            "opacity-0 group-hover/model:opacity-100 focus-visible:opacity-100",
-                        )}
-                      >
-                        <StarIcon
-                          className={cn(option.favorite && "fill-current text-foreground")}
-                        />
-                      </Button>
-                    </div>
-                  );
-                })
-              )}
-            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{modelList}</div>
           </div>
           {effortOptions.length > 0 && (
             <div className="flex w-32 shrink-0 flex-col gap-0.5 border-l border-border p-1.5">
@@ -424,11 +412,7 @@ export function ModelPicker({
                     type="button"
                     variant="ghost"
                     aria-pressed={checked}
-                    onClick={() => {
-                      if (value !== null) {
-                        onChange({ ...value, effort: entry.level });
-                      }
-                    }}
+                    onClick={() => selectEffort(entry.level)}
                     className="justify-between font-normal"
                   >
                     <span>{entry.label}</span>
@@ -442,4 +426,157 @@ export function ModelPicker({
       </Popover>
     </div>
   );
+}
+
+function ModelSearch({
+  value,
+  onChange,
+  autoFocus = false,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  autoFocus?: boolean;
+}) {
+  return (
+    <InputGroup>
+      <InputGroupAddon>
+        <SearchIcon />
+      </InputGroupAddon>
+      <InputGroupInput
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Search models…"
+        autoFocus={autoFocus}
+      />
+    </InputGroup>
+  );
+}
+
+function ProviderTabs({
+  orientation,
+  groups,
+  value,
+  onValueChange,
+  className,
+}: {
+  orientation: "horizontal" | "vertical";
+  groups: readonly ModelGroup[];
+  value: string | null;
+  onValueChange: (value: string) => void;
+  className?: string;
+}) {
+  const vertical = orientation === "vertical";
+  const tabs = [
+    { key: FAVORITES_TAB, label: "Favorites", icon: <StarIcon className="size-5" /> },
+    ...groups.map((group) => ({
+      key: group.key,
+      label: group.label,
+      icon: <ProviderIcon provider={group.provider} className="size-5" />,
+    })),
+  ];
+
+  return (
+    <Tabs
+      orientation={orientation}
+      value={value}
+      onValueChange={(next) => onValueChange(String(next))}
+      className={cn("shrink-0 gap-0", !vertical && "-mx-3 overflow-x-auto px-3 pb-1.5", className)}
+    >
+      <TabsList
+        variant="line"
+        className={cn("gap-2", !vertical && "justify-start group-data-horizontal/tabs:h-11")}
+      >
+        {tabs.map((tab, index) => {
+          const triggerProps = {
+            value: tab.key,
+            "aria-label": tab.label,
+            className: cn("size-10", !vertical && "flex-none"),
+          };
+
+          return (
+            <Fragment key={tab.key}>
+              {vertical ? (
+                <Tooltip>
+                  <TooltipTrigger render={<TabsTrigger {...triggerProps} />}>
+                    {tab.icon}
+                  </TooltipTrigger>
+                  <TooltipContent side="right">{tab.label}</TooltipContent>
+                </Tooltip>
+              ) : (
+                <TabsTrigger {...triggerProps}>{tab.icon}</TabsTrigger>
+              )}
+              {index === 0 && (
+                <Separator
+                  orientation={vertical ? "horizontal" : "vertical"}
+                  className={vertical ? "w-6" : "h-6 data-vertical:self-center"}
+                />
+              )}
+            </Fragment>
+          );
+        })}
+      </TabsList>
+    </Tabs>
+  );
+}
+
+function ModelList({
+  models,
+  value,
+  emptyMessage,
+  showShortcuts,
+  onSelect,
+  onToggleFavorite,
+}: {
+  models: readonly LlmModelOption[];
+  value: ModelSelection | null;
+  emptyMessage: string;
+  showShortcuts: boolean;
+  onSelect: (model: LlmModelOption) => void;
+  onToggleFavorite: (model: LlmModelOption) => void;
+}) {
+  if (models.length === 0) {
+    return <p className="py-6 text-center text-xs text-muted-foreground">{emptyMessage}</p>;
+  }
+
+  return models.map((option, index) => {
+    const checked = value !== null && modelRefsEqual(option, value);
+
+    return (
+      <div key={modelKey(option)} className="group/model flex items-center gap-1">
+        <Button
+          type="button"
+          variant="ghost"
+          title={option.id}
+          aria-pressed={checked}
+          onClick={() => onSelect(option)}
+          className="min-w-0 flex-1 justify-start gap-2 font-normal max-md:h-10"
+        >
+          <ProviderIcon provider={option.provider} className="size-4" />
+          <span className="truncate">{option.name}</span>
+          {checked && <CheckIcon className="text-muted-foreground" />}
+          {showShortcuts && index < 9 && (
+            <Kbd className="ml-auto">
+              {SHORTCUT_MODIFIER}
+              {index + 1}
+            </Kbd>
+          )}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label={option.favorite ? "Remove from favorites" : "Add to favorites"}
+          aria-pressed={option.favorite}
+          onClick={() => onToggleFavorite(option)}
+          className={cn(
+            "text-muted-foreground max-md:size-10",
+            !option.favorite &&
+              "md:opacity-0 md:group-hover/model:opacity-100 md:focus-visible:opacity-100",
+          )}
+        >
+          <StarIcon className={cn(option.favorite && "fill-current text-foreground")} />
+        </Button>
+      </div>
+    );
+  });
 }
