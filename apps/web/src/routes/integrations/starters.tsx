@@ -55,7 +55,10 @@ function StartersPage() {
   const installed = useQuery(integrationsQueryOptions);
   const catalog = useQuery(startersQueryOptions);
   const [search, setSearch] = useState("");
-  const [customOpen, setCustomOpen] = useState(false);
+  const { add } = Route.useSearch();
+  const customOpen = add === "mcp";
+  const setCustomOpen = (open: boolean) =>
+    void navigate({ to: "/integrations/starters", search: open ? { add: "mcp" } : {} });
   const filter = search.trim().toLowerCase();
   const matches = (catalog.data?.starters ?? []).filter(
     (starter) =>
@@ -197,4 +200,12 @@ function StartersPage() {
   );
 }
 
-export const Route = createFileRoute("/integrations/starters")({ component: StartersPage });
+interface StartersSearch {
+  add?: "mcp";
+}
+
+export const Route = createFileRoute("/integrations/starters")({
+  validateSearch: (search: Record<string, unknown>): StartersSearch =>
+    search.add === "mcp" ? { add: "mcp" } : {},
+  component: StartersPage,
+});

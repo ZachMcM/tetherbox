@@ -3,7 +3,7 @@ import type { LlmProvider, StarterSummary } from "@tetherbox/core/app";
 import { BookOpenIcon, PlugIcon, TerminalIcon } from "lucide-react";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { ProviderIcon } from "./provider-icons.tsx";
-import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
+import { INTEGRATION_ICON_SVGS, type IntegrationIconSvg } from "./integration-icon-svgs.ts";
 import { starterGroup, type StarterGroup } from "../lib/integration-readiness.ts";
 
 const PROVIDER_ICON_INTEGRATIONS: Readonly<Record<string, LlmProvider>> = {
@@ -41,6 +41,19 @@ function scopeSvgIds(body: string, prefix: string): string {
   return scoped;
 }
 
+export function BrandSvg({ svg, className }: { svg: IntegrationIconSvg; className?: string }) {
+  const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+
+  return (
+    <svg
+      viewBox={svg.viewBox}
+      aria-hidden="true"
+      className={className}
+      dangerouslySetInnerHTML={{ __html: scopeSvgIds(svg.body, idPrefix) }}
+    />
+  );
+}
+
 export function IntegrationIcon({
   integration,
   className,
@@ -48,19 +61,11 @@ export function IntegrationIcon({
   integration: StarterSummary;
   className?: string | undefined;
 }) {
-  const idPrefix = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const classes = cn("size-4 shrink-0", className);
   const svg = INTEGRATION_ICON_SVGS[integration.id];
 
   if (svg !== undefined) {
-    return (
-      <svg
-        viewBox={svg.viewBox}
-        aria-hidden="true"
-        className={classes}
-        dangerouslySetInnerHTML={{ __html: scopeSvgIds(svg.body, idPrefix) }}
-      />
-    );
+    return <BrandSvg svg={svg} className={classes} />;
   }
 
   const provider = PROVIDER_ICON_INTEGRATIONS[integration.id];

@@ -35,3 +35,43 @@
   padding: 0;
   font-size: inherit;
 }
+
+@keyframes tether {
+  from {
+    offset-distance: 0%;
+    opacity: 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+
+@keyframes bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@utility animate-tether {
+  animation: tether 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@utility animate-bob {
+  animation: bob 4.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tether,
+  .animate-bob {
+    animation: none;
+  }
+
+  .animate-tether {
+    opacity: 0;
+  }
+}
