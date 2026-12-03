@@ -24,7 +24,6 @@ import {
   type TurnInput,
   type TurnStreamEvent,
 } from "@tetherbox/core";
-import { exposeBrowser } from "./browser.ts";
 import { startLlmForwarder } from "./llm-forwarder.ts";
 import { createMcpExtensions } from "./mcp.ts";
 import { loadModules } from "./modules.ts";
@@ -142,8 +141,6 @@ export async function runTurn(
   const client = createInternalClient({ socketPath, runToken });
   const forwarder = await startLlmForwarder(socketPath);
   const agentDir = await mkdtemp(join(tmpdir(), "tetherbox-run-"));
-
-  exposeBrowser(input);
 
   try {
     const authPath = join(agentDir, "auth.json");

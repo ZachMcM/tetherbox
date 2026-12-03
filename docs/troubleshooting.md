@@ -8,7 +8,7 @@ Test `ssh -t <alias> 'sudo -v'` from your workstation. Check the [SSH guide](ssh
 
 Use a Linux VM with glibc, running systemd, and an x86-64 or ARM64 CPU. Setup tells you which tools are missing before it asks to change the VM.
 
-Debian setup can install Chromium. On Ubuntu, provide a native Chromium executable named `chromium` or `chromium-browser` under `/usr/local/bin`, `/usr/bin`, or `/bin`. The Chromium Snap needs a login session and cannot be used by the system daemon. Other compatible systems need the VM prerequisites from the [quickstart](../README.md#install-on-a-vm).
+Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git`. Other compatible systems need the VM prerequisites from the [quickstart](../README.md#install-on-a-vm).
 
 ## The service or Tailscale step fails
 

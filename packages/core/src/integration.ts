@@ -332,6 +332,13 @@ export const integrationRefSchema = z.discriminatedUnion("kind", [
 export type IntegrationRef = z.infer<typeof integrationRefSchema>;
 export type FileIntegrationRef = Exclude<IntegrationRef, { kind: "mcp" }>;
 
+export const REQUEST_SETUP_TOOL_NAME = "request_setup";
+export const requestSetupArgsSchema = z.strictObject({
+  ref: integrationRefSchema,
+  reason: z.string().min(1).max(500),
+});
+export type RequestSetupArgs = z.infer<typeof requestSetupArgsSchema>;
+
 export const REMOVE_INTEGRATION_TOOL_NAME = "remove_integration";
 export const removeIntegrationArgsSchema = z.strictObject({
   ref: integrationRefSchema,

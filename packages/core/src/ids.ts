@@ -14,9 +14,6 @@ export type SessionId = z.infer<typeof sessionIdSchema>;
 export const runIdSchema = z.uuid().brand<"RunId">();
 export type RunId = z.infer<typeof runIdSchema>;
 
-export const browserSignInIdSchema = z.uuid().brand<"BrowserSignInId">();
-export type BrowserSignInId = z.infer<typeof browserSignInIdSchema>;
-
 export const attachmentIdSchema = z.uuid().brand<"AttachmentId">();
 export type AttachmentId = z.infer<typeof attachmentIdSchema>;
 

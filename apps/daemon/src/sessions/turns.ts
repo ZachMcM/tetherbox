@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
-  browserSessionForRun,
   RpcError,
   runIdSchema,
   sessionIdSchema,
@@ -20,7 +19,6 @@ import {
   type TurnTrigger,
 } from "@tetherbox/core";
 import { runAgent, TurnTimeoutError } from "./agent-spawner.ts";
-import type { BrowserSessions } from "../browser/sessions.ts";
 import type { DaemonConfig } from "../config.ts";
 import type { SessionTable } from "../db/sessions.ts";
 import type { AppSettingsTable } from "../db/settings.ts";
@@ -94,7 +92,6 @@ export interface TurnRunnerDeps {
   config: DaemonConfig;
   registry: ProfileRegistry;
   llmOAuth: LlmOAuth;
-  browserSessions: BrowserSessions;
   sessions: SessionTable;
   profiles: ProfileTable;
   settings: AppSettingsTable;
@@ -525,10 +522,6 @@ export class TurnRunner {
     } finally {
       this.#liveEvents.delete(runId);
       this.#revokeRun(run);
-
-      if (started) {
-        void this.#deps.browserSessions.close(browserSessionForRun(runId));
-      }
 
       if (integrationTurnStarted) {
         try {

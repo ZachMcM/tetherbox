@@ -6,7 +6,6 @@
     "tetherbox-agent": "./dist/main.mjs"
   },
   "files": [
-    "bin",
     "dist",
     "skills"
   ],
@@ -21,7 +20,6 @@
     "@earendil-works/pi-mcp": "catalog:",
     "@mozilla/readability": "catalog:",
     "@tetherbox/core": "workspace:*",
-    "agent-browser": "catalog:",
     "linkedom": "catalog:",
     "turndown": "catalog:",
     "typebox": "catalog:",

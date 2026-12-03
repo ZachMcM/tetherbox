@@ -15,7 +15,7 @@ const columns: Column[] = [
     items: [
       "Call GitHub, Gmail, Linear, or any API you add.",
       "Use your model through an API key or a subscription login.",
-      "Drive a browser you signed in to once.",
+      "Run skills, CLIs, and remote MCP servers enabled for the profile.",
     ],
   },
   {

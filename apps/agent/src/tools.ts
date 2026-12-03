@@ -175,7 +175,7 @@ function integrationChangeText(
   return text(
     `${action} ${integrationKey(ref)}. This change takes effect on the next turn.${
       needsSetup
-        ? ` This integration needs setup. If connecting it, call request_setup next with target ${JSON.stringify({ kind: "integration", ref })} and a short reason.`
+        ? ` This integration needs setup. If connecting it, call request_setup next with ref ${JSON.stringify(ref)} and a short reason.`
         : " No setup is needed."
     }`,
   );
@@ -249,31 +249,12 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: REQUEST_SETUP_TOOL_NAME,
     label: "Request setup",
     description:
-      "Show an inline card where the user can set up an integration or sign in to a website. Give a one-sentence reason. This hands off to the user and ends the turn.",
+      "Show an inline card where the user can set up an integration. Give a one-sentence reason. This hands off to the user and ends the turn.",
     exposure: "model-only",
     parameters: Type.Object(
       {
+        ref: integrationRefParameter,
         reason: Type.String({ minLength: 1, maxLength: 500 }),
-        target: Type.Union([
-          Type.Object(
-            {
-              kind: Type.Literal("integration"),
-              ref: integrationRefParameter,
-            },
-            strictToolObject,
-          ),
-          Type.Object(
-            {
-              kind: Type.Literal("browser-login"),
-              url: Type.String({
-                format: "uri",
-                maxLength: 2048,
-                pattern: "^[Hh][Tt][Tt][Pp][Ss]?:",
-              }),
-            },
-            strictToolObject,
-          ),
-        ]),
       },
       strictToolObject,
     ),

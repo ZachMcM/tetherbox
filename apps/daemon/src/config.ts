@@ -1,4 +1,4 @@
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 import { z } from "zod";
 
 const DEFAULT_TELEMETRY_ENDPOINT = "https://us.i.posthog.com/capture/";
@@ -61,7 +61,7 @@ export interface DaemonConfig {
   appPort: number;
   llmOAuthLoopback: boolean;
   webDir: string | undefined;
-  agent: { user: string | undefined; entry: string; browserBin: string; timeoutMs: number };
+  agent: { user: string | undefined; entry: string; timeoutMs: number };
   telemetry: TelemetryConfig;
 }
 
@@ -95,7 +95,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     agent: {
       user: parsed.TETHERBOX_AGENT_USER,
       entry: parsed.TETHERBOX_AGENT_ENTRY,
-      browserBin: resolve(dirname(parsed.TETHERBOX_AGENT_ENTRY), "..", "bin", "agent-browser"),
       timeoutMs: parsed.TETHERBOX_TURN_TIMEOUT_SECONDS * 1000,
     },
     telemetry: resolveTelemetryConfig(parsed),

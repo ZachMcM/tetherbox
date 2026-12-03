@@ -72,5 +72,5 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to
 ## Finish setup
 
 1. Run `validate_profile` and fix any reported issues.
-2. Call `request_setup` with `target: { kind: "integration", ref: { kind: "skill", id: "<name>" } }` and a one-sentence `reason`, then end your turn. The user can install and sign in from the card.
+2. Call `request_setup` with `ref: { kind: "skill", id: "<name>" }` and a one-sentence `reason`, then end your turn. The user can install and sign in from the card.
 3. After the user confirms setup, test with the CLI status check or a read-only command. If the skill uses a proxy-backed API secret, confirm it with `check_secret` and test it with `fetch_with_secret`.

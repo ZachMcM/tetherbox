@@ -1,6 +1,5 @@
 import { Hono } from "hono";
 import { RpcError } from "../../errors.ts";
-import { createBrowserRoutes, type BrowserHandlers } from "./browser.ts";
 import { createCliRoutes, type CliHandlers } from "./clis.ts";
 import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
@@ -13,7 +12,6 @@ import { createStarterRoutes, type StarterHandlers } from "./starters.ts";
 
 export type {
   IntegrationHandlers,
-  BrowserHandlers,
   CliHandlers,
   LlmHandlers,
   OAuthHandlers,
@@ -30,7 +28,6 @@ export interface AppApiHandlers {
   profiles: ProfileHandlers;
   starters: StarterHandlers;
   clis: CliHandlers;
-  browser: BrowserHandlers;
   sessions: SessionHandlers;
   secrets: SecretHandlers;
   llm: LlmHandlers;
@@ -60,7 +57,6 @@ export function createAppApi(handlers: AppApiHandlers) {
     .route("/", createIntegrationRoutes(handlers.integrations))
     .route("/", createStarterRoutes(handlers.starters))
     .route("/", createCliRoutes(handlers.clis))
-    .route("/", createBrowserRoutes(handlers.browser))
     .route("/", createSessionRoutes(handlers.sessions))
     .route("/", createSecretRoutes(handlers.secrets))
     .route("/", createLlmRoutes(handlers.llm))

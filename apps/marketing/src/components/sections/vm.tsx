@@ -5,7 +5,6 @@ import { Container, Eyebrow, WindowCard } from "../section";
 const points = [
   "Installs over SSH once you approve the plan",
   "Private on your tailnet by default",
-  "One shared browser, signed in once",
   "Updates roll back if the health check fails",
 ];
 

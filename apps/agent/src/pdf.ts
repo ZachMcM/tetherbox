@@ -1,8 +1,6 @@
 import { extractText, getDocumentProxy, getMeta } from "unpdf";
 
 export const PDF_SIGNATURE = "%PDF";
-const SCREENSHOT_HINT =
-  "Open it in the profile browser (follow the browser skill), take a screenshot, and read the screenshot.";
 
 export interface ExtractedPdf {
   readonly title?: string;
@@ -32,14 +30,14 @@ function hasText(page: string): boolean {
 
 export function formatPdfText(pdf: ExtractedPdf): string {
   if (!pdf.pages.some(hasText)) {
-    return `[This PDF has ${pdf.pages.length} page(s) but no text layer, so it is probably scanned. ${SCREENSHOT_HINT}]`;
+    return `[This PDF has ${pdf.pages.length} page(s) but no text layer, so it is probably scanned.]`;
   }
 
   return pdf.pages
     .map((page, index) => {
       const body = hasText(page)
         ? page.trim()
-        : `[This page has no text layer, so it is probably scanned. ${SCREENSHOT_HINT}]`;
+        : "[This page has no text layer, so it is probably scanned.]";
 
       return `--- Page ${index + 1} ---\n${body}`;
     })

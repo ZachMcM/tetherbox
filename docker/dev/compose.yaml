@@ -20,7 +20,6 @@ services:
       - ../../apps/daemon/src:/workspace/apps/daemon/src:ro
       - ../../apps/agent/src:/workspace/apps/agent/src:ro
       - ../../apps/agent/skills:/workspace/apps/agent/skills:ro
-      - ../../apps/agent/bin:/workspace/apps/agent/bin:ro
       - ../../packages/starters/templates:/workspace/packages/starters/templates:ro
       - data:/var/lib/tetherbox
       - profiles:/srv/tetherbox

@@ -470,9 +470,7 @@ function AssistantMessageItem({
 
         const view = resolveToolView(block);
 
-        return view.kind === "setup" && view.args.target.kind === "integration"
-          ? [block.toolCallId]
-          : [];
+        return view.kind === "setup" ? [block.toolCallId] : [];
       }),
     [blocks],
   );

@@ -9,7 +9,7 @@ import {
   type RemoveIntegrationArgs,
   type RequestSetupArgs,
 } from "@tetherbox/core/app";
-import { BlocksIcon, GlobeIcon } from "lucide-react";
+import { BlocksIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import {
@@ -25,8 +25,6 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { integrationsQueryOptions, startersQueryOptions } from "../lib/queries.ts";
 import type { ChatCardState } from "../lib/transcript.ts";
-import { BrowserSignInPanel } from "./browser-sign-in/browser-sign-in-panel.tsx";
-import { useOpenSignIn } from "./browser-sign-in/open-sign-ins.ts";
 import {
   findInstalled,
   installedName,
@@ -293,16 +291,14 @@ function InstalledSetupCard({
   );
 }
 
-function IntegrationSetupCard({
+export function SetupRequestCard({
   toolCallId,
-  ref,
-  reason,
+  args: { ref, reason },
   reply,
   autoContinue,
 }: {
   toolCallId: string;
-  ref: IntegrationRef;
-  reason: string;
+  args: RequestSetupArgs;
   reply: ChatCardState;
   autoContinue: SetupTurnAutoContinue;
 }) {
@@ -342,78 +338,6 @@ function IntegrationSetupCard({
       )}
     </RequestCard>
   );
-}
-
-function BrowserLoginCard({
-  url,
-  reason,
-  reply,
-}: {
-  url: string;
-  reason: string;
-  reply: ChatCardState;
-}) {
-  const signInOpen = useOpenSignIn(url) !== undefined;
-  const [requested, setRequested] = useState(false);
-  const host = new URL(url).host;
-  const resolved = reply.nextUserMessage !== undefined;
-  const expanded = requested || signInOpen;
-
-  return (
-    <RequestCard
-      icon={<GlobeIcon />}
-      title={`Sign in at ${host}`}
-      reason={reason}
-      action={
-        resolved || expanded ? undefined : (
-          <Button size="sm" onClick={() => setRequested(true)}>
-            Open browser
-          </Button>
-        )
-      }
-    >
-      {expanded && !resolved ? (
-        <BrowserSignInPanel
-          url={url}
-          onClose={() => setRequested(false)}
-          onSignedIn={() => reply.onSubmit(`Signed in to ${host}.`)}
-          disabled={reply.disabled}
-        />
-      ) : undefined}
-    </RequestCard>
-  );
-}
-
-export function SetupRequestCard({
-  toolCallId,
-  args: { target, reason },
-  reply,
-  autoContinue,
-}: {
-  toolCallId: string;
-  args: RequestSetupArgs;
-  reply: ChatCardState;
-  autoContinue: SetupTurnAutoContinue;
-}) {
-  switch (target.kind) {
-    case "integration":
-      return (
-        <IntegrationSetupCard
-          toolCallId={toolCallId}
-          ref={target.ref}
-          reason={reason}
-          reply={reply}
-          autoContinue={autoContinue}
-        />
-      );
-    case "browser-login":
-      return <BrowserLoginCard url={target.url} reason={reason} reply={reply} />;
-    default: {
-      const exhaustive: never = target;
-
-      return exhaustive;
-    }
-  }
 }
 
 export function RemoveIntegrationCard({

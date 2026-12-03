@@ -33,7 +33,7 @@ function parseValidHost(raw: string | undefined): string | undefined {
 }
 
 /** The host the client connected to, which a reverse proxy passes on in `x-forwarded-host`. */
-export function requestHost(url: string, headers: Headers): string {
+function requestHost(url: string, headers: Headers): string {
   const rawForwardedHost = headers.get("x-forwarded-host");
   const forwardedHost = parseValidHost(lastHeaderEntry(rawForwardedHost));
 

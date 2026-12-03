@@ -28,7 +28,7 @@ Tetherbox supports remote (HTTP) servers only. Do not add stdio servers or serve
    - `auth` says how the server authenticates. Omit it or use `{ "kind": "oauth" }` when the server supports dynamic registration. Check `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` for a user-registered OAuth app, or `{ "kind": "api-key" }` for a bearer token. The setup card collects credentials.
    - Both OAuth kinds take optional `scopes` and `authorizationParams`. Without `scopes`, the sign-in asks for every scope the server's `/.well-known/oauth-protected-resource` lists, so set them to the smallest list that covers what the user wants. `authorizationParams` adds query parameters to the sign-in URL, for example `{ "access_type": "offline", "prompt": "consent" }` so Google issues a refresh token.
 
-2. Run `validate_profile` and fix any reported issues. Call `request_setup` with `target: { kind: "integration", ref: { kind: "mcp", name: "<name>" } }` and a one-sentence `reason`. End your turn.
+2. Run `validate_profile` and fix any reported issues. Call `request_setup` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`. End your turn.
 3. When the user confirms setup, test a read-only MCP tool. The tools load on the next turn as `mcp__<name>__<tool>`. In codemode, use `searchTools()` or `describeNamespace("mcp__<name>")`.
 
 ## When calls fail
