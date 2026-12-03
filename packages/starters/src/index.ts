@@ -123,6 +123,28 @@ const integrationStarterInputs = [
     },
   },
   {
+    kind: "skill",
+    id: "ntfy",
+    name: "ntfy",
+    description: "Send push notifications to your phone through an ntfy topic",
+    configFields: [
+      {
+        key: "topicUrl",
+        kind: "url",
+        prompt:
+          "ntfy topic URL. Pick a long random topic name, since anyone who knows it can read and send to it.",
+        placeholder: "https://ntfy.sh/tetherbox-k3j9x2qp7v",
+      },
+    ],
+    connectionCheck: {
+      kind: "http",
+      urlField: "topicUrl",
+      path: "/json?poll=1",
+    },
+    setupNote:
+      "Install the ntfy app on your phone and subscribe to the same topic. Messages on ntfy.sh are not encrypted, so the agent keeps secrets out of them.",
+  },
+  {
     kind: "module",
     id: "opencode",
     name: "OpenCode",
