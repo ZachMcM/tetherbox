@@ -10,9 +10,13 @@ A lean, open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your 
 - **Skills, TypeScript modules, and remote MCP servers** are plain files on the VM. The agent can write new ones when you ask.
 - **Coding work** runs off the VM, dispatched to tools like Cursor, OpenCode, Orca, or Rex on your workstation or in the cloud.
 
+## How it works
+
+Each turn runs as its own unprivileged process on the VM. The daemon holds every API key and OAuth token and adds one to an outgoing request only for the host it belongs to. Memory, skills, modules, cron jobs, and webhooks are plain files in git, so you can read and revert anything the agent changes. See [Architecture](docs/architecture.md) and [Design](docs/design.md).
+
 ## How it compares
 
-OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both chat from messaging apps like Telegram and Slack, and both have large skill catalogs. Tetherbox keeps a smaller core, runs on a 1 GB RAM VPS with no local browser or coding tools on the box, and uses a different trust model. API keys and OAuth tokens stay with the daemon, which adds them to outgoing requests only for the hosts they belong to. Agent runs are unprivileged processes that never hold them.
+OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both chat from messaging apps like Telegram and Slack, and both have large skill catalogs. Tetherbox keeps a smaller core, runs on a 1 GB RAM VPS with no local browser or coding tools on the box, and keeps credentials out of the agent's reach.
 
 ## Install on a VM
 
@@ -34,6 +38,10 @@ If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installe
 
 See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
 
+## Use Tetherbox
+
+Make a profile for each area you want kept apart. Do a task once in chat, then ask the agent to save it as a skill or run it on a schedule. Coding work goes to your workstation, not the VM. Over time the agent writes its own integrations and keeps its memory tidy. See [Using Tetherbox](docs/usage.md) and [How Tetherbox improves itself](docs/self-improvement.md).
+
 ## Update Tetherbox
 
 Run:
@@ -45,6 +53,16 @@ tetherbox update
 If you used `npx` for setup and the command is unavailable in your shell, run `npx @tetherbox/cli@latest update` once. The updater installs the CLI globally so you can use `tetherbox update` thereafter. It needs write access to your npm global prefix.
 
 The command updates the workstation CLI to the latest stable release and applies the matching daemon, agent, web app, and dependencies on the saved VM. It uses the existing SSH alias and Tailscale configuration. If the new service fails its health check, the VM attempts to restore the last healthy release. The CLI stays updated, and you can rerun the same command after fixing the error.
+
+## Docs
+
+- [Using Tetherbox](docs/usage.md): profiles, skills, background jobs, and coding handoff.
+- [How Tetherbox improves itself](docs/self-improvement.md): memory, upkeep, and integrations the agent writes.
+- [Architecture](docs/architecture.md): processes, the life of a turn, where state lives, and the trust model.
+- [Design](docs/design.md): the constraints Tetherbox holds to and what they cost.
+- [Connect to your VM over SSH](docs/ssh.md)
+- [Connect Tetherbox to your tailnet](docs/tailscale.md)
+- [Troubleshoot VM setup](docs/troubleshooting.md)
 
 ## Development
 
