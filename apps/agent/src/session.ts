@@ -277,12 +277,19 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
-      const images = await loadPromptImages(input.trigger);
+      const prompt = formatTrigger(input.trigger, input.timezone);
 
-      await session.prompt(
-        formatTrigger(input.trigger, input.timezone),
-        images.length > 0 ? { images } : undefined,
-      );
+      if (input.trigger.kind === "welcome") {
+        await session.sendCustomMessage(
+          { customType: "welcome", content: prompt, display: false },
+          { triggerTurn: true },
+        );
+      } else {
+        const images = await loadPromptImages(input.trigger);
+
+        await session.prompt(prompt, images.length > 0 ? { images } : undefined);
+      }
+
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });
     } finally {
       unsubscribe();
