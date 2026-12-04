@@ -174,6 +174,73 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
   }
 });
 
+async function writeJevModule(integrationsDir: string): Promise<void> {
+  const modDir = join(integrationsDir, "modules", "jev");
+
+  await mkdir(modDir, { recursive: true });
+  await writeFile(join(modDir, "index.ts"), "export default {};\n");
+  await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
+}
+
+test("setEnabled claims a module written earlier in the same turn", async () => {
+  const harness = await createTestHarness();
+  const ref = { kind: "module" as const, id: entryNameSchema.parse("jev") };
+
+  try {
+    await harness.integrations.beginTurn(harness.run.runId, harness.botId);
+    await writeJevModule(harness.integrationsDir);
+
+    const status = await harness.integrationHandlers.setEnabled(harness.run, {
+      ref,
+      enabled: true,
+      botId: harness.otherBotId,
+    });
+
+    assert.deepEqual(status, { ref, needsSetup: true });
+    assert.deepEqual(harness.db.botIntegrations.enabledBots("module/jev"), [
+      harness.otherBotId,
+      harness.botId,
+    ]);
+    assert.equal(
+      harness.integrations.current().integrations.some((entry) => entry.id === "jev"),
+      true,
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("setEnabled rejects claims on a module pending in another bot's turn", async () => {
+  const harness = await createTestHarness();
+  const ref = { kind: "module" as const, id: entryNameSchema.parse("jev") };
+  const isPendingConflict = (error: unknown) => {
+    assert.ok(error instanceof RpcError);
+    assert.equal(error.status, 409);
+    assert.match(error.message, /module\/jev is pending in another bot's active turn/);
+
+    return true;
+  };
+
+  try {
+    await harness.integrations.beginTurn(harness.run.runId, harness.botId);
+    await writeJevModule(harness.integrationsDir);
+    await harness.integrations.reload();
+    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherBotId);
+
+    await assert.rejects(
+      () => harness.integrationHandlers.setEnabled(harness.otherRun, { ref, enabled: true }),
+      isPendingConflict,
+    );
+    await assert.rejects(
+      () => harness.integrations.setEnabled(ref, harness.otherBotId, true),
+      isPendingConflict,
+    );
+    assert.deepEqual(harness.db.botIntegrations.enabledBots("module/jev"), []);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
 test("prepareSetup handles MCP servers and rejects cross-bot claims on pending origins", async () => {
   const harness = await createTestHarness();
 
