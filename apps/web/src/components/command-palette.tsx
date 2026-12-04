@@ -14,6 +14,13 @@ import {
   CommandList,
   CommandSeparator,
 } from "@tetherbox/ui/components/command";
+import {
+  formatDraftPreview,
+  hasDraftContent,
+  listNewSessionDrafts,
+  resolveDraftProfile,
+  useDrafts,
+} from "../lib/drafts.ts";
 import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
 import { useProfileNavigation } from "./profile-manager/use-profile-navigation.ts";
 import { SETTINGS_NAV } from "./settings/types.ts";
@@ -74,8 +81,10 @@ function CommandPalette({
   const profileNav = useProfileNavigation();
   const openSettings = useOpenSettings();
   const { theme, setTheme } = useTheme();
+  const drafts = useDrafts();
   const [query, setQuery] = useState("");
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const newDrafts = listNewSessionDrafts(drafts);
   const listedSessions = (
     query === ""
       ? sessions.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -111,16 +120,56 @@ function CommandPalette({
         <CommandList>
           <CommandEmpty>No matches.</CommandEmpty>
 
+          {newDrafts.length > 0 && (
+            <>
+              <CommandGroup heading="Drafts">
+                {newDrafts.map((draft) => {
+                  const profile = resolveDraftProfile(draft, profileById, profiles[0]);
+                  const preview = formatDraftPreview(draft);
+
+                  return (
+                    <CommandItem
+                      key={draft.id}
+                      value={`draft ${draft.id} ${preview} ${profile?.name ?? ""}`}
+                      onSelect={() =>
+                        run(
+                          () =>
+                            void navigate({
+                              to: "/",
+                              search: {
+                                draft: draft.id,
+                                ...(profile !== undefined ? { profile: profile.id } : {}),
+                              },
+                            }),
+                        )
+                      }
+                    >
+                      {profile !== undefined && <Buddy {...profile.buddy} size={20} />}
+                      <span className="truncate">{preview}</span>
+                      {profile !== undefined && (
+                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                          {profile.name}
+                        </span>
+                      )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+
           {listedSessions.length > 0 && (
             <>
               <CommandGroup heading={query === "" ? "Recent conversations" : "Conversations"}>
                 {listedSessions.map((session) => {
                   const profile = profileById.get(session.profileId);
+                  const hasDraft = hasDraftContent(drafts.sessions.get(session.id));
 
                   return (
                     <CommandItem
                       key={session.id}
-                      value={`session ${session.id} ${session.title} ${profile?.name ?? ""}`}
+                      value={`session ${session.id} ${session.title} ${profile?.name ?? ""}${hasDraft ? " draft" : ""}`}
                       onSelect={() =>
                         run(
                           () =>
@@ -133,9 +182,13 @@ function CommandPalette({
                     >
                       {profile !== undefined && <Buddy {...profile.buddy} size={20} />}
                       <span className="truncate">{session.title}</span>
-                      {profile !== undefined && (
+                      {(hasDraft || profile !== undefined) && (
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                          {profile.name}
+                          {hasDraft && (
+                            <span className="font-medium text-foreground/80">Draft</span>
+                          )}
+                          {hasDraft && profile !== undefined && " · "}
+                          {profile?.name}
                         </span>
                       )}
                     </CommandItem>

@@ -102,12 +102,8 @@ function isQuestionAnswered(
 
 export function useQuestionDraft({
   activeQuestion,
-  value,
-  onValueChange,
 }: {
   activeQuestion: PendingQuestionnaire | null;
-  value: string;
-  onValueChange: (value: string) => void;
 }) {
   const activeToolCallId = activeQuestion?.toolCallId ?? null;
   const [stepIndex, setStepIndex] = useState(0);
@@ -129,27 +125,32 @@ export function useQuestionDraft({
   const currentQuestion = activeQuestion?.args.questions[stepIndex];
   const currentChoices =
     currentQuestion !== undefined ? (choicesById[currentQuestion.id] ?? []) : [];
+  const currentText = currentQuestion !== undefined ? (textById[currentQuestion.id] ?? "") : "";
   const totalQuestions = activeQuestion?.args.questions.length ?? 0;
   const isLastQuestion = totalQuestions > 0 && stepIndex === totalQuestions - 1;
 
+  const setCurrentText = useCallback(
+    (next: string) => {
+      if (currentQuestion === undefined) {
+        return;
+      }
+
+      setError(null);
+      setTextById((previous) => ({ ...previous, [currentQuestion.id]: next }));
+    },
+    [currentQuestion],
+  );
+
   const goToStep = useCallback(
     (nextIndex: number) => {
-      if (activeQuestion === null || currentQuestion === undefined) {
+      if (activeQuestion === null || activeQuestion.args.questions[nextIndex] === undefined) {
         return;
       }
 
-      const nextQuestion = activeQuestion.args.questions[nextIndex];
-
-      if (nextQuestion === undefined) {
-        return;
-      }
-
-      setTextById((previous) => ({ ...previous, [currentQuestion.id]: value }));
       setStepIndex(nextIndex);
       setError(null);
-      onValueChange(textById[nextQuestion.id] ?? "");
     },
-    [activeQuestion, currentQuestion, onValueChange, textById, value],
+    [activeQuestion],
   );
 
   const toggleChoice = useCallback(
@@ -185,7 +186,7 @@ export function useQuestionDraft({
       return undefined;
     }
 
-    if (!isQuestionAnswered(currentQuestion, currentChoices, value)) {
+    if (!isQuestionAnswered(currentQuestion, currentChoices, currentText)) {
       setError(missingAnswerMessage(currentQuestion));
 
       return undefined;
@@ -197,10 +198,9 @@ export function useQuestionDraft({
       return undefined;
     }
 
-    const nextTextById = { ...textById, [currentQuestion.id]: value };
     const missingIndex = activeQuestion.args.questions.findIndex((question) => {
       const choices = choicesById[question.id] ?? [];
-      const text = nextTextById[question.id] ?? "";
+      const text = textById[question.id] ?? "";
 
       return !isQuestionAnswered(question, choices, text);
     });
@@ -209,6 +209,7 @@ export function useQuestionDraft({
       const missingQuestion = activeQuestion.args.questions[missingIndex];
 
       goToStep(missingIndex);
+
       if (missingQuestion !== undefined) {
         setError(missingAnswerMessage(missingQuestion));
       }
@@ -218,7 +219,7 @@ export function useQuestionDraft({
 
     const answers: QuestionnaireAnswers = activeQuestion.args.questions.map((question) => {
       const choices = choicesById[question.id] ?? [];
-      const trimmed = (nextTextById[question.id] ?? "").trim();
+      const trimmed = (textById[question.id] ?? "").trim();
 
       return {
         questionId: question.id,
@@ -235,22 +236,24 @@ export function useQuestionDraft({
     choicesById,
     currentChoices,
     currentQuestion,
+    currentText,
     goToStep,
     isLastQuestion,
     stepIndex,
     textById,
-    value,
   ]);
 
   return {
     stepIndex,
     currentChoices,
+    currentText,
+    setCurrentText,
     isLastQuestion,
     error,
-    clearError: () => setError(null),
     placeholder: currentQuestion !== undefined ? questionPlaceholder(currentQuestion) : undefined,
     canAdvance:
-      currentQuestion !== undefined && isQuestionAnswered(currentQuestion, currentChoices, value),
+      currentQuestion !== undefined &&
+      isQuestionAnswered(currentQuestion, currentChoices, currentText),
     goToStep,
     toggleChoice,
     advanceOrFormat,

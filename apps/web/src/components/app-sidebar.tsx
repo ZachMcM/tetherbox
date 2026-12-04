@@ -1,13 +1,16 @@
+import type { ReactElement, ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
 import {
   ArchiveIcon,
   BlocksIcon,
   ClockIcon,
+  PencilLineIcon,
   PlusIcon,
   SearchIcon,
   CogIcon,
+  Trash2Icon,
   WebhookIcon,
   XIcon,
 } from "lucide-react";
@@ -28,10 +31,23 @@ import {
   SidebarRail,
 } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
+import {
+  deleteNewSessionDraft,
+  formatDraftPreview,
+  hasDraftContent,
+  listNewSessionDrafts,
+  resolveDraftProfile,
+  useDrafts,
+  type NewSessionDraft,
+} from "../lib/drafts.ts";
 import { EMPTY_SESSION_FILTER, usePreferences, type SessionFilter } from "../lib/preferences.ts";
 import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
-import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
+import {
+  groupSessionsByDay,
+  matchesNewDraftFilter,
+  matchesSessionFilter,
+} from "../lib/session-list.ts";
 import { useOpenCommandPalette } from "./command-palette.tsx";
 import {
   SessionFilterPopover,
@@ -41,7 +57,7 @@ import {
 } from "./session-filter-popover.tsx";
 import { TetherboxWordmark } from "./tetherbox-wordmark.tsx";
 
-function SessionStatusMark({ session }: { session: SessionRecord }) {
+function SessionStatusMark({ session, hasDraft }: { session: SessionRecord; hasDraft: boolean }) {
   if (session.status === "running") {
     return <Spinner className="size-3.5 shrink-0 text-muted-foreground" />;
   }
@@ -55,6 +71,14 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
   }
 
   const iconClass = "size-3.5 shrink-0 text-muted-foreground";
+
+  if (hasDraft) {
+    return (
+      <span title="Draft" className="flex items-center justify-center">
+        <PencilLineIcon className={iconClass} aria-label="Draft" />
+      </span>
+    );
+  }
 
   switch (session.triggerKind) {
     case "cron":
@@ -71,16 +95,28 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
   }
 }
 
-function SessionRow({
-  session,
+function SidebarRow({
+  link,
   profile,
+  title,
+  subtitle,
   isActive,
-  onArchive,
+  status,
+  actionLabel,
+  actionIcon,
+  actionDisabled = false,
+  onAction,
 }: {
-  session: SessionRecord;
+  link: ReactElement;
   profile: ProfileSummary | undefined;
+  title: string;
+  subtitle: ReactNode;
   isActive: boolean;
-  onArchive: () => void;
+  status: ReactNode;
+  actionLabel: string;
+  actionIcon: ReactNode;
+  actionDisabled?: boolean;
+  onAction: () => void;
 }) {
   return (
     <SidebarMenuItem>
@@ -88,30 +124,113 @@ function SessionRow({
         size="lg"
         isActive={isActive}
         className="gap-2.5 pr-10! group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground max-md:pr-16!"
-        render={<Link to="/sessions/$sessionId" params={{ sessionId: session.id }} />}
+        render={link}
       >
         {profile !== undefined && <Buddy {...profile.buddy} size={28} />}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate">{session.title}</span>
-          {profile !== undefined && (
-            <span className="truncate text-xs font-normal text-muted-foreground">
-              {profile.name}
-            </span>
+          <span className="truncate">{title}</span>
+          {subtitle !== null && subtitle !== undefined && (
+            <span className="truncate text-xs font-normal text-muted-foreground">{subtitle}</span>
           )}
         </span>
       </SidebarMenuButton>
       <span className="pointer-events-none absolute top-1/2 right-8 flex size-5 -translate-y-1/2 items-center justify-center transition-opacity duration-200 ease-out md:right-2 md:group-hover/menu-item:opacity-0 md:group-has-focus-visible/menu-item:opacity-0">
-        <SessionStatusMark session={session} />
+        {status}
       </span>
       <SidebarMenuAction
-        aria-label="Archive conversation"
-        title="Archive conversation"
+        aria-label={actionLabel}
+        title={actionLabel}
+        disabled={actionDisabled}
         className="top-1/2! right-2 -translate-y-1/2 text-muted-foreground! transition-[opacity,color] duration-200 ease-out group-hover/menu-item:opacity-100 group-has-focus-visible/menu-item:opacity-100 hover:bg-transparent md:opacity-0 hover:text-sidebar-foreground/80! [&>svg]:size-3.5"
-        onClick={onArchive}
+        onClick={onAction}
       >
-        <ArchiveIcon />
+        {actionIcon}
       </SidebarMenuAction>
     </SidebarMenuItem>
+  );
+}
+
+function DraftRow({
+  draft,
+  profile,
+  isActive,
+  isSubmitting,
+  onDiscard,
+}: {
+  draft: NewSessionDraft;
+  profile: ProfileSummary | undefined;
+  isActive: boolean;
+  isSubmitting: boolean;
+  onDiscard: () => void;
+}) {
+  return (
+    <SidebarRow
+      link={
+        <Link
+          to="/"
+          search={{
+            draft: draft.id,
+            ...(profile !== undefined ? { profile: profile.id } : {}),
+          }}
+        />
+      }
+      profile={profile}
+      title={formatDraftPreview(draft)}
+      subtitle={profile?.name ?? "Draft"}
+      isActive={isActive}
+      status={
+        isSubmitting ? (
+          <Spinner className="size-3.5 shrink-0 text-muted-foreground" />
+        ) : (
+          <span title="Draft" className="flex items-center justify-center">
+            <PencilLineIcon
+              className="size-3.5 shrink-0 text-muted-foreground"
+              aria-label="Draft"
+            />
+          </span>
+        )
+      }
+      actionLabel="Discard draft"
+      actionIcon={<Trash2Icon />}
+      actionDisabled={isSubmitting}
+      onAction={onDiscard}
+    />
+  );
+}
+
+function SessionRow({
+  session,
+  profile,
+  isActive,
+  hasDraft,
+  onArchive,
+}: {
+  session: SessionRecord;
+  profile: ProfileSummary | undefined;
+  isActive: boolean;
+  hasDraft: boolean;
+  onArchive: () => void;
+}) {
+  return (
+    <SidebarRow
+      link={<Link to="/sessions/$sessionId" params={{ sessionId: session.id }} />}
+      profile={profile}
+      title={session.title}
+      subtitle={
+        hasDraft || profile !== undefined ? (
+          <>
+            {hasDraft && <span className="font-medium text-foreground/80">Draft</span>}
+            {hasDraft && profile !== undefined && " · "}
+            {profile?.name}
+          </>
+        ) : null
+      }
+      isActive={isActive}
+      status={<SessionStatusMark session={session} hasDraft={hasDraft} />}
+      actionLabel="Archive conversation"
+      actionIcon={<ArchiveIcon />}
+      onAction={onArchive}
+    />
   );
 }
 
@@ -207,7 +326,10 @@ function ActiveFilterChips({
 export function AppSidebar() {
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const homeSearch = useSearch({ from: "/_app/", shouldThrow: false });
+  const activeDraftId = pathname === "/" ? homeSearch?.draft : undefined;
   const { preferences, updatePreferences } = usePreferences();
+  const drafts = useDrafts();
   const openCommandPalette = useOpenCommandPalette();
   const profilesQuery = useQuery(profilesQueryOptions);
   const sessionsQuery = useQuery(activeSessionsQueryOptions);
@@ -226,6 +348,22 @@ export function AppSidebar() {
     );
   };
 
+  const discardNewDraft = (draftId: string) => {
+    if (drafts.submittingNewDrafts.has(draftId)) {
+      return;
+    }
+
+    deleteNewSessionDraft(draftId);
+
+    if (pathname === "/" && activeDraftId === draftId) {
+      void navigate({
+        to: "/",
+        search: homeSearch?.profile !== undefined ? { profile: homeSearch.profile } : {},
+        replace: true,
+      });
+    }
+  };
+
   const profiles = profilesQuery.data?.profiles ?? [];
   const sessions = sessionsQuery.data ?? [];
   const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
@@ -240,6 +378,15 @@ export function AppSidebar() {
     : storedFilter;
   const setFilter = (sessionFilter: SessionFilter) => updatePreferences({ sessionFilter });
   const now = new Date();
+  const newDrafts = listNewSessionDrafts(drafts);
+  const visibleNewDrafts = newDrafts.filter((draft) =>
+    matchesNewDraftFilter(
+      draft,
+      resolveDraftProfile(draft, profileById, profiles[0])?.id,
+      filter,
+      now,
+    ),
+  );
   const visibleSessions = sessions.filter((session) => matchesSessionFilter(session, filter, now));
   const dayGroups = groupSessionsByDay(visibleSessions, now);
 
@@ -279,11 +426,32 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
-        {sessions.length > 0 && dayGroups.length === 0 && (
-          <div className="px-4 py-2 text-xs text-muted-foreground">
-            No conversations match these filters.
-          </div>
+        {visibleNewDrafts.length > 0 && (
+          <SidebarGroup className="py-1">
+            <SidebarGroupLabel>Drafts</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {visibleNewDrafts.map((draft) => (
+                  <DraftRow
+                    key={draft.id}
+                    draft={draft}
+                    profile={resolveDraftProfile(draft, profileById, profiles[0])}
+                    isActive={pathname === "/" && activeDraftId === draft.id}
+                    isSubmitting={drafts.submittingNewDrafts.has(draft.id)}
+                    onDiscard={() => discardNewDraft(draft.id)}
+                  />
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
         )}
+        {(sessions.length > 0 || newDrafts.length > 0) &&
+          dayGroups.length === 0 &&
+          visibleNewDrafts.length === 0 && (
+            <div className="px-4 py-2 text-xs text-muted-foreground">
+              No conversations match these filters.
+            </div>
+          )}
         {dayGroups.map((group) => (
           <SidebarGroup key={group.label} className="py-1">
             <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
@@ -295,6 +463,7 @@ export function AppSidebar() {
                     session={session}
                     profile={profileById.get(session.profileId)}
                     isActive={pathname === `/sessions/${session.id}`}
+                    hasDraft={hasDraftContent(drafts.sessions.get(session.id))}
                     onArchive={() => archiveSession(session)}
                   />
                 ))}

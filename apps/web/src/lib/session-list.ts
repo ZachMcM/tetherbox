@@ -1,4 +1,5 @@
 import type { SessionRecord } from "@tetherbox/core/app";
+import type { NewSessionDraft } from "./drafts.ts";
 import type { SessionFilter, UpdatedWithin } from "./preferences.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -60,6 +61,30 @@ export function matchesSessionFilter(
       }
     }
   });
+}
+
+export function matchesNewDraftFilter(
+  draft: NewSessionDraft,
+  resolvedProfileId: string | undefined,
+  filter: SessionFilter,
+  now: Date,
+): boolean {
+  if (
+    filter.profileIds.length > 0 &&
+    (resolvedProfileId === undefined || !filter.profileIds.includes(resolvedProfileId))
+  ) {
+    return false;
+  }
+
+  if (Date.parse(draft.updatedAt) < updatedSince(filter.updatedWithin, now)) {
+    return false;
+  }
+
+  if (filter.triggerKinds.length > 0 && !filter.triggerKinds.includes("user")) {
+    return false;
+  }
+
+  return filter.statuses.length === 0;
 }
 
 export interface SessionDayGroup {

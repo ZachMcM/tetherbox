@@ -16,33 +16,51 @@ import {
   AttachmentTitle,
 } from "@tetherbox/ui/components/attachment";
 import { InputGroupAddon, InputGroupButton } from "@tetherbox/ui/components/input-group";
+import { releaseAttachmentPreviews, type DraftAttachment } from "../lib/drafts.ts";
 
-interface ComposerAttachment {
-  id: string;
-  file: File;
-  previewUrl: string | null;
-}
+export type ComposerAttachmentsSource =
+  | { kind: "local"; scope?: string }
+  | {
+      kind: "external";
+      attachments: readonly DraftAttachment[];
+      onAdd: (added: readonly DraftAttachment[]) => void;
+      onRemove: (ids: readonly string[]) => void;
+    };
 
-function releasePreviews(attachments: readonly ComposerAttachment[]) {
-  for (const attachment of attachments) {
-    if (attachment.previewUrl !== null) {
-      URL.revokeObjectURL(attachment.previewUrl);
-    }
-  }
-}
-
-export function useComposerAttachments() {
-  const [attachments, setAttachments] = useState<ComposerAttachment[]>([]);
+export function useComposerAttachments(
+  source: ComposerAttachmentsSource = { kind: "local" },
+  disabled = false,
+) {
+  const [localAttachments, setLocalAttachments] = useState<DraftAttachment[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const latest = useRef(attachments);
+  const attachments = source.kind === "external" ? source.attachments : localAttachments;
+  const latestLocal = useRef(localAttachments);
+  const scopeKey = source.kind === "external" ? "external" : `local:${source.scope ?? ""}`;
+  const prevScopeKey = useRef(scopeKey);
 
   useEffect(() => {
-    latest.current = attachments;
-  }, [attachments]);
+    latestLocal.current = localAttachments;
+  }, [localAttachments]);
 
-  useEffect(() => () => releasePreviews(latest.current), []);
+  useEffect(() => {
+    if (prevScopeKey.current !== scopeKey) {
+      prevScopeKey.current = scopeKey;
+      setError(null);
+
+      if (latestLocal.current.length > 0) {
+        releaseAttachmentPreviews(latestLocal.current);
+        setLocalAttachments([]);
+      }
+    }
+  }, [scopeKey]);
+
+  useEffect(() => () => releaseAttachmentPreviews(latestLocal.current), []);
 
   const add = (files: FileList | readonly File[]) => {
+    if (disabled) {
+      return;
+    }
+
     const incoming = Array.from(files);
 
     if (incoming.length === 0) {
@@ -52,7 +70,7 @@ export function useComposerAttachments() {
     const maxMb = Math.round(MAX_ATTACHMENT_BYTES / (1024 * 1024));
     const oversized = incoming.find((file) => file.size > MAX_ATTACHMENT_BYTES);
     const validFiles = incoming.filter((file) => file.size <= MAX_ATTACHMENT_BYTES);
-    const remainingSlots = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - latest.current.length);
+    const remainingSlots = Math.max(0, MAX_ATTACHMENTS_PER_MESSAGE - attachments.length);
     const accepted = validFiles.slice(0, remainingSlots);
 
     if (oversized !== undefined) {
@@ -67,19 +85,34 @@ export function useComposerAttachments() {
       return;
     }
 
-    const added = accepted.map((file) => ({
+    const added: DraftAttachment[] = accepted.map((file) => ({
       id: crypto.randomUUID(),
       file,
       previewUrl: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
     }));
 
-    setAttachments((current) => [...current, ...added]);
+    if (source.kind === "external") {
+      source.onAdd(added);
+    } else {
+      setLocalAttachments((current) => [...current, ...added]);
+    }
   };
 
   const remove = (...ids: string[]) => {
+    if (disabled) {
+      return;
+    }
+
     setError(null);
-    setAttachments((current) => {
-      releasePreviews(current.filter((attachment) => ids.includes(attachment.id)));
+
+    if (source.kind === "external") {
+      source.onRemove(ids);
+
+      return;
+    }
+
+    setLocalAttachments((current) => {
+      releaseAttachmentPreviews(current.filter((attachment) => ids.includes(attachment.id)));
 
       return current.filter((attachment) => !ids.includes(attachment.id));
     });
@@ -87,12 +120,12 @@ export function useComposerAttachments() {
 
   const dropTarget = {
     onDragOver: (event: DragEvent<HTMLFormElement>) => {
-      if (event.dataTransfer.types.includes("Files")) {
+      if (!disabled && event.dataTransfer.types.includes("Files")) {
         event.preventDefault();
       }
     },
     onDrop: (event: DragEvent<HTMLFormElement>) => {
-      if (event.dataTransfer.files.length > 0) {
+      if (!disabled && event.dataTransfer.files.length > 0) {
         event.preventDefault();
         add(event.dataTransfer.files);
       }
@@ -102,7 +135,13 @@ export function useComposerAttachments() {
   return { attachments, error, add, remove, dropTarget };
 }
 
-export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => void }) {
+export function AttachmentButton({
+  onFiles,
+  disabled = false,
+}: {
+  onFiles: (files: FileList) => void;
+  disabled?: boolean;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -112,6 +151,7 @@ export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => vo
         type="file"
         multiple
         hidden
+        disabled={disabled}
         onChange={(event) => {
           if (event.target.files !== null) {
             onFiles(event.target.files);
@@ -124,6 +164,7 @@ export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => vo
         variant="ghost"
         size="icon-sm"
         aria-label="Attach files"
+        disabled={disabled}
         onClick={() => inputRef.current?.click()}
       >
         <PlusIcon />
@@ -135,9 +176,11 @@ export function AttachmentButton({ onFiles }: { onFiles: (files: FileList) => vo
 export function AttachmentList({
   attachments,
   onRemove,
+  disabled = false,
 }: {
-  attachments: readonly ComposerAttachment[];
+  attachments: readonly DraftAttachment[];
   onRemove: (id: string) => void;
+  disabled?: boolean;
 }) {
   if (attachments.length === 0) {
     return null;
@@ -164,6 +207,7 @@ export function AttachmentList({
             <AttachmentActions>
               <AttachmentAction
                 aria-label={`Remove ${attachment.file.name}`}
+                disabled={disabled}
                 onClick={() => onRemove(attachment.id)}
               >
                 <XIcon />
