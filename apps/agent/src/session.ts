@@ -38,6 +38,7 @@ import { createBuiltinTools } from "./tools.ts";
 import { createWebSearchTool } from "./web-search.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
+const CODEMODE_ON_ENTRY_TYPE = "tetherbox-codemode-on";
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 const USER_HANDOFF_TOOL_NAMES = new Set<string>([
   ASK_QUESTIONS_TOOL_NAME,
@@ -135,17 +136,25 @@ async function loadPromptImages(
 }
 
 /**
- * Pi restores the active tools a session's transcript recorded, which declares `codemode`-exposure
- * tools to the model if an older transcript had them active. Deactivating only when something is
- * stale keeps tools that `tool_search` loaded in earlier turns.
+ * Pi restores the active tools a transcript recorded, so a branch recorded before Tetherbox's tools
+ * had `codemode` exposure would declare them all to the model. Branches past the marker entry keep
+ * their restored tools, including ones `tool_search` loaded.
  */
-function deactivateCodemodeOnlyTools(session: AgentSession): void {
-  const active = session.getActiveToolNames();
-  const kept = active.filter((name) => session.getToolDefinition(name)?.exposure !== "codemode");
+function deactivateToolsFromOnlyMode(session: AgentSession, sessionManager: SessionManager): void {
+  const migrated = sessionManager
+    .getBranch()
+    .some((entry) => entry.type === "custom" && entry.customType === CODEMODE_ON_ENTRY_TYPE);
 
-  if (kept.length < active.length) {
-    session.setActiveToolsByName(kept);
+  if (migrated) {
+    return;
   }
+
+  session.setActiveToolsByName(
+    session
+      .getActiveToolNames()
+      .filter((name) => session.getToolDefinition(name)?.exposure !== "codemode"),
+  );
+  sessionManager.appendCustomEntry(CODEMODE_ON_ENTRY_TYPE);
 }
 
 export async function runTurn(
@@ -293,7 +302,7 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
-      deactivateCodemodeOnlyTools(session);
+      deactivateToolsFromOnlyMode(session, sessionManager);
       const prompt = formatTrigger(input.trigger, input.timezone);
 
       if (input.trigger.kind === "welcome") {
