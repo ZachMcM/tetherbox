@@ -143,11 +143,17 @@ function cloneState(state: LlmOAuthFlowState): LlmOAuthFlowState {
  * Drives Pi's interactive LLM OAuth flows over HTTP for the web UI instead of a TTY.
  */
 export class LlmWebAuthManager {
-  readonly #llmOAuth: LlmOAuth;
+  readonly #llmOAuth: Pick<LlmOAuth, "login">;
   readonly #allowLoopback: boolean;
   readonly #flows = new Map<string, ActiveFlow>();
 
-  constructor({ llmOAuth, allowLoopback }: { llmOAuth: LlmOAuth; allowLoopback: boolean }) {
+  constructor({
+    llmOAuth,
+    allowLoopback,
+  }: {
+    llmOAuth: Pick<LlmOAuth, "login">;
+    allowLoopback: boolean;
+  }) {
     this.#llmOAuth = llmOAuth;
     this.#allowLoopback = allowLoopback;
   }

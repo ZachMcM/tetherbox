@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import type { LlmOAuth } from "./llm-oauth.ts";
 import { LlmWebAuthManager } from "./llm-web-auth.ts";
 
 function startWithStubLogin() {
   let tryCommit: (() => boolean) | undefined;
   const written = Promise.withResolvers<void>();
-  const llmOAuth = {
-    async login(options: Parameters<LlmOAuth["login"]>[0]) {
+  const llmOAuth: Pick<LlmOAuth, "login"> = {
+    async login(options) {
       tryCommit = options.tryCommit;
       options.interaction.notify({ type: "auth_url", url: "https://openrouter.ai/auth" });
       await new Promise<void>((resolve, reject) => {
@@ -17,13 +18,11 @@ function startWithStubLogin() {
 
       return { provider: options.provider, expires: Number.MAX_SAFE_INTEGER };
     },
-  } as unknown as LlmOAuth;
+  };
   const manager = new LlmWebAuthManager({ llmOAuth, allowLoopback: false });
 
   return { manager, tryCommit: () => tryCommit?.() ?? false, finishWrite: written.resolve };
 }
-
-const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a login that has committed its credential cannot be cancelled", async () => {
   const { manager, tryCommit, finishWrite } = startWithStubLogin();
@@ -33,7 +32,7 @@ test("a login that has committed its credential cannot be cancelled", async () =
   assert.deepEqual(manager.cancel(flow.id), { cancelled: false });
 
   finishWrite();
-  await settle();
+  await setImmediate();
 
   assert.equal(manager.get(flow.id).status, "completed");
   manager.stopAll();
@@ -46,7 +45,7 @@ test("a cancelled login refuses to commit its credential", async () => {
   assert.deepEqual(manager.cancel(flow.id), { cancelled: true });
   assert.equal(tryCommit(), false);
 
-  await settle();
+  await setImmediate();
 
   assert.equal(manager.get(flow.id).status, "cancelled");
 });
