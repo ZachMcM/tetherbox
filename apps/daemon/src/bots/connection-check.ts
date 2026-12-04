@@ -8,6 +8,7 @@ import {
 } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
 import { probeBinary } from "../clis/status.ts";
+import { sendWithSecret, type SecretStores } from "../proxy/secret-proxy.ts";
 
 const COMMAND_CHECK_TIMEOUT_MS = 8_000;
 const HTTP_CHECK_TIMEOUT_MS = 5_000;
@@ -16,10 +17,12 @@ export async function checkConnection({
   integration,
   input,
   runner,
+  stores,
 }: {
   integration: Integration;
   input: IntegrationConfigInput;
   runner: AgentProcessRunner;
+  stores: SecretStores;
 }): Promise<IntegrationConnectionCheckResult> {
   const check = integration.connectionCheck;
 
@@ -91,6 +94,41 @@ export async function checkConnection({
       const message = error instanceof Error ? error.message : String(error);
 
       return { ok: false, error: `Could not reach ${targetUrl.host}: ${message}` };
+    }
+  }
+
+  if (check.kind === "http-secret") {
+    const target = new URL(check.url);
+
+    try {
+      const result = await sendWithSecret(stores, {
+        key: check.secretKey,
+        target,
+        request: new Request(target),
+        signal: AbortSignal.timeout(HTTP_CHECK_TIMEOUT_MS),
+      });
+
+      if (!result.ok) {
+        return { ok: false, error: result.error };
+      }
+
+      const { status } = result.upstream;
+
+      await result.upstream.body?.cancel();
+
+      if (status === 401 || status === 403) {
+        return { ok: false, error: `${target.host} rejected ${check.secretKey} (HTTP ${status})` };
+      }
+
+      if (!result.upstream.ok) {
+        return { ok: false, error: `HTTP ${status} from ${target.host}` };
+      }
+
+      return { ok: true };
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+
+      return { ok: false, error: `Could not reach ${target.host}: ${message}` };
     }
   }
 

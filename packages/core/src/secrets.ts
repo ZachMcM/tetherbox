@@ -16,6 +16,10 @@ export const secretInjectionSchema = z.discriminatedUnion("kind", [
 ]);
 export type SecretInjection = z.infer<typeof secretInjectionSchema>;
 
+export function matchesPinnedDomain(host: string, domains: readonly string[]): boolean {
+  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
 export const proxySecretBindingSchema = z.object({
   kind: z.literal("proxy"),
   domains: z.array(hostnameSchema).nonempty(),

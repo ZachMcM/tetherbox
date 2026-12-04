@@ -145,7 +145,36 @@ Write `modules/<name>/integration.json` next to `index.ts` in the integrations d
 ```
 
 - Add `"extraAuthParams"` to an `oauth` secret for extra authorization URL parameters, such as `{ "access_type": "offline" }` when the provider needs it to issue a refresh token.
-- Declare a `connectionCheck` when possible. Add `"setupNote"` for any manual step the user must do outside Tetherbox.
+- Add `"setupNote"` for any manual step the user must do outside Tetherbox.
+- Declare a `connectionCheck` when possible. The integration page runs it and shows the result. Pick the kind that matches how the module connects:
+
+`http-secret` verifies an API key or OAuth sign-in. It sends a GET through the secret proxy to `url` and passes only on a 2xx status, so 401, 403, and redirects to a login page fail. `secretKey` must name a `fixed` or `oauth` secret in this manifest, and the `url` host must match that secret's `domains`. Point it at a cheap read-only endpoint such as the current user. It cannot use a `prompt-domain` secret.
+
+```json
+{
+  "connectionCheck": {
+    "kind": "http-secret",
+    "url": "https://api.example.com/v1/me",
+    "secretKey": "EXAMPLE_API_KEY"
+  }
+}
+```
+
+`http` checks that a server the user points to is reachable. It sends a GET without any secret to the `url` config field named by `urlField`, plus the optional `path`, and passes on any status below 500. Use it for self-hosted servers that need no credential.
+
+```json
+{
+  "connectionCheck": { "kind": "http", "urlField": "serverUrl", "path": "/health" }
+}
+```
+
+`command` runs a command as the agent user and passes when it exits 0. `{{key}}` placeholders take values from config fields. Use it when a CLI or SSH target proves the connection.
+
+```json
+{
+  "connectionCheck": { "kind": "command", "command": ["ssh", "--", "{{target}}", "true"] }
+}
+```
 
 ## Finish setup
 

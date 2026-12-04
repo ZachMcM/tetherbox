@@ -181,6 +181,7 @@ export function createIntegrationHandlers({
         integration: requireIntegration(await integrations.reload(), ref),
         input,
         runner: agentRunner,
+        stores: { secrets, oauth },
       });
     },
     async setEnabled(ref, botId, enabled) {
