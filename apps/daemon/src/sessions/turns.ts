@@ -250,15 +250,17 @@ export class TurnRunner {
     return { sessionId, run };
   }
 
-  startWelcome(profileId: ProfileId): void {
+  startWelcome(profileId: ProfileId): SessionId | null {
     try {
       const model = this.#profileModel(profileId);
 
-      if (model !== undefined) {
-        this.enqueue(profileId, { kind: "welcome" }, { model });
-      }
+      return model === undefined
+        ? null
+        : this.enqueue(profileId, { kind: "welcome" }, { model }).sessionId;
     } catch (error) {
       console.error(`could not start the welcome session for profile ${profileId}`, error);
+
+      return null;
     }
   }
 

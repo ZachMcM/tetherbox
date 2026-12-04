@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { profileIdSchema, type ProfileId } from "@tetherbox/core/app";
+import { profileIdSchema, type ProfileId, type SessionId } from "@tetherbox/core/app";
 
 export function validateProfileSearch(search: Record<string, unknown>) {
   const profile = profileIdSchema.safeParse(search.manage);
@@ -21,6 +21,13 @@ export function useProfileNavigation() {
     openCreate: () => show({ newProfile: true }, false),
     closeCreate: () => show({}, true),
     openManager: (profile: ProfileId) => show({ manage: profile }, false),
-    showCreatedProfile: (profile: ProfileId) => show({ manage: profile }, true),
+    showCreatedProfile: (profile: ProfileId, welcomeSessionId: SessionId | null) =>
+      welcomeSessionId === null
+        ? show({ manage: profile }, true)
+        : void navigate({
+            to: "/sessions/$sessionId",
+            params: { sessionId: welcomeSessionId },
+            replace: true,
+          }),
   };
 }

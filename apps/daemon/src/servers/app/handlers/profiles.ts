@@ -109,9 +109,9 @@ export function createProfileHandlers({
       const profile = await reloadOrThrow(input.id);
 
       await integrations.reload();
-      turns.startWelcome(input.id);
+      const welcomeSessionId = turns.startWelcome(input.id);
 
-      return toDetail(profile);
+      return { profile: await toDetail(profile), welcomeSessionId };
     },
     async update(id, { name, description, model, buddy }) {
       const profile = requireProfile(registry, id);
