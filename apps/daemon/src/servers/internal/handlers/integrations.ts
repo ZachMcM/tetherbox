@@ -157,7 +157,7 @@ export function createAgentIntegrationHandlers({
     async setEnabled(run, { ref, enabled, botId = run.botId }) {
       requireBot(registry, botId);
 
-      const loaded = await integrations.setEnabled(ref, botId, enabled);
+      const loaded = await integrations.setEnabled(ref, botId, enabled, run.botId);
 
       return setupStatus(loaded, ref);
     },

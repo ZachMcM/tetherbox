@@ -60,7 +60,7 @@ export class IntegrationRegistry {
   readonly #table: BotIntegrationTable;
   readonly #lock = createKeyedLock<string>();
   readonly #activeTurns = new Map<RunId, BotId>();
-  readonly #pendingOrigins = new Map<IntegrationKey, BotId>();
+  readonly #pending = new Map<IntegrationKey, BotId | undefined>();
   #loaded: LoadedIntegrations = { integrations: [], mcpServers: new Map(), config: {}, issues: [] };
 
   private constructor({ dir, runner, table }: IntegrationRegistryOptions) {
@@ -129,9 +129,9 @@ export class IntegrationRegistry {
       }
     }
 
-    for (const key of this.#pendingOrigins.keys()) {
+    for (const key of this.#pending.keys()) {
       if (!installedKeys.has(key)) {
-        this.#pendingOrigins.delete(key);
+        this.#pending.delete(key);
       }
     }
 
@@ -140,23 +140,20 @@ export class IntegrationRegistry {
     const pending = new Set<IntegrationKey>();
 
     for (const key of installed) {
-      const origin = this.#pendingOrigins.get(key) ?? onlyActive;
+      const origin = this.#pending.get(key) ?? onlyActive;
 
       if (
         !known.has(key) &&
         activeBots.size > 0 &&
         (finishing === undefined || (origin !== undefined && origin !== finishing))
       ) {
-        if (origin !== undefined) {
-          this.#pendingOrigins.set(key, origin);
-        }
-
+        this.#pending.set(key, origin);
         pending.add(key);
         continue;
       }
 
       this.#table.reconcile(key, finishing);
-      this.#pendingOrigins.delete(key);
+      this.#pending.delete(key);
     }
 
     loaded.integrations = loaded.integrations.filter(
@@ -242,13 +239,38 @@ export class IntegrationRegistry {
     return { loaded, ref };
   }
 
-  setEnabled(ref: IntegrationRef, bot: BotId, enabled: boolean): Promise<LoadedIntegrations> {
+  #claimPending(key: IntegrationKey, bot: BotId): boolean {
+    const origin = this.#pending.get(key);
+
+    if (origin !== undefined && origin !== bot) {
+      return false;
+    }
+
+    this.#table.reconcile(key, bot);
+    this.#pending.delete(key);
+
+    return true;
+  }
+
+  setEnabled(
+    ref: IntegrationRef,
+    bot: BotId,
+    enabled: boolean,
+    requester?: BotId,
+  ): Promise<LoadedIntegrations> {
     const key = integrationKey(ref);
 
     return this.change(
       `${enabled ? "Enable" : "Disable"} ${key} in ${bot}`,
       async (loaded) => {
-        if (!integrationRefs(loaded).some((entry) => integrationKey(entry) === key)) {
+        if (this.#pending.has(key)) {
+          if (requester === undefined || !this.#claimPending(key, requester)) {
+            throw new RpcError(
+              409,
+              `${key} is pending in another bot's active turn. Try again after that turn finishes.`,
+            );
+          }
+        } else if (!integrationRefs(loaded).some((entry) => integrationKey(entry) === key)) {
           throw new RpcError(404, `No integration ${key}`);
         }
 
@@ -273,14 +295,9 @@ export class IntegrationRegistry {
         return { kind: "missing", issues };
       }
 
-      const pendingOrigin = this.#pendingOrigins.get(key);
-
-      if (pendingOrigin !== undefined && pendingOrigin !== bot) {
+      if (!this.#claimPending(key, bot)) {
         return { kind: "pending-elsewhere" };
       }
-
-      this.#table.reconcile(key, bot);
-      this.#pendingOrigins.delete(key);
 
       const updated = await this.#reload();
 
