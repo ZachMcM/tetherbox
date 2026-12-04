@@ -9,6 +9,7 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  type AgentSession,
   type AgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -37,6 +38,7 @@ import { createBuiltinTools } from "./tools.ts";
 import { createWebSearchTool } from "./web-search.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
+const CODEMODE_ON_ENTRY_TYPE = "tetherbox-codemode-on";
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 const USER_HANDOFF_TOOL_NAMES = new Set<string>([
   ASK_QUESTIONS_TOOL_NAME,
@@ -133,6 +135,31 @@ async function loadPromptImages(
   );
 }
 
+/**
+ * Pi restores the active tools a transcript recorded. Branches recorded before code mode ran in `on`
+ * mode lack the codemode tool and have every Tetherbox tool active. Branches past the marker entry
+ * keep their restored tools, including ones `tool_search` loaded.
+ */
+function migrateToolsToCodemodeOn(session: AgentSession): void {
+  const { sessionManager } = session;
+  const migrated = sessionManager
+    .getBranch()
+    .some((entry) => entry.type === "custom" && entry.customType === CODEMODE_ON_ENTRY_TYPE);
+
+  if (migrated) {
+    return;
+  }
+
+  const direct = session
+    .getActiveToolNames()
+    .filter(
+      (name) => name !== "codemode" && session.getToolDefinition(name)?.exposure !== "codemode",
+    );
+
+  session.setActiveToolsByName([...direct, "codemode"]);
+  sessionManager.appendCustomEntry(CODEMODE_ON_ENTRY_TYPE);
+}
+
 export async function runTurn(
   input: TurnInput,
   emit: (event: TurnStreamEvent) => void,
@@ -177,10 +204,11 @@ export async function runTurn(
       await modelRuntime.setRuntimeApiKey(input.model.provider, runToken);
     }
 
-    const settingsManager = SettingsManager.inMemory();
-
     // The daemon's LLM proxy relays HTTP only, so Pi must not open WebSocket streams.
-    settingsManager.applyOverrides({ defaultTools: ["+codemode"], transport: "sse" });
+    const settingsManager = SettingsManager.inMemory({
+      defaultTools: ["+codemode"],
+      transport: "sse",
+    });
 
     const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const integrationConfig = await readIntegrationConfig(input.integrationsDir);
@@ -189,7 +217,7 @@ export async function runTurn(
       agentDir,
       settingsManager,
       extensionFactories: [
-        createCodemodeExtension({ mode: "only" }),
+        createCodemodeExtension({ mode: "on" }),
         createSystemPromptExtension(),
         ...(await createMcpExtensions(input, fetchWithSecret)),
       ],
@@ -277,6 +305,7 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
+      migrateToolsToCodemodeOn(session);
       const prompt = formatTrigger(input.trigger, input.timezone);
 
       if (input.trigger.kind === "welcome") {

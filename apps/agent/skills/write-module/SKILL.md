@@ -18,7 +18,7 @@ Tetherbox runs on a 1 GB RAM VPS. Write modules as thin remote clients that make
 - Each module lives at `modules/<name>/index.ts` inside the integrations directory (not the bot working directory), where `<name>` is a lowercase slug.
 - Modules load with Node's built-in type stripping outside any npm package.
 - Only use `import type` from `@tetherbox/core`. Do not add runtime npm imports; use Node built-ins and `ModuleContext` instead.
-- Tool names are registered as `<module.name>_<tool.name>`.
+- Tool names are registered as `<module.name>_<tool.name>`. Call them from codemode scripts as `tools.<module.name>_<tool.name>(args)`.
 - New or edited modules take effect on the next turn after this turn ends.
 
 ## Module shape
