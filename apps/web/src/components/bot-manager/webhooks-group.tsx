@@ -99,7 +99,7 @@ export function WebhooksGroup({ bot }: { bot: BotDetail }) {
             <WebhookIcon />
           </EmptyMedia>
           <EmptyTitle>No webhooks configured</EmptyTitle>
-          <EmptyDescription>Ask the assistant to add a webhook to this bot.</EmptyDescription>
+          <EmptyDescription>Ask this bot to add a webhook.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>{addWebhookButton}</EmptyContent>
       </Empty>

@@ -38,7 +38,7 @@ export function DangerZone({ bot, onDeleted }: { bot: BotDetail; onDeleted: () =
       <SettingGroup title="Danger zone">
         <SettingRow
           title="Delete bot"
-          description="Removes this bot directory, its sessions, poll jobs, and reminders."
+          description="Removes this bot's files, sessions, poll jobs, and reminders."
           control={
             <AlertDialog>
               <AlertDialogTrigger

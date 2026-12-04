@@ -12,11 +12,11 @@ import type { InternalEnv, RunContext } from "../run-context.ts";
 
 export const MAX_SESSION_DIGEST_MESSAGES = 20;
 
-const createAgentBotArgsSchema = createBotInputSchema
+const createOrchestrationBotArgsSchema = createBotInputSchema
   .omit({ model: true })
   .extend({ buddy: buddySchema.strict().optional() })
   .strict();
-const updateAgentBotArgsSchema = createAgentBotArgsSchema
+const updateOrchestrationBotArgsSchema = createOrchestrationBotArgsSchema
   .omit({ id: true })
   .partial({ name: true });
 const listAgentSessionsArgsSchema = z.strictObject({ botId: botIdSchema.optional() });
@@ -27,7 +27,7 @@ const createAgentSessionArgsSchema = z.strictObject({ prompt: z.string().trim().
 const sendAgentMessageArgsSchema = z.strictObject({ text: z.string().trim().min(1) });
 const runIdParam = z.object({ runId: runIdSchema });
 
-export interface AgentBot extends BotRecord {
+export interface OrchestrationBot extends BotRecord {
   id: BotId;
   enabledIntegrations: IntegrationKey[];
 }
@@ -45,9 +45,12 @@ interface SessionDigest {
 }
 
 export interface OrchestrationHandlers {
-  listBots(): Promise<AgentBot[]>;
-  createBot(input: z.infer<typeof createAgentBotArgsSchema>): Promise<AgentBot>;
-  updateBot(botId: BotId, input: z.infer<typeof updateAgentBotArgsSchema>): Promise<AgentBot>;
+  listBots(): Promise<OrchestrationBot[]>;
+  createBot(input: z.infer<typeof createOrchestrationBotArgsSchema>): Promise<OrchestrationBot>;
+  updateBot(
+    botId: BotId,
+    input: z.infer<typeof updateOrchestrationBotArgsSchema>,
+  ): Promise<OrchestrationBot>;
   listSessions(botId: BotId | undefined): SessionRecord[];
   readSession(sessionId: SessionId, messages: number): Promise<SessionDigest>;
   readRun(runId: RunId): RunRecord;
@@ -62,13 +65,13 @@ export interface OrchestrationHandlers {
 export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
   return new Hono<InternalEnv>()
     .get("/rpc/bots", async (c) => c.json({ bots: await handlers.listBots() }))
-    .post("/rpc/bots", zValidator("json", createAgentBotArgsSchema), async (c) =>
+    .post("/rpc/bots", zValidator("json", createOrchestrationBotArgsSchema), async (c) =>
       c.json({ bot: await handlers.createBot(c.req.valid("json")) }),
     )
     .patch(
       "/rpc/bots/:botId",
       zValidator("param", botIdParam),
-      zValidator("json", updateAgentBotArgsSchema),
+      zValidator("json", updateOrchestrationBotArgsSchema),
       async (c) =>
         c.json({
           bot: await handlers.updateBot(c.req.valid("param").botId, c.req.valid("json")),

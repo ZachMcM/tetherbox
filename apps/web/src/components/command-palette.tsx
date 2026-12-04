@@ -152,11 +152,11 @@ function CommandPalette({
                 {bots.flatMap((bot) => [
                   <CommandItem
                     key={`${bot.id}-new`}
-                    value={`new conversation in ${bot.name} ${bot.id}`}
+                    value={`new conversation with ${bot.name} ${bot.id}`}
                     onSelect={() => run(() => void navigate({ to: "/", search: { bot: bot.id } }))}
                   >
                     <Buddy {...bot.buddy} size={20} />
-                    <span>New conversation in {bot.name}</span>
+                    <span>New conversation with {bot.name}</span>
                   </CommandItem>,
                   <CommandItem
                     key={`${bot.id}-settings`}

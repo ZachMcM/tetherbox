@@ -5,7 +5,7 @@ description: Write and present an artifact, a standalone HTML page or React comp
 
 # Artifacts
 
-An artifact is a standalone page or app you build for the user, such as an interactive tool, a dashboard, a report with its own layout, a visualization, or a small game. It lives in `artifacts/` in the bot, opens in the web app's side panel, and is versioned with the bot like any other file.
+An artifact is a standalone page or app you build for the user, such as an interactive tool, a dashboard, a report with its own layout, a visualization, or a small game. It lives in `artifacts/` in this bot's directory, opens in the web app's side panel, and is versioned with the bot like any other file.
 
 ## Choosing how to show something
 

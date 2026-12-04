@@ -5,7 +5,7 @@ description: Add, change, or remove scheduled jobs (cron/) and incoming webhooks
 
 # Cron jobs and webhooks
 
-Cron jobs and webhooks are JSON files in this bot. The daemon reads and validates them when this turn ends, then schedules the cron jobs and starts accepting the webhooks. After editing any of them, run `validate_bot` and fix what it reports before you finish the turn.
+Cron jobs and webhooks are JSON files in this bot's directory. The daemon reads and validates them when this turn ends, then schedules the cron jobs and starts accepting the webhooks. After editing any of them, run `validate_bot` and fix what it reports before you finish the turn.
 
 File names are lowercase slugs (`daily-digest.json`), and the name becomes the job or webhook name.
 

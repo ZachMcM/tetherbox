@@ -46,7 +46,7 @@ export function BotDescriptionRow({
         <FieldLabel htmlFor={`bot-description-${bot.id}`}>Description</FieldLabel>
         <Textarea
           id={`bot-description-${bot.id}`}
-          placeholder="What this bot is for and how the assistant should work here."
+          placeholder="What this bot is for and how it should work."
           value={description}
           onChange={(event) => setDescription(event.target.value)}
           maxLength={BOT_DESCRIPTION_MAX_LENGTH}

@@ -6,7 +6,7 @@ Tetherbox works best as an assistant that runs your recurring engineering chores
 
 Create one bot for each area you want kept apart, such as work, personal, and a side project. Each bot has its own memory, sessions, cron jobs, webhooks, and set of enabled integrations. A work turn never sees personal memory or credentials.
 
-In each new bot, start by telling the agent who you are and how you work: your role, your repos, the tools your team uses, and when you want to be interrupted. It saves this to `MEMORY.md` and `memory/`, and every later turn starts with it.
+When you create a bot, start by telling it who you are and how you work: your role, your repos, the tools your team uses, and when you want to be interrupted. It saves this to `MEMORY.md` and `memory/`, and every later turn starts with it.
 
 ## Connect your services
 

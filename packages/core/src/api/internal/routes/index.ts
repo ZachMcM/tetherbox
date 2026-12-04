@@ -18,7 +18,7 @@ export {
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
 export { MAX_SESSION_DIGEST_MESSAGES } from "./orchestration.ts";
-export type { AgentBot, SessionDigestMessage } from "./orchestration.ts";
+export type { OrchestrationBot, SessionDigestMessage } from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,
   OrchestrationHandlers,

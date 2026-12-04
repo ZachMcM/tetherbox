@@ -87,7 +87,7 @@ export function BotForm({
         title,
         description:
           editing === undefined
-            ? "Choose an ID and display name, and tell the assistant what this bot is for."
+            ? "Choose an ID and display name, and describe what this bot is for."
             : "Change how this bot looks and what it is for. Its ID is fixed once the bot exists.",
       })}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
@@ -131,8 +131,8 @@ export function BotForm({
               rows={3}
             />
             <FieldDescription>
-              Included in every session in this bot. Describe what it is for and how the assistant
-              should work here.
+              Included in every session with this bot. Describe what it is for and how it should
+              work.
             </FieldDescription>
           </Field>
           <BuddyPicker value={buddy} onChange={setChosenBuddy} />

@@ -143,8 +143,8 @@ export function CustomIntegrationWizard({ onSubmit }: { onSubmit: (prompt: strin
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          The integration is enabled for the bot you build it in. Turn it on for other bots from its
-          integration page.
+          The integration is enabled for the bot you build it with. Turn it on for other bots from
+          its integration page.
         </p>
       </WizardShell>
     </form>

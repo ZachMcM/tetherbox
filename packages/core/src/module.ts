@@ -30,7 +30,7 @@ export interface ModuleTool {
 }
 
 /**
- * Bot modules are loaded from `modules/<name>/index.ts` with Node's type stripping, outside
+ * Integration modules are loaded from `modules/<name>/index.ts` with Node's type stripping, outside
  * any package, so they may only `import type` from `@tetherbox/core`. Everything they need at
  * runtime comes through `ModuleContext`.
  */

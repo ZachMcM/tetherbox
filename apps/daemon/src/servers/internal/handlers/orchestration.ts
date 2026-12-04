@@ -1,7 +1,7 @@
 import {
   integrationKey,
   RpcError,
-  type AgentBot,
+  type OrchestrationBot,
   type OrchestrationHandlers,
   type BotHandlers,
   type BotId,
@@ -45,7 +45,7 @@ export function createOrchestrationHandlers({
   turns: TurnRunner;
   bots: BotHandlers;
 }): OrchestrationHandlers {
-  const agentBot = (id: BotId): AgentBot => ({
+  const orchestrationBot = (id: BotId): OrchestrationBot => ({
     ...records.get(id),
     id,
     enabledIntegrations: integrations.enabledRefs(id).map(integrationKey),
@@ -55,17 +55,17 @@ export function createOrchestrationHandlers({
     async listBots() {
       await integrations.reload();
 
-      return registry.all().map(({ id }) => agentBot(id));
+      return registry.all().map(({ id }) => orchestrationBot(id));
     },
     async createBot(input) {
       await bots.create(input);
 
-      return agentBot(input.id);
+      return orchestrationBot(input.id);
     },
     async updateBot(botId, input) {
       await bots.update(botId, input);
 
-      return agentBot(botId);
+      return orchestrationBot(botId);
     },
     listSessions(botId) {
       return sessions
