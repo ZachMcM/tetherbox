@@ -223,6 +223,8 @@ export class TurnRunner {
     const next = previous
       .then(async () => {
         if (this.#isCancelled(profileId, sessionId)) {
+          this.#deps.runs.finish(run.id, { status: "aborted" });
+
           return;
         }
 
