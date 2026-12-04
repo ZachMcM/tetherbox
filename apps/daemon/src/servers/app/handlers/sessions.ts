@@ -18,11 +18,7 @@ import {
   resolveSessionAttachments,
 } from "../../../sessions/attachments.ts";
 import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
-import {
-  DEFAULT_SESSION_TITLE,
-  sessionTitleFromUserMessage,
-  type TurnRunner,
-} from "../../../sessions/turns.ts";
+import { DEFAULT_SESSION_TITLE, type TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "./require-profile.ts";
 
 export function createSessionHandlers({
@@ -159,17 +155,6 @@ export function createSessionHandlers({
 
         if (leaf !== undefined) {
           await moveLeaf(session, leaf);
-        }
-
-        if (session.title === DEFAULT_SESSION_TITLE) {
-          const renamed = sessions.rename(
-            sessionId,
-            sessionTitleFromUserMessage(text, attachments),
-          );
-
-          if (renamed !== undefined) {
-            events.emit({ kind: "session_updated", session: renamed });
-          }
         }
 
         turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });

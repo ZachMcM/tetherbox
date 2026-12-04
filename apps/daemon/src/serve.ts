@@ -144,6 +144,10 @@ export async function serveDaemon(
   const shutdownController = new AbortController();
   const internal = await startInternalServer({
     socketPath: config.socketPath,
+    config,
+    db,
+    events,
+    scheduler,
     integrations,
     cliStatus,
     registry,

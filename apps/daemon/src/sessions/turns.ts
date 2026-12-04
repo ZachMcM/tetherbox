@@ -45,10 +45,7 @@ function sessionTitleFromText(text: string): string {
   return `${compact.slice(0, MAX_SESSION_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
-export function sessionTitleFromUserMessage(
-  text: string,
-  attachments: readonly TurnAttachment[],
-): string {
+function sessionTitleFromUserMessage(text: string, attachments: readonly TurnAttachment[]): string {
   if (text.trim() !== "") {
     return sessionTitleFromText(text);
   }
@@ -113,6 +110,8 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
       return `Cron: ${trigger.job}`;
     case "webhook":
       return `Webhook: ${trigger.hook}`;
+    case "agent":
+      return sessionTitleFromText(trigger.text);
     default: {
       const exhaustive: never = trigger;
 
@@ -187,6 +186,17 @@ export class TurnRunner {
 
       this.#deps.events.emit({ kind: "session_updated", session: created });
     } else {
+      if (
+        existing.title === DEFAULT_SESSION_TITLE &&
+        (trigger.kind === "user" || trigger.kind === "agent")
+      ) {
+        const renamed = this.#deps.sessions.rename(sessionId, deriveSessionTitle(trigger));
+
+        if (renamed !== undefined) {
+          this.#deps.events.emit({ kind: "session_updated", session: renamed });
+        }
+      }
+
       if (existing.archivedAt !== null) {
         const unarchived = this.#deps.sessions.setArchived(sessionId, false);
 

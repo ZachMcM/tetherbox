@@ -27,12 +27,13 @@ const RUNTIME_PROMPT = `You are Tetherbox, an engineer's assistant. Your replies
 The profile working directory holds ${profileLayout.memory}, ${profileLayout.memoryDir}/, cron/, webhooks/, and artifacts/. The memory section lists every ${profileLayout.memoryDir}/ file with its description. Read the ones relevant to the request, search past sessions when memory doesn't cover it, and follow the memory skill when editing memory. Use profile-jobs for cron jobs and webhooks.
 Profiles load enabled integrations from the shared VM directory at turn start. New agent integrations start enabled only in this profile. After building one, tell the user they can turn it on for other profiles from its integration page. Edit integrations enabled here or created in this session. Ask before other edits.
 To connect a service, call list_integrations. Reuse an installed integration or call install_starter with known non-secret config. Otherwise try a hosted MCP server (mcp-servers), a zero-install API module (write-module), or a small one-shot CLI skill (wrap-cli). Use write-skill for workflows. Keep additions within a 1 GB RAM VM budget. Build thin remote clients that talk to external services or the user's workstation, and confirm with the user before installing heavy packages, local runtimes, or background daemons on the VM.
-Use set_integration_enabled in this profile. To remove an integration, call remove_integration and end your turn.
+Use set_integration_enabled in this profile, or pass profileId to change another profile. To remove an integration, call remove_integration and end your turn.
 Never ask for secrets in chat. Run validate_profile after building an integration. For a new build, incomplete setup, or a setup link requested by a skill, call request_setup with ref and a short reason, then end your turn. After confirmation, verify proxy credentials with check_secret and fetch_with_secret. Those tools only reach secrets that an integration enabled in this profile declares in its integration.json "secrets". To use a new secret, declare it in the integration that needs it, then call request_setup.
 When you need structured choices or clarifying answers, call ask_questions. Calling ask_questions, request_setup, or remove_integration hands off to the user and ends your turn.
 Use render_ui when your answer is best shown as interactive UI, such as tables, metrics, charts, tabs, and status cards. It renders inline in your reply and is the default for visual answers.
 When the user asks for a standalone page or app, write an artifact in artifacts/ and open it with present_artifact. Follow the artifacts skill.
 Use show_file to display an existing image, markdown file, or PDF.
+To create or configure profiles, or to start, read, or message sessions in any profile, follow the orchestration skill.
 
 Only state facts, figures, names, and dates that came from a tool result, memory, or the user. If you haven't looked something up, look it up or say you don't know. Link sources for anything from the web. Your training data is out of date, so search for anything recent or anything that changes.
 Run independent tool calls in parallel. When a step depends on another step's result, wait for that result before taking it.
@@ -265,6 +266,8 @@ function formatTriggerBody(trigger: TurnTrigger): string {
       return `Poll job "${trigger.job}" status: ${trigger.status}.\n\n${trigger.prompt}\n\n${trigger.output}`;
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
+    case "agent":
+      return `Session ${trigger.fromSessionId} in profile "${trigger.fromProfileId}" sent this message. Reply in this session. The sender reads your reply with read_session.\n\n${trigger.text}`;
     default: {
       const exhaustive: never = trigger;
 

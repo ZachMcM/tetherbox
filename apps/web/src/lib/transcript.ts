@@ -2,6 +2,7 @@ import {
   formatAttachmentSize,
   isPromptImageMimeType,
   parseAttachedFiles,
+  resolveActiveBranch,
   stripCurrentTime,
   type AttachedFile,
   type AttachmentId,
@@ -175,45 +176,6 @@ function liveTriggerAttachments(
       sessionId,
     ),
   );
-}
-
-interface IndexedEntry {
-  entry: TranscriptEntry;
-  index: number;
-}
-
-function resolveActiveBranch(
-  entries: readonly TranscriptEntry[],
-  leaf: SessionLeaf | null,
-): IndexedEntry[] {
-  if (leaf?.kind === "root") {
-    return [];
-  }
-
-  const byId = new Map<string, IndexedEntry>();
-
-  entries.forEach((entry, index) => {
-    if (entry.type !== "session" && entry.id !== undefined) {
-      byId.set(entry.id, { entry, index });
-    }
-  });
-
-  const path: IndexedEntry[] = [];
-  let id: string | null | undefined =
-    leaf?.kind === "entry" && byId.has(leaf.entryId) ? leaf.entryId : entries.at(-1)?.id;
-
-  while (typeof id === "string") {
-    const node = byId.get(id);
-
-    if (node === undefined) {
-      break;
-    }
-
-    path.push(node);
-    id = node.entry.parentId;
-  }
-
-  return path.toReversed();
 }
 
 export function leafBefore(parentId: string | null): SessionLeaf {

@@ -36,6 +36,12 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     name: z.string(),
     prompt: z.string(),
   }),
+  z.object({
+    kind: z.literal("agent"),
+    fromProfileId: profileIdSchema,
+    fromSessionId: sessionIdSchema,
+    text: z.string(),
+  }),
 ]);
 export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
 

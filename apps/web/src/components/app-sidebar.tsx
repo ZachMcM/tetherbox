@@ -4,6 +4,7 @@ import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
 import {
   ArchiveIcon,
   BlocksIcon,
+  BotIcon,
   ClockIcon,
   PlusIcon,
   SearchIcon,
@@ -61,6 +62,8 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
       return <ClockIcon className={iconClass} />;
     case "webhook":
       return <WebhookIcon className={iconClass} />;
+    case "agent":
+      return <BotIcon className={iconClass} />;
     case "user":
     case "welcome":
       return null;

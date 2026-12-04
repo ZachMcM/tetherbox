@@ -3,6 +3,7 @@ import { RpcError } from "../../errors.ts";
 import { bearerToken, RUN_TOKEN_HEADER } from "../../headers.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
 import { createAgentIntegrationRoutes, type AgentIntegrationHandlers } from "./integrations.ts";
+import { createOrchestrationRoutes, type OrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobRoutes, type PollJobHandlers } from "./poll-jobs.ts";
 import { createProfileValidationRoutes, type ProfileValidationHandlers } from "./profile.ts";
 import { createProxyRoutes, type ProxyHandlers } from "./proxy.ts";
@@ -16,8 +17,27 @@ export {
   prepareSetupArgsSchema,
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
+export {
+  createAgentProfileArgsSchema,
+  createAgentSessionArgsSchema,
+  listAgentSessionsArgsSchema,
+  MAX_SESSION_DIGEST_MESSAGES,
+  readAgentSessionArgsSchema,
+  sendAgentMessageArgsSchema,
+  updateAgentProfileArgsSchema,
+} from "./orchestration.ts";
+export type {
+  AgentProfile,
+  CreateAgentProfileArgs,
+  CreateAgentSessionArgs,
+  SendAgentMessageArgs,
+  SessionDigest,
+  SessionDigestMessage,
+  UpdateAgentProfileArgs,
+} from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,
+  OrchestrationHandlers,
   PollJobHandlers,
   ProfileValidationHandlers,
   ProxyHandlers,
@@ -32,6 +52,7 @@ export interface InternalApiHandlers {
   integrations: AgentIntegrationHandlers;
   pollJobs: PollJobHandlers;
   reminders: ReminderHandlers;
+  orchestration: OrchestrationHandlers;
   proxy: ProxyHandlers;
 }
 
@@ -92,6 +113,7 @@ export function createInternalApi(handlers: InternalApiHandlers) {
     .route("/", createAgentIntegrationRoutes(handlers.integrations))
     .route("/", createPollJobRoutes(handlers.pollJobs))
     .route("/", createReminderRoutes(handlers.reminders))
+    .route("/", createOrchestrationRoutes(handlers.orchestration))
     .route("/", createProxyRoutes(handlers.proxy));
 }
 
