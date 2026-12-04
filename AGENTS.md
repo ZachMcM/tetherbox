@@ -38,6 +38,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 pnpm install
 pnpm typecheck     # tsc across the monorepo
 pnpm build         # tsdown across the monorepo
+pnpm test          # node:test across workspaces
 pnpm lint          # oxlint
 pnpm format        # oxfmt
 pnpm dev           # daemon container and Vite dev server together
@@ -46,7 +47,7 @@ pnpm dev:web       # Vite dev server, proxied to the container
 pnpm dev:marketing # marketing site on http://localhost:3100
 ```
 
-CI runs `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, and `pnpm build`. There is no test suite.
+CI runs `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm build`, and `pnpm test`.
 
 Internal imports use `.ts` extensions so `node src/main.ts` runs without a build step. Packages that other workspaces import (`core`, `starters`) build to `dist/`, and turbo builds them before dependents typecheck.
 
