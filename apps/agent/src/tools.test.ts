@@ -52,8 +52,9 @@ function builtinTool(
   fetchWithSecret: ModuleContext["fetchWithSecret"] = () => {
     throw new Error("unexpected fetchWithSecret call");
   },
+  client: InternalClient = {} as InternalClient,
 ): ToolDefinition {
-  const tool = createBuiltinTools({} as InternalClient, fetchWithSecret, workDir, workDir).find(
+  const tool = createBuiltinTools(client, fetchWithSecret, workDir, workDir, workDir).find(
     (candidate) => candidate.name === name,
   );
 
