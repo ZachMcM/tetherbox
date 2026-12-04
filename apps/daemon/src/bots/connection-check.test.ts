@@ -136,6 +136,15 @@ test("http-secret check fails when the upstream rejects the credential", async (
   }
 });
 
+test("http-secret check fails on a non-2xx status such as a login redirect", async () => {
+  mockUpstream(302);
+
+  assert.deepEqual(await runCheck(storesWith(STORED_KEY)), {
+    ok: false,
+    error: "HTTP 302 from api.example.com",
+  });
+});
+
 test("http-secret check fails without calling upstream when the secret is not set", async () => {
   const fetchMock = mockUpstream(200);
 

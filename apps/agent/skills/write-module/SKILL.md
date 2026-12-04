@@ -148,7 +148,7 @@ Write `modules/<name>/integration.json` next to `index.ts` in the integrations d
 - Add `"setupNote"` for any manual step the user must do outside Tetherbox.
 - Declare a `connectionCheck` when possible. The integration page runs it and shows the result. Pick the kind that matches how the module connects:
 
-`http-secret` verifies an API key or OAuth sign-in. It sends a GET through the secret proxy to `url` and fails on any status of 400 or above, so 401 and 403 mean the credential is wrong. `secretKey` must name a `fixed` or `oauth` secret in this manifest, and the `url` host must match that secret's `domains`. Point it at a cheap read-only endpoint such as the current user. It cannot use a `prompt-domain` secret.
+`http-secret` verifies an API key or OAuth sign-in. It sends a GET through the secret proxy to `url` and passes only on a 2xx status, so 401, 403, and redirects to a login page fail. `secretKey` must name a `fixed` or `oauth` secret in this manifest, and the `url` host must match that secret's `domains`. Point it at a cheap read-only endpoint such as the current user. It cannot use a `prompt-domain` secret.
 
 ```json
 {

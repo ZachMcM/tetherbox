@@ -21,7 +21,7 @@ export interface SecretProxyDeps extends SecretStores {
   readonly declaredKeys: ReadonlySet<SecretKey>;
 }
 
-export type SecretRequestResult =
+type SecretRequestResult =
   | { ok: true; upstream: Response }
   | { ok: false; status: number; error: string };
 

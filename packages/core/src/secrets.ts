@@ -16,7 +16,6 @@ export const secretInjectionSchema = z.discriminatedUnion("kind", [
 ]);
 export type SecretInjection = z.infer<typeof secretInjectionSchema>;
 
-/** True when `host` is one of `domains` or a subdomain of one. */
 export function matchesPinnedDomain(host: string, domains: readonly string[]): boolean {
   return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
 }

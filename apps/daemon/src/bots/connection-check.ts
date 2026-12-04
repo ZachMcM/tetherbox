@@ -120,7 +120,7 @@ export async function checkConnection({
         return { ok: false, error: `${target.host} rejected ${check.secretKey} (HTTP ${status})` };
       }
 
-      if (status >= 400) {
+      if (!result.upstream.ok) {
         return { ok: false, error: `HTTP ${status} from ${target.host}` };
       }
 
