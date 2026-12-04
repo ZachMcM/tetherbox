@@ -19,6 +19,7 @@ import {
 } from "@tetherbox/core";
 import { z } from "zod";
 import { createKeyedJsonStore, createKeyedLock } from "../file-store.ts";
+import { createOpenRouterLogin } from "./openrouter-oauth.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 const REFRESH_TIMEOUT_MS = 30_000;
@@ -116,7 +117,17 @@ export interface OAuthLoginSummary {
 }
 
 export interface LlmOAuth {
-  login(provider: LlmProvider, interaction: ProviderAuthInteraction): Promise<OAuthLoginSummary>;
+  /**
+   * `tryCommit` runs under the provider lock right before the credential is written. It returns
+   * false when the login was cancelled, and once it returns true the login can no longer be.
+   */
+  login(options: {
+    provider: LlmProvider;
+    interaction: ProviderAuthInteraction;
+    origin: string;
+    tryCommit: () => boolean;
+  }): Promise<OAuthLoginSummary>;
+  completeOpenRouterCallback(callbackId: string, code: string | undefined): Promise<void>;
   logout(provider: LlmProvider): Promise<void>;
   list(): Promise<OAuthLoginSummary[]>;
   credential(provider: LlmProvider): Promise<OAuthCredential | undefined>;
@@ -135,6 +146,7 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
     keySchema: llmProviderSchema,
     valueSchema: storedCredentialSchema,
   });
+  const openRouter = createOpenRouterLogin();
   const flows = createOAuthFlows();
   const { withLock } = createKeyedLock<LlmProvider>();
 
@@ -167,12 +179,30 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
     });
 
   return {
-    async login(provider, interaction) {
+    async login({ provider, interaction, origin, tryCommit }) {
+      const save = (credential: OAuthCredential) =>
+        withLock(provider, async () => {
+          if (!tryCommit()) {
+            throw new Error("Login cancelled");
+          }
+
+          await files.write(provider, credential);
+        });
+
+      if (provider === "openrouter") {
+        const credential = await openRouter.login({ interaction, origin, save });
+
+        return { provider, expires: credential.expires };
+      }
+
       const credential = await flowFor(provider).oauth.login(interaction);
 
-      await withLock(provider, () => files.write(provider, credential));
+      await save(credential);
 
       return { provider, expires: credential.expires };
+    },
+    completeOpenRouterCallback(callbackId, code) {
+      return openRouter.complete(callbackId, code);
     },
     async logout(provider) {
       await withLock(provider, () => files.delete(provider));

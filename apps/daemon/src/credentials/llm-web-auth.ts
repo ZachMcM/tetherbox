@@ -74,6 +74,7 @@ interface ActiveFlow {
   timeout: ReturnType<typeof setTimeout>;
   resolvePendingPrompt?: ((value: string) => void) | undefined;
   settledAt?: number | undefined;
+  committed?: boolean | undefined;
   onActivity?: (() => void) | undefined;
 }
 
@@ -142,11 +143,17 @@ function cloneState(state: LlmOAuthFlowState): LlmOAuthFlowState {
  * Drives Pi's interactive LLM OAuth flows over HTTP for the web UI instead of a TTY.
  */
 export class LlmWebAuthManager {
-  readonly #llmOAuth: LlmOAuth;
+  readonly #llmOAuth: Pick<LlmOAuth, "login">;
   readonly #allowLoopback: boolean;
   readonly #flows = new Map<string, ActiveFlow>();
 
-  constructor({ llmOAuth, allowLoopback }: { llmOAuth: LlmOAuth; allowLoopback: boolean }) {
+  constructor({
+    llmOAuth,
+    allowLoopback,
+  }: {
+    llmOAuth: Pick<LlmOAuth, "login">;
+    allowLoopback: boolean;
+  }) {
     this.#llmOAuth = llmOAuth;
     this.#allowLoopback = allowLoopback;
   }
@@ -251,7 +258,21 @@ export class LlmWebAuthManager {
     };
 
     void this.#llmOAuth
-      .login(provider, interaction)
+      .login({
+        provider,
+        interaction,
+        origin,
+        tryCommit: () => {
+          if (controller.signal.aborted) {
+            return false;
+          }
+
+          clearTimeout(flow.timeout);
+          flow.committed = true;
+
+          return true;
+        },
+      })
       .then(() => {
         clearTimeout(flow.timeout);
         flow.resolvePendingPrompt = undefined;
@@ -361,7 +382,7 @@ export class LlmWebAuthManager {
   cancel(flowId: string): { cancelled: boolean } {
     const flow = this.#flows.get(flowId);
 
-    if (flow === undefined) {
+    if (flow === undefined || flow.committed === true || flow.settledAt !== undefined) {
       return { cancelled: false };
     }
 
