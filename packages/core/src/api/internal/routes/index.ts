@@ -13,11 +13,16 @@ import { createSecretCheckRoutes, type SecretCheckHandlers } from "./secrets.ts"
 export type { RunContext };
 export {
   installStarterArgsSchema,
+  integrationListSchema,
   listIntegrationsArgsSchema,
   prepareSetupArgsSchema,
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
-export { MAX_SESSION_DIGEST_MESSAGES } from "./orchestration.ts";
+export {
+  MAX_SESSION_DIGEST_MESSAGES,
+  orchestrationBotSchema,
+  sessionDigestSchema,
+} from "./orchestration.ts";
 export type { OrchestrationBot, SessionDigestMessage } from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,

@@ -4,6 +4,7 @@ import { detectSupportedImageMimeTypeFromFile } from "@earendil-works/pi-coding-
 import { Readability } from "@mozilla/readability";
 import { parseHTML } from "linkedom";
 import TurndownService from "turndown";
+import { Type, type Static } from "typebox";
 import { extractPdf, formatPdfText } from "./pdf.ts";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -26,38 +27,40 @@ export interface WebFetchInput {
   readonly downloadsDir: string;
 }
 
-export type WebFetchResult =
-  | {
-      readonly kind: "page";
-      readonly url: string;
-      readonly status: number;
-      readonly contentType: string;
-      readonly title?: string;
-      readonly body: string;
-      readonly truncated?: true;
-    }
-  | {
-      readonly kind: "pdf";
-      readonly url: string;
-      readonly status: number;
-      readonly path: string;
-      readonly pages: number;
-      readonly title?: string;
-      readonly body: string;
-      readonly nextOffset?: number;
-    }
-  | {
-      readonly kind: "image";
-      readonly url: string;
-      readonly path: string;
-    }
-  | {
-      readonly kind: "blocked";
-      readonly url: string;
-      readonly status: number;
-      readonly reason: string;
-      readonly hint: string;
-    };
+export const webFetchResultSchema = Type.Union([
+  Type.Object({
+    kind: Type.Literal("page"),
+    url: Type.String(),
+    status: Type.Integer(),
+    contentType: Type.String(),
+    title: Type.Optional(Type.String()),
+    body: Type.String(),
+    truncated: Type.Optional(Type.Literal(true)),
+  }),
+  Type.Object({
+    kind: Type.Literal("pdf"),
+    url: Type.String(),
+    status: Type.Integer(),
+    path: Type.String(),
+    pages: Type.Integer(),
+    title: Type.Optional(Type.String()),
+    body: Type.String(),
+    nextOffset: Type.Optional(Type.Integer()),
+  }),
+  Type.Object({
+    kind: Type.Literal("image"),
+    url: Type.String(),
+    path: Type.String(),
+  }),
+  Type.Object({
+    kind: Type.Literal("blocked"),
+    url: Type.String(),
+    status: Type.Integer(),
+    reason: Type.String(),
+    hint: Type.String(),
+  }),
+]);
+export type WebFetchResult = Static<typeof webFetchResultSchema>;
 
 function validateUrl(rawUrl: string): URL {
   const parsed = URL.parse(rawUrl.trim());

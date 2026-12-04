@@ -4,9 +4,9 @@ import { z } from "zod";
 import { botIdSchema } from "../../../ids.ts";
 import {
   integrationIdSchema,
+  integrationKindSchema,
   integrationRefSchema,
   installStarterInputSchema,
-  type IntegrationRef,
 } from "../../../integration.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
 
@@ -24,26 +24,34 @@ export const prepareSetupArgsSchema = z.strictObject({
   ref: integrationRefSchema,
 });
 
-interface IntegrationSetupStatus {
-  ref: IntegrationRef;
-  needsSetup: boolean;
-}
+const integrationSetupStatusSchema = z.object({
+  ref: integrationRefSchema,
+  needsSetup: z.boolean(),
+});
 
-interface IntegrationList {
-  installed: (IntegrationSetupStatus & {
-    name: string;
-    description?: string;
-    enabled: boolean;
-  })[];
-  starters: {
-    id: string;
-    kind: IntegrationRef["kind"];
-    name: string;
-    description?: string;
-    installed: boolean;
-    requiredConfigKeys?: string[];
-  }[];
-}
+type IntegrationSetupStatus = z.infer<typeof integrationSetupStatusSchema>;
+
+export const integrationListSchema = z.object({
+  installed: z.array(
+    integrationSetupStatusSchema.extend({
+      name: z.string(),
+      description: z.string().optional(),
+      enabled: z.boolean(),
+    }),
+  ),
+  starters: z.array(
+    z.object({
+      id: z.string(),
+      kind: z.union([integrationKindSchema, z.literal("mcp")]),
+      name: z.string(),
+      description: z.string().optional(),
+      installed: z.boolean(),
+      requiredConfigKeys: z.array(z.string()).optional(),
+    }),
+  ),
+});
+
+type IntegrationList = z.infer<typeof integrationListSchema>;
 
 export interface AgentIntegrationHandlers {
   list(run: RunContext): Promise<IntegrationList>;

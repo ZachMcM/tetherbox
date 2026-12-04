@@ -1,10 +1,12 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename, relative, resolve, sep } from "node:path";
+import type { JsonValue } from "@earendil-works/pi-ai";
 import { defineTool, type ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
   ARTIFACT_FILE_EXTENSIONS,
   ASK_QUESTIONS_TOOL_NAME,
   askQuestionsArgsSchema,
+  botValidationSchema,
   buddyColorSchema,
   buddyGazeSchema,
   buddyShapeSchema,
@@ -13,18 +15,25 @@ import {
   inferFileKindFromPath,
   installStarterArgsSchema,
   integrationKey,
+  integrationListSchema,
   listIntegrationsArgsSchema,
   MAX_SESSION_DIGEST_MESSAGES,
   normalizeBotRelativePath,
+  orchestrationBotSchema,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
   BOT_DESCRIPTION_MAX_LENGTH,
   botLayout,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
+  registeredPollJobSchema,
   RENDER_UI_TOOL_NAME,
   REQUEST_SETUP_TOOL_NAME,
   requestSetupArgsSchema,
+  runRecordSchema,
+  scheduledReminderSchema,
+  sessionDigestSchema,
+  sessionRecordSchema,
   setIntegrationEnabledArgsSchema,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
@@ -34,9 +43,10 @@ import {
   type ModuleContext,
   undeclaredSecretMessage,
 } from "@tetherbox/core";
-import { Type } from "typebox";
+import { Type, type TSchema } from "typebox";
+import { z } from "zod";
 import { createPdfAwareReadTool } from "./read-tool.ts";
-import { fetchWebPage } from "./web-fetch.ts";
+import { fetchWebPage, webFetchResultSchema } from "./web-fetch.ts";
 
 const SLUG_PATTERN = "^[a-z0-9][a-z0-9-]{0,62}$";
 const SECRET_KEY_PATTERN = "^[A-Z][A-Z0-9_]{0,127}$";
@@ -73,6 +83,21 @@ function text(value: string) {
 function json(value: unknown) {
   return text(JSON.stringify(value, null, 2));
 }
+
+function structured(value: JsonValue) {
+  return { ...json(value), structuredContent: value };
+}
+
+function zodOutputSchema(schema: z.ZodType): TSchema {
+  return z.toJSONSchema(schema, { io: "output" });
+}
+
+const proxyFetchOutputSchema = Type.Object({
+  status: Type.Integer(),
+  headers: Type.Record(Type.String(), Type.String()),
+  body: Type.String(),
+  truncated: Type.Optional(Type.Literal(true)),
+});
 
 function createBotTools(
   client: InternalClient,
@@ -129,6 +154,7 @@ function createBotTools(
       headers: Type.Optional(Type.Record(Type.String(), Type.String())),
       body: Type.Optional(Type.String()),
     }),
+    outputSchema: proxyFetchOutputSchema,
     async execute(_toolCallId, params) {
       const response = await fetchWithSecret(params.secretKey, params.url, {
         method: params.method ?? "GET",
@@ -139,7 +165,7 @@ function createBotTools(
       const truncated = rawBody.length > MAX_PROXY_BODY_CHARS;
       const body = truncated ? rawBody.slice(0, MAX_PROXY_BODY_CHARS) : rawBody;
 
-      return json({
+      return structured({
         status: response.status,
         headers: Object.fromEntries(response.headers.entries()),
         body,
@@ -153,6 +179,7 @@ function createBotTools(
     description:
       "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
+    outputSchema: zodOutputSchema(botValidationSchema),
     async execute() {
       const response = await client.rpc.bot.validate.$post();
 
@@ -162,7 +189,10 @@ function createBotTools(
 
       const result = await response.json();
 
-      return result.ok ? text("Bot is valid.") : json(result.issues);
+      return {
+        ...(result.ok ? text("Bot is valid.") : json(result.issues)),
+        structuredContent: result,
+      };
     },
   });
 
@@ -195,6 +225,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "List installed integrations, their status in this bot, and shipped starters with their required config keys. Integrations added by editing files appear on the next turn.",
     parameters: Type.Object({}, strictToolObject),
+    outputSchema: zodOutputSchema(integrationListSchema),
     async execute(_id, params) {
       listIntegrationsArgsSchema.parse(params);
       const response = await client.rpc.integrations.$get();
@@ -203,7 +234,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "list_integrations");
       }
 
-      return text(JSON.stringify(await response.json()));
+      return structured(await response.json());
     },
   });
   const install = defineTool({
@@ -388,6 +419,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
       stallAfterSeconds: Type.Integer({ minimum: 1 }),
       prompt: Type.String({ minLength: 1 }),
     }),
+    outputSchema: zodOutputSchema(registeredPollJobSchema),
     async execute(_toolCallId, params) {
       const [program, ...args] = params.command;
 
@@ -409,7 +441,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "register_poll_job");
       }
 
-      return json(await response.json());
+      return structured(await response.json());
     },
   });
   const listPollJobs = defineTool({
@@ -417,6 +449,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
     label: "List poll jobs",
     description: "List this bot's active poll jobs.",
     parameters: Type.Object({}),
+    outputSchema: zodOutputSchema(z.array(registeredPollJobSchema)),
     async execute() {
       const response = await client.rpc["poll-jobs"].$get();
 
@@ -424,7 +457,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "list_poll_jobs");
       }
 
-      return json((await response.json()).jobs);
+      return structured((await response.json()).jobs);
     },
   });
   const cancelPollJob = defineTool({
@@ -463,6 +496,7 @@ function createWebTools(
       url: Type.String({ minLength: 1 }),
       timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000 })),
     }),
+    outputSchema: webFetchResultSchema,
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       const result = await fetchWebPage({
         url: params.url,
@@ -471,7 +505,7 @@ function createWebTools(
       });
 
       if (result.kind !== "image") {
-        return json(result);
+        return structured(result);
       }
 
       const image = await readTool.execute(
@@ -488,6 +522,7 @@ function createWebTools(
           ...image.content,
         ],
         details: {},
+        structuredContent: result,
       };
     },
   });
@@ -507,6 +542,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
       delaySeconds: Type.Optional(Type.Integer({ minimum: 1 })),
       prompt: Type.String({ minLength: 1 }),
     }),
+    outputSchema: zodOutputSchema(scheduledReminderSchema),
     async execute(_toolCallId, params) {
       let jsonBody:
         | { kind: "at"; name: string; fireAt: string; prompt: string }
@@ -536,7 +572,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "schedule_reminder");
       }
 
-      return json(await response.json());
+      return structured(await response.json());
     },
   });
   const listReminders = defineTool({
@@ -544,6 +580,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
     label: "List reminders",
     description: "List this bot's pending one-shot reminders.",
     parameters: Type.Object({}),
+    outputSchema: zodOutputSchema(z.array(scheduledReminderSchema)),
     async execute() {
       const response = await client.rpc.reminders.$get();
 
@@ -551,7 +588,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "list_reminders");
       }
 
-      return json((await response.json()).reminders);
+      return structured((await response.json()).reminders);
     },
   });
   const cancelReminder = defineTool({
@@ -600,6 +637,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "List every bot on this VM with its name, description, buddy, and enabled integrations.",
     parameters: Type.Object({}, strictToolObject),
+    outputSchema: zodOutputSchema(z.array(orchestrationBotSchema)),
     async execute() {
       const response = await client.rpc.bots.$get();
 
@@ -607,7 +645,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "list_bots");
       }
 
-      return json((await response.json()).bots);
+      return structured((await response.json()).bots);
     },
   });
   const createBot = defineTool({
@@ -616,6 +654,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "Create a bot. The description is the bot's standing instructions and is included in every turn it runs. Enable integrations on it with set_integration_enabled and botId.",
     parameters: Type.Object({ id: botIdParameter, ...botFieldParameters }, strictToolObject),
+    outputSchema: zodOutputSchema(orchestrationBotSchema),
     async execute(_id, params) {
       const response = await client.rpc.bots.$post({ json: params });
 
@@ -623,7 +662,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "create_bot");
       }
 
-      return json((await response.json()).bot);
+      return structured((await response.json()).bot);
     },
   });
   const updateBot = defineTool({
@@ -639,6 +678,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       },
       strictToolObject,
     ),
+    outputSchema: zodOutputSchema(orchestrationBotSchema),
     async execute(_id, { botId, ...fields }) {
       const response = await client.rpc.bots[":botId"].$patch({
         param: { botId },
@@ -649,7 +689,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "update_bot");
       }
 
-      return json((await response.json()).bot);
+      return structured((await response.json()).bot);
     },
   });
   const listSessions = defineTool({
@@ -658,6 +698,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "List the 50 most recently updated unarchived sessions with their status, for one bot or across all bots.",
     parameters: Type.Object({ botId: Type.Optional(botIdParameter) }, strictToolObject),
+    outputSchema: zodOutputSchema(z.array(sessionRecordSchema)),
     async execute(_id, { botId }) {
       const response = await client.rpc.sessions.$get({ query: { botId } });
 
@@ -665,7 +706,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "list_sessions");
       }
 
-      return json((await response.json()).sessions);
+      return structured((await response.json()).sessions);
     },
   });
   const readSession = defineTool({
@@ -686,6 +727,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       },
       strictToolObject,
     ),
+    outputSchema: zodOutputSchema(sessionDigestSchema),
     async execute(_id, { sessionId, messages }) {
       const response = await client.rpc.sessions[":sessionId"].$get({
         param: { sessionId },
@@ -696,7 +738,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "read_session");
       }
 
-      return json(await response.json());
+      return structured(await response.json());
     },
   });
   const createSession = defineTool({
@@ -711,6 +753,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       },
       strictToolObject,
     ),
+    outputSchema: zodOutputSchema(z.object({ session: sessionRecordSchema, run: runRecordSchema })),
     async execute(_id, { botId, prompt }) {
       const response = await client.rpc.bots[":botId"].sessions.$post({
         param: { botId },
@@ -721,7 +764,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "create_session");
       }
 
-      return json(await response.json());
+      return structured(await response.json());
     },
   });
   const sendToSession = defineTool({
@@ -733,6 +776,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       { sessionId: uuidParameter, text: Type.String({ minLength: 1 }) },
       strictToolObject,
     ),
+    outputSchema: zodOutputSchema(runRecordSchema),
     async execute(_id, { sessionId, ...message }) {
       const response = await client.rpc.sessions[":sessionId"].messages.$post({
         param: { sessionId },
@@ -743,7 +787,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "send_to_session");
       }
 
-      return json((await response.json()).run);
+      return structured((await response.json()).run);
     },
   });
   const readRun = defineTool({
@@ -752,6 +796,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "Read a run's status. queued and running haven't finished. completed carries the run's finalText, failed carries errorMessage, and aborted was stopped.",
     parameters: Type.Object({ runId: uuidParameter }, strictToolObject),
+    outputSchema: zodOutputSchema(runRecordSchema),
     async execute(_id, { runId }) {
       const response = await client.rpc.runs[":runId"].$get({ param: { runId } });
 
@@ -759,7 +804,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "read_run");
       }
 
-      return json((await response.json()).run);
+      return structured((await response.json()).run);
     },
   });
 
