@@ -251,7 +251,7 @@ export class LlmWebAuthManager {
     };
 
     void this.#llmOAuth
-      .login(provider, interaction)
+      .login(provider, interaction, origin)
       .then(() => {
         clearTimeout(flow.timeout);
         flow.resolvePendingPrompt = undefined;

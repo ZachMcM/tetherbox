@@ -8,6 +8,8 @@ import { createAttachmentRoutes } from "./attachments.ts";
 import { createEventStreamHandler } from "./event-stream.ts";
 import { createAppHandlers, type AppHandlerDeps } from "./handlers/index.ts";
 import { createOAuthCallbackHandler } from "./oauth-callback.ts";
+import { OPENROUTER_CALLBACK_PATH } from "../../credentials/openrouter-oauth.ts";
+import { createOpenRouterCallbackHandler } from "./openrouter-callback.ts";
 
 export interface AppServerDeps extends AppHandlerDeps {
   appToken: string;
@@ -20,12 +22,13 @@ export interface AppServerDeps extends AppHandlerDeps {
  * (including `tetherbox-agent`) cannot hit admin routes over loopback.
  */
 export function createAppServer(deps: AppServerDeps) {
-  const { config, appToken, db, events, oauth, turns, shutdownSignal } = deps;
+  const { config, appToken, db, events, oauth, llmOAuth, turns, shutdownSignal } = deps;
   const api = createAppApi(createAppHandlers(deps));
   const app = new Hono();
 
   app.route("/api/auth", createAuthRoutes(appToken));
   app.get("/api/oauth/callback", createOAuthCallbackHandler(oauth));
+  app.get(`${OPENROUTER_CALLBACK_PATH}/:callbackId`, createOpenRouterCallbackHandler(llmOAuth));
   app.use("/api/*", requireAppToken(appToken));
   app.get(
     "/api/events",
