@@ -1,10 +1,9 @@
 import { join } from "node:path";
 import {
+  integrationEntryPath,
   integrationKey,
-  integrationPath,
   integrationsLayout,
   mcpSecretKey,
-  mcpServerPath,
   parseIntegrationConfig,
   RpcError,
   starterConfigKeys,
@@ -174,7 +173,7 @@ export function createAgentIntegrationHandlers({
         throw new RpcError(400, `${key} has manifest errors: ${detail}`);
       }
 
-      const relPath = ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref);
+      const relPath = integrationEntryPath(ref);
       const profile = registry.get(profileId);
 
       if (profile !== undefined && (await pathExists(join(profile.dir, relPath)))) {

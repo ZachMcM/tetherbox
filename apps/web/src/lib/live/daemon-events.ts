@@ -65,8 +65,7 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       if (
         event.event.kind === "tool_end" &&
         !event.event.isError &&
-        (event.event.toolName === REQUEST_SETUP_TOOL_NAME ||
-          event.event.toolName === "install_starter")
+        event.event.toolName === REQUEST_SETUP_TOOL_NAME
       ) {
         invalidateIntegrations(queryClient);
       }

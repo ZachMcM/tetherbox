@@ -24,9 +24,7 @@ import {
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { integrationsQueryOptions, startersQueryOptions } from "../lib/queries.ts";
-import { resolveSetupCardState } from "../lib/setup-card-state.ts";
 import type { ChatCardState } from "../lib/transcript.ts";
-import { InstallStarter } from "./integrations/install-starter.tsx";
 import {
   findInstalled,
   installedName,
@@ -86,7 +84,7 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
 
   const isNameLoading = query.isPending || (kind === "mcp" && startersQuery.isPending);
 
-  return { entry, isNameLoading, name: displayName ?? id };
+  return { query, entry, isNameLoading, name: displayName ?? id };
 }
 
 export interface SetupCardReadiness {
@@ -308,52 +306,25 @@ export function SetupRequestCard({
   reply: ChatCardState;
   autoContinue: SetupTurnAutoContinue;
 }) {
-  const query = useQuery(integrationsQueryOptions);
-  const startersQuery = useQuery(startersQueryOptions);
-  const state = resolveSetupCardState({
-    ref,
-    integrationsData: query.data,
-    integrationsPending: query.isPending,
-    integrationsFetching: query.isFetching,
-    integrationsError: query.error,
-    starters: startersQuery.data?.starters ?? [],
-    startersPending: startersQuery.isPending,
-    toolStatus,
-    turnRunning,
-  });
-  const { kind: stateKind, name: stateName } = state;
+  const { query, entry, name } = useIntegrationCardTarget(ref);
   const { report } = autoContinue;
+  const waiting =
+    entry === undefined && (query.isPending || toolStatus === "running" || turnRunning);
+  const uninstalled = !waiting && query.error === null && entry === undefined;
 
   useEffect(() => {
-    switch (stateKind) {
-      case "installed":
-      case "loading":
-        return;
-      case "install-starter":
-        report(toolCallId, { ready: false, transitioned: false, name: stateName });
-
-        return;
-      case "error":
-      case "manifest-issue":
-      case "missing":
-        report(toolCallId, { ready: false, transitioned: false, blocked: true, name: stateName });
-
-        return;
-      default: {
-        const exhaustive: never = stateKind;
-
-        return exhaustive;
-      }
+    if (uninstalled) {
+      report(toolCallId, { ready: false, transitioned: false, blocked: true, name });
     }
-  }, [report, stateKind, stateName, toolCallId]);
+  }, [name, report, toolCallId, uninstalled]);
 
-  if (state.kind === "installed") {
+  if (entry !== undefined && query.data !== undefined) {
     return (
       <InstalledSetupCard
         toolCallId={toolCallId}
-        entry={state.entry}
-        config={state.config}
-        name={state.name}
+        entry={entry}
+        config={query.data.config}
+        name={name}
         href={integrationPagePath(ref)}
         reason={reason}
         reply={reply}
@@ -363,18 +334,13 @@ export function SetupRequestCard({
   }
 
   return (
-    <RequestCard icon={<BlocksIcon />} title={`Set up ${state.name}`} reason={reason}>
-      {state.kind === "loading" ? (
+    <RequestCard icon={<BlocksIcon />} title={`Set up ${name}`} reason={reason}>
+      {waiting ? (
         <Spinner />
-      ) : state.kind === "error" || state.kind === "manifest-issue" ? (
-        <FieldError>{state.message}</FieldError>
-      ) : state.kind === "install-starter" ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-muted-foreground">{state.name} isn't installed yet.</p>
-          <InstallStarter starter={state.starter} navigateOnInstall={false} />
-        </div>
+      ) : query.error !== null ? (
+        <FieldError>{query.error.message}</FieldError>
       ) : (
-        <p className="text-xs text-muted-foreground">{state.name} isn't installed.</p>
+        <p className="text-xs text-muted-foreground">{name} isn't installed.</p>
       )}
     </RequestCard>
   );

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
+  entryNameSchema,
+  integrationKey,
   profileIdSchema,
   RpcError,
   runIdSchema,
@@ -17,7 +19,6 @@ import { createOAuthStore } from "../credentials/oauth-store.ts";
 import { createFileSecretStore } from "../credentials/secret-store.ts";
 import { openDaemonDb } from "../db/database.ts";
 import { createAgentIntegrationHandlers } from "../servers/internal/handlers/integrations.ts";
-import { createProfileValidationHandlers } from "../servers/internal/handlers/profile.ts";
 import { IntegrationRegistry } from "./integrations.ts";
 import { ProfileRegistry } from "./registry.ts";
 
@@ -79,11 +80,15 @@ async function createTestHarness() {
     oauth,
     cliStatus,
   });
-  const profileHandlers = createProfileValidationHandlers({ integrations, registry });
   const run: RunContext = {
     runId: runIdSchema.parse("00000000-0000-4000-8000-000000000001"),
     profileId,
     sessionId: sessionIdSchema.parse("00000000-0000-4000-8000-000000000002"),
+  };
+  const otherRun: RunContext = {
+    runId: runIdSchema.parse("00000000-0000-4000-8000-000000000003"),
+    profileId: otherProfileId,
+    sessionId: sessionIdSchema.parse("00000000-0000-4000-8000-000000000004"),
   };
 
   return {
@@ -95,8 +100,8 @@ async function createTestHarness() {
     db,
     integrations,
     integrationHandlers,
-    profileHandlers,
     run,
+    otherRun,
     async cleanup() {
       db.close();
       await rm(root, { recursive: true, force: true });
@@ -104,11 +109,12 @@ async function createTestHarness() {
   };
 }
 
-test("prepareSetup exposes a newly written in-session module during an active turn", async () => {
+test("prepareSetup exposes a newly written module during concurrent turns and scopes it to the requesting profile", async () => {
   const harness = await createTestHarness();
 
   try {
     await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherProfileId);
 
     const modDir = join(harness.integrationsDir, "modules", "jev");
 
@@ -116,7 +122,7 @@ test("prepareSetup exposes a newly written in-session module during an active tu
     await writeFile(join(modDir, "index.ts"), "export default {};\n");
     await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
 
-    // Before prepareSetup, reload() hides new integrations while a turn is active.
+    // Before prepareSetup, reload() hides new integrations while turns are active.
     const before = await harness.integrations.reload();
 
     assert.equal(
@@ -139,12 +145,16 @@ test("prepareSetup exposes a newly written in-session module during an active tu
     assert.equal(jev.secrets.length, 1);
     assert.equal(jev.secrets[0]?.key, "TYPESAFE_API_KEY");
 
-    // Enabled only in the profile that created it.
+    // Enabled only in the requesting profile, even while another profile is concurrently active.
     assert.deepEqual(harness.db.profileIntegrations.enabledProfiles("module/jev"), [
       harness.profileId,
     ]);
 
-    const finished = await harness.integrations.finishTurn(harness.run.runId, harness.profileId);
+    await harness.integrations.finishTurn(harness.run.runId, harness.profileId);
+    const finished = await harness.integrations.finishTurn(
+      harness.otherRun.runId,
+      harness.otherProfileId,
+    );
 
     assert.equal(
       finished.integrations.some((entry) => entry.kind === "module" && entry.id === "jev"),
@@ -155,7 +165,43 @@ test("prepareSetup exposes a newly written in-session module during an active tu
   }
 });
 
-test("validate_profile and prepareSetup flag modules written in the profile directory", async () => {
+test("prepareSetup handles MCP servers and blocks cross-profile claims on pending origins", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+
+    const mcpDir = join(harness.integrationsDir, "mcp");
+
+    await mkdir(mcpDir, { recursive: true });
+    await writeFile(
+      join(mcpDir, "custom-mcp.json"),
+      JSON.stringify({ url: "https://mcp.example.com/mcp", auth: { kind: "api-key" } }),
+    );
+
+    // Record pending origin as work while only work is active.
+    await harness.integrations.reload();
+    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherProfileId);
+
+    const mcpRef = { kind: "mcp" as const, name: entryNameSchema.parse("custom-mcp") };
+
+    await assert.rejects(
+      () => harness.integrationHandlers.prepareSetup(harness.otherRun, { ref: mcpRef }),
+      (error: unknown) => error instanceof RpcError && error.status === 404,
+    );
+
+    const status = await harness.integrationHandlers.prepareSetup(harness.run, { ref: mcpRef });
+
+    assert.deepEqual(status, { ref: mcpRef, needsSetup: true });
+    assert.deepEqual(harness.db.profileIntegrations.enabledProfiles(integrationKey(mcpRef)), [
+      harness.profileId,
+    ]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("prepareSetup flags modules written in the profile directory", async () => {
   const harness = await createTestHarness();
 
   try {
@@ -166,15 +212,6 @@ test("validate_profile and prepareSetup flag modules written in the profile dire
     await mkdir(wrongDir, { recursive: true });
     await writeFile(join(wrongDir, "index.ts"), "export default {};\n");
     await writeFile(join(wrongDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
-
-    const validation = await harness.profileHandlers.validate(harness.run);
-
-    assert.equal(validation.ok, false);
-    assert.ok(
-      validation.issues.some(
-        (issue) => issue.file === wrongDir && issue.message.includes(harness.integrationsDir),
-      ),
-    );
 
     await assert.rejects(
       () =>

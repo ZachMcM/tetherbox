@@ -1,9 +1,8 @@
 import { lstat, mkdir } from "node:fs/promises";
 import { join, sep } from "node:path";
 import {
+  integrationEntryPath,
   integrationKey,
-  integrationPath,
-  mcpServerPath,
   integrationsLayout,
   mcpServerSchema,
   RpcError,
@@ -173,9 +172,7 @@ export class IntegrationRegistry {
   }
 
   #existsOnDisk(ref: IntegrationRef): Promise<boolean> {
-    return pathExists(
-      join(this.dir, ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref)),
-    );
+    return pathExists(join(this.dir, integrationEntryPath(ref)));
   }
 
   reload(): Promise<LoadedIntegrations> {
@@ -266,16 +263,11 @@ export class IntegrationRegistry {
   prepareSetup(ref: IntegrationRef, profile: ProfileId): Promise<IntegrationSetupPreparation> {
     return this.#lock.withLock(this.dir, async () => {
       const loaded = await this.read();
-      const exists =
-        ref.kind === "mcp"
-          ? loaded.mcpServers.has(ref.name)
-          : loaded.integrations.some((entry) => entry.kind === ref.kind && entry.id === ref.id);
+      const key = integrationKey(ref);
+      const exists = integrationRefs(loaded).some((entry) => integrationKey(entry) === key);
 
       if (!exists) {
-        const target = join(
-          this.dir,
-          ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref),
-        );
+        const target = join(this.dir, integrationEntryPath(ref));
         const issues = loaded.issues.filter(
           (issue) => issue.file === target || issue.file.startsWith(`${target}${sep}`),
         );
@@ -283,7 +275,11 @@ export class IntegrationRegistry {
         return { kind: "missing", issues };
       }
 
-      const key = integrationKey(ref);
+      const pendingOrigin = this.#pendingOrigins.get(key);
+
+      if (pendingOrigin !== undefined && pendingOrigin !== profile) {
+        return { kind: "missing", issues: [] };
+      }
 
       this.#table.reconcile(key, profile);
       this.#pendingOrigins.delete(key);

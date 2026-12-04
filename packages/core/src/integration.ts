@@ -317,6 +317,10 @@ export function mcpServerPath(name: string) {
   return `${integrationsLayout.mcpDir}/${name}.json` as const;
 }
 
+export function integrationEntryPath(ref: IntegrationRef): string {
+  return ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref);
+}
+
 export const integrationConfigSchema = z.record(
   z.string().min(1),
   z.record(z.string().min(1), z.string().min(1)),
