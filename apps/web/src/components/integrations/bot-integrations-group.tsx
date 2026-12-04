@@ -71,7 +71,7 @@ export function BotIntegrationsGroup({ botId }: { botId: BotId }) {
             <BlocksIcon />
           </EmptyMedia>
           <EmptyTitle>No integrations installed</EmptyTitle>
-          <EmptyDescription>Install a starter, or ask an agent to build one.</EmptyDescription>
+          <EmptyDescription>Install a starter, or ask this bot to build one.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button

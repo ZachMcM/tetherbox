@@ -176,8 +176,8 @@ export function IntegrationsIntroDialog() {
               Connect the tools you already use
             </ResponsiveDialogTitle>
             <ResponsiveDialogDescription className="text-sm leading-relaxed text-pretty">
-              Your agent can work in GitHub, Linear, Slack, Gmail, and more. Install a starter in
-              one click, or point it at any remote MCP server.
+              Your bots can work in GitHub, Linear, Slack, Gmail, and more. Install a starter in one
+              click, or point them at any remote MCP server.
             </ResponsiveDialogDescription>
           </div>
           <ul className="space-y-3.5">

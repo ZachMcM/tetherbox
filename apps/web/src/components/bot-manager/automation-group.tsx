@@ -70,7 +70,7 @@ export function AutomationGroup({ bot }: { bot: BotDetail }) {
         </EmptyMedia>
         <EmptyTitle>No automation configured</EmptyTitle>
         <EmptyDescription>
-          Ask the assistant to schedule a cron job, reminder, or poll job.
+          Ask this bot to schedule a cron job, reminder, or poll job.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>{addAutomationButton}</EmptyContent>

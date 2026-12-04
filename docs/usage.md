@@ -10,7 +10,7 @@ When you create a bot, start by telling it who you are and how you work: your ro
 
 ## Connect your services
 
-Open **Integrations** in the web app. Install starters for the services you use, such as `gh` for GitHub or `ntfy` for push notifications to your phone, and add hosted MCP servers such as Linear. Enable each one in the bots that need it and enter its secrets or sign in there.
+Open **Integrations** in the web app. Install starters for the services you use, such as `gh` for GitHub or `ntfy` for push notifications to your phone, and add hosted MCP servers such as Linear. Enable each one for the bots that need it and enter its secrets or sign in there.
 
 When nothing covers a service, ask the agent to connect it: "Add an integration for our deploy API, docs are at …". It writes a module, skill, or MCP config, and asks you to enter any secret in the web app. See [How Tetherbox improves itself](self-improvement.md#new-capabilities).
 

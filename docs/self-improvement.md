@@ -60,7 +60,7 @@ New integrations are available in the next turn. The daemon commits the integrat
 
 The most common way to extend Tetherbox is to do a task once in chat, then say "save that as a skill." The agent writes the steps it took, the services it used, and where to find things in memory. Next time, "do the weekly update" follows the skill instead of rediscovering the process.
 
-Skills you save live in the shared integrations directory. Enable a skill in another bot from the web app to use it there too.
+Skills you save live in the shared integrations directory. Enable a skill for another bot from the web app to use it there too.
 
 ### Jobs
 

@@ -56,7 +56,7 @@ The cost is that there is no structured database of facts to query. The agent fi
 
 ## Bots separate contexts
 
-A bot has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written in one bot can be enabled in another without copying it.
+A bot has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written with one bot can be enabled for another without copying it.
 
 Work memory never leaks into a personal turn, and a personal integration's credentials are never declared in a work turn.
 

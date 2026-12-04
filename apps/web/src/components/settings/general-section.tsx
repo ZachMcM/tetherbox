@@ -31,8 +31,7 @@ const TOOL_CALL_DISPLAY_OPTIONS = [
   {
     value: "hide-all",
     label: "Hide all",
-    description:
-      "Hide tool calls and thinking, showing a working indicator while the assistant runs.",
+    description: "Hide tool calls and thinking, showing a working indicator while the bot runs.",
   },
   {
     value: "zen",
@@ -164,7 +163,7 @@ export function GeneralSection() {
       <SettingGroup title="Time">
         <SettingRow
           title="Timezone"
-          description="The assistant and cron jobs without their own timezone use this."
+          description="Bots and cron jobs without their own timezone use this."
           control={<TimezoneSelect />}
         />
       </SettingGroup>

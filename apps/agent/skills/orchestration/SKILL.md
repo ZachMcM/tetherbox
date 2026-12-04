@@ -1,11 +1,11 @@
 ---
 name: orchestration
-description: Create and configure bots, and start, read, or message sessions in any bot. Use when the user wants you to hand work to another bot, set up a new bot, or check on work running elsewhere.
+description: Create and configure bots, and start, read, or message sessions for any bot. Use when the user wants you to hand work to another bot, set up a new bot, or check on work running elsewhere.
 ---
 
 # Orchestration
 
-Every bot on this VM can create bots and drive sessions in any bot, including its own. The user decides how bots relate to each other. Follow what they set up in bot descriptions and memory.
+Every bot on this VM can create bots and drive any bot's sessions, including its own. The user decides how bots relate to each other. Follow what they set up in bot descriptions and memory.
 
 ## Setting up a bot
 

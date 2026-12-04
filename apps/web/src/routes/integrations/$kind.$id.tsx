@@ -149,7 +149,7 @@ function EnabledBots({ entry, name }: { entry: InstalledIntegration; name: strin
 
   return (
     <SettingGroup
-      title="Enabled in"
+      title="Enabled for"
       description="Bots that load this integration. Turning it off keeps it installed."
     >
       {query.isPending ? (
@@ -168,7 +168,7 @@ function EnabledBots({ entry, name }: { entry: InstalledIntegration; name: strin
               <IntegrationSwitch
                 entry={entry}
                 botId={bot.id}
-                label={`Enable ${name} in ${bot.name}`}
+                label={`Enable ${name} for ${bot.name}`}
               />
             }
           />

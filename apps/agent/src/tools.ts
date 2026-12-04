@@ -656,7 +656,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "list_sessions",
     label: "List sessions",
     description:
-      "List the 50 most recently updated unarchived sessions with their status, in one bot or across all bots.",
+      "List the 50 most recently updated unarchived sessions with their status, for one bot or across all bots.",
     parameters: Type.Object({ botId: Type.Optional(botIdParameter) }, strictToolObject),
     async execute(_id, { botId }) {
       const response = await client.rpc.sessions.$get({ query: { botId } });
@@ -703,7 +703,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "create_session",
     label: "Create session",
     description:
-      "Start a new session in a bot with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
+      "Start a new session for a bot with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
       {
         botId: botIdParameter,
