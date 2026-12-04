@@ -270,7 +270,7 @@ export async function runTurn(
       resourceLoader,
       sessionManager,
       customTools: [
-        ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir),
+        ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir, input.integrationsDir),
         createWebSearchTool(webSearchMode),
         ...moduleTools,
       ],

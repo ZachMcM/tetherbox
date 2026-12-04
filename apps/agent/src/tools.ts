@@ -6,7 +6,7 @@ import {
   ARTIFACT_FILE_EXTENSIONS,
   ASK_QUESTIONS_TOOL_NAME,
   askQuestionsArgsSchema,
-  botValidationSchema,
+  botIssueSchema,
   buddyColorSchema,
   buddyGazeSchema,
   buddyShapeSchema,
@@ -45,6 +45,7 @@ import {
 } from "@tetherbox/core";
 import { Type, type TSchema } from "typebox";
 import { z } from "zod";
+import { moduleValidationSchema, validateModules } from "./modules.ts";
 import { createPdfAwareReadTool } from "./read-tool.ts";
 import { fetchWebPage, webFetchResultSchema } from "./web-fetch.ts";
 
@@ -102,6 +103,7 @@ const proxyFetchOutputSchema = Type.Object({
 function createBotTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
+  integrationsDir: string,
 ): ToolDefinition[] {
   const checkSecret = defineTool({
     name: "check_secret",
@@ -180,22 +182,32 @@ function createBotTools(
     label: "Validate bot",
     exposure: "codemode",
     description:
-      "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
+      "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Also import every module in the integrations directory and report its tool names or its import error, and any mismatch between its requiredSecrets and its manifest secrets. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
-    outputSchema: zodOutputSchema(botValidationSchema),
+    outputSchema: zodOutputSchema(
+      z.object({
+        valid: z.boolean(),
+        issues: z.array(botIssueSchema),
+        modules: z.array(moduleValidationSchema),
+      }),
+    ),
     async execute() {
-      const response = await client.rpc.bot.validate.$post();
+      const [response, modules] = await Promise.all([
+        client.rpc.bot.validate.$post(),
+        validateModules(integrationsDir),
+      ]);
 
       if (!response.ok) {
         throw await failure(response, "validate_bot");
       }
 
       const result = await response.json();
+      const issues = result.ok ? [] : result.issues;
+      const valid =
+        issues.length === 0 &&
+        modules.every((module) => module.status === "loaded" && module.secretIssues.length === 0);
 
-      return {
-        ...(result.ok ? text("Bot is valid.") : json(result.issues)),
-        structuredContent: result,
-      };
+      return structured({ valid, issues, modules });
     },
   });
 
@@ -1023,13 +1035,14 @@ export function createBuiltinTools(
   fetchWithSecret: ModuleContext["fetchWithSecret"],
   botDir: string,
   downloadsDir: string,
+  integrationsDir: string,
 ): ToolDefinition[] {
   const readTool = createPdfAwareReadTool(botDir);
 
   return [
     ...createWebTools(readTool, downloadsDir),
     readTool,
-    ...createBotTools(client, fetchWithSecret),
+    ...createBotTools(client, fetchWithSecret, integrationsDir),
     ...createIntegrationTools(client),
     ...createPresentationTools(botDir),
     ...createQuestionnaireTools(),
