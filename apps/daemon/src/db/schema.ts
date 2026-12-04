@@ -3,6 +3,28 @@ import { z } from "zod";
 
 const userVersionRowSchema = z.object({ user_version: z.number().int() });
 
+const PROFILE_INTEGRATIONS = `
+  CREATE TABLE profile_integrations (
+    profile_id TEXT NOT NULL REFERENCES profiles(profile_id) ON DELETE CASCADE,
+    integration_key TEXT NOT NULL,
+    enabled INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, integration_key)
+  );
+`;
+
+const RENAME_PROFILES_TO_BOTS = `
+  ALTER TABLE profiles RENAME TO bots;
+  ALTER TABLE bots RENAME COLUMN profile_id TO bot_id;
+  ALTER TABLE profile_integrations RENAME TO bot_integrations;
+  ALTER TABLE bot_integrations RENAME COLUMN profile_id TO bot_id;
+  ALTER TABLE sessions RENAME COLUMN profile_id TO bot_id;
+  ALTER TABLE poll_jobs RENAME COLUMN profile_id TO bot_id;
+  ALTER TABLE reminders RENAME COLUMN profile_id TO bot_id;
+  DROP INDEX idx_sessions_profile_updated;
+  CREATE INDEX idx_sessions_bot_updated ON sessions (bot_id, updated_at DESC);
+  UPDATE app_settings SET key = 'telemetry_bot_salt' WHERE key = 'telemetry_profile_salt';
+`;
+
 const BOT_INTEGRATIONS = `
   CREATE TABLE bot_integrations (
     bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
@@ -99,10 +121,11 @@ const MIGRATIONS: readonly string[] = [
       WHERE key = 'onboarding_completed' AND value_json = 'true';
     DELETE FROM app_settings WHERE key = 'onboarding_completed';
   `,
-  BOT_INTEGRATIONS,
-  "ALTER TABLE bots ADD COLUMN description TEXT NOT NULL DEFAULT '';",
+  PROFILE_INTEGRATIONS,
+  "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
   RUNS,
+  RENAME_PROFILES_TO_BOTS,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */
