@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { botIdSchema } from "@tetherbox/core";
+import { botIdSchema, defaultBuddy } from "@tetherbox/core";
 import { openDaemonDb } from "./database.ts";
 
 const PROFILES_SCHEMA_V6 = `
@@ -67,7 +67,7 @@ const PROFILES_SCHEMA_V6 = `
   );
 
   INSERT INTO profiles (profile_id, name, buddy_json, updated_at)
-    VALUES ('work', 'Work', '{}', '2026-12-01T00:00:00.000Z');
+    VALUES ('work', 'Work', '${JSON.stringify(defaultBuddy("work"))}', '2026-12-01T00:00:00.000Z');
   INSERT INTO profile_integrations VALUES ('work', 'skill/gh', 1);
   INSERT INTO sessions (id, profile_id, title, trigger_kind, status, created_at, updated_at)
     VALUES ('2b5c3c8e-6f0e-4a8b-9a51-0c3d6f7e8a90', 'work', 'Hello', 'user', 'idle', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
