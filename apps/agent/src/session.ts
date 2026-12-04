@@ -241,6 +241,7 @@ export async function runTurn(
       settingsManager,
       resourceLoader,
       sessionManager,
+      ...(input.trigger.kind === "welcome" ? { tools: [] } : {}),
       customTools: [
         ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir),
         createWebSearchTool(webSearchMode),
