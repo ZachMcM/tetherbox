@@ -10,8 +10,70 @@ import { releaseVersionSchema, runVmInstaller } from "../vm-installer.ts";
 
 const npm = promisify(execFile);
 const packageName = "@tetherbox/cli";
-const stableVersionSchema = z.string().regex(/^\d+\.\d+\.\d+$/);
 const manifestSchema = z.object({ version: releaseVersionSchema });
+const distTagsSchema = z.object({
+  latest: releaseVersionSchema,
+  next: releaseVersionSchema.optional(),
+});
+
+function compareIdentifiers(a: string, b: string): number {
+  const aNumeric = /^\d+$/.test(a);
+  const bNumeric = /^\d+$/.test(b);
+
+  if (aNumeric && bNumeric) {
+    return Number(a) - Number(b);
+  }
+
+  if (aNumeric !== bNumeric) {
+    return aNumeric ? -1 : 1;
+  }
+
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareVersions(a: string, b: string): number {
+  const [aCore = "", aPre] = a.split(/-(.*)/s);
+  const [bCore = "", bPre] = b.split(/-(.*)/s);
+  const aParts = aCore.split(".").map(Number);
+  const bParts = bCore.split(".").map(Number);
+
+  for (let i = 0; i < 3; i++) {
+    const diff = (aParts[i] ?? 0) - (bParts[i] ?? 0);
+
+    if (diff !== 0) {
+      return diff;
+    }
+  }
+
+  if (aPre === undefined || bPre === undefined) {
+    return aPre === bPre ? 0 : aPre === undefined ? 1 : -1;
+  }
+
+  const aIds = aPre.split(".");
+  const bIds = bPre.split(".");
+
+  for (let i = 0; i < Math.min(aIds.length, bIds.length); i++) {
+    const diff = compareIdentifiers(aIds[i] ?? "", bIds[i] ?? "");
+
+    if (diff !== 0) {
+      return diff;
+    }
+  }
+
+  return aIds.length - bIds.length;
+}
+
+async function readTargetVersion(runningVersion: string): Promise<string> {
+  const distTags = distTagsSchema.parse(
+    JSON.parse(await runNpm(["view", packageName, "dist-tags", "--json", "--prefer-online"])),
+  );
+
+  if (!runningVersion.includes("-") || distTags.next === undefined) {
+    return distTags.latest;
+  }
+
+  return compareVersions(distTags.next, distTags.latest) > 0 ? distTags.next : distTags.latest;
+}
 
 async function runNpm(args: readonly string[]): Promise<string> {
   const windows = process.platform === "win32";
@@ -52,26 +114,12 @@ async function updateInstallation({
 }): Promise<void> {
   p.intro("Update Tetherbox");
   p.log.step("Checking the latest Tetherbox release");
-  const latest = await runNpm([
-    "view",
-    `${packageName}@latest`,
-    "version",
-    "--json",
-    "--prefer-online",
-  ]);
-  const version = stableVersionSchema.parse(JSON.parse(latest));
+  const version = await readTargetVersion(runningVersion);
   const installedVersion = await readInstalledVersion(globalPackage);
 
   for (const currentVersion of [runningVersion, installedVersion]) {
-    const currentBase = currentVersion?.replace(/-.+$/, "");
-
-    if (
-      currentBase !== undefined &&
-      currentBase.localeCompare(version, "en", { numeric: true }) > 0
-    ) {
-      throw new Error(
-        `CLI ${currentVersion} is newer than the latest stable release (${version}).`,
-      );
+    if (currentVersion !== undefined && compareVersions(currentVersion, version) > 0) {
+      throw new Error(`CLI ${currentVersion} is newer than the latest release (${version}).`);
     }
   }
 
