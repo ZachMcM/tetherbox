@@ -167,18 +167,16 @@ function SessionView({ sessionId }: { sessionId: string }) {
     }
   }, [running]);
 
-  const items = useMemo(() => {
-    const built = buildDisplayItems(
-      sessionQuery.data?.entries ?? [],
-      liveTurn,
-      liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
-      sessionId,
-    );
-
-    return session?.triggerKind === "onboarding" && built[0]?.kind === "user"
-      ? built.slice(1)
-      : built;
-  }, [sessionQuery.data?.entries, liveTurn, session?.leaf, session?.triggerKind, sessionId]);
+  const items = useMemo(
+    () =>
+      buildDisplayItems(
+        sessionQuery.data?.entries ?? [],
+        liveTurn,
+        liveTurn !== undefined ? liveTurn.leaf : (session?.leaf ?? null),
+        sessionId,
+      ),
+    [sessionQuery.data?.entries, liveTurn, session?.leaf, sessionId],
+  );
   const artifacts = useMemo(() => extractPanelArtifacts(items), [items]);
   const pendingQuestionnaire = useMemo(
     () => findPendingQuestionnaire(items, running),

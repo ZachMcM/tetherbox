@@ -43,8 +43,8 @@ Don't put the user's personal details in URLs, search queries, or requests to ou
 const BACKGROUND_RUN_RULE =
   "This is a background run and nobody is watching. Don't ask questions. Make reasonable choices, say what you assumed, and finish. Skip outward actions that need approval and offer them in your reply instead.";
 
-const ONBOARDING_PROMPT =
-  "This profile was just created and this is its first session. The user hasn't written anything yet. Greet them in a sentence or two, say what you can help with in this profile, and ask a few short questions about who they are and how they want you to work. When they answer, save what matters with the memory skill.";
+const WELCOME_PROMPT =
+  "This is a new profile. Greet the user in a sentence or two, say what you can help with in this profile, and ask a few short questions about who they are and how they want you to work. When they answer, save what matters with the memory skill.";
 
 function formatToolsSection(options: NormalizedBuildSystemPromptOptions, tools: string[]): string {
   const lines = tools.flatMap((name) => {
@@ -239,7 +239,7 @@ export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
   const currentTime = formatCurrentTime(new Date(), timezone);
   const body = formatTriggerBody(trigger);
 
-  return trigger.kind === "user" || trigger.kind === "onboarding"
+  return trigger.kind === "user" || trigger.kind === "welcome"
     ? `${currentTime}\n\n${body}`
     : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
 }
@@ -255,8 +255,8 @@ function formatTriggerBody(trigger: TurnTrigger): string {
 
       return trigger.text === "" ? filesSection : `${trigger.text}\n\n${filesSection}`;
     }
-    case "onboarding":
-      return ONBOARDING_PROMPT;
+    case "welcome":
+      return WELCOME_PROMPT;
     case "cron":
       return `Scheduled job "${trigger.job}" fired.\n\n${trigger.prompt}`;
     case "webhook":

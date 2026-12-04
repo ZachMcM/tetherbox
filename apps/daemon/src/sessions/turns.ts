@@ -107,7 +107,7 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
   switch (trigger.kind) {
     case "user":
       return sessionTitleFromUserMessage(trigger.text, trigger.attachments);
-    case "onboarding":
+    case "welcome":
       return "Getting started";
     case "cron":
       return `Cron: ${trigger.job}`;
@@ -229,12 +229,16 @@ export class TurnRunner {
     return sessionId;
   }
 
-  startOnboarding(profileId: ProfileId): SessionId | undefined {
-    if (this.#profileModel(profileId) === undefined) {
-      return undefined;
-    }
+  startWelcome(profileId: ProfileId): void {
+    try {
+      const model = this.#profileModel(profileId);
 
-    return this.enqueue(profileId, { kind: "onboarding" });
+      if (model !== undefined) {
+        this.enqueue(profileId, { kind: "welcome" }, { model });
+      }
+    } catch (error) {
+      console.error(`could not start the welcome session for profile ${profileId}`, error);
+    }
   }
 
   isRunning(sessionId: SessionId): boolean {
