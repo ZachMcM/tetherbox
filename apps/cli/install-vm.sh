@@ -157,6 +157,10 @@ install_runtime() {
   install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
   install -d -o tetherbox-agent -g tetherbox -m 0700 /home/tetherbox-agent
   install -d -m 0755 /srv/tetherbox
+  if [ -d /srv/tetherbox/profiles ]; then
+    rmdir /srv/tetherbox/bots 2>/dev/null || true
+    [ -e /srv/tetherbox/bots ] || mv -T /srv/tetherbox/profiles /srv/tetherbox/bots
+  fi
   install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
 
   cat > "$temp/sudoers" <<'SUDOERS'

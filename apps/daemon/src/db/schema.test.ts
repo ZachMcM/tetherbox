@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { botIdSchema } from "@tetherbox/core";
+import { openDaemonDb } from "./database.ts";
+
+const PROFILES_SCHEMA_V6 = `
+  CREATE TABLE sessions (
+    id TEXT PRIMARY KEY,
+    profile_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    trigger_kind TEXT NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    last_read_at TEXT,
+    unread_alert INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    model_json TEXT,
+    leaf_json TEXT,
+    archived_at TEXT
+  );
+  CREATE INDEX idx_sessions_profile_updated ON sessions (profile_id, updated_at DESC);
+
+  CREATE TABLE poll_jobs (
+    profile_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    job_json TEXT NOT NULL,
+    registered_at TEXT NOT NULL,
+    PRIMARY KEY (profile_id, name)
+  );
+
+  CREATE TABLE reminders (
+    profile_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    fire_at TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (profile_id, name)
+  );
+
+  CREATE TABLE app_settings (
+    key TEXT PRIMARY KEY,
+    value_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE profiles (
+    profile_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    buddy_json TEXT NOT NULL,
+    model_json TEXT,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE profile_integrations (
+    profile_id TEXT NOT NULL REFERENCES profiles(profile_id) ON DELETE CASCADE,
+    integration_key TEXT NOT NULL,
+    enabled INTEGER NOT NULL,
+    PRIMARY KEY (profile_id, integration_key)
+  );
+
+  INSERT INTO profiles (profile_id, name, buddy_json, updated_at)
+    VALUES ('work', 'Work', '{}', '2026-12-01T00:00:00.000Z');
+  INSERT INTO profile_integrations VALUES ('work', 'skill/gh', 1);
+  INSERT INTO sessions (id, profile_id, title, trigger_kind, status, created_at, updated_at)
+    VALUES ('2b5c3c8e-6f0e-4a8b-9a51-0c3d6f7e8a90', 'work', 'Hello', 'user', 'idle', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+  INSERT INTO app_settings VALUES ('telemetry_profile_salt', '"7d1f0c2a-3b4e-4f5a-8b6c-9d0e1f2a3b4c"', '2026-12-01T00:00:00.000Z');
+
+  PRAGMA user_version = 6;
+`;
+
+test("migrates a profiles database to bots", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "tetherbox-schema-"));
+
+  try {
+    const legacy = new DatabaseSync(join(dataDir, "tetherbox.db"));
+
+    legacy.exec(PROFILES_SCHEMA_V6);
+    legacy.close();
+
+    const db = openDaemonDb(dataDir);
+    const work = botIdSchema.parse("work");
+
+    assert.equal(db.bots.get(work).name, "Work");
+    assert.deepEqual([...db.botIntegrations.enabledKeys(work)], ["skill/gh"]);
+    assert.deepEqual(
+      db.sessions.list(work).map((session) => session.id),
+      ["2b5c3c8e-6f0e-4a8b-9a51-0c3d6f7e8a90"],
+    );
+    assert.equal(
+      db.settings.getOrCreateTelemetryIds().botSalt,
+      "7d1f0c2a-3b4e-4f5a-8b6c-9d0e1f2a3b4c",
+    );
+
+    db.bots.delete("work");
+    assert.equal(db.botIntegrations.enabledKeys(work).size, 0);
+
+    db.close();
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
