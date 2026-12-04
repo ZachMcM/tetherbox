@@ -267,7 +267,7 @@ function formatTriggerBody(trigger: TurnTrigger): string {
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
     case "agent":
-      return `Session ${trigger.fromSessionId} in profile "${trigger.fromProfileId}" sent this message. Reply in this session. The sender reads your reply with read_session.\n\n${trigger.text}`;
+      return `Session ${trigger.fromSessionId} in profile "${trigger.fromProfileId}" sent this message. Reply in this session.\n\n${trigger.text}`;
     default: {
       const exhaustive: never = trigger;
 

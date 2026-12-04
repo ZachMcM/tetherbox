@@ -18,6 +18,7 @@ import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { readSessionTranscript, recentBranchMessages } from "../../../sessions/transcript.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "../../app/handlers/require-profile.ts";
+import { requireSession } from "../../app/handlers/require-session.ts";
 
 const MAX_LISTED_SESSIONS = 50;
 const MAX_READ_ATTEMPTS = 3;
@@ -69,18 +70,8 @@ export function createOrchestrationHandlers({
   turns: TurnRunner;
   profiles: ProfileHandlers;
 }): OrchestrationHandlers {
-  const requireSession = (sessionId: SessionId): SessionRecord => {
-    const session = sessions.get(sessionId);
-
-    if (session === undefined) {
-      throw new RpcError(404, `session "${sessionId}" not found`);
-    }
-
-    return session;
-  };
-
   const branchState = (sessionId: SessionId): BranchState => ({
-    session: requireSession(sessionId),
+    session: requireSession(sessions, sessionId),
     hasPendingTurns: turns.hasPendingTurns(sessionId),
     rewoundTurnBaseline: turns.rewoundTurnBaseline(sessionId),
   });
@@ -117,8 +108,15 @@ export function createOrchestrationHandlers({
         );
         const after = branchState(sessionId);
 
-        if (attempt < MAX_READ_ATTEMPTS && !sameBranchState(before, after)) {
-          continue;
+        if (!sameBranchState(before, after)) {
+          if (attempt < MAX_READ_ATTEMPTS) {
+            continue;
+          }
+
+          throw new RpcError(
+            409,
+            `session "${sessionId}" kept changing while it was read. Try again.`,
+          );
         }
 
         const { session, hasPendingTurns, rewoundTurnBaseline } = after;
@@ -137,7 +135,7 @@ export function createOrchestrationHandlers({
     createSession(run, profileId, prompt) {
       requireProfile(registry, profileId);
 
-      return requireSession(turns.enqueue(profileId, agentTrigger(run, prompt)));
+      return requireSession(sessions, turns.enqueue(profileId, agentTrigger(run, prompt)));
     },
     sendMessage(run, sessionId, text) {
       if (sessionId === run.sessionId) {
@@ -147,7 +145,7 @@ export function createOrchestrationHandlers({
         );
       }
 
-      const session = requireSession(sessionId);
+      const session = requireSession(sessions, sessionId);
 
       requireProfile(registry, session.profileId);
       turns.enqueue(session.profileId, agentTrigger(run, text), { sessionId });

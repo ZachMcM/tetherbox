@@ -577,10 +577,6 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   return [scheduleReminder, listReminders, cancelReminder];
 }
 
-function literalUnion<const T extends string>(values: readonly T[]) {
-  return Type.Union(values.map((value) => Type.Literal(value)));
-}
-
 const sessionIdParameter = Type.String({ format: "uuid" });
 const profileFieldParameters = {
   name: Type.String({ minLength: 1 }),
@@ -588,9 +584,9 @@ const profileFieldParameters = {
   buddy: Type.Optional(
     Type.Object(
       {
-        shape: literalUnion(buddyShapeSchema.options),
-        color: literalUnion(buddyColorSchema.options),
-        gaze: literalUnion(buddyGazeSchema.options),
+        shape: Type.Enum(buddyShapeSchema.options, { type: "string" }),
+        color: Type.Enum(buddyColorSchema.options, { type: "string" }),
+        gaze: Type.Enum(buddyGazeSchema.options, { type: "string" }),
       },
       strictToolObject,
     ),
