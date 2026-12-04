@@ -22,11 +22,11 @@ interface PendingLogin {
 type SaveCredential = (credential: OAuthCredential) => Promise<void>;
 
 export interface OpenRouterLogin {
-  login(
-    interaction: ProviderAuthInteraction,
-    origin: string,
-    save: SaveCredential,
-  ): Promise<OAuthCredential>;
+  login(options: {
+    interaction: ProviderAuthInteraction;
+    origin: string;
+    save: SaveCredential;
+  }): Promise<OAuthCredential>;
   complete(callbackId: string, code: string | undefined): Promise<void>;
 }
 
@@ -61,7 +61,7 @@ export function createOpenRouterLogin(): OpenRouterLogin {
   const pending = new Map<string, PendingLogin>();
 
   return {
-    login(interaction, origin, save) {
+    login({ interaction, origin, save }) {
       const { signal } = interaction;
 
       if (signal.aborted) {

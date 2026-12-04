@@ -3,7 +3,15 @@ import type { LlmOAuth } from "../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../credentials/oauth-store.ts";
 import { renderOAuthCallbackPage } from "./oauth-callback-page.ts";
 
-async function callbackPage(c: Context, returnTo: string, complete: () => Promise<string>) {
+async function callbackPage({
+  c,
+  returnTo,
+  complete,
+}: {
+  c: Context;
+  returnTo: string;
+  complete: () => Promise<string>;
+}) {
   try {
     const message = await complete();
 
@@ -28,28 +36,38 @@ export function createOAuthCallbackHandler(oauth: OAuthStore) {
   return (c: Context) => {
     const state = c.req.query("state") ?? null;
 
-    return callbackPage(c, oauth.webLoginReturnPath(state) ?? "/", async () => {
-      const summary = await oauth.completeWebLogin({
-        state,
-        iss: c.req.query("iss") ?? null,
-        code: c.req.query("code") ?? null,
-        error: c.req.query("error") ?? null,
-        errorDescription: c.req.query("error_description") ?? null,
-      });
+    const returnTo = oauth.webLoginReturnPath(state) ?? "/";
 
-      return `Tetherbox stored the sign-in for ${summary.secretKey}.`;
+    return callbackPage({
+      c,
+      returnTo,
+      complete: async () => {
+        const summary = await oauth.completeWebLogin({
+          state,
+          iss: c.req.query("iss") ?? null,
+          code: c.req.query("code") ?? null,
+          error: c.req.query("error") ?? null,
+          errorDescription: c.req.query("error_description") ?? null,
+        });
+
+        return `Tetherbox stored the sign-in for ${summary.secretKey}.`;
+      },
     });
   };
 }
 
 export function createOpenRouterCallbackHandler(llmOAuth: LlmOAuth) {
   return (c: Context) =>
-    callbackPage(c, "/", async () => {
-      await llmOAuth.completeOpenRouterCallback(
-        c.req.param("callbackId") ?? "",
-        c.req.query("code"),
-      );
+    callbackPage({
+      c,
+      returnTo: "/",
+      complete: async () => {
+        await llmOAuth.completeOpenRouterCallback(
+          c.req.param("callbackId") ?? "",
+          c.req.query("code"),
+        );
 
-      return "Tetherbox stored the OpenRouter sign-in.";
+        return "Tetherbox stored the OpenRouter sign-in.";
+      },
     });
 }

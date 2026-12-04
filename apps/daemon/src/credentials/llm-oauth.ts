@@ -117,11 +117,16 @@ export interface OAuthLoginSummary {
 }
 
 export interface LlmOAuth {
-  login(
-    provider: LlmProvider,
-    interaction: ProviderAuthInteraction,
-    origin: string,
-  ): Promise<OAuthLoginSummary>;
+  /**
+   * `tryCommit` runs under the provider lock right before the credential is written. It returns
+   * false when the login was cancelled, and once it returns true the login can no longer be.
+   */
+  login(options: {
+    provider: LlmProvider;
+    interaction: ProviderAuthInteraction;
+    origin: string;
+    tryCommit: () => boolean;
+  }): Promise<OAuthLoginSummary>;
   completeOpenRouterCallback(callbackId: string, code: string | undefined): Promise<void>;
   logout(provider: LlmProvider): Promise<void>;
   list(): Promise<OAuthLoginSummary[]>;
@@ -174,10 +179,10 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
     });
 
   return {
-    async login(provider, interaction, origin) {
+    async login({ provider, interaction, origin, tryCommit }) {
       const save = (credential: OAuthCredential) =>
         withLock(provider, async () => {
-          if (interaction.signal.aborted) {
+          if (!tryCommit()) {
             throw new Error("Login cancelled");
           }
 
@@ -185,7 +190,7 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
         });
 
       if (provider === "openrouter") {
-        const credential = await openRouter.login(interaction, origin, save);
+        const credential = await openRouter.login({ interaction, origin, save });
 
         return { provider, expires: credential.expires };
       }

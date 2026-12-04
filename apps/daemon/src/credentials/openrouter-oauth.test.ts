@@ -6,10 +6,13 @@ import { createOpenRouterLogin, OPENROUTER_CALLBACK_PATH } from "./openrouter-oa
 
 const ORIGIN = "https://tetherbox.example.ts.net";
 
-function startLogin(
+function startLogin({
   controller = new AbortController(),
-  save: (credential: OAuthCredential) => Promise<void> = async () => {},
-) {
+  save = async () => {},
+}: {
+  controller?: AbortController;
+  save?: (credential: OAuthCredential) => Promise<void>;
+} = {}) {
   const openRouter = createOpenRouterLogin();
   const events: AuthEvent[] = [];
   const interaction: ProviderAuthInteraction = {
@@ -17,7 +20,7 @@ function startLogin(
     notify: (event) => events.push(event),
     prompt: () => Promise.reject(new Error("unexpected prompt")),
   };
-  const credential = openRouter.login(interaction, ORIGIN, save);
+  const credential = openRouter.login({ interaction, origin: ORIGIN, save });
   const authEvent = events.find((event) => event.type === "auth_url");
 
   assert.ok(authEvent?.type === "auth_url");
@@ -31,12 +34,11 @@ function startLogin(
 
 test("OpenRouter callback points at the web UI origin and saves the exchanged key", async (t) => {
   const saved: OAuthCredential[] = [];
-  const { openRouter, credential, authUrl, callbackUrl, callbackId } = startLogin(
-    undefined,
-    async (value) => {
+  const { openRouter, credential, authUrl, callbackUrl, callbackId } = startLogin({
+    save: async (value) => {
       saved.push(value);
     },
-  );
+  });
   let exchangeBody: Record<string, string> | undefined;
 
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
@@ -76,7 +78,7 @@ test("OpenRouter callback rejects unknown ids and missing codes", async () => {
 
 test("cancelling an OpenRouter login drops its callback", async () => {
   const controller = new AbortController();
-  const { openRouter, credential, callbackId } = startLogin(controller);
+  const { openRouter, credential, callbackId } = startLogin({ controller });
 
   controller.abort();
 
@@ -85,8 +87,10 @@ test("cancelling an OpenRouter login drops its callback", async () => {
 });
 
 test("OpenRouter callback fails when the key cannot be saved", async (t) => {
-  const { openRouter, credential, callbackId } = startLogin(undefined, async () => {
-    throw new Error("disk full");
+  const { openRouter, credential, callbackId } = startLogin({
+    save: async () => {
+      throw new Error("disk full");
+    },
   });
 
   t.mock.method(globalThis, "fetch", async () => Response.json({ key: "sk-or-v1-real" }));
