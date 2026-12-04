@@ -293,14 +293,12 @@ function InstalledSetupCard({
 
 export function SetupRequestCard({
   toolCallId,
-  toolStatus,
   turnRunning,
   args: { ref, reason },
   reply,
   autoContinue,
 }: {
   toolCallId: string;
-  toolStatus: "running" | "done" | "error";
   turnRunning: boolean;
   args: RequestSetupArgs;
   reply: ChatCardState;
@@ -308,8 +306,7 @@ export function SetupRequestCard({
 }) {
   const { query, entry, name } = useIntegrationCardTarget(ref);
   const { report } = autoContinue;
-  const waiting =
-    entry === undefined && (query.isPending || toolStatus === "running" || turnRunning);
+  const waiting = entry === undefined && (query.isPending || turnRunning);
   const uninstalled = !waiting && query.error === null && entry === undefined;
 
   useEffect(() => {

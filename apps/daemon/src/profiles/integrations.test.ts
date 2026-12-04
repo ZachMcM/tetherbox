@@ -92,7 +92,6 @@ async function createTestHarness() {
   };
 
   return {
-    root,
     profileId,
     otherProfileId,
     profileDir,
@@ -122,7 +121,6 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
     await writeFile(join(modDir, "index.ts"), "export default {};\n");
     await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
 
-    // Before prepareSetup, reload() hides new integrations while turns are active.
     const before = await harness.integrations.reload();
 
     assert.equal(
@@ -136,7 +134,6 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
 
     assert.deepEqual(status, { ref: { kind: "module", id: "jev" }, needsSetup: true });
 
-    // After prepareSetup, reload() immediately returns the module with its declared secret.
     const after = await harness.integrations.reload();
     const jev = after.integrations.find((entry) => entry.kind === "module" && entry.id === "jev");
 
@@ -145,10 +142,24 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
     assert.equal(jev.secrets.length, 1);
     assert.equal(jev.secrets[0]?.key, "TYPESAFE_API_KEY");
 
-    // Enabled only in the requesting profile, even while another profile is concurrently active.
     assert.deepEqual(harness.db.profileIntegrations.enabledProfiles("module/jev"), [
       harness.profileId,
     ]);
+
+    await assert.rejects(
+      () =>
+        harness.integrationHandlers.prepareSetup(harness.otherRun, {
+          ref: { kind: "module", id: "jev" },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 400);
+        assert.match(error.message, /disabled in this profile/);
+        assert.match(error.message, /set_integration_enabled/);
+
+        return true;
+      },
+    );
 
     await harness.integrations.finishTurn(harness.run.runId, harness.profileId);
     const finished = await harness.integrations.finishTurn(
@@ -165,7 +176,7 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
   }
 });
 
-test("prepareSetup handles MCP servers and blocks cross-profile claims on pending origins", async () => {
+test("prepareSetup handles MCP servers and rejects cross-profile claims on pending origins", async () => {
   const harness = await createTestHarness();
 
   try {
@@ -179,7 +190,6 @@ test("prepareSetup handles MCP servers and blocks cross-profile claims on pendin
       JSON.stringify({ url: "https://mcp.example.com/mcp", auth: { kind: "api-key" } }),
     );
 
-    // Record pending origin as work while only work is active.
     await harness.integrations.reload();
     await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherProfileId);
 
@@ -187,7 +197,13 @@ test("prepareSetup handles MCP servers and blocks cross-profile claims on pendin
 
     await assert.rejects(
       () => harness.integrationHandlers.prepareSetup(harness.otherRun, { ref: mcpRef }),
-      (error: unknown) => error instanceof RpcError && error.status === 404,
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 409);
+        assert.match(error.message, /another profile/);
+
+        return true;
+      },
     );
 
     const status = await harness.integrationHandlers.prepareSetup(harness.run, { ref: mcpRef });

@@ -160,12 +160,29 @@ export function createAgentIntegrationHandlers({
     },
     async prepareSetup({ profileId }, { ref }) {
       const prepared = await integrations.prepareSetup(ref, profileId);
-
-      if (prepared.kind === "ready") {
-        return setupStatus(prepared.loaded, ref);
-      }
-
       const key = integrationKey(ref);
+
+      switch (prepared.kind) {
+        case "ready":
+          return setupStatus(prepared.loaded, ref);
+        case "disabled":
+          throw new RpcError(
+            400,
+            `${key} is installed, but disabled in this profile. Call set_integration_enabled first, then call request_setup again.`,
+          );
+        case "pending-elsewhere":
+          throw new RpcError(
+            409,
+            `${key} is pending in another profile's active turn. Try again after that turn finishes.`,
+          );
+        case "missing":
+          break;
+        default: {
+          const exhaustive: never = prepared;
+
+          return exhaustive;
+        }
+      }
 
       if (prepared.issues.length > 0) {
         const detail = prepared.issues.map((issue) => `${issue.file}: ${issue.message}`).join("; ");

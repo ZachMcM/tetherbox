@@ -234,7 +234,6 @@ function ToolBlockView({
       return (
         <SetupRequestCard
           toolCallId={tool.toolCallId}
-          toolStatus={tool.status}
           turnRunning={turnRunning}
           args={view.args}
           reply={reply}

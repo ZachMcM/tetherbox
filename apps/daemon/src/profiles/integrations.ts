@@ -34,6 +34,8 @@ export interface LoadedIntegrations {
 
 export type IntegrationSetupPreparation =
   | { kind: "ready"; loaded: LoadedIntegrations }
+  | { kind: "disabled" }
+  | { kind: "pending-elsewhere" }
   | { kind: "missing"; issues: ProfileIssue[] };
 
 export function integrationRefs({
@@ -278,13 +280,19 @@ export class IntegrationRegistry {
       const pendingOrigin = this.#pendingOrigins.get(key);
 
       if (pendingOrigin !== undefined && pendingOrigin !== profile) {
-        return { kind: "missing", issues: [] };
+        return { kind: "pending-elsewhere" };
       }
 
       this.#table.reconcile(key, profile);
       this.#pendingOrigins.delete(key);
 
-      return { kind: "ready", loaded: await this.#reload() };
+      const updated = await this.#reload();
+
+      if (!this.#table.enabledKeys(profile).has(key)) {
+        return { kind: "disabled" };
+      }
+
+      return { kind: "ready", loaded: updated };
     });
   }
 }
