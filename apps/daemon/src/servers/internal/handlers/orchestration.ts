@@ -20,6 +20,22 @@ import type { TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "../../app/handlers/require-profile.ts";
 
 const MAX_LISTED_SESSIONS = 50;
+const MAX_READ_ATTEMPTS = 3;
+
+interface BranchState {
+  session: SessionRecord;
+  hasPendingTurns: boolean;
+  rewoundTurnBaseline: number | undefined;
+}
+
+function sameBranchState(a: BranchState, b: BranchState): boolean {
+  return (
+    a.session.status === b.session.status &&
+    JSON.stringify(a.session.leaf) === JSON.stringify(b.session.leaf) &&
+    a.hasPendingTurns === b.hasPendingTurns &&
+    a.rewoundTurnBaseline === b.rewoundTurnBaseline
+  );
+}
 
 function toAgentProfile({
   id,
@@ -63,6 +79,12 @@ export function createOrchestrationHandlers({
     return session;
   };
 
+  const branchState = (sessionId: SessionId): BranchState => ({
+    session: requireSession(sessionId),
+    hasPendingTurns: turns.hasPendingTurns(sessionId),
+    rewoundTurnBaseline: turns.rewoundTurnBaseline(sessionId),
+  });
+
   return {
     async listProfiles() {
       await integrations.reload();
@@ -86,16 +108,31 @@ export function createOrchestrationHandlers({
         .slice(0, MAX_LISTED_SESSIONS);
     },
     async readSession(sessionId, messages) {
-      const session = requireSession(sessionId);
-      const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
-      const baseline = turns.liveBaselineEntryCount(sessionId);
-      const leaf = baseline !== undefined && entries.length > baseline ? null : session.leaf;
+      for (let attempt = 1; ; attempt += 1) {
+        const before = branchState(sessionId);
+        const entries = await readSessionTranscript(
+          config.sessionsDir,
+          before.session.profileId,
+          sessionId,
+        );
+        const after = branchState(sessionId);
 
-      return {
-        session,
-        hasPendingTurns: turns.hasPendingTurns(sessionId),
-        messages: recentBranchMessages(entries, leaf, messages),
-      };
+        if (attempt < MAX_READ_ATTEMPTS && !sameBranchState(before, after)) {
+          continue;
+        }
+
+        const { session, hasPendingTurns, rewoundTurnBaseline } = after;
+        const leaf =
+          rewoundTurnBaseline !== undefined && entries.length > rewoundTurnBaseline
+            ? null
+            : session.leaf;
+
+        return {
+          session,
+          hasPendingTurns,
+          messages: recentBranchMessages(entries, leaf, messages),
+        };
+      }
     },
     createSession(run, profileId, prompt) {
       requireProfile(registry, profileId);

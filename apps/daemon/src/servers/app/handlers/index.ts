@@ -1,4 +1,4 @@
-import type { AppApiHandlers } from "@tetherbox/core";
+import type { AppApiHandlers, ProfileHandlers } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
 import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
@@ -21,7 +21,6 @@ import { createIntegrationHandlers } from "./integrations.ts";
 import { createCliHandlers } from "./clis.ts";
 import { createLlmHandlers } from "./llm.ts";
 import { createOAuthHandlers } from "./oauth.ts";
-import { createProfileHandlers } from "./profiles.ts";
 import { createSecretHandlers } from "./secrets.ts";
 import { createSessionHandlers } from "./sessions.ts";
 import { createSettingsHandlers } from "./settings.ts";
@@ -46,6 +45,7 @@ export interface AppHandlerDeps {
   cliAuthFlows: CliAuthFlows;
   agentRunner: AgentProcessRunner;
   clis: CliCatalog;
+  profiles: ProfileHandlers;
 }
 
 export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
@@ -53,11 +53,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
 
   return {
     settings: createSettingsHandlers({ ...deps, settings: db.settings }),
-    profiles: createProfileHandlers({
-      ...deps,
-      sessions: db.sessions,
-      records: db.profiles,
-    }),
+    profiles: deps.profiles,
     integrations: createIntegrationHandlers({
       ...deps,
       profileIntegrations: db.profileIntegrations,

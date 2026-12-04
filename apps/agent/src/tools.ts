@@ -60,6 +60,8 @@ const integrationRefParameter = Type.Union([
   ),
 ]);
 
+const profileIdParameter = Type.String({ pattern: SLUG_PATTERN });
+
 async function failure(response: Response, action: string): Promise<Error> {
   return new Error(`${action} failed with ${response.status}: ${await response.text()}`);
 }
@@ -236,7 +238,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
       {
         ref: integrationRefParameter,
         enabled: Type.Boolean(),
-        profileId: Type.Optional(Type.String({ pattern: SLUG_PATTERN })),
+        profileId: Type.Optional(profileIdParameter),
       },
       strictToolObject,
     ),
@@ -579,7 +581,6 @@ function literalUnion<const T extends string>(values: readonly T[]) {
   return Type.Union(values.map((value) => Type.Literal(value)));
 }
 
-const profileIdParameter = Type.String({ pattern: SLUG_PATTERN });
 const sessionIdParameter = Type.String({ format: "uuid" });
 const profileFieldParameters = {
   name: Type.String({ minLength: 1 }),

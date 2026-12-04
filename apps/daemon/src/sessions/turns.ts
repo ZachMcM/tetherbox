@@ -134,6 +134,7 @@ export class TurnRunner {
   readonly #deletedSessions = new Set<SessionId>();
   readonly #deletingProfiles = new Set<ProfileId>();
   readonly #liveEvents = new Map<RunId, LiveRunEvent[]>();
+  readonly #rewoundTurnBaselines = new Map<SessionId, number>();
   #closing = false;
 
   constructor(deps: TurnRunnerDeps) {
@@ -255,11 +256,8 @@ export class TurnRunner {
     return this.#queues.has(sessionId);
   }
 
-  liveBaselineEntryCount(sessionId: SessionId): number | undefined {
-    const run = this.#activeBySession.get(sessionId);
-    const started = run === undefined ? undefined : this.#liveEvents.get(run.context.runId)?.[0];
-
-    return started?.kind === "turn_started" ? started.baselineEntryCount : undefined;
+  rewoundTurnBaseline(sessionId: SessionId): number | undefined {
+    return this.#rewoundTurnBaselines.get(sessionId);
   }
 
   isRunning(sessionId: SessionId): boolean {
@@ -509,6 +507,11 @@ export class TurnRunner {
       }
 
       leaf = this.#deps.sessions.get(sessionId)?.leaf ?? null;
+
+      if (leaf !== null) {
+        this.#rewoundTurnBaselines.set(sessionId, baselineEntryCount);
+      }
+
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
       started = true;
@@ -609,6 +612,8 @@ export class TurnRunner {
           console.error(`could not inspect transcript after run ${runId}`, error);
         }
       }
+
+      this.#rewoundTurnBaselines.delete(sessionId);
 
       if (started || finishStatus === "error") {
         this.#setSessionStatus(sessionId, finishStatus, finishError);

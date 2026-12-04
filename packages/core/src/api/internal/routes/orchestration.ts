@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { profileIdSchema, type ProfileId, type SessionId } from "../../../ids.ts";
 import type { IntegrationKey } from "../../../integration.ts";
+import { buddySchema } from "../../../profile.ts";
 import type { SessionRecord } from "../../../session.ts";
 import { profileIdParam, sessionIdParam } from "../../params.ts";
 import {
@@ -14,8 +15,15 @@ import type { InternalEnv, RunContext } from "../run-context.ts";
 
 export const MAX_SESSION_DIGEST_MESSAGES = 20;
 
-const createAgentProfileArgsSchema = createProfileInputSchema.omit({ model: true }).strict();
-const updateAgentProfileArgsSchema = updateProfileInputSchema.omit({ model: true }).strict();
+const agentBuddySchema = buddySchema.strict().optional();
+const createAgentProfileArgsSchema = createProfileInputSchema
+  .omit({ model: true })
+  .extend({ buddy: agentBuddySchema })
+  .strict();
+const updateAgentProfileArgsSchema = updateProfileInputSchema
+  .omit({ model: true })
+  .extend({ buddy: agentBuddySchema })
+  .strict();
 const listAgentSessionsArgsSchema = z.strictObject({ profileId: profileIdSchema.optional() });
 const readAgentSessionArgsSchema = z.strictObject({
   messages: z.coerce.number().int().min(1).max(MAX_SESSION_DIGEST_MESSAGES).default(3),

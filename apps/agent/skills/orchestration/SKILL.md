@@ -29,7 +29,7 @@ Don't poll in a loop inside one turn.
 
 ## Replying to another session
 
-Answer in your own session. Message the sender back only when they asked you to, or when you need something from them to continue.
+Message the sender back only when they asked you to, or when you need something from them to continue.
 
 ## Avoiding loops
 

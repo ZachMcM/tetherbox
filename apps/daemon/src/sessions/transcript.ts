@@ -105,10 +105,12 @@ export function recentBranchMessages(
       continue;
     }
 
-    const text = stripCurrentTime(contentText(parsed.data.content)).trim();
+    const { role, content } = parsed.data;
+    const raw = contentText(content);
+    const text = (role === "user" ? stripCurrentTime(raw) : raw).trim();
 
     if (text !== "") {
-      messages.push({ role: parsed.data.role, text, timestamp: entry.timestamp ?? null });
+      messages.push({ role, text, timestamp: entry.timestamp ?? null });
     }
   }
 
