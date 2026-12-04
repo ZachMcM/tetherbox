@@ -52,7 +52,7 @@ function sameState(expected: string, actual: string): boolean {
   return expectedBuf.length === actualBuf.length && timingSafeEqual(expectedBuf, actualBuf);
 }
 
-function createPkce(): { verifier: string; challenge: string } {
+export function createPkce(): { verifier: string; challenge: string } {
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
 

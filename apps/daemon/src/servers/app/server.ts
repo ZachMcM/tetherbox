@@ -7,9 +7,8 @@ import { createAuthRoutes, requireAppToken } from "./auth.ts";
 import { createAttachmentRoutes } from "./attachments.ts";
 import { createEventStreamHandler } from "./event-stream.ts";
 import { createAppHandlers, type AppHandlerDeps } from "./handlers/index.ts";
-import { createOAuthCallbackHandler } from "./oauth-callback.ts";
 import { OPENROUTER_CALLBACK_PATH } from "../../credentials/openrouter-oauth.ts";
-import { createOpenRouterCallbackHandler } from "./openrouter-callback.ts";
+import { createOAuthCallbackHandler, createOpenRouterCallbackHandler } from "./oauth-callback.ts";
 
 export interface AppServerDeps extends AppHandlerDeps {
   appToken: string;

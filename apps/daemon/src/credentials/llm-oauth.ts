@@ -19,7 +19,7 @@ import {
 } from "@tetherbox/core";
 import { z } from "zod";
 import { createKeyedJsonStore, createKeyedLock } from "../file-store.ts";
-import { createOpenRouterLogin, type OpenRouterLogin } from "./openrouter-oauth.ts";
+import { createOpenRouterLogin } from "./openrouter-oauth.ts";
 
 const REFRESH_MARGIN_MS = 60_000;
 const REFRESH_TIMEOUT_MS = 30_000;
@@ -34,10 +34,7 @@ const storedCredentialSchema = z.looseObject({
 
 type AgentAuthFor = (credential: OAuthCredential) => TurnModelAuth;
 
-type LoginWith = (interaction: ProviderAuthInteraction, origin: string) => Promise<OAuthCredential>;
-
 interface OAuthFlow {
-  readonly login: LoginWith;
   readonly oauth: OAuthAuth;
   readonly agentAuth: AgentAuthFor;
 }
@@ -99,7 +96,7 @@ const OAUTH_FLOW_SOURCES: Readonly<
   openrouter: [openrouterProvider, placeholder("tetherbox-placeholder")],
 };
 
-function createOAuthFlows(openRouter: OpenRouterLogin): ReadonlyMap<LlmProvider, OAuthFlow> {
+function createOAuthFlows(): ReadonlyMap<LlmProvider, OAuthFlow> {
   return new Map<LlmProvider, OAuthFlow>(
     llmOAuthProviders.map(({ provider }) => {
       const [createProvider, agentAuth] = OAUTH_FLOW_SOURCES[provider];
@@ -109,12 +106,7 @@ function createOAuthFlows(openRouter: OpenRouterLogin): ReadonlyMap<LlmProvider,
         throw new Error(`Pi has no OAuth flow for ${provider}`);
       }
 
-      const login: LoginWith =
-        provider === "openrouter"
-          ? (interaction, origin) => openRouter.login(interaction, origin)
-          : (interaction) => oauth.login(interaction);
-
-      return [provider, { login, oauth, agentAuth }];
+      return [provider, { oauth, agentAuth }];
     }),
   );
 }
@@ -150,7 +142,7 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
     valueSchema: storedCredentialSchema,
   });
   const openRouter = createOpenRouterLogin();
-  const flows = createOAuthFlows(openRouter);
+  const flows = createOAuthFlows();
   const { withLock } = createKeyedLock<LlmProvider>();
 
   const flowFor = (provider: LlmProvider): OAuthFlow => {
@@ -183,9 +175,24 @@ export function createLlmOAuth(dataDir: string): LlmOAuth {
 
   return {
     async login(provider, interaction, origin) {
-      const credential = await flowFor(provider).login(interaction, origin);
+      const save = (credential: OAuthCredential) =>
+        withLock(provider, async () => {
+          if (interaction.signal.aborted) {
+            throw new Error("Login cancelled");
+          }
 
-      await withLock(provider, () => files.write(provider, credential));
+          await files.write(provider, credential);
+        });
+
+      if (provider === "openrouter") {
+        const credential = await openRouter.login(interaction, origin, save);
+
+        return { provider, expires: credential.expires };
+      }
+
+      const credential = await flowFor(provider).oauth.login(interaction);
+
+      await save(credential);
 
       return { provider, expires: credential.expires };
     },

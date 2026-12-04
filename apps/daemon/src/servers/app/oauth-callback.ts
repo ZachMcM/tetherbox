@@ -1,13 +1,34 @@
 import type { Context } from "hono";
+import type { LlmOAuth } from "../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../credentials/oauth-store.ts";
 import { renderOAuthCallbackPage } from "./oauth-callback-page.ts";
 
-export function createOAuthCallbackHandler(oauth: OAuthStore) {
-  return async (c: Context) => {
-    const state = c.req.query("state") ?? null;
-    const returnTo = oauth.webLoginReturnPath(state) ?? "/";
+async function callbackPage(c: Context, returnTo: string, complete: () => Promise<string>) {
+  try {
+    const message = await complete();
 
-    try {
+    return c.html(
+      renderOAuthCallbackPage({ outcome: "connected", title: "Connected", message, returnTo }),
+      200,
+    );
+  } catch (error) {
+    return c.html(
+      renderOAuthCallbackPage({
+        outcome: "failed",
+        title: "Sign-in failed",
+        message: error instanceof Error ? error.message : String(error),
+        returnTo,
+      }),
+      400,
+    );
+  }
+}
+
+export function createOAuthCallbackHandler(oauth: OAuthStore) {
+  return (c: Context) => {
+    const state = c.req.query("state") ?? null;
+
+    return callbackPage(c, oauth.webLoginReturnPath(state) ?? "/", async () => {
       const summary = await oauth.completeWebLogin({
         state,
         iss: c.req.query("iss") ?? null,
@@ -16,25 +37,19 @@ export function createOAuthCallbackHandler(oauth: OAuthStore) {
         errorDescription: c.req.query("error_description") ?? null,
       });
 
-      return c.html(
-        renderOAuthCallbackPage({
-          outcome: "connected",
-          title: "Connected",
-          message: `Tetherbox stored the sign-in for ${summary.secretKey}.`,
-          returnTo,
-        }),
-        200,
-      );
-    } catch (error) {
-      return c.html(
-        renderOAuthCallbackPage({
-          outcome: "failed",
-          title: "Sign-in failed",
-          message: error instanceof Error ? error.message : String(error),
-          returnTo,
-        }),
-        400,
-      );
-    }
+      return `Tetherbox stored the sign-in for ${summary.secretKey}.`;
+    });
   };
+}
+
+export function createOpenRouterCallbackHandler(llmOAuth: LlmOAuth) {
+  return (c: Context) =>
+    callbackPage(c, "/", async () => {
+      await llmOAuth.completeOpenRouterCallback(
+        c.req.param("callbackId") ?? "",
+        c.req.query("code"),
+      );
+
+      return "Tetherbox stored the OpenRouter sign-in.";
+    });
 }

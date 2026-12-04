@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
-import type { AuthEvent, ProviderAuthInteraction } from "@earendil-works/pi-ai";
+import type { AuthEvent, OAuthCredential, ProviderAuthInteraction } from "@earendil-works/pi-ai";
 import { createOpenRouterLogin, OPENROUTER_CALLBACK_PATH } from "./openrouter-oauth.ts";
 
 const ORIGIN = "https://tetherbox.example.ts.net";
 
-function startLogin(controller = new AbortController()) {
+function startLogin(
+  controller = new AbortController(),
+  save: (credential: OAuthCredential) => Promise<void> = async () => {},
+) {
   const openRouter = createOpenRouterLogin();
   const events: AuthEvent[] = [];
   const interaction: ProviderAuthInteraction = {
@@ -14,7 +17,7 @@ function startLogin(controller = new AbortController()) {
     notify: (event) => events.push(event),
     prompt: () => Promise.reject(new Error("unexpected prompt")),
   };
-  const credential = openRouter.login(interaction, ORIGIN);
+  const credential = openRouter.login(interaction, ORIGIN, save);
   const authEvent = events.find((event) => event.type === "auth_url");
 
   assert.ok(authEvent?.type === "auth_url");
@@ -26,8 +29,14 @@ function startLogin(controller = new AbortController()) {
   return { openRouter, credential, authUrl, callbackUrl, callbackId };
 }
 
-test("OpenRouter callback points at the web UI origin and exchanges the code", async (t) => {
-  const { openRouter, credential, authUrl, callbackUrl, callbackId } = startLogin();
+test("OpenRouter callback points at the web UI origin and saves the exchanged key", async (t) => {
+  const saved: OAuthCredential[] = [];
+  const { openRouter, credential, authUrl, callbackUrl, callbackId } = startLogin(
+    undefined,
+    async (value) => {
+      saved.push(value);
+    },
+  );
   let exchangeBody: Record<string, string> | undefined;
 
   t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
@@ -42,6 +51,10 @@ test("OpenRouter callback points at the web UI origin and exchanges the code", a
 
   await openRouter.complete(callbackId, "auth-code");
 
+  assert.deepEqual(
+    saved.map((value) => value.access),
+    ["sk-or-v1-real"],
+  );
   assert.equal((await credential).access, "sk-or-v1-real");
   assert.equal(exchangeBody?.code, "auth-code");
   assert.equal(
@@ -69,4 +82,15 @@ test("cancelling an OpenRouter login drops its callback", async () => {
 
   await assert.rejects(credential, /Login cancelled/);
   await assert.rejects(openRouter.complete(callbackId, "code"), /Unknown or expired/);
+});
+
+test("OpenRouter callback fails when the key cannot be saved", async (t) => {
+  const { openRouter, credential, callbackId } = startLogin(undefined, async () => {
+    throw new Error("disk full");
+  });
+
+  t.mock.method(globalThis, "fetch", async () => Response.json({ key: "sk-or-v1-real" }));
+
+  await assert.rejects(openRouter.complete(callbackId, "auth-code"), /disk full/);
+  await assert.rejects(credential, /disk full/);
 });

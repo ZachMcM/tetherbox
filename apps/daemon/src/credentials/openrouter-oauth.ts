@@ -1,6 +1,7 @@
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import type { OAuthCredential, ProviderAuthInteraction } from "@earendil-works/pi-ai";
 import { z } from "zod";
+import { createPkce } from "./oauth-flow.ts";
 
 const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const KEY_EXCHANGE_URL = "https://openrouter.ai/api/v1/auth/keys";
@@ -13,12 +14,19 @@ const keyResponseSchema = z.object({ key: z.string().min(1) });
 interface PendingLogin {
   readonly verifier: string;
   readonly signal: AbortSignal;
+  readonly save: SaveCredential;
   resolve(credential: OAuthCredential): void;
   reject(error: Error): void;
 }
 
+type SaveCredential = (credential: OAuthCredential) => Promise<void>;
+
 export interface OpenRouterLogin {
-  login(interaction: ProviderAuthInteraction, origin: string): Promise<OAuthCredential>;
+  login(
+    interaction: ProviderAuthInteraction,
+    origin: string,
+    save: SaveCredential,
+  ): Promise<OAuthCredential>;
   complete(callbackId: string, code: string | undefined): Promise<void>;
 }
 
@@ -53,7 +61,7 @@ export function createOpenRouterLogin(): OpenRouterLogin {
   const pending = new Map<string, PendingLogin>();
 
   return {
-    login(interaction, origin) {
+    login(interaction, origin, save) {
       const { signal } = interaction;
 
       if (signal.aborted) {
@@ -61,8 +69,7 @@ export function createOpenRouterLogin(): OpenRouterLogin {
       }
 
       const callbackId = randomBytes(24).toString("base64url");
-      const verifier = randomBytes(32).toString("base64url");
-      const challenge = createHash("sha256").update(verifier).digest("base64url");
+      const { verifier, challenge } = createPkce();
       const authorizeUrl = new URL(AUTHORIZE_URL);
 
       authorizeUrl.search = new URLSearchParams({
@@ -81,6 +88,7 @@ export function createOpenRouterLogin(): OpenRouterLogin {
         pending.set(callbackId, {
           verifier,
           signal,
+          save,
           resolve: (credential) => {
             signal.removeEventListener("abort", onAbort);
             resolve(credential);
@@ -111,7 +119,10 @@ export function createOpenRouterLogin(): OpenRouterLogin {
           throw new Error("OpenRouter callback did not include a code");
         }
 
-        login.resolve(await exchangeCode(code, login.verifier, login.signal));
+        const credential = await exchangeCode(code, login.verifier, login.signal);
+
+        await login.save(credential);
+        login.resolve(credential);
       } catch (error) {
         const failure = error instanceof Error ? error : new Error(String(error));
 
