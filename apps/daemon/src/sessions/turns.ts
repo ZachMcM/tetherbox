@@ -107,6 +107,8 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
   switch (trigger.kind) {
     case "user":
       return sessionTitleFromUserMessage(trigger.text, trigger.attachments);
+    case "onboarding":
+      return "Getting started";
     case "cron":
       return `Cron: ${trigger.job}`;
     case "webhook":
@@ -225,6 +227,14 @@ export class TurnRunner {
     this.#queuedProfile.set(sessionId, profileId);
 
     return sessionId;
+  }
+
+  startOnboarding(profileId: ProfileId): SessionId | undefined {
+    if (this.#profileModel(profileId) === undefined) {
+      return undefined;
+    }
+
+    return this.enqueue(profileId, { kind: "onboarding" });
   }
 
   isRunning(sessionId: SessionId): boolean {
@@ -350,13 +360,16 @@ export class TurnRunner {
     }
   }
 
-  #resolveModel(sessionId: SessionId, profileId: ProfileId): ModelSelection | undefined {
+  #profileModel(profileId: ProfileId): ModelSelection | undefined {
     return (
-      this.#deps.sessions.get(sessionId)?.model ??
       this.#deps.profiles.get(profileId).model ??
       this.#deps.settings.get().defaultModel ??
       undefined
     );
+  }
+
+  #resolveModel(sessionId: SessionId, profileId: ProfileId): ModelSelection | undefined {
+    return this.#deps.sessions.get(sessionId)?.model ?? this.#profileModel(profileId);
   }
 
   async #run(

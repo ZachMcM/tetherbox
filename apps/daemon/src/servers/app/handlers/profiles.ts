@@ -109,6 +109,7 @@ export function createProfileHandlers({
       const profile = await reloadOrThrow(input.id);
 
       await integrations.reload();
+      turns.startOnboarding(input.id);
 
       return toDetail(profile);
     },

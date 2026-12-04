@@ -62,6 +62,7 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
     case "webhook":
       return <WebhookIcon className={iconClass} />;
     case "user":
+    case "onboarding":
       return null;
     default: {
       const exhaustive: never = session.triggerKind;

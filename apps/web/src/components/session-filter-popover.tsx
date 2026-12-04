@@ -29,6 +29,7 @@ export const UPDATED_WITHIN_LABELS: Record<UpdatedWithin, string> = {
 
 export const TRIGGER_KIND_FILTER_LABELS: Record<SessionTriggerKind, string> = {
   user: "Chats",
+  onboarding: "Onboarding",
   cron: "Scheduled",
   webhook: "Webhooks",
 };
