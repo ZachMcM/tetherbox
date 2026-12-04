@@ -12,6 +12,7 @@
   "scripts": {
     "build": "tsdown",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'src/**/*.test.ts'",
     "dev": "node scripts/dev.mjs"
   },
   "dependencies": {

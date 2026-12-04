@@ -293,18 +293,21 @@ function InstalledSetupCard({
 
 export function SetupRequestCard({
   toolCallId,
+  turnRunning,
   args: { ref, reason },
   reply,
   autoContinue,
 }: {
   toolCallId: string;
+  turnRunning: boolean;
   args: RequestSetupArgs;
   reply: ChatCardState;
   autoContinue: SetupTurnAutoContinue;
 }) {
   const { query, entry, name } = useIntegrationCardTarget(ref);
   const { report } = autoContinue;
-  const uninstalled = !query.isPending && query.error === null && entry === undefined;
+  const waiting = entry === undefined && (query.isPending || turnRunning);
+  const uninstalled = !waiting && query.error === null && entry === undefined;
 
   useEffect(() => {
     if (uninstalled) {
@@ -329,7 +332,7 @@ export function SetupRequestCard({
 
   return (
     <RequestCard icon={<BlocksIcon />} title={`Set up ${name}`} reason={reason}>
-      {query.isPending ? (
+      {waiting ? (
         <Spinner />
       ) : query.error !== null ? (
         <FieldError>{query.error.message}</FieldError>

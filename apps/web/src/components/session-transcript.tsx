@@ -211,6 +211,7 @@ function QuestionsMessage({
 function ToolBlockView({
   sessionId,
   tool,
+  turnRunning,
   textSizeClass,
   activeArtifactId,
   onToggleArtifact,
@@ -219,6 +220,7 @@ function ToolBlockView({
 }: {
   sessionId: string;
   tool: DisplayToolBlock;
+  turnRunning: boolean;
   textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
@@ -232,6 +234,7 @@ function ToolBlockView({
       return (
         <SetupRequestCard
           toolCallId={tool.toolCallId}
+          turnRunning={turnRunning}
           args={view.args}
           reply={reply}
           autoContinue={setupAutoContinue}
@@ -285,6 +288,7 @@ function AssistantBlockView({
   sessionId,
   block,
   streaming,
+  turnRunning,
   textSizeClass,
   activeArtifactId,
   onToggleArtifact,
@@ -294,6 +298,7 @@ function AssistantBlockView({
   sessionId: string;
   block: AssistantBlock;
   streaming: boolean;
+  turnRunning: boolean;
   textSizeClass: string;
   activeArtifactId: string | null;
   onToggleArtifact: (artifactId: string) => void;
@@ -308,6 +313,7 @@ function AssistantBlockView({
         <ToolBlockView
           sessionId={sessionId}
           tool={block}
+          turnRunning={turnRunning}
           textSizeClass={textSizeClass}
           activeArtifactId={activeArtifactId}
           onToggleArtifact={onToggleArtifact}
@@ -442,6 +448,7 @@ function AssistantMessageItem({
   blocks,
   visibleBlocks,
   streaming,
+  turnRunning,
   showRunningIndicator,
   markdown,
   textSizeClass,
@@ -454,6 +461,7 @@ function AssistantMessageItem({
   blocks: readonly AssistantBlock[];
   visibleBlocks: readonly AssistantBlock[];
   streaming: boolean;
+  turnRunning: boolean;
   showRunningIndicator: boolean;
   markdown: string;
   textSizeClass: string;
@@ -496,6 +504,7 @@ function AssistantMessageItem({
               sessionId={sessionId}
               block={block}
               streaming={streaming}
+              turnRunning={turnRunning}
               textSizeClass={textSizeClass}
               activeArtifactId={activeArtifactId}
               onToggleArtifact={onToggleArtifact}
@@ -664,6 +673,8 @@ export function SessionTranscript({
                 disabled: busy || !canEditMessages || !canSubmitCardReply,
                 onSubmit: onCardSubmit,
               };
+              const turnRunning =
+                reply.nextUserMessage === undefined && (streaming || session.status === "running");
 
               return (
                 <AssistantMessageItem
@@ -673,6 +684,7 @@ export function SessionTranscript({
                   blocks={item.blocks}
                   visibleBlocks={visibleBlocks}
                   streaming={streaming}
+                  turnRunning={turnRunning}
                   showRunningIndicator={showRunningIndicator}
                   markdown={markdown}
                   textSizeClass={textSizeClass}

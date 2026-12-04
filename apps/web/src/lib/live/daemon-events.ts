@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import {
   daemonEventSchema,
+  REQUEST_SETUP_TOOL_NAME,
   type DaemonEvent,
   type SessionRecord,
   type TranscriptEntry,
@@ -61,6 +62,14 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       break;
     case "turn_event":
       applyTurnEvent(event.sessionId, event.runId, event.event);
+      if (
+        event.event.kind === "tool_end" &&
+        !event.event.isError &&
+        event.event.toolName === REQUEST_SETUP_TOOL_NAME
+      ) {
+        invalidateIntegrations(queryClient);
+      }
+
       break;
     case "turn_finished":
       void queryClient

@@ -1,11 +1,11 @@
 ---
 name: wrap-cli
-description: Wrap a mature CLI as a markdown skill invoked through bash.
+description: Wrap a mature CLI as a markdown skill in the integrations directory invoked through bash.
 ---
 
 # Wrapping a CLI as a skill
 
-Call `list_integrations` and check for a starter before wrapping a CLI. Write `skills/<name>/SKILL.md` for a headless CLI when no starter, hosted MCP server, or simple HTTP API module fits.
+Call `list_integrations` and check for a starter before wrapping a CLI. Write `skills/<name>/SKILL.md` in the integrations directory for a headless CLI when no starter, hosted MCP server, or simple HTTP API module fits.
 
 If credentials must stay hidden from the agent process behind the daemon's domain-pinned secret proxy, or if the service exposes a clean HTTP API and the CLI is heavy, write a zero-install TypeScript module instead (see the `write-module` skill).
 
@@ -25,7 +25,7 @@ CLI logins live in the agent user's shared `HOME`. Keep credentials out of chat,
 
 ## Skill layout
 
-Write `skills/<name>/SKILL.md` with YAML frontmatter and short, verified command recipes:
+Write `skills/<name>/SKILL.md` in the integrations directory with YAML frontmatter and short, verified command recipes:
 
 ```markdown
 ---
@@ -49,7 +49,7 @@ Keep recipes short and verified against the installed version on the VM.
 
 ## Manifest
 
-Write `skills/<name>/integration.json` next to `SKILL.md`. The daemon uses it to install the CLI, and the web app uses it to sign in. Do not include `id` or `kind`; the directory path sets both.
+Write `skills/<name>/integration.json` next to `SKILL.md` in the integrations directory. The daemon uses it to install the CLI, and the web app uses it to sign in. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {

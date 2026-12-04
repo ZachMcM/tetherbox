@@ -5,6 +5,7 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
     "dev": "node docker/dev/dev.mjs",
     "dev:daemon": "docker compose -f docker/dev/compose.yaml up --build",
     "dev:web": "pnpm --filter @tetherbox/web dev",
