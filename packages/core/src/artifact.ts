@@ -76,7 +76,7 @@ export function servedMimeTypeForPath(filePath: string): string | undefined {
   return (lookup(ARTIFACT_EXTENSIONS, filePath) ?? lookup(FILE_EXTENSIONS, filePath))?.mimeType;
 }
 
-export function normalizeProfileRelativePath(rawPath: string): string | undefined {
+export function normalizeBotRelativePath(rawPath: string): string | undefined {
   const trimmed = rawPath.trim();
 
   if (trimmed === "" || trimmed.includes("\0") || trimmed.startsWith("/")) {

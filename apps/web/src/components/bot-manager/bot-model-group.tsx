@@ -1,24 +1,24 @@
 import { useMutation } from "@tanstack/react-query";
-import type { ProfileDetail } from "@tetherbox/core/app";
+import type { BotDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
-import { ProfileIdentityRow } from "./profile-identity-row.tsx";
+import { BotIdentityRow } from "./bot-identity-row.tsx";
 
-export function ProfileModelGroup({
-  profile,
+export function BotModelGroup({
+  bot,
   onUpdated,
 }: {
-  profile: ProfileDetail;
-  onUpdated: (data: { profile: ProfileDetail }) => void;
+  bot: BotDetail;
+  onUpdated: (data: { bot: BotDetail }) => void;
 }) {
-  const profileId = profile.id;
+  const botId = bot.id;
 
   const clearModelOverrideMutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId },
+        await appClient.bots[":botId"].$patch({
+          param: { botId },
           json: { model: null },
         }),
       ),
@@ -26,12 +26,12 @@ export function ProfileModelGroup({
   });
 
   return (
-    <SettingGroup title="Profile">
-      <ProfileIdentityRow profile={profile} onSaved={onUpdated} />
-      {profile.model !== null && (
+    <SettingGroup title="Bot">
+      <BotIdentityRow bot={bot} onSaved={onUpdated} />
+      {bot.model !== null && (
         <SettingRow
           title="Pinned model override"
-          description={`${profile.model.provider}/${profile.model.id} (${profile.model.auth})`}
+          description={`${bot.model.provider}/${bot.model.id} (${bot.model.auth})`}
           control={
             <Button
               variant="ghost"

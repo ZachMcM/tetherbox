@@ -28,7 +28,7 @@ Tetherbox runs on a 1 GB RAM VPS and supports remote (HTTP) MCP servers only. Do
    - `auth` says how the server authenticates. Omit it or use `{ "kind": "oauth" }` when the server supports dynamic registration. Check `/.well-known/oauth-authorization-server` for a `registration_endpoint`. Use `{ "kind": "oauth-client" }` for a user-registered OAuth app, or `{ "kind": "api-key" }` for a bearer token. The setup card collects credentials.
    - Both OAuth kinds take optional `scopes` and `authorizationParams`. Without `scopes`, the sign-in asks for every scope the server's `/.well-known/oauth-protected-resource` lists, so set them to the smallest list that covers what the user wants. `authorizationParams` adds query parameters to the sign-in URL, for example `{ "access_type": "offline", "prompt": "consent" }` so Google issues a refresh token.
 
-2. Run `validate_profile` and fix any reported issues. Call `request_setup` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`. End your turn.
+2. Run `validate_bot` and fix any reported issues. Call `request_setup` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`. End your turn.
 3. When the user confirms setup, test a read-only MCP tool. The tools load on the next turn as `mcp__<name>__<tool>`. In codemode, use `searchTools()` or `describeNamespace("mcp__<name>")`.
 
 ## When calls fail
@@ -36,4 +36,4 @@ Tetherbox runs on a 1 GB RAM VPS and supports remote (HTTP) MCP servers only. Do
 - For a 401 or missing sign-in, call `request_setup` again.
 - If the server rejects client registration, change `auth` to `oauth-client`, validate, and call `request_setup` again.
 
-Use `set_integration_enabled` to change whether this profile loads the server. To remove it from the VM, call `remove_integration` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`, then end your turn.
+Use `set_integration_enabled` to change whether this bot loads the server. To remove it from the VM, call `remove_integration` with `ref: { kind: "mcp", name: "<name>" }` and a one-sentence `reason`, then end your turn.

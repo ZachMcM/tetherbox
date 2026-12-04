@@ -2,7 +2,7 @@ import type { AppSettings, SettingsHandlers, TelemetryDisabledReason } from "@te
 import type { DaemonConfig } from "../../../config.ts";
 import type { AppSettingsTable, StoredAppSettings } from "../../../db/settings.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 
 export function createSettingsHandlers({
   config,
@@ -13,7 +13,7 @@ export function createSettingsHandlers({
   config: DaemonConfig;
   settings: AppSettingsTable;
   scheduler: Scheduler;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
 }): SettingsHandlers {
   const telemetryDisabledReason: TelemetryDisabledReason | null =
     config.telemetry.kind === "disabled" ? config.telemetry.reason : null;

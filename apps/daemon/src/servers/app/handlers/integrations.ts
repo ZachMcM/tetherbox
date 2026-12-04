@@ -19,20 +19,20 @@ import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
-import type { ProfileIntegrationTable } from "../../../db/profile-integrations.ts";
+import type { BotIntegrationTable } from "../../../db/bot-integrations.ts";
 import { pathExists } from "../../../file-store.ts";
-import { checkConnection } from "../../../profiles/connection-check.ts";
+import { checkConnection } from "../../../bots/connection-check.ts";
 import {
   describeConfigErrors,
   managedSubdir,
   readIntegrationConfig,
   writeIntegrationConfig,
   writeMcpServer,
-} from "../../../profiles/integration-files.ts";
-import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
-import { toIntegrationSummary } from "../../../profiles/starters.ts";
-import { requireProfile } from "./require-profile.ts";
+} from "../../../bots/integration-files.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
+import { toIntegrationSummary } from "../../../bots/starters.ts";
+import { requireBot } from "./require-bot.ts";
 
 function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef) {
   const integration = loaded.integrations.find(
@@ -49,23 +49,22 @@ function requireIntegration(loaded: LoadedIntegrations, ref: FileIntegrationRef)
 export function createIntegrationHandlers({
   integrations,
   registry,
-  profileIntegrations,
+  botIntegrations,
   agentRunner,
   cliInstalls,
   secrets,
   oauth,
 }: {
   integrations: IntegrationRegistry;
-  registry: ProfileRegistry;
-  profileIntegrations: ProfileIntegrationTable;
+  registry: BotRegistry;
+  botIntegrations: BotIntegrationTable;
   agentRunner: AgentProcessRunner;
   cliInstalls: CliInstallJobs;
   secrets: SecretStore;
   oauth: OAuthStore;
 }): IntegrationHandlers {
   const dir = integrations.dir;
-  const enabledProfiles = (ref: IntegrationRef) =>
-    profileIntegrations.enabledProfiles(integrationKey(ref));
+  const enabledBots = (ref: IntegrationRef) => botIntegrations.enabledBots(integrationKey(ref));
 
   function response(loaded: LoadedIntegrations): IntegrationsResponse {
     return {
@@ -73,13 +72,13 @@ export function createIntegrationHandlers({
         ...loaded.integrations.map((entry) => ({
           kind: entry.kind,
           integration: toIntegrationSummary(entry),
-          enabledProfileIds: enabledProfiles(entry),
+          enabledBotIds: enabledBots(entry),
         })),
         ...Array.from(loaded.mcpServers, ([name, server]) => ({
           kind: "mcp" as const,
           name,
           server,
-          enabledProfileIds: enabledProfiles({ kind: "mcp", name }),
+          enabledBotIds: enabledBots({ kind: "mcp", name }),
         })),
       ],
       config: loaded.config,
@@ -104,7 +103,7 @@ export function createIntegrationHandlers({
 
         await writeMcpServer(dir, name, server);
         if (isNew) {
-          profileIntegrations.setInitialEnablement(integrationKey({ kind: "mcp", name }));
+          botIntegrations.setInitialEnablement(integrationKey({ kind: "mcp", name }));
         }
       });
 
@@ -140,7 +139,7 @@ export function createIntegrationHandlers({
           await rm(join(parent, ref.id), { recursive: true, force: true });
         }
 
-        profileIntegrations.remove(integrationKey(ref));
+        botIntegrations.remove(integrationKey(ref));
       });
 
       if (ref.kind === "mcp") {
@@ -184,10 +183,10 @@ export function createIntegrationHandlers({
         runner: agentRunner,
       });
     },
-    async setEnabled(ref, profileId, enabled) {
-      requireProfile(registry, profileId);
+    async setEnabled(ref, botId, enabled) {
+      requireBot(registry, botId);
 
-      return response(await integrations.setEnabled(ref, profileId, enabled));
+      return response(await integrations.setEnabled(ref, botId, enabled));
     },
   };
 }

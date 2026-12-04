@@ -8,7 +8,7 @@ import {
   RpcError,
   turnAttachmentSchema,
   type AttachmentId,
-  type ProfileId,
+  type BotId,
   type SessionId,
   type TurnAttachment,
   type UploadedAttachment,
@@ -17,12 +17,8 @@ import { isMissing } from "../file-store.ts";
 
 const MAX_FILENAME_CHARS = 180;
 
-function sessionAttachmentsDir(
-  sessionsDir: string,
-  profileId: ProfileId,
-  sessionId: SessionId,
-): string {
-  return join(sessionsDir, profileId, `${sessionId}.attachments`);
+function sessionAttachmentsDir(sessionsDir: string, botId: BotId, sessionId: SessionId): string {
+  return join(sessionsDir, botId, `${sessionId}.attachments`);
 }
 
 function isDisallowedFilenameChar(char: string): boolean {
@@ -44,7 +40,7 @@ function sanitizeFilename(rawName: string): string {
 
 export async function saveSessionAttachments(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
   files: readonly File[],
 ): Promise<UploadedAttachment[]> {
@@ -67,7 +63,7 @@ export async function saveSessionAttachments(
     throw new RpcError(413, `"${oversized.name}" exceeds the ${maxMb} MB file size limit.`);
   }
 
-  const attachmentsDir = sessionAttachmentsDir(sessionsDir, profileId, sessionId);
+  const attachmentsDir = sessionAttachmentsDir(sessionsDir, botId, sessionId);
   const uploaded: UploadedAttachment[] = [];
 
   for (const file of files) {
@@ -93,11 +89,11 @@ export async function saveSessionAttachments(
 
 export async function readSessionAttachment(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
   attachmentId: AttachmentId,
 ): Promise<TurnAttachment | undefined> {
-  const attachmentsDir = sessionAttachmentsDir(sessionsDir, profileId, sessionId);
+  const attachmentsDir = sessionAttachmentsDir(sessionsDir, botId, sessionId);
 
   try {
     const record = turnAttachmentSchema.safeParse(
@@ -123,14 +119,14 @@ export async function readSessionAttachment(
 
 export async function resolveSessionAttachments(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
   attachmentIds: readonly AttachmentId[],
 ): Promise<TurnAttachment[]> {
   const resolved: TurnAttachment[] = [];
 
   for (const attachmentId of new Set(attachmentIds)) {
-    const attachment = await readSessionAttachment(sessionsDir, profileId, sessionId, attachmentId);
+    const attachment = await readSessionAttachment(sessionsDir, botId, sessionId, attachmentId);
 
     if (attachment === undefined) {
       throw new RpcError(400, `Attachment "${attachmentId}" was not found in this session.`);
@@ -144,10 +140,10 @@ export async function resolveSessionAttachments(
 
 export async function removeSessionAttachments(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
 ): Promise<void> {
-  await rm(sessionAttachmentsDir(sessionsDir, profileId, sessionId), {
+  await rm(sessionAttachmentsDir(sessionsDir, botId, sessionId), {
     recursive: true,
     force: true,
   });

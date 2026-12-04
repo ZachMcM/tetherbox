@@ -30,30 +30,30 @@ import {
 import { ComposerEditor, type ComposerEditorHandle } from "../../components/composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "../../components/composer-dictation.tsx";
 import { ModelPicker, resolveAvailableModel } from "../../components/model-picker.tsx";
-import { useProfileNavigation } from "../../components/profile-manager/use-profile-navigation.ts";
+import { useBotNavigation } from "../../components/bot-manager/use-bot-navigation.ts";
 import { useOpenSettings } from "../../components/settings/use-open-settings.ts";
-import { ProfileSelect } from "../../components/profile-select.tsx";
+import { BotSelect } from "../../components/bot-select.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
 import { usePreferences } from "../../lib/preferences.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
-  profilesQueryOptions,
+  botsQueryOptions,
 } from "../../lib/queries.ts";
 
 interface HomeSearch {
-  profile?: string;
+  bot?: string;
   prompt?: string;
 }
 
 function HomePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const requestedProfile = Route.useSearch({ select: (search) => search.profile });
+  const requestedBot = Route.useSearch({ select: (search) => search.bot });
   const requestedPrompt = Route.useSearch({ select: (search) => search.prompt });
   const { preferences } = usePreferences();
 
-  const profileNav = useProfileNavigation();
+  const botNav = useBotNavigation();
   const openSettings = useOpenSettings();
   const editorRef = useRef<ComposerEditorHandle>(null);
   const focusOnReadyRef = useRef(false);
@@ -61,15 +61,15 @@ function HomePage() {
   const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
   const attachments = useComposerAttachments();
 
-  const profilesQuery = useQuery(profilesQueryOptions);
+  const botsQuery = useQuery(botsQueryOptions);
   const settingsQuery = useQuery(appSettingsQueryOptions);
   const modelsQuery = useQuery(llmModelsQueryOptions);
 
-  const profiles = profilesQuery.data?.profiles ?? [];
+  const bots = botsQuery.data?.bots ?? [];
   const models = modelsQuery.data?.models ?? [];
 
-  const activeProfile = profiles.find((profile) => profile.id === requestedProfile) ?? profiles[0];
-  const activeProfileId = activeProfile?.id;
+  const activeBot = bots.find((bot) => bot.id === requestedBot) ?? bots[0];
+  const activeBotId = activeBot?.id;
 
   useEffect(() => {
     if (requestedPrompt === undefined) {
@@ -80,41 +80,41 @@ function HomePage() {
     focusOnReadyRef.current = true;
     void navigate({
       to: "/",
-      search: (prev) => (prev.profile !== undefined ? { profile: prev.profile } : {}),
+      search: (prev) => (prev.bot !== undefined ? { bot: prev.bot } : {}),
       replace: true,
     });
   }, [navigate, requestedPrompt]);
 
   useEffect(() => {
-    if (!focusOnReadyRef.current || profilesQuery.isPending || activeProfile === undefined) {
+    if (!focusOnReadyRef.current || botsQuery.isPending || activeBot === undefined) {
       return;
     }
 
     focusOnReadyRef.current = false;
     editorRef.current?.focus();
-  }, [activeProfile, profilesQuery.isPending]);
+  }, [activeBot, botsQuery.isPending]);
 
   const activeModel = resolveAvailableModel(models, [
     chosenModel,
-    activeProfile?.model,
+    activeBot?.model,
     settingsQuery.data?.defaultModel,
   ]);
 
   const startConversationMutation = useMutation({
     mutationFn: async ({
-      profileId,
+      botId,
       text,
       files,
       model,
     }: {
-      profileId: string;
+      botId: string;
       text: string;
       files: File[];
       model: ModelSelection;
     }) => {
       const { session } = await unwrapJson(
-        await appClient.profiles[":profileId"].sessions.$post({
-          param: { profileId },
+        await appClient.bots[":botId"].sessions.$post({
+          param: { botId },
           json: files.length === 0 ? { prompt: text, model } : { model },
         }),
       );
@@ -153,7 +153,7 @@ function HomePage() {
   const text = draft.trim();
   const canSend =
     !startConversationMutation.isPending &&
-    activeProfileId !== undefined &&
+    activeBotId !== undefined &&
     activeModel !== null &&
     (text !== "" || attachments.attachments.length > 0);
   const displayedError =
@@ -162,14 +162,14 @@ function HomePage() {
   const submit = () => {
     const submitted = attachments.attachments;
 
-    if (!canSend || activeProfileId === undefined || activeModel === null) {
+    if (!canSend || activeBotId === undefined || activeModel === null) {
       return;
     }
 
     dictation.abort();
     startConversationMutation.mutate(
       {
-        profileId: activeProfileId,
+        botId: activeBotId,
         text,
         files: submitted.map((attachment) => attachment.file),
         model: activeModel,
@@ -195,29 +195,29 @@ function HomePage() {
       </header>
 
       <div className="flex flex-1 items-center justify-center p-6">
-        {profilesQuery.isPending ? null : activeProfile === undefined ? (
+        {botsQuery.isPending ? null : activeBot === undefined ? (
           <Empty className="max-w-md">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <MessageSquarePlusIcon />
               </EmptyMedia>
-              <EmptyTitle>Create your first profile</EmptyTitle>
+              <EmptyTitle>Create your first bot</EmptyTitle>
               <EmptyDescription>
-                Profiles keep separate memory and tools for each part of your life, like work and
-                side projects.
+                Bots keep separate memory and tools for each part of your life, like work and side
+                projects.
               </EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button variant="outline" onClick={profileNav.openCreate}>
+              <Button variant="outline" onClick={botNav.openCreate}>
                 <PlusIcon data-icon="inline-start" />
-                <span>New profile</span>
+                <span>New bot</span>
               </Button>
             </EmptyContent>
           </Empty>
         ) : (
           <div className="w-full max-w-2xl space-y-6">
             <div className="flex flex-col items-center gap-4 text-center">
-              <Buddy {...activeProfile.buddy} size={56} />
+              <Buddy {...activeBot.buddy} size={56} />
               <h1 className="font-heading text-2xl font-medium tracking-tight text-balance">
                 Hey, what are we working on?
               </h1>
@@ -232,7 +232,7 @@ function HomePage() {
                   dictation.abort();
                   setDraft(markdown);
                 }}
-                placeholder={`Ask ${activeProfile.name} anything...`}
+                placeholder={`Ask ${activeBot.name} anything...`}
                 disabled={startConversationMutation.isPending}
                 sendShortcut={preferences.sendShortcut}
                 className="min-h-20"
@@ -242,17 +242,17 @@ function HomePage() {
               <PromptInputFooter>
                 <PromptInputTools>
                   <AttachmentButton onFiles={attachments.add} />
-                  <ProfileSelect
-                    profiles={profiles}
-                    value={activeProfile.id}
+                  <BotSelect
+                    bots={bots}
+                    value={activeBot.id}
                     onChange={(nextId) =>
                       void navigate({
                         to: "/",
-                        search: (prev) => ({ ...prev, profile: nextId }),
+                        search: (prev) => ({ ...prev, bot: nextId }),
                         replace: true,
                       })
                     }
-                    onCreateProfile={profileNav.openCreate}
+                    onCreateBot={botNav.openCreate}
                   />
                 </PromptInputTools>
                 <PromptInputActions>
@@ -288,9 +288,7 @@ function HomePage() {
 
 export const Route = createFileRoute("/_app/")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
-    ...(typeof search.profile === "string" && search.profile !== ""
-      ? { profile: search.profile }
-      : {}),
+    ...(typeof search.bot === "string" && search.bot !== "" ? { bot: search.bot } : {}),
     ...(typeof search.prompt === "string" && search.prompt !== "" ? { prompt: search.prompt } : {}),
   }),
   component: HomePage,

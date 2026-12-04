@@ -1,38 +1,38 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import type { Buddy as BuddyValue, ProfileDetail } from "@tetherbox/core/app";
+import type { Buddy as BuddyValue, BotDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { BuddyPicker, BuddyTile } from "../buddy-picker.tsx";
-import { ProfileDescriptionRow } from "./profile-description-row.tsx";
+import { BotDescriptionRow } from "./bot-description-row.tsx";
 
-function ProfileNameSection({
-  profile,
+function BotNameSection({
+  bot,
   buddy,
   onSaved,
 }: {
-  profile: ProfileDetail;
+  bot: BotDetail;
   buddy: BuddyValue;
-  onSaved: (updated: { profile: ProfileDetail }) => void;
+  onSaved: (updated: { bot: BotDetail }) => void;
 }) {
-  const [name, setName] = useState(profile.name);
+  const [name, setName] = useState(bot.name);
   const trimmed = name.trim();
-  const dirty = trimmed !== "" && trimmed !== profile.name;
+  const dirty = trimmed !== "" && trimmed !== bot.name;
 
   const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId: profile.id },
+        await appClient.bots[":botId"].$patch({
+          param: { botId: bot.id },
           json: { name: trimmed },
         }),
       ),
     onSuccess: (data) => {
       onSaved(data);
-      toast.add({ type: "success", title: "Profile name updated" });
+      toast.add({ type: "success", title: "Bot name updated" });
     },
   });
 
@@ -50,9 +50,9 @@ function ProfileNameSection({
         <BuddyTile buddy={buddy} />
         <form onSubmit={handleSubmit} className="flex flex-1 items-end gap-2">
           <Field className="flex-1">
-            <FieldLabel htmlFor={`profile-name-${profile.id}`}>Display name</FieldLabel>
+            <FieldLabel htmlFor={`bot-name-${bot.id}`}>Display name</FieldLabel>
             <Input
-              id={`profile-name-${profile.id}`}
+              id={`bot-name-${bot.id}`}
               value={name}
               onChange={(event) => setName(event.target.value)}
               required
@@ -70,31 +70,31 @@ function ProfileNameSection({
   );
 }
 
-export function ProfileIdentityRow({
-  profile,
+export function BotIdentityRow({
+  bot,
   onSaved,
 }: {
-  profile: ProfileDetail;
-  onSaved: (updated: { profile: ProfileDetail }) => void;
+  bot: BotDetail;
+  onSaved: (updated: { bot: BotDetail }) => void;
 }) {
   const buddyMutation = useMutation({
-    scope: { id: `profile-buddy-${profile.id}` },
+    scope: { id: `bot-buddy-${bot.id}` },
     mutationFn: async (buddy: BuddyValue) =>
       unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId: profile.id },
+        await appClient.bots[":botId"].$patch({
+          param: { botId: bot.id },
           json: { buddy },
         }),
       ),
     onSuccess: onSaved,
   });
 
-  const buddy = buddyMutation.isPending ? buddyMutation.variables : profile.buddy;
+  const buddy = buddyMutation.isPending ? buddyMutation.variables : bot.buddy;
 
   return (
     <div className="space-y-4 px-4 py-4">
-      <ProfileNameSection key={profile.name} profile={profile} buddy={buddy} onSaved={onSaved} />
-      <ProfileDescriptionRow key={profile.description} profile={profile} onSaved={onSaved} />
+      <BotNameSection key={bot.name} bot={bot} buddy={buddy} onSaved={onSaved} />
+      <BotDescriptionRow key={bot.description} bot={bot} onSaved={onSaved} />
       <BuddyPicker value={buddy} onChange={(next) => buddyMutation.mutate(next)} />
       {buddyMutation.error !== null && <FieldError>{buddyMutation.error.message}</FieldError>}
     </div>

@@ -4,7 +4,7 @@ import {
   resolveActiveBranch,
   stripCurrentTime,
   transcriptEntrySchema,
-  type ProfileId,
+  type BotId,
   type SessionDigestMessage,
   type SessionId,
   type SessionLeaf,
@@ -15,21 +15,21 @@ import { isMissing } from "../file-store.ts";
 
 export function sessionTranscriptPath(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
 ): string {
-  return join(sessionsDir, profileId, `${sessionId}.jsonl`);
+  return join(sessionsDir, botId, `${sessionId}.jsonl`);
 }
 
 export async function readSessionTranscript(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
 ): Promise<TranscriptEntry[]> {
   let raw: string;
 
   try {
-    raw = await readFile(sessionTranscriptPath(sessionsDir, profileId, sessionId), "utf8");
+    raw = await readFile(sessionTranscriptPath(sessionsDir, botId, sessionId), "utf8");
   } catch (error) {
     if (isMissing(error)) {
       return [];
@@ -63,10 +63,10 @@ export async function readSessionTranscript(
 
 export async function removeSessionTranscript(
   sessionsDir: string,
-  profileId: ProfileId,
+  botId: BotId,
   sessionId: SessionId,
 ): Promise<void> {
-  await rm(sessionTranscriptPath(sessionsDir, profileId, sessionId), { force: true });
+  await rm(sessionTranscriptPath(sessionsDir, botId, sessionId), { force: true });
 }
 
 const digestMessageSchema = z.object({

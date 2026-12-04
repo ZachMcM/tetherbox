@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { ProfileDetail } from "@tetherbox/core/app";
+import type { BotDetail } from "@tetherbox/core/app";
 import { Trash2Icon } from "lucide-react";
 import {
   AlertDialog,
@@ -17,24 +17,18 @@ import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, expectOk, queryKeys } from "../../lib/api.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
-export function DangerZone({
-  profile,
-  onDeleted,
-}: {
-  profile: ProfileDetail;
-  onDeleted: () => void;
-}) {
+export function DangerZone({ bot, onDeleted }: { bot: BotDetail; onDeleted: () => void }) {
   const queryClient = useQueryClient();
-  const profileId = profile.id;
+  const botId = bot.id;
 
-  const deleteProfileMutation = useMutation({
+  const deleteBotMutation = useMutation({
     mutationFn: async () => {
-      await expectOk(await appClient.profiles[":profileId"].$delete({ param: { profileId } }));
+      await expectOk(await appClient.bots[":botId"].$delete({ param: { botId } }));
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bots });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      queryClient.removeQueries({ queryKey: queryKeys.profile(profileId) });
+      queryClient.removeQueries({ queryKey: queryKeys.bot(botId) });
       onDeleted();
     },
   });
@@ -43,8 +37,8 @@ export function DangerZone({
     <>
       <SettingGroup title="Danger zone">
         <SettingRow
-          title="Delete profile"
-          description="Removes this profile directory, its sessions, poll jobs, and reminders."
+          title="Delete bot"
+          description="Removes this bot directory, its sessions, poll jobs, and reminders."
           control={
             <AlertDialog>
               <AlertDialogTrigger
@@ -52,7 +46,7 @@ export function DangerZone({
                   <Button
                     variant="destructive-outline"
                     size="xs"
-                    disabled={deleteProfileMutation.isPending}
+                    disabled={deleteBotMutation.isPending}
                   />
                 }
               >
@@ -61,20 +55,19 @@ export function DangerZone({
               </AlertDialogTrigger>
               <AlertDialogContent>
                 <AlertDialogHeader>
-                  <AlertDialogTitle>Delete {profile.name}?</AlertDialogTitle>
+                  <AlertDialogTitle>Delete {bot.name}?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    This permanently deletes profile <code>{profile.id}</code> and all of its
-                    conversations.
+                    This permanently deletes bot <code>{bot.id}</code> and all of its conversations.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                   <AlertDialogCancel>Cancel</AlertDialogCancel>
                   <AlertDialogAction
                     variant="destructive"
-                    onClick={() => deleteProfileMutation.mutate()}
-                    disabled={deleteProfileMutation.isPending}
+                    onClick={() => deleteBotMutation.mutate()}
+                    disabled={deleteBotMutation.isPending}
                   >
-                    {deleteProfileMutation.isPending ? "Deleting…" : "Delete profile"}
+                    {deleteBotMutation.isPending ? "Deleting…" : "Delete bot"}
                   </AlertDialogAction>
                 </AlertDialogFooter>
               </AlertDialogContent>
@@ -82,8 +75,8 @@ export function DangerZone({
           }
         />
       </SettingGroup>
-      {deleteProfileMutation.error !== null && (
-        <FieldError>{deleteProfileMutation.error.message}</FieldError>
+      {deleteBotMutation.error !== null && (
+        <FieldError>{deleteBotMutation.error.message}</FieldError>
       )}
     </>
   );

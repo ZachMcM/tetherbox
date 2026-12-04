@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import { entryNameSchema, profileIdSchema, type EntryName, type ProfileId } from "../../../ids.ts";
+import { entryNameSchema, botIdSchema, type EntryName, type BotId } from "../../../ids.ts";
 import {
   integrationIdSchema,
   integrationKindSchema,
@@ -23,8 +23,8 @@ const skillOrModuleParam = z.object({ kind: integrationKindSchema, name: integra
 const mcpParam = z.object({ kind: z.literal("mcp"), name: entryNameSchema });
 const refParam = z.discriminatedUnion("kind", [skillOrModuleParam, mcpParam]);
 const enablementParam = z.discriminatedUnion("kind", [
-  skillOrModuleParam.extend({ profileId: profileIdSchema }),
-  mcpParam.extend({ profileId: profileIdSchema }),
+  skillOrModuleParam.extend({ botId: botIdSchema }),
+  mcpParam.extend({ botId: botIdSchema }),
 ]);
 const enablementInput = z.object({ enabled: z.boolean() });
 
@@ -44,11 +44,7 @@ export interface IntegrationHandlers {
     ref: FileIntegrationRef,
     input: IntegrationConfigInput,
   ): Promise<IntegrationConnectionCheckResult>;
-  setEnabled(
-    ref: IntegrationRef,
-    profileId: ProfileId,
-    enabled: boolean,
-  ): Promise<IntegrationsResponse>;
+  setEnabled(ref: IntegrationRef, botId: BotId, enabled: boolean): Promise<IntegrationsResponse>;
 }
 
 export function createIntegrationRoutes(handlers: IntegrationHandlers) {
@@ -92,14 +88,14 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
       },
     )
     .put(
-      "/integrations/:kind/:name/profiles/:profileId",
+      "/integrations/:kind/:name/bots/:botId",
       zValidator("param", enablementParam),
       zValidator("json", enablementInput),
       async (c) => {
         const param = c.req.valid("param");
 
         return c.json(
-          await handlers.setEnabled(toRef(param), param.profileId, c.req.valid("json").enabled),
+          await handlers.setEnabled(toRef(param), param.botId, c.req.valid("json").enabled),
           200,
         );
       },

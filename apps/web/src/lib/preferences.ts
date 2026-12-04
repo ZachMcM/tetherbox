@@ -23,14 +23,14 @@ export const SESSION_STATUS_FILTERS = ["running", "unread", "error"] as const;
 export type SessionStatusFilter = (typeof SESSION_STATUS_FILTERS)[number];
 
 export interface SessionFilter {
-  profileIds: string[];
+  botIds: string[];
   updatedWithin: UpdatedWithin;
   statuses: SessionStatusFilter[];
   triggerKinds: SessionTriggerKind[];
 }
 
 export const EMPTY_SESSION_FILTER: SessionFilter = {
-  profileIds: [],
+  botIds: [],
   updatedWithin: "any",
   statuses: [],
   triggerKinds: [],
@@ -69,9 +69,9 @@ function parseSessionFilter(value: unknown): SessionFilter {
     return EMPTY_SESSION_FILTER;
   }
 
-  const profileIds =
-    "profileIds" in value && Array.isArray(value.profileIds)
-      ? value.profileIds.filter((id): id is string => typeof id === "string")
+  const botIds =
+    "botIds" in value && Array.isArray(value.botIds)
+      ? value.botIds.filter((id): id is string => typeof id === "string")
       : [];
   const updatedWithin =
     "updatedWithin" in value && isUpdatedWithin(value.updatedWithin) ? value.updatedWithin : "any";
@@ -84,7 +84,7 @@ function parseSessionFilter(value: unknown): SessionFilter {
       ? value.triggerKinds.filter(isSessionTriggerKind)
       : [];
 
-  return { profileIds, updatedWithin, statuses, triggerKinds };
+  return { botIds, updatedWithin, statuses, triggerKinds };
 }
 
 function parseToolCallDisplay(value: unknown): ToolCallDisplayMode {

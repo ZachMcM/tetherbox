@@ -1,26 +1,26 @@
 ---
 name: git
-description: Use git to commit profile changes, inspect how profile state changed over time, and revert broken edits.
+description: Use git to commit bot changes, inspect how bot state changed over time, and revert broken edits.
 ---
 
 # Git
 
-This profile directory is a git repository initialized by the daemon. It tracks `MEMORY.md`, `memory/`, `cron/`, `webhooks/`, and `artifacts/`. The integrations directory has its own git history. The daemon commits changes there after each turn.
+This bot directory is a git repository initialized by the daemon. It tracks `MEMORY.md`, `memory/`, `cron/`, `webhooks/`, and `artifacts/`. The integrations directory has its own git history. The daemon commits changes there after each turn.
 
-## Committing profile changes
+## Committing bot changes
 
 Commit after any meaningful edit to memory, cron jobs, webhooks, or artifacts:
 
 1. Check `git status` and `git diff` before committing so no stray scratch files or secrets are included.
 2. Stage only the files you intended to change (`git add <paths>`).
 3. Write a short imperative commit message saying what changed (for example `Add weekly digest cron job` or `Update billing-v2 migration status`).
-4. Run `validate_profile` before committing changes to `cron/` or `webhooks/`.
+4. Run `validate_bot` before committing changes to `cron/` or `webhooks/`.
 
 ## Inspecting temporal state
 
 Use git history when you need to know what changed, when a fact was updated, or what a file looked like before a recent edit:
 
-- Recent profile changes: `git log -n 20 --oneline`
+- Recent bot changes: `git log -n 20 --oneline`
 - History of a specific memory topic: `git log -p -n 5 -- memory/<topic>.md`
 - Changes since a point in time: `git log --since="7 days ago" --stat`
 - Compare two commits or inspect one commit: `git show <commit>`
@@ -35,4 +35,4 @@ Prefer git history over bloating `MEMORY.md` with changelogs or dated notes. Kee
 
 ## Author identity
 
-The daemon configures a repo-local `user.name` and `user.email` when creating the profile, so `git commit` works out of the box without global git config. Never commit secrets, tokens, or raw API credentials into any repository.
+The daemon configures a repo-local `user.name` and `user.email` when creating the bot, so `git commit` works out of the box without global git config. Never commit secrets, tokens, or raw API credentials into any repository.

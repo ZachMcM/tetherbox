@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { secretKeySchema, type ProfileId } from "./ids.ts";
+import { secretKeySchema, type BotId } from "./ids.ts";
 
 export const jsonSchemaObjectSchema = z.object({
   type: z.literal("object"),
@@ -16,7 +16,7 @@ export const moduleToolResultSchema = z.discriminatedUnion("kind", [
 export type ModuleToolResult = z.infer<typeof moduleToolResultSchema>;
 
 export interface ModuleContext {
-  profileId: ProfileId;
+  botId: BotId;
   config: Readonly<Record<string, string>>;
   fetchWithSecret(secretKey: string, url: string | URL, init?: RequestInit): Promise<Response>;
   hasSecret(secretKey: string): Promise<boolean>;
@@ -30,7 +30,7 @@ export interface ModuleTool {
 }
 
 /**
- * Profile modules are loaded from `modules/<name>/index.ts` with Node's type stripping, outside
+ * Bot modules are loaded from `modules/<name>/index.ts` with Node's type stripping, outside
  * any package, so they may only `import type` from `@tetherbox/core`. Everything they need at
  * runtime comes through `ModuleContext`.
  */

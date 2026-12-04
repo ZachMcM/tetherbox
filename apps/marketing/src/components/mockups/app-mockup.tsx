@@ -56,21 +56,21 @@ import { Wordmark } from "../wordmark";
 
 type BuddyLook = Pick<ComponentProps<typeof Buddy>, "shape" | "color" | "gaze">;
 
-interface Profile {
+interface Bot {
   name: string;
   buddy: BuddyLook;
 }
 
-const personal: Profile = {
+const personal: Bot = {
   name: "Personal",
   buddy: { shape: "circle", color: "sky", gaze: "up-right" },
 };
-const work: Profile = { name: "Work", buddy: { shape: "triangle", color: "coral", gaze: "right" } };
-const sideProjects: Profile = {
+const work: Bot = { name: "Work", buddy: { shape: "triangle", color: "coral", gaze: "right" } };
+const sideProjects: Bot = {
   name: "Side projects",
   buddy: { shape: "squircle", color: "lime", gaze: "up" },
 };
-const homelab: Profile = {
+const homelab: Bot = {
   name: "Homelab",
   buddy: { shape: "triangle", color: "amber", gaze: "left" },
 };
@@ -79,7 +79,7 @@ type Trigger = "user" | "cron" | "webhook" | "poll" | "reminder";
 
 interface SessionRow {
   title: string;
-  profile: Profile;
+  bot: Bot;
   trigger: Trigger;
   active?: true;
 }
@@ -88,18 +88,18 @@ const days: { label: string; sessions: SessionRow[] }[] = [
   {
     label: "Today",
     sessions: [
-      { title: "Fix the checkout 500s", profile: work, trigger: "user", active: true },
-      { title: "Morning brief", profile: personal, trigger: "cron" },
-      { title: "Hand the onboarding fix to T3 Code", profile: sideProjects, trigger: "poll" },
-      { title: "Call the landlord about the lease", profile: personal, trigger: "reminder" },
+      { title: "Fix the checkout 500s", bot: work, trigger: "user", active: true },
+      { title: "Morning brief", bot: personal, trigger: "cron" },
+      { title: "Hand the onboarding fix to T3 Code", bot: sideProjects, trigger: "poll" },
+      { title: "Call the landlord about the lease", bot: personal, trigger: "reminder" },
     ],
   },
   {
     label: "Yesterday",
     sessions: [
-      { title: "Weekly review", profile: work, trigger: "cron" },
-      { title: "Is the NAS backup running?", profile: homelab, trigger: "user" },
-      { title: "Gift ideas for Mom", profile: personal, trigger: "user" },
+      { title: "Weekly review", bot: work, trigger: "cron" },
+      { title: "Is the NAS backup running?", bot: homelab, trigger: "user" },
+      { title: "Gift ideas for Mom", bot: personal, trigger: "user" },
     ],
   },
 ];
@@ -157,11 +157,11 @@ function MockSidebar() {
                       isActive={session.active === true}
                       className="gap-2.5 pr-10!"
                     >
-                      <Buddy {...session.profile.buddy} size={28} />
+                      <Buddy {...session.bot.buddy} size={28} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate">{session.title}</span>
                         <span className="truncate text-xs font-normal text-muted-foreground">
-                          {session.profile.name}
+                          {session.bot.name}
                         </span>
                       </span>
                     </SidebarMenuButton>

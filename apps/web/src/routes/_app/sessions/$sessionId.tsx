@@ -40,7 +40,7 @@ import { useLiveTurn } from "../../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
-  profilesQueryOptions,
+  botsQueryOptions,
 } from "../../../lib/queries.ts";
 import { buildDisplayItems, leafBefore } from "../../../lib/transcript.ts";
 
@@ -89,7 +89,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
     queryFn: async () =>
       unwrapJson(await appClient.sessions[":sessionId"].$get({ param: { sessionId } })),
   });
-  const profilesQuery = useQuery(profilesQueryOptions);
+  const botsQuery = useQuery(botsQueryOptions);
   const settingsQuery = useQuery(appSettingsQueryOptions);
   const modelsQuery = useQuery(llmModelsQueryOptions);
 
@@ -241,11 +241,11 @@ function SessionView({ sessionId }: { sessionId: string }) {
     );
   }
 
-  const profile = profilesQuery.data?.profiles.find((entry) => entry.id === session.profileId);
+  const bot = botsQuery.data?.bots.find((entry) => entry.id === session.botId);
   const models = modelsQuery.data?.models ?? [];
   const activeModel = resolveAvailableModel(models, [
     session.model,
-    profile?.model,
+    bot?.model,
     settingsQuery.data?.defaultModel,
   ]);
 
@@ -382,8 +382,8 @@ function SessionView({ sessionId }: { sessionId: string }) {
             className="mr-2 data-vertical:h-4 data-vertical:self-center"
           />
           <div className="flex shrink-0 items-center gap-2 text-sm font-medium">
-            {profile !== undefined && <Buddy {...profile.buddy} size={20} animated={false} />}
-            <span>{profile?.name ?? session.profileId}</span>
+            {bot !== undefined && <Buddy {...bot.buddy} size={20} animated={false} />}
+            <span>{bot?.name ?? session.botId}</span>
           </div>
           <h1 className="truncate text-sm text-muted-foreground">{session.title}</h1>
           {session.triggerKind !== "user" && (

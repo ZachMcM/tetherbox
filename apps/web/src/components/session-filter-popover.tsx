@@ -1,6 +1,6 @@
 import {
   sessionTriggerKindSchema,
-  type ProfileSummary,
+  type BotSummary,
   type SessionRecord,
   type SessionTriggerKind,
 } from "@tetherbox/core/app";
@@ -43,7 +43,7 @@ export const STATUS_FILTER_LABELS: Record<SessionStatusFilter, string> = {
 
 function activeFilterCount(filter: SessionFilter): number {
   return (
-    filter.profileIds.length +
+    filter.botIds.length +
     (filter.updatedWithin === "any" ? 0 : 1) +
     filter.statuses.length +
     filter.triggerKinds.length
@@ -61,13 +61,13 @@ function FilterHeading({ children }: { children: string }) {
 }
 
 export function SessionFilterPopover({
-  profiles,
+  bots,
   sessions,
   filter,
   visibleCount,
   onChange,
 }: {
-  profiles: readonly ProfileSummary[];
+  bots: readonly BotSummary[];
   sessions: readonly SessionRecord[];
   filter: SessionFilter;
   visibleCount: number;
@@ -95,22 +95,20 @@ export function SessionFilterPopover({
         )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 gap-0 p-2">
-        <FilterHeading>Profile</FilterHeading>
-        {profiles.map((profile) => (
+        <FilterHeading>Bot</FilterHeading>
+        {bots.map((bot) => (
           <label
-            key={profile.id}
+            key={bot.id}
             className="flex h-8 cursor-pointer items-center gap-2 rounded-md px-1 text-sm hover:bg-muted"
           >
             <Checkbox
-              checked={filter.profileIds.includes(profile.id)}
-              onCheckedChange={() =>
-                onChange({ ...filter, profileIds: toggle(filter.profileIds, profile.id) })
-              }
+              checked={filter.botIds.includes(bot.id)}
+              onCheckedChange={() => onChange({ ...filter, botIds: toggle(filter.botIds, bot.id) })}
             />
-            <Buddy {...profile.buddy} size={20} />
-            <span className="flex-1 truncate">{profile.name}</span>
+            <Buddy {...bot.buddy} size={20} />
+            <span className="flex-1 truncate">{bot.name}</span>
             <span className="text-xs text-muted-foreground tabular-nums">
-              {sessions.filter((session) => session.profileId === profile.id).length}
+              {sessions.filter((session) => session.botId === bot.id).length}
             </span>
           </label>
         ))}

@@ -3,8 +3,8 @@ import { join } from "node:path";
 import {
   cronJobSchema,
   entryNameSchema,
-  profileIdSchema,
-  profileLayout,
+  botIdSchema,
+  botLayout,
   integrationsLayout,
   integrationFromManifestSchema,
   integrationKindDirs,
@@ -13,24 +13,24 @@ import {
   webhookSchema,
   type CronJob,
   type EntryName,
-  type ProfileId,
-  type ProfileIssue,
+  type BotId,
+  type BotIssue,
   type Integration,
   type Webhook,
 } from "@tetherbox/core";
 import { z } from "zod";
 import { isMissing, readJson } from "../file-store.ts";
 
-export interface LoadedProfile {
-  id: ProfileId;
+export interface LoadedBot {
+  id: BotId;
   dir: string;
   cron: ReadonlyMap<EntryName, CronJob>;
   webhooks: ReadonlyMap<EntryName, Webhook>;
 }
 
-export type ProfileLoad =
-  | { kind: "loaded"; profile: LoadedProfile; issues: ProfileIssue[] }
-  | { kind: "invalid"; issues: [ProfileIssue, ...ProfileIssue[]] };
+export type BotLoad =
+  | { kind: "loaded"; bot: LoadedBot; issues: BotIssue[] }
+  | { kind: "invalid"; issues: [BotIssue, ...BotIssue[]] };
 
 export function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -39,7 +39,7 @@ export function describe(error: unknown): string {
 export async function loadEntries<T>(
   dir: string,
   schema: z.ZodType<T>,
-  issues: ProfileIssue[],
+  issues: BotIssue[],
   read: (path: string) => Promise<unknown> = readJson,
 ): Promise<Map<EntryName, T>> {
   const entries = new Map<EntryName, T>();
@@ -86,7 +86,7 @@ export async function loadIntegrationDirs({
   read,
 }: {
   root: string;
-  issues: ProfileIssue[];
+  issues: BotIssue[];
   read: (path: string) => Promise<unknown>;
 }): Promise<Integration[]> {
   const loaded: Integration[] = [];
@@ -138,7 +138,7 @@ export async function loadIntegrationDirs({
   return loaded;
 }
 
-export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLoad> {
+export async function loadBot(id: BotId, dir: string): Promise<BotLoad> {
   const stats = await lstat(dir).catch((error: unknown) => {
     if (!isMissing(error)) {
       throw error;
@@ -146,36 +146,36 @@ export async function loadProfile(id: ProfileId, dir: string): Promise<ProfileLo
   });
 
   if (!stats?.isDirectory()) {
-    return { kind: "invalid", issues: [{ file: dir, message: "profile must be a directory" }] };
+    return { kind: "invalid", issues: [{ file: dir, message: "bot must be a directory" }] };
   }
 
-  const issues: ProfileIssue[] = [];
-  const cronDir = join(dir, profileLayout.cronDir);
-  const webhooksDir = join(dir, profileLayout.webhooksDir);
+  const issues: BotIssue[] = [];
+  const cronDir = join(dir, botLayout.cronDir);
+  const webhooksDir = join(dir, botLayout.webhooksDir);
   const cron = await loadEntries(cronDir, cronJobSchema, issues);
   const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
 
-  const profile: LoadedProfile = {
+  const bot: LoadedBot = {
     id,
     dir,
     cron,
     webhooks,
   };
 
-  return { kind: "loaded", profile, issues };
+  return { kind: "loaded", bot, issues };
 }
 
 /**
- * Profiles live on disk as `<profilesDir>/<id>/`. The registry is a cache of the last valid load
+ * Bots live on disk as `<botsDir>/<id>/`. The registry is a cache of the last valid load
  * of each one; the files stay the source of truth.
  */
-export class ProfileRegistry {
-  readonly #profilesDir: string;
-  #profiles = new Map<ProfileId, LoadedProfile>();
+export class BotRegistry {
+  readonly #botsDir: string;
+  #bots = new Map<BotId, LoadedBot>();
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(profilesDir: string) {
-    this.#profilesDir = profilesDir;
+  constructor(botsDir: string) {
+    this.#botsDir = botsDir;
   }
 
   #serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -189,23 +189,23 @@ export class ProfileRegistry {
     return next;
   }
 
-  loadAll(): Promise<ProfileIssue[]> {
+  loadAll(): Promise<BotIssue[]> {
     return this.#serialize(() => this.#loadAll());
   }
 
-  reload(id: ProfileId): Promise<ProfileLoad> {
+  reload(id: BotId): Promise<BotLoad> {
     return this.#serialize(() => this.#reload(id));
   }
 
-  async #loadAll(): Promise<ProfileIssue[]> {
-    const issues: ProfileIssue[] = [];
+  async #loadAll(): Promise<BotIssue[]> {
+    const issues: BotIssue[] = [];
     let dirs;
 
     try {
-      dirs = await readdir(this.#profilesDir, { withFileTypes: true });
+      dirs = await readdir(this.#botsDir, { withFileTypes: true });
     } catch (error) {
       if (isMissing(error)) {
-        this.#profiles = new Map();
+        this.#bots = new Map();
 
         return issues;
       }
@@ -213,24 +213,24 @@ export class ProfileRegistry {
       throw error;
     }
 
-    const next = new Map<ProfileId, LoadedProfile>();
+    const next = new Map<BotId, LoadedBot>();
 
     for (const entry of dirs
       .filter((dirent) => dirent.isDirectory())
       .toSorted((a, b) => a.name.localeCompare(b.name))) {
-      const id = profileIdSchema.safeParse(entry.name);
+      const id = botIdSchema.safeParse(entry.name);
 
       if (!id.success) {
-        issues.push({ file: join(this.#profilesDir, entry.name), message: "invalid profile id" });
+        issues.push({ file: join(this.#botsDir, entry.name), message: "invalid bot id" });
         continue;
       }
 
-      const load = await loadProfile(id.data, join(this.#profilesDir, id.data));
+      const load = await loadBot(id.data, join(this.#botsDir, id.data));
 
       if (load.kind === "invalid") {
         issues.push(...load.issues);
 
-        const previous = this.#profiles.get(id.data);
+        const previous = this.#bots.get(id.data);
 
         if (previous !== undefined) {
           next.set(id.data, previous);
@@ -240,35 +240,35 @@ export class ProfileRegistry {
       }
 
       issues.push(...load.issues);
-      next.set(id.data, load.profile);
+      next.set(id.data, load.bot);
     }
 
-    this.#profiles = next;
+    this.#bots = next;
 
     return issues;
   }
 
-  async #reload(id: ProfileId): Promise<ProfileLoad> {
-    const load = await loadProfile(id, join(this.#profilesDir, id));
+  async #reload(id: BotId): Promise<BotLoad> {
+    const load = await loadBot(id, join(this.#botsDir, id));
 
     if (load.kind === "invalid") {
       return load;
     }
 
-    this.#profiles.set(id, load.profile);
+    this.#bots.set(id, load.bot);
 
     return load;
   }
 
-  get(id: ProfileId): LoadedProfile | undefined {
-    return this.#profiles.get(id);
+  get(id: BotId): LoadedBot | undefined {
+    return this.#bots.get(id);
   }
 
-  remove(id: ProfileId): Promise<boolean> {
-    return this.#serialize(async () => this.#profiles.delete(id));
+  remove(id: BotId): Promise<boolean> {
+    return this.#serialize(async () => this.#bots.delete(id));
   }
 
-  all(): LoadedProfile[] {
-    return [...this.#profiles.values()];
+  all(): LoadedBot[] {
+    return [...this.#bots.values()];
   }
 }

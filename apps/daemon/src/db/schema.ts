@@ -3,12 +3,12 @@ import { z } from "zod";
 
 const userVersionRowSchema = z.object({ user_version: z.number().int() });
 
-const PROFILE_INTEGRATIONS = `
-  CREATE TABLE profile_integrations (
-    profile_id TEXT NOT NULL REFERENCES profiles(profile_id) ON DELETE CASCADE,
+const BOT_INTEGRATIONS = `
+  CREATE TABLE bot_integrations (
+    bot_id TEXT NOT NULL REFERENCES bots(bot_id) ON DELETE CASCADE,
     integration_key TEXT NOT NULL,
     enabled INTEGER NOT NULL,
-    PRIMARY KEY (profile_id, integration_key)
+    PRIMARY KEY (bot_id, integration_key)
   );
 `;
 
@@ -29,7 +29,7 @@ const RUNS = `
 const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
-    profile_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
     title TEXT NOT NULL,
     trigger_kind TEXT NOT NULL,
     status TEXT NOT NULL,
@@ -42,26 +42,26 @@ const SCHEMA = `
     leaf_json TEXT,
     archived_at TEXT
   );
-  CREATE INDEX idx_sessions_profile_updated ON sessions (profile_id, updated_at DESC);
+  CREATE INDEX idx_sessions_bot_updated ON sessions (bot_id, updated_at DESC);
 
   CREATE TABLE poll_jobs (
-    profile_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
     name TEXT NOT NULL,
     session_id TEXT NOT NULL,
     job_json TEXT NOT NULL,
     registered_at TEXT NOT NULL,
-    PRIMARY KEY (profile_id, name)
+    PRIMARY KEY (bot_id, name)
   );
   CREATE INDEX idx_poll_jobs_session ON poll_jobs (session_id);
 
   CREATE TABLE reminders (
-    profile_id TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
     name TEXT NOT NULL,
     session_id TEXT NOT NULL,
     fire_at TEXT NOT NULL,
     prompt TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    PRIMARY KEY (profile_id, name)
+    PRIMARY KEY (bot_id, name)
   );
   CREATE INDEX idx_reminders_session ON reminders (session_id);
 
@@ -79,15 +79,15 @@ const SCHEMA = `
     PRIMARY KEY (provider, auth, model_id)
   );
 
-  CREATE TABLE profiles (
-    profile_id TEXT PRIMARY KEY,
+  CREATE TABLE bots (
+    bot_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
     description TEXT NOT NULL DEFAULT '',
     buddy_json TEXT NOT NULL,
     model_json TEXT,
     updated_at TEXT NOT NULL
   );
-  ${PROFILE_INTEGRATIONS}
+  ${BOT_INTEGRATIONS}
   ${RUNS}
 `;
 
@@ -99,8 +99,8 @@ const MIGRATIONS: readonly string[] = [
       WHERE key = 'onboarding_completed' AND value_json = 'true';
     DELETE FROM app_settings WHERE key = 'onboarding_completed';
   `,
-  PROFILE_INTEGRATIONS,
-  "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
+  BOT_INTEGRATIONS,
+  "ALTER TABLE bots ADD COLUMN description TEXT NOT NULL DEFAULT '';",
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
   RUNS,
 ];

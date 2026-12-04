@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
-import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
-import { modelSelectionSchema } from "./profile.ts";
+import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
+import { modelSelectionSchema } from "./bot.ts";
 import {
   sessionLeafSchema,
   turnStreamEventSchema,
@@ -17,7 +17,7 @@ export type SessionStatus = z.infer<typeof sessionStatusSchema>;
 
 export const sessionRecordSchema = z.object({
   id: sessionIdSchema,
-  profileId: profileIdSchema,
+  botId: botIdSchema,
   title: z.string().min(1),
   triggerKind: sessionTriggerKindSchema,
   status: sessionStatusSchema,
@@ -89,12 +89,12 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("session_deleted"),
-    profileId: profileIdSchema,
+    botId: botIdSchema,
     sessionId: sessionIdSchema,
   }),
   z.object({
     kind: z.literal("turn_started"),
-    profileId: profileIdSchema,
+    botId: botIdSchema,
     sessionId: sessionIdSchema,
     runId: runIdSchema,
     trigger: turnTriggerSchema,
@@ -103,14 +103,14 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("turn_event"),
-    profileId: profileIdSchema,
+    botId: botIdSchema,
     sessionId: sessionIdSchema,
     runId: runIdSchema,
     event: turnStreamEventSchema,
   }),
   z.object({
     kind: z.literal("turn_finished"),
-    profileId: profileIdSchema,
+    botId: botIdSchema,
     sessionId: sessionIdSchema,
     runId: runIdSchema,
     status: z.enum(["idle", "error"]),

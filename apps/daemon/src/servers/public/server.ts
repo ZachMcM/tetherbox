@@ -1,12 +1,12 @@
-import { entryNameSchema, profileIdSchema, webhookPath } from "@tetherbox/core";
+import { entryNameSchema, botIdSchema, webhookPath } from "@tetherbox/core";
 import { Hono } from "hono";
-import type { ProfileRegistry } from "../../profiles/registry.ts";
+import type { BotRegistry } from "../../bots/registry.ts";
 import type { SecretStore } from "../../credentials/secret-store.ts";
 import type { TurnRunner } from "../../sessions/turns.ts";
 import { verifyWebhook } from "./webhook-verify.ts";
 
 export interface PublicServerDeps {
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   secrets: SecretStore;
   turns: TurnRunner;
 }
@@ -26,13 +26,13 @@ function parseBody(body: string): unknown {
 export function createPublicServer({ registry, secrets, turns }: PublicServerDeps) {
   return new Hono()
     .get("/health", (c) => c.json({ ok: true }))
-    .post(webhookPath(":profileId", ":name"), async (c) => {
-      const profileId = profileIdSchema.safeParse(c.req.param("profileId"));
+    .post(webhookPath(":botId", ":name"), async (c) => {
+      const botId = botIdSchema.safeParse(c.req.param("botId"));
       const name = entryNameSchema.safeParse(c.req.param("name"));
-      const profile = profileId.success ? registry.get(profileId.data) : undefined;
-      const hook = name.success ? profile?.webhooks.get(name.data) : undefined;
+      const bot = botId.success ? registry.get(botId.data) : undefined;
+      const hook = name.success ? bot?.webhooks.get(name.data) : undefined;
 
-      if (profile === undefined || hook === undefined || !name.success) {
+      if (bot === undefined || hook === undefined || !name.success) {
         return c.json({ error: "not found" }, 404);
       }
 
@@ -42,7 +42,7 @@ export function createPublicServer({ registry, secrets, turns }: PublicServerDep
         return c.json({ error: "signature mismatch" }, 401);
       }
 
-      const { sessionId } = turns.enqueue(profile.id, {
+      const { sessionId } = turns.enqueue(bot.id, {
         kind: "webhook",
         hook: name.data,
         prompt: hook.prompt,

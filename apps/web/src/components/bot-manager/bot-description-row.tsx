@@ -1,34 +1,34 @@
 import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { PROFILE_DESCRIPTION_MAX_LENGTH, type ProfileDetail } from "@tetherbox/core/app";
+import { BOT_DESCRIPTION_MAX_LENGTH, type BotDetail } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Textarea } from "@tetherbox/ui/components/textarea";
 import { toast } from "@tetherbox/ui/components/toast";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 
-export function ProfileDescriptionRow({
-  profile,
+export function BotDescriptionRow({
+  bot,
   onSaved,
 }: {
-  profile: ProfileDetail;
-  onSaved: (updated: { profile: ProfileDetail }) => void;
+  bot: BotDetail;
+  onSaved: (updated: { bot: BotDetail }) => void;
 }) {
-  const [description, setDescription] = useState(profile.description);
+  const [description, setDescription] = useState(bot.description);
   const trimmed = description.trim();
-  const dirty = trimmed !== profile.description;
+  const dirty = trimmed !== bot.description;
 
   const mutation = useMutation({
     mutationFn: async () =>
       unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId: profile.id },
+        await appClient.bots[":botId"].$patch({
+          param: { botId: bot.id },
           json: { description: trimmed },
         }),
       ),
     onSuccess: (data) => {
       onSaved(data);
-      toast.add({ type: "success", title: "Profile description updated" });
+      toast.add({ type: "success", title: "Bot description updated" });
     },
   });
 
@@ -43,13 +43,13 @@ export function ProfileDescriptionRow({
   return (
     <form onSubmit={handleSubmit} className="space-y-2">
       <Field>
-        <FieldLabel htmlFor={`profile-description-${profile.id}`}>Description</FieldLabel>
+        <FieldLabel htmlFor={`bot-description-${bot.id}`}>Description</FieldLabel>
         <Textarea
-          id={`profile-description-${profile.id}`}
-          placeholder="What this profile is for and how the assistant should work here."
+          id={`bot-description-${bot.id}`}
+          placeholder="What this bot is for and how the assistant should work here."
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          maxLength={PROFILE_DESCRIPTION_MAX_LENGTH}
+          maxLength={BOT_DESCRIPTION_MAX_LENGTH}
           rows={3}
         />
       </Field>

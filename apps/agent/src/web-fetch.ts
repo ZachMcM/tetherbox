@@ -18,7 +18,7 @@ const LOGIN_WALL_PATH = /\/(authwall|login|signin|sign-in|i\/flow\/login)(\.\w+)
 const LOGIN_WALL_TEXT = /See what['’]s happening|Continue with phone|JavaScript is not available/i;
 const LOGIN_WALL_TEXT_WINDOW = 1_000;
 const BLOCKED_HINT =
-  "A plain HTTP request cannot read this page. Search the web for it instead: results often summarize the page, and related public pages they link to may load with web_fetch (for example a person's LinkedIn posts when their profile needs a login).";
+  "A plain HTTP request cannot read this page. Search the web for it instead: results often summarize the page, and related public pages they link to may load with web_fetch (for example a person's LinkedIn posts when their bot needs a login).";
 
 export interface WebFetchInput {
   readonly url: string;

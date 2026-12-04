@@ -391,7 +391,7 @@ export function RemoveIntegrationCard({
       reason={
         <>
           {reason}
-          <span className="block">Every profile loses it.</span>
+          <span className="block">Every bot loses it.</span>
         </>
       }
       action={

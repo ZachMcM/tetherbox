@@ -11,7 +11,7 @@ export * from "./mcp.ts";
 export * from "./oauth.ts";
 export * from "./paths.ts";
 export * from "./poll.ts";
-export * from "./profile.ts";
+export * from "./bot.ts";
 export * from "./questionnaire.ts";
 export * from "./reminder.ts";
 export * from "./secrets.ts";

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import {
   entryNameSchema,
   integrationKey,
-  profileIdSchema,
+  botIdSchema,
   RpcError,
   runIdSchema,
   sessionIdSchema,
@@ -20,7 +20,7 @@ import { createFileSecretStore } from "../credentials/secret-store.ts";
 import { openDaemonDb } from "../db/database.ts";
 import { createAgentIntegrationHandlers } from "../servers/internal/handlers/integrations.ts";
 import { IntegrationRegistry } from "./integrations.ts";
-import { ProfileRegistry } from "./registry.ts";
+import { BotRegistry } from "./registry.ts";
 
 const JEV_MANIFEST = {
   name: "Jev",
@@ -40,32 +40,32 @@ const JEV_MANIFEST = {
 async function createTestHarness() {
   const root = await mkdtemp(join(tmpdir(), "tetherbox-setup-test-"));
   const dataDir = join(root, "data");
-  const profilesDir = join(root, "profiles");
+  const botsDir = join(root, "bots");
   const integrationsDir = join(root, "integrations");
-  const profileId = profileIdSchema.parse("work");
-  const otherProfileId = profileIdSchema.parse("personal");
-  const profileDir = join(profilesDir, profileId);
-  const otherProfileDir = join(profilesDir, otherProfileId);
+  const botId = botIdSchema.parse("work");
+  const otherBotId = botIdSchema.parse("personal");
+  const botDir = join(botsDir, botId);
+  const otherBotDir = join(botsDir, otherBotId);
 
   await mkdir(dataDir, { recursive: true });
-  await mkdir(profileDir, { recursive: true });
-  await mkdir(otherProfileDir, { recursive: true });
+  await mkdir(botDir, { recursive: true });
+  await mkdir(otherBotDir, { recursive: true });
   await mkdir(integrationsDir, { recursive: true });
 
   const db = openDaemonDb(dataDir);
 
-  db.profiles.upsert(profileId, { name: "Work" });
-  db.profiles.upsert(otherProfileId, { name: "Personal" });
+  db.bots.upsert(botId, { name: "Work" });
+  db.bots.upsert(otherBotId, { name: "Personal" });
 
   const runner = new AgentProcessRunner(undefined);
-  const registry = new ProfileRegistry(profilesDir);
+  const registry = new BotRegistry(botsDir);
 
   await registry.loadAll();
 
   const integrations = await IntegrationRegistry.open({
     dir: integrationsDir,
     runner,
-    table: db.profileIntegrations,
+    table: db.botIntegrations,
   });
 
   await integrations.reload();
@@ -82,19 +82,19 @@ async function createTestHarness() {
   });
   const run: RunContext = {
     runId: runIdSchema.parse("00000000-0000-4000-8000-000000000001"),
-    profileId,
+    botId,
     sessionId: sessionIdSchema.parse("00000000-0000-4000-8000-000000000002"),
   };
   const otherRun: RunContext = {
     runId: runIdSchema.parse("00000000-0000-4000-8000-000000000003"),
-    profileId: otherProfileId,
+    botId: otherBotId,
     sessionId: sessionIdSchema.parse("00000000-0000-4000-8000-000000000004"),
   };
 
   return {
-    profileId,
-    otherProfileId,
-    profileDir,
+    botId,
+    otherBotId,
+    botDir,
     integrationsDir,
     db,
     integrations,
@@ -108,12 +108,12 @@ async function createTestHarness() {
   };
 }
 
-test("prepareSetup exposes a newly written module during concurrent turns and scopes it to the requesting profile", async () => {
+test("prepareSetup exposes a newly written module during concurrent turns and scopes it to the requesting bot", async () => {
   const harness = await createTestHarness();
 
   try {
-    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
-    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherProfileId);
+    await harness.integrations.beginTurn(harness.run.runId, harness.botId);
+    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherBotId);
 
     const modDir = join(harness.integrationsDir, "modules", "jev");
 
@@ -142,9 +142,7 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
     assert.equal(jev.secrets.length, 1);
     assert.equal(jev.secrets[0]?.key, "TYPESAFE_API_KEY");
 
-    assert.deepEqual(harness.db.profileIntegrations.enabledProfiles("module/jev"), [
-      harness.profileId,
-    ]);
+    assert.deepEqual(harness.db.botIntegrations.enabledBots("module/jev"), [harness.botId]);
 
     await assert.rejects(
       () =>
@@ -154,17 +152,17 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
       (error: unknown) => {
         assert.ok(error instanceof RpcError);
         assert.equal(error.status, 400);
-        assert.match(error.message, /disabled in this profile/);
+        assert.match(error.message, /disabled in this bot/);
         assert.match(error.message, /set_integration_enabled/);
 
         return true;
       },
     );
 
-    await harness.integrations.finishTurn(harness.run.runId, harness.profileId);
+    await harness.integrations.finishTurn(harness.run.runId, harness.botId);
     const finished = await harness.integrations.finishTurn(
       harness.otherRun.runId,
-      harness.otherProfileId,
+      harness.otherBotId,
     );
 
     assert.equal(
@@ -176,11 +174,11 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
   }
 });
 
-test("prepareSetup handles MCP servers and rejects cross-profile claims on pending origins", async () => {
+test("prepareSetup handles MCP servers and rejects cross-bot claims on pending origins", async () => {
   const harness = await createTestHarness();
 
   try {
-    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+    await harness.integrations.beginTurn(harness.run.runId, harness.botId);
 
     const mcpDir = join(harness.integrationsDir, "mcp");
 
@@ -191,7 +189,7 @@ test("prepareSetup handles MCP servers and rejects cross-profile claims on pendi
     );
 
     await harness.integrations.reload();
-    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherProfileId);
+    await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherBotId);
 
     const mcpRef = { kind: "mcp" as const, name: entryNameSchema.parse("custom-mcp") };
 
@@ -200,7 +198,7 @@ test("prepareSetup handles MCP servers and rejects cross-profile claims on pendi
       (error: unknown) => {
         assert.ok(error instanceof RpcError);
         assert.equal(error.status, 409);
-        assert.match(error.message, /another profile/);
+        assert.match(error.message, /another bot/);
 
         return true;
       },
@@ -209,21 +207,21 @@ test("prepareSetup handles MCP servers and rejects cross-profile claims on pendi
     const status = await harness.integrationHandlers.prepareSetup(harness.run, { ref: mcpRef });
 
     assert.deepEqual(status, { ref: mcpRef, needsSetup: true });
-    assert.deepEqual(harness.db.profileIntegrations.enabledProfiles(integrationKey(mcpRef)), [
-      harness.profileId,
+    assert.deepEqual(harness.db.botIntegrations.enabledBots(integrationKey(mcpRef)), [
+      harness.botId,
     ]);
   } finally {
     await harness.cleanup();
   }
 });
 
-test("prepareSetup flags modules written in the profile directory", async () => {
+test("prepareSetup flags modules written in the bot directory", async () => {
   const harness = await createTestHarness();
 
   try {
-    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+    await harness.integrations.beginTurn(harness.run.runId, harness.botId);
 
-    const wrongDir = join(harness.profileDir, "modules", "jev");
+    const wrongDir = join(harness.botDir, "modules", "jev");
 
     await mkdir(wrongDir, { recursive: true });
     await writeFile(join(wrongDir, "index.ts"), "export default {};\n");
@@ -237,7 +235,7 @@ test("prepareSetup flags modules written in the profile directory", async () => 
       (error: unknown) => {
         assert.ok(error instanceof RpcError);
         assert.equal(error.status, 400);
-        assert.match(error.message, /profile directory/);
+        assert.match(error.message, /bot directory/);
         assert.ok(error.message.includes(harness.integrationsDir));
 
         return true;

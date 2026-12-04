@@ -84,7 +84,7 @@ function telemetryDescription(disabledReason: "env" | "unconfigured" | null | un
     case "unconfigured":
       return "Telemetry is not configured on this daemon.";
     default:
-      return "Send anonymous daily heartbeats and turn summaries (model, trigger, status, and built-in starter IDs). Never includes prompts, transcripts, profile names, or custom integration names.";
+      return "Send anonymous daily heartbeats and turn summaries (model, trigger, status, and built-in starter IDs). Never includes prompts, transcripts, bot names, or custom integration names.";
   }
 }
 
@@ -199,7 +199,7 @@ export function GeneralSection() {
       <SettingGroup title="Setup">
         <SettingRow
           title="Guided setup"
-          description="Walk through connecting providers, picking a default model, and creating a profile."
+          description="Walk through connecting providers, picking a default model, and creating a bot."
           control={
             <Button
               variant="outline"

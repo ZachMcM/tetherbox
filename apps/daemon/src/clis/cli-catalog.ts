@@ -1,6 +1,6 @@
 import type { Integration, IntegrationCli, IntegrationCliAuth } from "@tetherbox/core";
 import { starters } from "@tetherbox/starters";
-import type { IntegrationRegistry } from "../profiles/integrations.ts";
+import type { IntegrationRegistry } from "../bots/integrations.ts";
 
 export interface CliAuthIntegration {
   readonly integrationId: string;

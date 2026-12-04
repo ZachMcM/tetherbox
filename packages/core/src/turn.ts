@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS_PER_MESSAGE, turnAttachmentSchema } from "./attachments.ts";
-import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
+import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { integrationRefSchema } from "./integration.ts";
 import { turnModelAuthSchema } from "./llm-auth.ts";
 import { pollOutcomeStatusSchema } from "./poll.ts";
-import { modelSelectionSchema, timezoneSchema } from "./profile.ts";
+import { modelSelectionSchema, timezoneSchema } from "./bot.ts";
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -38,7 +38,7 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("agent"),
-    fromProfileId: profileIdSchema,
+    fromBotId: botIdSchema,
     fromSessionId: sessionIdSchema,
     text: z.string(),
   }),
@@ -70,13 +70,13 @@ export type SessionLeaf = z.infer<typeof sessionLeafSchema>;
 export const turnInputSchema = z.object({
   runId: runIdSchema,
   runToken: z.string().min(32),
-  profileId: profileIdSchema,
-  profileName: z.string(),
-  profileDescription: z.string(),
+  botId: botIdSchema,
+  botName: z.string(),
+  botDescription: z.string(),
   sessionId: sessionIdSchema,
   integrationsDir: z.string().min(1),
   enabledIntegrations: z.array(integrationRefSchema),
-  profileDir: z.string().min(1),
+  botDir: z.string().min(1),
   sessionFile: z.string().min(1),
   socketPath: z.string().min(1),
   model: modelSelectionSchema,

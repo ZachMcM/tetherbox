@@ -46,7 +46,7 @@ import { useRemoveIntegration } from "../../components/integrations/use-remove-i
 import { SectionHeader, SettingGroup, SettingRow } from "../../components/settings/shared.tsx";
 import {
   integrationsQueryOptions,
-  profilesQueryOptions,
+  botsQueryOptions,
   startersQueryOptions,
 } from "../../lib/queries.ts";
 import { LogoTile } from "@tetherbox/ui/components/logo-tile";
@@ -138,37 +138,37 @@ function InstalledPage({
         description={description}
       />
       <IntegrationSetupPanel setup={setup} config={config} installRunner={runner} />
-      <EnabledProfiles entry={entry} name={name} />
+      <EnabledBots entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />
     </div>
   );
 }
 
-function EnabledProfiles({ entry, name }: { entry: InstalledIntegration; name: string }) {
-  const query = useQuery(profilesQueryOptions);
+function EnabledBots({ entry, name }: { entry: InstalledIntegration; name: string }) {
+  const query = useQuery(botsQueryOptions);
 
   return (
     <SettingGroup
       title="Enabled in"
-      description="Profiles that load this integration. Turning it off keeps it installed."
+      description="Bots that load this integration. Turning it off keeps it installed."
     >
       {query.isPending ? (
         <CenteredSpinner />
       ) : query.error !== null ? (
         <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>
-      ) : query.data.profiles.length === 0 ? (
-        <div className="px-4 py-3.5 text-xs text-muted-foreground">No profiles yet</div>
+      ) : query.data.bots.length === 0 ? (
+        <div className="px-4 py-3.5 text-xs text-muted-foreground">No bots yet</div>
       ) : (
-        query.data.profiles.map((profile) => (
+        query.data.bots.map((bot) => (
           <SettingRow
-            key={profile.id}
-            leading={<Buddy {...profile.buddy} size={24} />}
-            title={profile.name}
+            key={bot.id}
+            leading={<Buddy {...bot.buddy} size={24} />}
+            title={bot.name}
             control={
               <IntegrationSwitch
                 entry={entry}
-                profileId={profile.id}
-                label={`Enable ${name} in ${profile.name}`}
+                botId={bot.id}
+                label={`Enable ${name} in ${bot.name}`}
               />
             }
           />

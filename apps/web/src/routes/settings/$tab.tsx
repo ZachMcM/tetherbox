@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { validateProfileSearch } from "../../components/profile-manager/use-profile-navigation.ts";
+import { validateBotSearch } from "../../components/bot-manager/use-bot-navigation.ts";
 import { AppearanceSection } from "../../components/settings/appearance-section.tsx";
 import { ArchivedSection } from "../../components/settings/archived-section.tsx";
 import { GeneralSection } from "../../components/settings/general-section.tsx";
-import { ProfilesSection } from "../../components/settings/profiles-section.tsx";
+import { BotsSection } from "../../components/settings/bots-section.tsx";
 import { ProvidersSection } from "../../components/settings/providers-section.tsx";
 import { parseSettingsTab, type SettingsTab } from "../../components/settings/types.ts";
 
@@ -17,8 +17,8 @@ function SettingsTabPage() {
       return <AppearanceSection />;
     case "providers":
       return <ProvidersSection />;
-    case "profiles":
-      return <ProfilesSection />;
+    case "bots":
+      return <BotsSection />;
     case "archived":
       return <ArchivedSection />;
     default: {
@@ -42,6 +42,6 @@ export const Route = createFileRoute("/settings/$tab")({
     },
     stringify: ({ tab }) => ({ tab }),
   },
-  validateSearch: validateProfileSearch,
+  validateSearch: validateBotSearch,
   component: SettingsTabPage,
 });

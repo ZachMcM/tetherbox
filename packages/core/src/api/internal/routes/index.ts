@@ -5,7 +5,7 @@ import type { InternalEnv, RunContext } from "../run-context.ts";
 import { createAgentIntegrationRoutes, type AgentIntegrationHandlers } from "./integrations.ts";
 import { createOrchestrationRoutes, type OrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobRoutes, type PollJobHandlers } from "./poll-jobs.ts";
-import { createProfileValidationRoutes, type ProfileValidationHandlers } from "./profile.ts";
+import { createBotValidationRoutes, type BotValidationHandlers } from "./bot.ts";
 import { createProxyRoutes, type ProxyHandlers } from "./proxy.ts";
 import { createReminderRoutes, type ReminderHandlers } from "./reminders.ts";
 import { createSecretCheckRoutes, type SecretCheckHandlers } from "./secrets.ts";
@@ -18,12 +18,12 @@ export {
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
 export { MAX_SESSION_DIGEST_MESSAGES } from "./orchestration.ts";
-export type { AgentProfile, SessionDigestMessage } from "./orchestration.ts";
+export type { AgentBot, SessionDigestMessage } from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,
   OrchestrationHandlers,
   PollJobHandlers,
-  ProfileValidationHandlers,
+  BotValidationHandlers,
   ProxyHandlers,
   ReminderHandlers,
   SecretCheckHandlers,
@@ -32,7 +32,7 @@ export type {
 export interface InternalApiHandlers {
   resolveRun(runToken: string): RunContext | undefined;
   secrets: SecretCheckHandlers;
-  profile: ProfileValidationHandlers;
+  bot: BotValidationHandlers;
   integrations: AgentIntegrationHandlers;
   pollJobs: PollJobHandlers;
   reminders: ReminderHandlers;
@@ -93,7 +93,7 @@ export function createInternalApi(handlers: InternalApiHandlers) {
       await next();
     })
     .route("/", createSecretCheckRoutes(handlers.secrets))
-    .route("/", createProfileValidationRoutes(handlers.profile))
+    .route("/", createBotValidationRoutes(handlers.bot))
     .route("/", createAgentIntegrationRoutes(handlers.integrations))
     .route("/", createPollJobRoutes(handlers.pollJobs))
     .route("/", createReminderRoutes(handlers.reminders))

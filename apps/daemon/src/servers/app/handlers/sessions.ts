@@ -11,7 +11,7 @@ import type { DaemonConfig } from "../../../config.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
 import type { DaemonEventBus } from "../../../events.ts";
 import type { Poller } from "../../../jobs/poller.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import {
   removeSessionAttachments,
@@ -19,7 +19,7 @@ import {
 } from "../../../sessions/attachments.ts";
 import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
 import { DEFAULT_SESSION_TITLE, type TurnRunner } from "../../../sessions/turns.ts";
-import { requireProfile } from "./require-profile.ts";
+import { requireBot } from "./require-bot.ts";
 import { requireSession } from "./require-session.ts";
 
 export function createSessionHandlers({
@@ -34,7 +34,7 @@ export function createSessionHandlers({
   config: DaemonConfig;
   sessions: SessionTable;
   events: DaemonEventBus;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   poller: Poller;
   reminders: ReminderStore;
   turns: TurnRunner;
@@ -43,11 +43,7 @@ export function createSessionHandlers({
 
   const moveLeaf = async (session: SessionRecord, leaf: SessionLeaf): Promise<SessionRecord> => {
     if (leaf.kind === "entry") {
-      const entries = await readSessionTranscript(
-        config.sessionsDir,
-        session.profileId,
-        session.id,
-      );
+      const entries = await readSessionTranscript(config.sessionsDir, session.botId, session.id);
 
       if (!entries.some((entry) => entry.type !== "session" && entry.id === leaf.entryId)) {
         throw new RpcError(400, `transcript entry "${leaf.entryId}" not found`);
@@ -66,15 +62,15 @@ export function createSessionHandlers({
   };
 
   return {
-    list(profileId) {
-      return sessions.list(profileId);
+    list(botId) {
+      return sessions.list(botId);
     },
-    create(profileId, input) {
-      requireProfile(registry, profileId);
+    create(botId, input) {
+      requireBot(registry, botId);
 
       if (input.prompt !== undefined) {
         const { sessionId } = turns.enqueue(
-          profileId,
+          botId,
           { kind: "user", text: input.prompt, attachments: [] },
           { model: input.model },
         );
@@ -97,7 +93,7 @@ export function createSessionHandlers({
       const sessionId = sessionIdSchema.parse(randomUUID());
       const created = sessions.create({
         id: sessionId,
-        profileId,
+        botId,
         title: input.title ?? DEFAULT_SESSION_TITLE,
         triggerKind: "user",
         model: input.model ?? null,
@@ -109,14 +105,14 @@ export function createSessionHandlers({
     },
     async get(sessionId) {
       const session = requireSession(sessions, sessionId);
-      const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
+      const entries = await readSessionTranscript(config.sessionsDir, session.botId, sessionId);
 
       return { session, entries };
     },
     async sendMessage(sessionId, { text, attachmentIds, model, leaf, dedupeKey }) {
       const session = requireSession(sessions, sessionId);
 
-      requireProfile(registry, session.profileId);
+      requireBot(registry, session.botId);
 
       let recordedKey: Set<string> | undefined;
 
@@ -139,7 +135,7 @@ export function createSessionHandlers({
       try {
         const attachments = await resolveSessionAttachments(
           config.sessionsDir,
-          session.profileId,
+          session.botId,
           sessionId,
           attachmentIds,
         );
@@ -148,7 +144,7 @@ export function createSessionHandlers({
           await moveLeaf(session, leaf);
         }
 
-        turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
+        turns.enqueue(session.botId, { kind: "user", text, attachments }, { sessionId, model });
 
         return { accepted: true, sessionId };
       } catch (error) {
@@ -198,9 +194,9 @@ export function createSessionHandlers({
       poller.cancelBySession(sessionId);
       reminders.cancelBySession(sessionId);
       sessions.delete(sessionId);
-      await removeSessionTranscript(config.sessionsDir, session.profileId, sessionId);
-      await removeSessionAttachments(config.sessionsDir, session.profileId, sessionId);
-      events.emit({ kind: "session_deleted", profileId: session.profileId, sessionId });
+      await removeSessionTranscript(config.sessionsDir, session.botId, sessionId);
+      await removeSessionAttachments(config.sessionsDir, session.botId, sessionId);
+      events.emit({ kind: "session_deleted", botId: session.botId, sessionId });
     },
   };
 }

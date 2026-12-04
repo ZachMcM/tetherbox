@@ -19,9 +19,9 @@ import type { CliStatusProbe } from "../../../clis/status.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import { pathExists } from "../../../file-store.ts";
-import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
-import { requireProfile } from "../../app/handlers/require-profile.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
+import { requireBot } from "../../app/handlers/require-bot.ts";
 
 export function createAgentIntegrationHandlers({
   integrations,
@@ -31,7 +31,7 @@ export function createAgentIntegrationHandlers({
   cliStatus,
 }: {
   integrations: IntegrationRegistry;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   secrets: SecretStore;
   oauth: OAuthStore;
   cliStatus: CliStatusProbe;
@@ -99,9 +99,9 @@ export function createAgentIntegrationHandlers({
   }
 
   return {
-    async list({ profileId }) {
+    async list({ botId }) {
       const loaded = await integrations.reload();
-      const enabled = new Set(integrations.enabledRefs(profileId).map(integrationKey));
+      const enabled = new Set(integrations.enabledRefs(botId).map(integrationKey));
       const checks = await setupChecks(loaded);
       const installed = await Promise.all([
         ...loaded.integrations.map(async (integration) => {
@@ -149,20 +149,20 @@ export function createAgentIntegrationHandlers({
         }),
       };
     },
-    async install({ profileId }, { starterId, config }) {
-      const { loaded, ref } = await integrations.installStarter(starterId, config, profileId);
+    async install({ botId }, { starterId, config }) {
+      const { loaded, ref } = await integrations.installStarter(starterId, config, botId);
 
       return setupStatus(loaded, ref);
     },
-    async setEnabled(run, { ref, enabled, profileId = run.profileId }) {
-      requireProfile(registry, profileId);
+    async setEnabled(run, { ref, enabled, botId = run.botId }) {
+      requireBot(registry, botId);
 
-      const loaded = await integrations.setEnabled(ref, profileId, enabled);
+      const loaded = await integrations.setEnabled(ref, botId, enabled);
 
       return setupStatus(loaded, ref);
     },
-    async prepareSetup({ profileId }, { ref }) {
-      const prepared = await integrations.prepareSetup(ref, profileId);
+    async prepareSetup({ botId }, { ref }) {
+      const prepared = await integrations.prepareSetup(ref, botId);
       const key = integrationKey(ref);
 
       switch (prepared.kind) {
@@ -171,12 +171,12 @@ export function createAgentIntegrationHandlers({
         case "disabled":
           throw new RpcError(
             400,
-            `${key} is installed, but disabled in this profile. Call set_integration_enabled first, then call request_setup again.`,
+            `${key} is installed, but disabled in this bot. Call set_integration_enabled first, then call request_setup again.`,
           );
         case "pending-elsewhere":
           throw new RpcError(
             409,
-            `${key} is pending in another profile's active turn. Try again after that turn finishes.`,
+            `${key} is pending in another bot's active turn. Try again after that turn finishes.`,
           );
         case "missing":
           break;
@@ -194,12 +194,12 @@ export function createAgentIntegrationHandlers({
       }
 
       const relPath = integrationEntryPath(ref);
-      const profile = registry.get(profileId);
+      const bot = registry.get(botId);
 
-      if (profile !== undefined && (await pathExists(join(profile.dir, relPath)))) {
+      if (bot !== undefined && (await pathExists(join(bot.dir, relPath)))) {
         throw new RpcError(
           400,
-          `${key} is in the profile directory (${join(profile.dir, relPath)}) instead of the integrations directory (${integrations.dir}). Move it to ${join(integrations.dir, relPath)}, run validate_profile, then call request_setup again.`,
+          `${key} is in the bot directory (${join(bot.dir, relPath)}) instead of the integrations directory (${integrations.dir}). Move it to ${join(integrations.dir, relPath)}, run validate_bot, then call request_setup again.`,
         );
       }
 
@@ -219,7 +219,7 @@ export function createAgentIntegrationHandlers({
 
       throw new RpcError(
         404,
-        `No integration ${key} found in ${integrations.dir}. Write ${expectedFile}, run validate_profile, then call request_setup again.`,
+        `No integration ${key} found in ${integrations.dir}. Write ${expectedFile}, run validate_bot, then call request_setup again.`,
       );
     },
   };

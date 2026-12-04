@@ -12,7 +12,7 @@ import {
   ResponsiveDialogTitle,
 } from "@tetherbox/ui/components/responsive-dialog";
 import { usePreferences } from "../lib/preferences.ts";
-import { profilesQueryOptions } from "../lib/queries.ts";
+import { botsQueryOptions } from "../lib/queries.ts";
 import { BrandSvg, McpIcon } from "./integration-icons.tsx";
 import { INTEGRATION_ICON_SVGS } from "./integration-icon-svgs.ts";
 
@@ -137,9 +137,9 @@ function Highlight({
 
 export function IntegrationsIntroDialog() {
   const { preferences, updatePreferences } = usePreferences();
-  const hasProfile = (useQuery(profilesQueryOptions).data?.profiles.length ?? 0) > 0;
+  const hasBot = (useQuery(botsQueryOptions).data?.bots.length ?? 0) > 0;
   const [delayElapsed, setDelayElapsed] = useState(false);
-  const pending = hasProfile && !preferences.integrationsVisited;
+  const pending = hasBot && !preferences.integrationsVisited;
 
   useEffect(() => {
     if (!pending) {

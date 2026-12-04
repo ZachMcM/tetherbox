@@ -1,31 +1,25 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import {
-  profileIdSchema,
-  runIdSchema,
-  type ProfileId,
-  type RunId,
-  type SessionId,
-} from "../../../ids.ts";
+import { botIdSchema, runIdSchema, type BotId, type RunId, type SessionId } from "../../../ids.ts";
 import type { IntegrationKey } from "../../../integration.ts";
-import { buddySchema } from "../../../profile.ts";
+import { buddySchema } from "../../../bot.ts";
 import type { RunRecord } from "../../../run.ts";
 import type { SessionRecord } from "../../../session.ts";
-import { profileIdParam, sessionIdParam } from "../../params.ts";
-import { createProfileInputSchema, type ProfileRecord } from "../../app/schemas.ts";
+import { botIdParam, sessionIdParam } from "../../params.ts";
+import { createBotInputSchema, type BotRecord } from "../../app/schemas.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
 
 export const MAX_SESSION_DIGEST_MESSAGES = 20;
 
-const createAgentProfileArgsSchema = createProfileInputSchema
+const createAgentBotArgsSchema = createBotInputSchema
   .omit({ model: true })
   .extend({ buddy: buddySchema.strict().optional() })
   .strict();
-const updateAgentProfileArgsSchema = createAgentProfileArgsSchema
+const updateAgentBotArgsSchema = createAgentBotArgsSchema
   .omit({ id: true })
   .partial({ name: true });
-const listAgentSessionsArgsSchema = z.strictObject({ profileId: profileIdSchema.optional() });
+const listAgentSessionsArgsSchema = z.strictObject({ botId: botIdSchema.optional() });
 const readAgentSessionArgsSchema = z.strictObject({
   messages: z.coerce.number().int().min(1).max(MAX_SESSION_DIGEST_MESSAGES).default(3),
 });
@@ -33,8 +27,8 @@ const createAgentSessionArgsSchema = z.strictObject({ prompt: z.string().trim().
 const sendAgentMessageArgsSchema = z.strictObject({ text: z.string().trim().min(1) });
 const runIdParam = z.object({ runId: runIdSchema });
 
-export interface AgentProfile extends ProfileRecord {
-  id: ProfileId;
+export interface AgentBot extends BotRecord {
+  id: BotId;
   enabledIntegrations: IntegrationKey[];
 }
 
@@ -51,18 +45,15 @@ interface SessionDigest {
 }
 
 export interface OrchestrationHandlers {
-  listProfiles(): Promise<AgentProfile[]>;
-  createProfile(input: z.infer<typeof createAgentProfileArgsSchema>): Promise<AgentProfile>;
-  updateProfile(
-    profileId: ProfileId,
-    input: z.infer<typeof updateAgentProfileArgsSchema>,
-  ): Promise<AgentProfile>;
-  listSessions(profileId: ProfileId | undefined): SessionRecord[];
+  listBots(): Promise<AgentBot[]>;
+  createBot(input: z.infer<typeof createAgentBotArgsSchema>): Promise<AgentBot>;
+  updateBot(botId: BotId, input: z.infer<typeof updateAgentBotArgsSchema>): Promise<AgentBot>;
+  listSessions(botId: BotId | undefined): SessionRecord[];
   readSession(sessionId: SessionId, messages: number): Promise<SessionDigest>;
   readRun(runId: RunId): RunRecord;
   createSession(
     run: RunContext,
-    profileId: ProfileId,
+    botId: BotId,
     prompt: string,
   ): { session: SessionRecord; run: RunRecord };
   sendMessage(run: RunContext, sessionId: SessionId, text: string): RunRecord;
@@ -70,24 +61,21 @@ export interface OrchestrationHandlers {
 
 export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
   return new Hono<InternalEnv>()
-    .get("/rpc/profiles", async (c) => c.json({ profiles: await handlers.listProfiles() }))
-    .post("/rpc/profiles", zValidator("json", createAgentProfileArgsSchema), async (c) =>
-      c.json({ profile: await handlers.createProfile(c.req.valid("json")) }),
+    .get("/rpc/bots", async (c) => c.json({ bots: await handlers.listBots() }))
+    .post("/rpc/bots", zValidator("json", createAgentBotArgsSchema), async (c) =>
+      c.json({ bot: await handlers.createBot(c.req.valid("json")) }),
     )
     .patch(
-      "/rpc/profiles/:profileId",
-      zValidator("param", profileIdParam),
-      zValidator("json", updateAgentProfileArgsSchema),
+      "/rpc/bots/:botId",
+      zValidator("param", botIdParam),
+      zValidator("json", updateAgentBotArgsSchema),
       async (c) =>
         c.json({
-          profile: await handlers.updateProfile(
-            c.req.valid("param").profileId,
-            c.req.valid("json"),
-          ),
+          bot: await handlers.updateBot(c.req.valid("param").botId, c.req.valid("json")),
         }),
     )
     .get("/rpc/sessions", zValidator("query", listAgentSessionsArgsSchema), (c) =>
-      c.json({ sessions: handlers.listSessions(c.req.valid("query").profileId) }),
+      c.json({ sessions: handlers.listSessions(c.req.valid("query").botId) }),
     )
     .get(
       "/rpc/sessions/:sessionId",
@@ -102,14 +90,14 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       c.json({ run: handlers.readRun(c.req.valid("param").runId) }),
     )
     .post(
-      "/rpc/profiles/:profileId/sessions",
-      zValidator("param", profileIdParam),
+      "/rpc/bots/:botId/sessions",
+      zValidator("param", botIdParam),
       zValidator("json", createAgentSessionArgsSchema),
       (c) =>
         c.json(
           handlers.createSession(
             c.get("run"),
-            c.req.valid("param").profileId,
+            c.req.valid("param").botId,
             c.req.valid("json").prompt,
           ),
         ),

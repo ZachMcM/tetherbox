@@ -15,11 +15,11 @@ import {
   integrationKey,
   listIntegrationsArgsSchema,
   MAX_SESSION_DIGEST_MESSAGES,
-  normalizeProfileRelativePath,
+  normalizeBotRelativePath,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
-  PROFILE_DESCRIPTION_MAX_LENGTH,
-  profileLayout,
+  BOT_DESCRIPTION_MAX_LENGTH,
+  botLayout,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
   RENDER_UI_TOOL_NAME,
@@ -60,7 +60,7 @@ const integrationRefParameter = Type.Union([
   ),
 ]);
 
-const profileIdParameter = Type.String({ pattern: SLUG_PATTERN });
+const botIdParameter = Type.String({ pattern: SLUG_PATTERN });
 
 async function failure(response: Response, action: string): Promise<Error> {
   return new Error(`${action} failed with ${response.status}: ${await response.text()}`);
@@ -74,7 +74,7 @@ function json(value: unknown) {
   return text(JSON.stringify(value, null, 2));
 }
 
-function createProfileTools(
+function createBotTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
 ): ToolDefinition[] {
@@ -112,7 +112,7 @@ function createProfileTools(
     name: "fetch_with_secret",
     label: "Fetch with secret",
     description:
-      "Send an HTTPS request through the daemon's domain-pinned secret proxy, injecting the named proxy-bound secret or OAuth token without exposing its value. The key must be declared by an integration enabled in this profile. Use this to probe APIs while reverse-engineering or testing an integration.",
+      "Send an HTTPS request through the daemon's domain-pinned secret proxy, injecting the named proxy-bound secret or OAuth token without exposing its value. The key must be declared by an integration enabled in this bot. Use this to probe APIs while reverse-engineering or testing an integration.",
     parameters: Type.Object({
       secretKey: Type.String({ pattern: SECRET_KEY_PATTERN }),
       url: Type.String({ minLength: 1 }),
@@ -147,26 +147,26 @@ function createProfileTools(
       });
     },
   });
-  const validateProfile = defineTool({
-    name: "validate_profile",
-    label: "Validate profile",
+  const validateBot = defineTool({
+    name: "validate_bot",
+    label: "Validate bot",
     description:
       "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
     async execute() {
-      const response = await client.rpc.profile.validate.$post();
+      const response = await client.rpc.bot.validate.$post();
 
       if (!response.ok) {
-        throw await failure(response, "validate_profile");
+        throw await failure(response, "validate_bot");
       }
 
       const result = await response.json();
 
-      return result.ok ? text("Profile is valid.") : json(result.issues);
+      return result.ok ? text("Bot is valid.") : json(result.issues);
     },
   });
 
-  return [checkSecret, proxyFetch, validateProfile];
+  return [checkSecret, proxyFetch, validateBot];
 }
 
 function integrationChangeText(
@@ -193,7 +193,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "list_integrations",
     label: "List integrations",
     description:
-      "List installed integrations, their status in this profile, and shipped starters with their required config keys. Integrations added by editing files appear on the next turn.",
+      "List installed integrations, their status in this bot, and shipped starters with their required config keys. Integrations added by editing files appear on the next turn.",
     parameters: Type.Object({}, strictToolObject),
     async execute(_id, params) {
       listIntegrationsArgsSchema.parse(params);
@@ -210,7 +210,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "install_starter",
     label: "Install starter",
     description:
-      "Install a shipped starter and enable it in this profile. Supply only non-secret config values.",
+      "Install a shipped starter and enable it in this bot. Supply only non-secret config values.",
     parameters: Type.Object(
       {
         starterId: Type.String({ pattern: SLUG_PATTERN }),
@@ -233,12 +233,12 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: "set_integration_enabled",
     label: "Set integration enabled",
     description:
-      "Enable or disable an installed integration in this profile, or in another profile when profileId is set.",
+      "Enable or disable an installed integration in this bot, or in another bot when botId is set.",
     parameters: Type.Object(
       {
         ref: integrationRefParameter,
         enabled: Type.Boolean(),
-        profileId: Type.Optional(profileIdParameter),
+        botId: Type.Optional(botIdParameter),
       },
       strictToolObject,
     ),
@@ -282,7 +282,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: REMOVE_INTEGRATION_TOOL_NAME,
     label: "Remove integration",
     description:
-      "Ask the user to confirm removing an integration from every profile. This hands off to the user and ends the turn.",
+      "Ask the user to confirm removing an integration from every bot. This hands off to the user and ends the turn.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -380,7 +380,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
     name: "register_poll_job",
     label: "Register poll job",
     description:
-      "Use when you started work outside this turn that finishes later (a coding agent session, CI run, deploy, or review) and need to act on the result. The daemon runs `command` in this profile directory every intervalSeconds (30s timeout). Its first stdout line must be `running`, `done`, or `failed`, followed by any details; wrap tools that print something else with `sh -c`. On `done` or `failed`, or when a `running` check's output stays the same for stallAfterSeconds, a new turn starts in this session with `prompt`, the status, and the output. Include a detail that changes as the work progresses, such as the latest step or log line, and never a timestamp. Output without a valid status line counts as no progress, so a broken check ends as stalled. Registering an existing name replaces it. For recurring schedules, write a cron file instead.",
+      "Use when you started work outside this turn that finishes later (a coding agent session, CI run, deploy, or review) and need to act on the result. The daemon runs `command` in this bot directory every intervalSeconds (30s timeout). Its first stdout line must be `running`, `done`, or `failed`, followed by any details; wrap tools that print something else with `sh -c`. On `done` or `failed`, or when a `running` check's output stays the same for stallAfterSeconds, a new turn starts in this session with `prompt`, the status, and the output. Include a detail that changes as the work progresses, such as the latest step or log line, and never a timestamp. Output without a valid status line counts as no progress, so a broken check ends as stalled. Registering an existing name replaces it. For recurring schedules, write a cron file instead.",
     parameters: Type.Object({
       name: Type.String({ pattern: SLUG_PATTERN }),
       command: Type.Array(Type.String({ minLength: 1 }), { minItems: 1 }),
@@ -415,7 +415,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   const listPollJobs = defineTool({
     name: "list_poll_jobs",
     label: "List poll jobs",
-    description: "List this profile's active poll jobs.",
+    description: "List this bot's active poll jobs.",
     parameters: Type.Object({}),
     async execute() {
       const response = await client.rpc["poll-jobs"].$get();
@@ -542,7 +542,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   const listReminders = defineTool({
     name: "list_reminders",
     label: "List reminders",
-    description: "List this profile's pending one-shot reminders.",
+    description: "List this bot's pending one-shot reminders.",
     parameters: Type.Object({}),
     async execute() {
       const response = await client.rpc.reminders.$get();
@@ -578,9 +578,9 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
 }
 
 const uuidParameter = Type.String({ format: "uuid" });
-const profileFieldParameters = {
+const botFieldParameters = {
   name: Type.String({ minLength: 1 }),
-  description: Type.Optional(Type.String({ maxLength: PROFILE_DESCRIPTION_MAX_LENGTH })),
+  description: Type.Optional(Type.String({ maxLength: BOT_DESCRIPTION_MAX_LENGTH })),
   buddy: Type.Optional(
     Type.Object(
       {
@@ -594,75 +594,72 @@ const profileFieldParameters = {
 };
 
 function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
-  const listProfiles = defineTool({
-    name: "list_profiles",
-    label: "List profiles",
+  const listBots = defineTool({
+    name: "list_bots",
+    label: "List bots",
     description:
-      "List every profile on this VM with its name, description, buddy, and enabled integrations.",
+      "List every bot on this VM with its name, description, buddy, and enabled integrations.",
     parameters: Type.Object({}, strictToolObject),
     async execute() {
-      const response = await client.rpc.profiles.$get();
+      const response = await client.rpc.bots.$get();
 
       if (!response.ok) {
-        throw await failure(response, "list_profiles");
+        throw await failure(response, "list_bots");
       }
 
-      return json((await response.json()).profiles);
+      return json((await response.json()).bots);
     },
   });
-  const createProfile = defineTool({
-    name: "create_profile",
-    label: "Create profile",
+  const createBot = defineTool({
+    name: "create_bot",
+    label: "Create bot",
     description:
-      "Create a profile. The description is the profile's standing instructions and is included in every turn it runs. Enable integrations on it with set_integration_enabled and profileId.",
-    parameters: Type.Object(
-      { id: profileIdParameter, ...profileFieldParameters },
-      strictToolObject,
-    ),
+      "Create a bot. The description is the bot's standing instructions and is included in every turn it runs. Enable integrations on it with set_integration_enabled and botId.",
+    parameters: Type.Object({ id: botIdParameter, ...botFieldParameters }, strictToolObject),
     async execute(_id, params) {
-      const response = await client.rpc.profiles.$post({ json: params });
+      const response = await client.rpc.bots.$post({ json: params });
 
       if (!response.ok) {
-        throw await failure(response, "create_profile");
+        throw await failure(response, "create_bot");
       }
 
-      return json((await response.json()).profile);
+      return json((await response.json()).bot);
     },
   });
-  const updateProfile = defineTool({
-    name: "update_profile",
-    label: "Update profile",
-    description: "Change a profile's name, description, or buddy. Omitted fields stay the same.",
+  const updateBot = defineTool({
+    name: "update_bot",
+    label: "Update bot",
+    description: "Change a bot's name, description, or buddy. Omitted fields stay the same.",
     parameters: Type.Object(
       {
-        profileId: profileIdParameter,
-        name: Type.Optional(profileFieldParameters.name),
-        description: profileFieldParameters.description,
-        buddy: profileFieldParameters.buddy,
+        botId: botIdParameter,
+        name: Type.Optional(botFieldParameters.name),
+        description: botFieldParameters.description,
+        buddy: botFieldParameters.buddy,
       },
       strictToolObject,
     ),
-    async execute(_id, { profileId, ...fields }) {
-      const response = await client.rpc.profiles[":profileId"].$patch({
-        param: { profileId },
+    async execute(_id, { botId, ...fields }) {
+      const response = await client.rpc.bots[":botId"].$patch({
+        param: { botId },
         json: fields,
       });
 
       if (!response.ok) {
-        throw await failure(response, "update_profile");
+        throw await failure(response, "update_bot");
       }
 
-      return json((await response.json()).profile);
+      return json((await response.json()).bot);
     },
   });
   const listSessions = defineTool({
     name: "list_sessions",
     label: "List sessions",
     description:
-      "List the 50 most recently updated unarchived sessions with their status, in one profile or across all profiles.",
-    parameters: Type.Object({ profileId: Type.Optional(profileIdParameter) }, strictToolObject),
-    async execute(_id, { profileId }) {
-      const response = await client.rpc.sessions.$get({ query: { profileId } });
+      "List the 50 most recently updated unarchived sessions with their status, in one bot or across all bots.",
+    parameters: Type.Object({ botId: Type.Optional(botIdParameter) }, strictToolObject),
+    async execute(_id, { botId }) {
+      const response = await client.rpc.sessions.$get({ query: { botId } });
 
       if (!response.ok) {
         throw await failure(response, "list_sessions");
@@ -706,17 +703,17 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "create_session",
     label: "Create session",
     description:
-      "Start a new session in a profile with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
+      "Start a new session in a bot with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
       {
-        profileId: profileIdParameter,
+        botId: botIdParameter,
         prompt: Type.String({ minLength: 1 }),
       },
       strictToolObject,
     ),
-    async execute(_id, { profileId, prompt }) {
-      const response = await client.rpc.profiles[":profileId"].sessions.$post({
-        param: { profileId },
+    async execute(_id, { botId, prompt }) {
+      const response = await client.rpc.bots[":botId"].sessions.$post({
+        param: { botId },
         json: { prompt },
       });
 
@@ -767,9 +764,9 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   });
 
   return [
-    listProfiles,
-    createProfile,
-    updateProfile,
+    listBots,
+    createBot,
+    updateBot,
     listSessions,
     readSession,
     createSession,
@@ -800,21 +797,21 @@ Available components (${TETHERBOX_UI_COMPONENT_NAMES.join(", ")}):
 - Accordion: { multiple?: boolean, items: [{ value, title, content }] }
 - Progress: { label?, value, max?, showValue?: boolean }`;
 
-async function resolveProfileFilePath(profileDir: string, rawPath: string): Promise<string> {
-  const profileRoot = await realpath(profileDir);
-  const normalized = normalizeProfileRelativePath(rawPath);
+async function resolveBotFilePath(botDir: string, rawPath: string): Promise<string> {
+  const botRoot = await realpath(botDir);
+  const normalized = normalizeBotRelativePath(rawPath);
 
   if (normalized === undefined) {
-    throw new Error("path must be a relative path inside the profile directory");
+    throw new Error("path must be a relative path inside the bot directory");
   }
 
-  const target = resolve(profileRoot, normalized);
+  const target = resolve(botRoot, normalized);
   const resolvedTarget = await realpath(target).catch(() => {
     throw new Error(`file not found: ${normalized}`);
   });
 
-  if (resolvedTarget !== profileRoot && !resolvedTarget.startsWith(`${profileRoot}${sep}`)) {
-    throw new Error("path must stay inside the profile directory");
+  if (resolvedTarget !== botRoot && !resolvedTarget.startsWith(`${botRoot}${sep}`)) {
+    throw new Error("path must stay inside the bot directory");
   }
 
   const info = await stat(resolvedTarget);
@@ -823,10 +820,10 @@ async function resolveProfileFilePath(profileDir: string, rawPath: string): Prom
     throw new Error(`path is not a regular file: ${normalized}`);
   }
 
-  return relative(profileRoot, resolvedTarget);
+  return relative(botRoot, resolvedTarget);
 }
 
-function createPresentationTools(profileDir: string): ToolDefinition[] {
+function createPresentationTools(botDir: string): ToolDefinition[] {
   const titleParameter = Type.Optional(
     Type.String({
       minLength: 1,
@@ -838,13 +835,13 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
   const presentArtifact = defineTool({
     name: PRESENT_ARTIFACT_TOOL_NAME,
     label: "Present artifact",
-    description: `Open an artifact you wrote in the web app's side panel. Artifacts live in ${profileLayout.artifactsDir}/ and are a self-contained HTML page (.html) or React component (.jsx or .tsx). Read the artifacts skill before writing one.`,
+    description: `Open an artifact you wrote in the web app's side panel. Artifacts live in ${botLayout.artifactsDir}/ and are a self-contained HTML page (.html) or React component (.jsx or .tsx). Read the artifacts skill before writing one.`,
     exposure: "model-only",
     parameters: Type.Object({
       path: Type.String({
         minLength: 1,
         maxLength: 1000,
-        description: `Path relative to the profile directory, inside ${profileLayout.artifactsDir}/.`,
+        description: `Path relative to the bot directory, inside ${botLayout.artifactsDir}/.`,
       }),
       title: titleParameter,
     }),
@@ -855,11 +852,11 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
         throw new Error(`present_artifact: ${parsed.error.message}`);
       }
 
-      const relPath = await resolveProfileFilePath(profileDir, parsed.data.path);
+      const relPath = await resolveBotFilePath(botDir, parsed.data.path);
 
-      if (!relPath.startsWith(`${profileLayout.artifactsDir}${sep}`)) {
+      if (!relPath.startsWith(`${botLayout.artifactsDir}${sep}`)) {
         throw new Error(
-          `Artifacts must live in ${profileLayout.artifactsDir}/. To display any other file, use ${SHOW_FILE_TOOL_NAME}.`,
+          `Artifacts must live in ${botLayout.artifactsDir}/. To display any other file, use ${SHOW_FILE_TOOL_NAME}.`,
         );
       }
 
@@ -878,13 +875,13 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
   const showFile = defineTool({
     name: SHOW_FILE_TOOL_NAME,
     label: "Show file",
-    description: `Display an existing file from this profile directory to the user. Images render inline in your reply. Markdown and PDF open in the side panel. Supported extensions: ${SHOWABLE_FILE_EXTENSIONS.join(", ")}.`,
+    description: `Display an existing file from this bot directory to the user. Images render inline in your reply. Markdown and PDF open in the side panel. Supported extensions: ${SHOWABLE_FILE_EXTENSIONS.join(", ")}.`,
     exposure: "model-only",
     parameters: Type.Object({
       path: Type.String({
         minLength: 1,
         maxLength: 1000,
-        description: "Path to the file relative to the profile directory.",
+        description: "Path to the file relative to the bot directory.",
       }),
       title: titleParameter,
     }),
@@ -895,14 +892,14 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
         throw new Error(`show_file: ${parsed.error.message}`);
       }
 
-      const relPath = await resolveProfileFilePath(profileDir, parsed.data.path);
+      const relPath = await resolveBotFilePath(botDir, parsed.data.path);
       const kind = inferFileKindFromPath(relPath);
 
       if (kind === undefined) {
         throw new Error(
           inferArtifactKindFromPath(relPath) === undefined
             ? `Unsupported file type for ${relPath}. Supported extensions: ${SHOWABLE_FILE_EXTENSIONS.join(", ")}.`
-            : `${relPath} is an artifact type. Present artifacts from ${profileLayout.artifactsDir}/ with ${PRESENT_ARTIFACT_TOOL_NAME}.`,
+            : `${relPath} is an artifact type. Present artifacts from ${botLayout.artifactsDir}/ with ${PRESENT_ARTIFACT_TOOL_NAME}.`,
         );
       }
 
@@ -959,17 +956,17 @@ function createPresentationTools(profileDir: string): ToolDefinition[] {
 export function createBuiltinTools(
   client: InternalClient,
   fetchWithSecret: ModuleContext["fetchWithSecret"],
-  profileDir: string,
+  botDir: string,
   downloadsDir: string,
 ): ToolDefinition[] {
-  const readTool = createPdfAwareReadTool(profileDir);
+  const readTool = createPdfAwareReadTool(botDir);
 
   return [
     ...createWebTools(readTool, downloadsDir),
     readTool,
-    ...createProfileTools(client, fetchWithSecret),
+    ...createBotTools(client, fetchWithSecret),
     ...createIntegrationTools(client),
-    ...createPresentationTools(profileDir),
+    ...createPresentationTools(botDir),
     ...createQuestionnaireTools(),
     ...createPollTools(client),
     ...createReminderTools(client),

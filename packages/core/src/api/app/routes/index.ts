@@ -4,7 +4,7 @@ import { createCliRoutes, type CliHandlers } from "./clis.ts";
 import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
 import { createOAuthRoutes, type OAuthHandlers } from "./oauth.ts";
-import { createProfileRoutes, type ProfileHandlers } from "./profiles.ts";
+import { createBotRoutes, type BotHandlers } from "./bots.ts";
 import { createSecretRoutes, type SecretHandlers } from "./secrets.ts";
 import { createSessionRoutes, type SessionHandlers } from "./sessions.ts";
 import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
@@ -15,7 +15,7 @@ export type {
   CliHandlers,
   LlmHandlers,
   OAuthHandlers,
-  ProfileHandlers,
+  BotHandlers,
   SecretHandlers,
   SessionHandlers,
   SettingsHandlers,
@@ -25,7 +25,7 @@ export type {
 export interface AppApiHandlers {
   settings: SettingsHandlers;
   integrations: IntegrationHandlers;
-  profiles: ProfileHandlers;
+  bots: BotHandlers;
   starters: StarterHandlers;
   clis: CliHandlers;
   sessions: SessionHandlers;
@@ -53,7 +53,7 @@ export function createAppApi(handlers: AppApiHandlers) {
       );
     })
     .route("/", createSettingsRoutes(handlers.settings))
-    .route("/", createProfileRoutes(handlers.profiles))
+    .route("/", createBotRoutes(handlers.bots))
     .route("/", createIntegrationRoutes(handlers.integrations))
     .route("/", createStarterRoutes(handlers.starters))
     .route("/", createCliRoutes(handlers.clis))

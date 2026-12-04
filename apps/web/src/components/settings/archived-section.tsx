@@ -12,7 +12,7 @@ import {
   EmptyTitle,
 } from "@tetherbox/ui/components/empty";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@tetherbox/ui/components/input-group";
-import { profilesQueryOptions, sessionsQueryOptions } from "../../lib/queries.ts";
+import { botsQueryOptions, sessionsQueryOptions } from "../../lib/queries.ts";
 import { useSetSessionArchived } from "../../lib/session-archive.ts";
 import { SectionHeader } from "./shared.tsx";
 
@@ -21,12 +21,10 @@ const archivedDateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medi
 export function ArchivedSection() {
   const [search, setSearch] = useState("");
   const sessionsQuery = useQuery(sessionsQueryOptions);
-  const profilesQuery = useQuery(profilesQueryOptions);
+  const botsQuery = useQuery(botsQueryOptions);
   const setArchived = useSetSessionArchived();
 
-  const profileById = new Map(
-    (profilesQuery.data?.profiles ?? []).map((profile) => [profile.id, profile]),
-  );
+  const botById = new Map((botsQuery.data?.bots ?? []).map((bot) => [bot.id, bot]));
   const archived = (sessionsQuery.data?.sessions ?? [])
     .flatMap((session) =>
       session.archivedAt === null ? [] : [{ session, archivedAt: session.archivedAt }],
@@ -37,7 +35,7 @@ export function ArchivedSection() {
     ({ session }) =>
       query === "" ||
       session.title.toLowerCase().includes(query) ||
-      (profileById.get(session.profileId)?.name.toLowerCase().includes(query) ?? false),
+      (botById.get(session.botId)?.name.toLowerCase().includes(query) ?? false),
   );
 
   return (
@@ -87,11 +85,11 @@ export function ArchivedSection() {
           ) : (
             <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
               {matches.map(({ session, archivedAt }) => {
-                const profile = profileById.get(session.profileId);
+                const bot = botById.get(session.botId);
 
                 return (
                   <div key={session.id} className="flex items-center gap-3 px-4 py-3">
-                    {profile !== undefined && <Buddy {...profile.buddy} size={28} />}
+                    {bot !== undefined && <Buddy {...bot.buddy} size={28} />}
                     <Link
                       to="/sessions/$sessionId"
                       params={{ sessionId: session.id }}
@@ -99,7 +97,7 @@ export function ArchivedSection() {
                     >
                       <div className="truncate text-sm font-medium">{session.title}</div>
                       <div className="truncate text-xs text-muted-foreground">
-                        {profile?.name ?? session.profileId} · Archived{" "}
+                        {bot?.name ?? session.botId} · Archived{" "}
                         {archivedDateFormat.format(new Date(archivedAt))}
                       </div>
                     </Link>

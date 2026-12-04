@@ -24,7 +24,7 @@ export type TelemetryConfig =
 
 const envSchema = z.object({
   TETHERBOX_DATA_DIR: z.string().default("/var/lib/tetherbox"),
-  TETHERBOX_PROFILES_DIR: z.string().default("/srv/tetherbox/profiles"),
+  TETHERBOX_BOTS_DIR: z.string().default("/srv/tetherbox/bots"),
   TETHERBOX_INTEGRATIONS_DIR: z.string().default("/srv/tetherbox/integrations"),
   TETHERBOX_SESSIONS_DIR: z.string().default("/srv/tetherbox/sessions"),
   TETHERBOX_SOCKET: z.string().default("/run/tetherbox/internal.sock"),
@@ -51,7 +51,7 @@ const envSchema = z.object({
 
 export interface DaemonConfig {
   dataDir: string;
-  profilesDir: string;
+  botsDir: string;
   integrationsDir: string;
   sessionsDir: string;
   socketPath: string;
@@ -82,7 +82,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
 
   return {
     dataDir: parsed.TETHERBOX_DATA_DIR,
-    profilesDir: parsed.TETHERBOX_PROFILES_DIR,
+    botsDir: parsed.TETHERBOX_BOTS_DIR,
     integrationsDir: resolve(parsed.TETHERBOX_INTEGRATIONS_DIR),
     sessionsDir: parsed.TETHERBOX_SESSIONS_DIR,
     socketPath: parsed.TETHERBOX_SOCKET,

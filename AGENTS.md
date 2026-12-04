@@ -17,10 +17,10 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 
 ## Where things live
 
-- **Profile files:** `profileLayout` in `packages/core/src/paths.ts` names them, and `apps/daemon/src/profiles/registry.ts` loads and validates them. Profiles group sessions and control which VM-wide integrations they load. `integrationsLayout` names the files loaded by `apps/daemon/src/profiles/integrations.ts`.
+- **Bot files:** `botLayout` in `packages/core/src/paths.ts` names them, and `apps/daemon/src/bots/registry.ts` loads and validates them. Bots group sessions and control which VM-wide integrations they load. `integrationsLayout` names the files loaded by `apps/daemon/src/bots/integrations.ts`.
 - **Credentials:** `apps/daemon/src/credentials/` stores secrets, OAuth app client credentials, and OAuth logins for the VM. `apps/daemon/src/proxy/` injects them into outgoing requests.
 - **RPC APIs:** `packages/core/src/api/` defines the internal routes agent runs call and the app routes the web app calls. The daemon's handlers are in `apps/daemon/src/servers/`.
-- **Agent runtime:** `apps/agent/src/session.ts` builds the Pi session, `tools.ts` defines the built-in tools, `mcp.ts` connects the profile's enabled remote MCP servers, and `apps/agent/skills/` holds the built-in skills that explain the profile contract to the agent.
+- **Agent runtime:** `apps/agent/src/session.ts` builds the Pi session, `tools.ts` defines the built-in tools, `mcp.ts` connects the bot's enabled remote MCP servers, and `apps/agent/skills/` holds the built-in skills that explain the bot contract to the agent.
 - **CLIs:** `apps/daemon/src/clis/` (installs and sign-ins).
 
 ## Invariants

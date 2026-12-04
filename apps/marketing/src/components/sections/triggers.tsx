@@ -3,7 +3,7 @@ import { Container, SectionHeading } from "../section";
 interface Run {
   time: string;
   trigger: string;
-  profile: string;
+  bot: string;
   result: string;
 }
 
@@ -11,26 +11,26 @@ const runs: Run[] = [
   {
     time: "07:00",
     trigger: "Cron",
-    profile: "Personal",
+    bot: "Personal",
     result: "Three meetings, rent due Friday, and rain after 4. I moved your run to 6:30.",
   },
   {
     time: "10:12",
     trigger: "Webhook",
-    profile: "Work",
+    bot: "Work",
     result:
       "You were asked to review #482. It's a small diff. Summary and two questions are below.",
   },
   {
     time: "13:30",
     trigger: "Reminder",
-    profile: "Personal",
+    bot: "Personal",
     result: "Call the landlord about the heater. Their office closes at 2.",
   },
   {
     time: "16:45",
     trigger: "Poll job",
-    profile: "Side projects",
+    bot: "Side projects",
     result: "OpenCode finished the retry fix. PR #31 is up and CI passed.",
   },
 ];
@@ -52,7 +52,7 @@ export function Triggers() {
               <span className="absolute top-1.5 -left-[5px] size-[9px] rounded-full bg-foreground ring-4 ring-background md:-top-[5px] md:left-0" />
               <p className="font-mono text-2xl tracking-[-0.02em]">{run.time}</p>
               <p className="mt-2 font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase">
-                {run.trigger} · {run.profile}
+                {run.trigger} · {run.bot}
               </p>
               <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">{run.result}</p>
             </li>

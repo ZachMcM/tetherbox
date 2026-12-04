@@ -24,7 +24,7 @@ description: Draft a weekly project update from recent activity, blockers, and u
 Find the project and its work tracker in memory. Review the past week in the tracker, then draft sections for completed work, blockers, and next steps.
 ```
 
-Keep profile-specific facts such as team names and project links in `memory/`. Tell the skill which context to look up in memory.
+Keep bot-specific facts such as team names and project links in `memory/`. Tell the skill which context to look up in memory.
 
 ## Add the manifest
 
@@ -36,4 +36,4 @@ Write `skills/<name>/integration.json` next to `SKILL.md`. Declare any `secrets`
 }
 ```
 
-Check the frontmatter, run `validate_profile`, and fix any issues. Call `request_setup` with `ref: { kind: "skill", id: "<name>" }` and a one-sentence `reason`. End your turn. After the user confirms setup, verify any proxy-backed credentials with `check_secret` and a read-only `fetch_with_secret` request.
+Check the frontmatter, run `validate_bot`, and fix any issues. Call `request_setup` with `ref: { kind: "skill", id: "<name>" }` and a one-sentence `reason`. End your turn. After the user confirms setup, verify any proxy-backed credentials with `check_secret` and a read-only `fetch_with_secret` request.

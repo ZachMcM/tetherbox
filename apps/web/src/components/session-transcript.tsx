@@ -561,7 +561,7 @@ export function SessionTranscript({
             </EmptyMedia>
             <EmptyTitle>Start a conversation</EmptyTitle>
             <EmptyDescription>
-              Send a message below to start a Pi session inside this profile.
+              Send a message below to start a Pi session inside this bot.
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

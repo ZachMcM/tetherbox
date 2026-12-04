@@ -1,6 +1,6 @@
 import { serve } from "@hono/node-server";
 import { loadOrCreateAppToken } from "./servers/app/app-token.ts";
-import { createProfileHandlers } from "./servers/app/handlers/profiles.ts";
+import { createBotHandlers } from "./servers/app/handlers/bots.ts";
 import { createAppServer } from "./servers/app/server.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
@@ -15,9 +15,9 @@ import { LlmWebAuthManager } from "./credentials/llm-web-auth.ts";
 import { dropStaleMcpCredentials } from "./credentials/mcp-logins.ts";
 import type { OAuthStore } from "./credentials/oauth-store.ts";
 import { Poller } from "./jobs/poller.ts";
-import { reconcileProfileRecords } from "./profiles/records.ts";
-import { IntegrationRegistry } from "./profiles/integrations.ts";
-import { ProfileRegistry } from "./profiles/registry.ts";
+import { reconcileBotRecords } from "./bots/records.ts";
+import { IntegrationRegistry } from "./bots/integrations.ts";
+import { BotRegistry } from "./bots/registry.ts";
 import { createPublicServer } from "./servers/public/server.ts";
 import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
@@ -48,21 +48,21 @@ export async function serveDaemon(
 
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
-  const registry = new ProfileRegistry(config.profilesDir);
+  const registry = new BotRegistry(config.botsDir);
   const agentRunner = new AgentProcessRunner(config.agent.user);
   const integrations = await IntegrationRegistry.open({
     dir: config.integrationsDir,
     runner: agentRunner,
-    table: db.profileIntegrations,
+    table: db.botIntegrations,
   });
   const clis = new CliCatalog(integrations);
   const cliStatus = new CliStatusProbe({ runner: agentRunner, clis });
   const cliInstalls = new CliInstallJobs({ runner: agentRunner, clis, events });
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, clis, events });
   const scheduler = new Scheduler(
-    (profile, name, job) => {
+    (bot, name, job) => {
       turns.enqueue(
-        profile.id,
+        bot.id,
         { kind: "cron", job: name, prompt: job.prompt },
         { sessionId: job.sessionId },
       );
@@ -72,26 +72,26 @@ export async function serveDaemon(
   const poller = new Poller({
     table: db.pollJobs,
     runner: agentRunner,
-    profileDir: (profileId) => registry.get(profileId)?.dir,
-    onFire(profileId, registered, outcome) {
+    botDir: (botId) => registry.get(botId)?.dir,
+    onFire(botId, registered, outcome) {
       if (
-        registry.get(profileId) !== undefined &&
+        registry.get(botId) !== undefined &&
         db.sessions.get(registered.sessionId) !== undefined
       ) {
         turns.enqueue(
-          profileId,
+          botId,
           { kind: "poll", job: registered.name, prompt: registered.job.prompt, ...outcome },
           { sessionId: registered.sessionId },
         );
       }
     },
   });
-  const reminders = new ReminderStore(db.reminders, (profileId, reminder) => {
-    const profile = registry.get(profileId);
+  const reminders = new ReminderStore(db.reminders, (botId, reminder) => {
+    const bot = registry.get(botId);
 
-    if (profile !== undefined && db.sessions.get(reminder.sessionId) !== undefined) {
+    if (bot !== undefined && db.sessions.get(reminder.sessionId) !== undefined) {
       turns.enqueue(
-        profileId,
+        botId,
         { kind: "reminder", name: reminder.name, prompt: reminder.prompt },
         { sessionId: reminder.sessionId },
       );
@@ -112,12 +112,12 @@ export async function serveDaemon(
     llmOAuth,
     sessions: db.sessions,
     runs: db.runs,
-    profiles: db.profiles,
+    bots: db.bots,
     settings: db.settings,
     events,
     telemetry,
-    async onProfileReloaded(profile) {
-      return scheduler.sync(profile);
+    async onBotReloaded(bot) {
+      return scheduler.sync(bot);
     },
     onIntegrationsReloaded: ({ mcpServers }) =>
       dropStaleMcpCredentials({ oauth, secrets, mcpServers }),
@@ -126,10 +126,10 @@ export async function serveDaemon(
   const reloadAll = async () => {
     const issues = await registry.loadAll();
 
-    await reconcileProfileRecords({
-      profilesDir: config.profilesDir,
+    await reconcileBotRecords({
+      botsDir: config.botsDir,
       registry,
-      table: db.profiles,
+      table: db.bots,
     });
 
     issues.push(...(await integrations.reload()).issues);
@@ -146,11 +146,11 @@ export async function serveDaemon(
   telemetry.start();
 
   const shutdownController = new AbortController();
-  const profiles = createProfileHandlers({
+  const bots = createBotHandlers({
     integrations,
     config,
     sessions: db.sessions,
-    records: db.profiles,
+    records: db.bots,
     events,
     registry,
     scheduler,
@@ -171,7 +171,7 @@ export async function serveDaemon(
     turns,
     poller,
     reminders,
-    profiles,
+    bots,
   });
   const publicServer = serve({
     fetch: createPublicServer({ registry, secrets, turns }).fetch,
@@ -198,13 +198,13 @@ export async function serveDaemon(
     cliAuthFlows,
     agentRunner,
     clis,
-    profiles,
+    bots,
     shutdownSignal: shutdownController.signal,
   });
   const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });
 
   console.log(
-    `tetherbox daemon serving ${registry.all().length} profile(s) (app http://${config.appHost}:${config.appPort}, public http://${config.publicHost}:${config.publicPort})`,
+    `tetherbox daemon serving ${registry.all().length} bot(s) (app http://${config.appHost}:${config.appPort}, public http://${config.publicHost}:${config.publicPort})`,
   );
 
   let shutdownPromise: Promise<void> | undefined;

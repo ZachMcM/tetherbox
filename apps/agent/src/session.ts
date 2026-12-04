@@ -137,7 +137,7 @@ export async function runTurn(
   input: TurnInput,
   emit: (event: TurnStreamEvent) => void,
 ): Promise<void> {
-  const { profileDir, socketPath, runToken } = input;
+  const { botDir, socketPath, runToken } = input;
   const client = createInternalClient({ socketPath, runToken });
   const forwarder = await startLlmForwarder(socketPath);
   const agentDir = await mkdtemp(join(tmpdir(), "tetherbox-run-"));
@@ -185,7 +185,7 @@ export async function runTurn(
     const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const integrationConfig = await readIntegrationConfig(input.integrationsDir);
     const resourceLoader = new DefaultResourceLoader({
-      cwd: profileDir,
+      cwd: botDir,
       agentDir,
       settingsManager,
       extensionFactories: [
@@ -210,7 +210,7 @@ export async function runTurn(
     const moduleTools = await loadModules(
       input,
       {
-        profileId: input.profileId,
+        botId: input.botId,
         fetchWithSecret,
         async hasSecret(secretKey) {
           const response = await client.rpc.secrets[":key"].$get({ param: { key: secretKey } });
@@ -223,7 +223,7 @@ export async function runTurn(
     const sessionManager = SessionManager.open(
       input.sessionFile,
       dirname(input.sessionFile),
-      profileDir,
+      botDir,
     );
 
     if (input.leaf?.kind === "root") {
@@ -233,7 +233,7 @@ export async function runTurn(
     }
 
     const { session } = await createAgentSession({
-      cwd: profileDir,
+      cwd: botDir,
       agentDir,
       model,
       ...(input.model.effort !== undefined ? { thinkingLevel: input.model.effort } : {}),
@@ -242,7 +242,7 @@ export async function runTurn(
       resourceLoader,
       sessionManager,
       customTools: [
-        ...createBuiltinTools(client, fetchWithSecret, profileDir, agentDir),
+        ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir),
         createWebSearchTool(webSearchMode),
         ...moduleTools,
       ],

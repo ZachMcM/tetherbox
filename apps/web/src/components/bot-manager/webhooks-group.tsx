@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   webhookPath,
-  type ProfileDetail,
-  type ProfileWebhookSummary,
+  type BotDetail,
+  type BotWebhookSummary,
   type SecretListEntry,
 } from "@tetherbox/core/app";
 import { PlusIcon, WebhookIcon } from "lucide-react";
@@ -23,19 +23,19 @@ import { secretsQueryOptions } from "../../lib/queries.ts";
 import { SecretValueForm } from "../auth-setup/secret-value-form.tsx";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
-const ADD_WEBHOOK_PROMPT = "Help me set up a new webhook for this profile: ";
+const ADD_WEBHOOK_PROMPT = "Help me set up a new webhook for this bot: ";
 
 function WebhookRow({
-  profile,
+  bot,
   summary: { name, webhook },
   secrets,
 }: {
-  profile: ProfileDetail;
-  summary: ProfileWebhookSummary;
+  bot: BotDetail;
+  summary: BotWebhookSummary;
   secrets: readonly SecretListEntry[] | undefined;
 }) {
   const [replacing, setReplacing] = useState(false);
-  const path = webhookPath(profile.id, name);
+  const path = webhookPath(bot.id, name);
 
   if (webhook.verify.kind === "public") {
     return <SettingRow title={path} description="Public: accepts any request" control={null} />;
@@ -73,8 +73,8 @@ function WebhookRow({
   );
 }
 
-export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
-  const hasSignedWebhook = profile.webhooks.some(
+export function WebhooksGroup({ bot }: { bot: BotDetail }) {
+  const hasSignedWebhook = bot.webhooks.some(
     ({ webhook }) => webhook.verify.kind === "hmac-sha256",
   );
   const secretsQuery = useQuery({ ...secretsQueryOptions, enabled: hasSignedWebhook });
@@ -84,7 +84,7 @@ export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
       size="sm"
       variant="outline"
       nativeButton={false}
-      render={<Link to="/" search={{ profile: profile.id, prompt: ADD_WEBHOOK_PROMPT }} />}
+      render={<Link to="/" search={{ bot: bot.id, prompt: ADD_WEBHOOK_PROMPT }} />}
     >
       <PlusIcon data-icon="inline-start" />
       <span>Add webhook</span>
@@ -92,14 +92,14 @@ export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
   );
 
   const empty =
-    profile.webhooks.length === 0 ? (
+    bot.webhooks.length === 0 ? (
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <WebhookIcon />
           </EmptyMedia>
           <EmptyTitle>No webhooks configured</EmptyTitle>
-          <EmptyDescription>Ask the assistant to add a webhook to this profile.</EmptyDescription>
+          <EmptyDescription>Ask the assistant to add a webhook to this bot.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>{addWebhookButton}</EmptyContent>
       </Empty>
@@ -112,10 +112,10 @@ export function WebhooksGroup({ profile }: { profile: ProfileDetail }) {
       action={addWebhookButton}
       empty={empty}
     >
-      {profile.webhooks.map((summary) => (
+      {bot.webhooks.map((summary) => (
         <WebhookRow
           key={summary.name}
-          profile={profile}
+          bot={bot}
           summary={summary}
           secrets={secretsQuery.data?.secrets}
         />

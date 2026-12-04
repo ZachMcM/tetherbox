@@ -1,6 +1,6 @@
 import { integrationKey, RpcError, type OAuthHandlers } from "@tetherbox/core";
 import { toOAuthStatusEntry, type OAuthStore } from "../../../credentials/oauth-store.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 
 export function createOAuthHandlers({
   oauth,

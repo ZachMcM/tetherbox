@@ -4,7 +4,7 @@
 
 A lean, open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your own model and keys. The agent calls your APIs through Tetherbox and never sees the keys.
 
-- **Profiles** keep work, personal, and side projects apart, each with its own memory, integrations, and jobs.
+- **Bots** keep work, personal, and side projects apart, each with its own memory, integrations, and jobs.
 - **Cron jobs, webhooks, reminders, and poll jobs** start turns on their own while you're away.
 - **Code Mode** is on by default. The model writes one script per step instead of a long chain of tool calls, so turns use fewer tokens.
 - **Skills, TypeScript modules, and remote MCP servers** are plain files on the VM. The agent can write new ones when you ask.
@@ -26,7 +26,7 @@ You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale acc
 npx @tetherbox/cli@latest install
 ```
 
-Enter your [VM's SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/ssh.md) or pass it as the argument. The wizard checks the VM, shows what it plans to install or update, and asks before applying changes. Follow any SSH, sudo, or [Tailscale sign-in](https://github.com/ZachMcM/tetherbox/blob/main/docs/tailscale.md) prompts. Open the HTTPS URL the wizard prints and sign in with the app token. In the app, connect a model provider, create a profile, and start a session.
+Enter your [VM's SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/ssh.md) or pass it as the argument. The wizard checks the VM, shows what it plans to install or update, and asks before applying changes. Follow any SSH, sudo, or [Tailscale sign-in](https://github.com/ZachMcM/tetherbox/blob/main/docs/tailscale.md) prompts. Open the HTTPS URL the wizard prints and sign in with the app token. In the app, connect a model provider, create a bot, and start a session.
 
 Use `install --yes <alias>` to skip the plan confirmation. SSH and sudo prompts, and any Tailscale sign-in, still apply.
 
@@ -34,13 +34,13 @@ The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian
 
 The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, run `tetherbox funnel on`, or pass `--funnel` to the installer. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. Run `tetherbox funnel off` to turn it off. Both commands use the saved VM unless you pass an SSH alias.
 
-If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, profiles, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
+If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, bots, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
 See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
 
 ## Use Tetherbox
 
-Make a profile for each area you want kept apart. Do a task once in chat, then ask the agent to save it as a skill or run it on a schedule. Coding work goes to your workstation, not the VM. Over time the agent writes its own integrations and keeps its memory tidy. See [Using Tetherbox](docs/usage.md) and [How Tetherbox improves itself](docs/self-improvement.md).
+Make a bot for each area you want kept apart. Do a task once in chat, then ask the agent to save it as a skill or run it on a schedule. Coding work goes to your workstation, not the VM. Over time the agent writes its own integrations and keeps its memory tidy. See [Using Tetherbox](docs/usage.md) and [How Tetherbox improves itself](docs/self-improvement.md).
 
 ## Update Tetherbox
 
@@ -56,7 +56,7 @@ The command updates the workstation CLI to the latest stable release and applies
 
 ## Docs
 
-- [Using Tetherbox](docs/usage.md): profiles, skills, background jobs, and coding handoff.
+- [Using Tetherbox](docs/usage.md): bots, skills, background jobs, and coding handoff.
 - [How Tetherbox improves itself](docs/self-improvement.md): memory, upkeep, and integrations the agent writes.
 - [Architecture](docs/architecture.md): processes, the life of a turn, where state lives, and the trust model.
 - [Design](docs/design.md): the constraints Tetherbox holds to and what they cost.
@@ -85,7 +85,7 @@ pnpm dev:token     # in another terminal, print the app token for the login scre
 
 Open http://localhost:5173. Vite proxies API requests to the daemon on port 8788. Public routes use port 8787. To run the services separately, use `pnpm dev:daemon` and `pnpm dev:web`.
 
-Set `TETHERBOX_DEV_APP_PORT` or `TETHERBOX_DEV_PUBLIC_PORT` to publish the container on other host ports (`pnpm dev` forwards `TETHERBOX_DEV_APP_PORT` to Vite automatically; set `VITE_API_TARGET` when running `pnpm dev:web` separately). Daemon state, profiles, and the agent user's home live in Docker volumes. Running `docker compose -f docker/dev/compose.yaml down -v` resets them.
+Set `TETHERBOX_DEV_APP_PORT` or `TETHERBOX_DEV_PUBLIC_PORT` to publish the container on other host ports (`pnpm dev` forwards `TETHERBOX_DEV_APP_PORT` to Vite automatically; set `VITE_API_TARGET` when running `pnpm dev:web` separately). Daemon state, bots, and the agent user's home live in Docker volumes. Running `docker compose -f docker/dev/compose.yaml down -v` resets them.
 
 After changing dependencies or source in `core` or `starters`, restart `pnpm dev` to rebuild the daemon image.
 

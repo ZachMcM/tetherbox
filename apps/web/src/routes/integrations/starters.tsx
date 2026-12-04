@@ -63,7 +63,7 @@ function StartersPage() {
     <div className="space-y-6">
       <SectionHeader
         title="Starters"
-        description="Integrations Tetherbox ships. Install one to make it available to your profiles."
+        description="Integrations Tetherbox ships. Install one to make it available to your bots."
       />
       {(installed.data?.issues.length ?? 0) > 0 && (
         <Alert variant="destructive">

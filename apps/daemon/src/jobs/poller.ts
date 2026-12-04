@@ -1,7 +1,7 @@
 import type {
   EntryName,
   PollOutcomeStatus,
-  ProfileId,
+  BotId,
   RegisteredPollJob,
   RegisterPollJobInput,
   SessionId,
@@ -13,12 +13,12 @@ const CHECK_TIMEOUT_MS = 30_000;
 const MAX_OUTPUT_CHARS = 8_000;
 
 export type PollOutcome = { status: PollOutcomeStatus; output: string };
-export type PollFire = (profileId: ProfileId, job: RegisteredPollJob, outcome: PollOutcome) => void;
+export type PollFire = (botId: BotId, job: RegisteredPollJob, outcome: PollOutcome) => void;
 
 type CheckReading = { kind: "running" | "done" | "failed" | "invalid"; output: string };
 
 interface WatchedJob {
-  readonly profileId: ProfileId;
+  readonly botId: BotId;
   readonly registered: RegisteredPollJob;
   timer: ReturnType<typeof setTimeout> | undefined;
   lastOutput: string | undefined;
@@ -58,40 +58,36 @@ function readCheck(result: CaptureResult): CheckReading {
 export class Poller {
   readonly #table: PollJobTable;
   readonly #runner: AgentProcessRunner;
-  readonly #profileDir: (profileId: ProfileId) => string | undefined;
+  readonly #botDir: (botId: BotId) => string | undefined;
   readonly #onFire: PollFire;
-  readonly #jobs = new Map<ProfileId, Map<EntryName, WatchedJob>>();
+  readonly #jobs = new Map<BotId, Map<EntryName, WatchedJob>>();
 
   constructor({
     table,
     runner,
-    profileDir,
+    botDir,
     onFire,
   }: {
     table: PollJobTable;
     runner: AgentProcessRunner;
-    profileDir: (profileId: ProfileId) => string | undefined;
+    botDir: (botId: BotId) => string | undefined;
     onFire: PollFire;
   }) {
     this.#table = table;
     this.#runner = runner;
-    this.#profileDir = profileDir;
+    this.#botDir = botDir;
     this.#onFire = onFire;
   }
 
   loadAll(): void {
     this.stopAll();
 
-    for (const { profileId, job } of this.#table.listAll()) {
-      this.#watch(profileId, job);
+    for (const { botId, job } of this.#table.listAll()) {
+      this.#watch(botId, job);
     }
   }
 
-  register(
-    profileId: ProfileId,
-    input: RegisterPollJobInput,
-    sessionId: SessionId,
-  ): RegisteredPollJob {
+  register(botId: BotId, input: RegisterPollJobInput, sessionId: SessionId): RegisteredPollJob {
     const { name, ...job } = input;
     const registered: RegisteredPollJob = {
       name,
@@ -100,43 +96,43 @@ export class Poller {
       sessionId,
     };
 
-    this.#table.upsert(profileId, registered);
-    this.#watch(profileId, registered);
+    this.#table.upsert(botId, registered);
+    this.#watch(botId, registered);
 
     return registered;
   }
 
-  list(profileId: ProfileId): RegisteredPollJob[] {
-    return [...(this.#jobs.get(profileId)?.values() ?? [])].map((watched) => watched.registered);
+  list(botId: BotId): RegisteredPollJob[] {
+    return [...(this.#jobs.get(botId)?.values() ?? [])].map((watched) => watched.registered);
   }
 
-  cancel(profileId: ProfileId, name: EntryName): boolean {
-    const jobs = this.#jobs.get(profileId);
+  cancel(botId: BotId, name: EntryName): boolean {
+    const jobs = this.#jobs.get(botId);
     const watched = jobs?.get(name);
 
     clearTimeout(watched?.timer);
     jobs?.delete(name);
-    this.#table.delete(profileId, name);
+    this.#table.delete(botId, name);
 
     return watched !== undefined;
   }
 
   cancelBySession(sessionId: SessionId): void {
-    for (const [profileId, jobs] of this.#jobs) {
+    for (const [botId, jobs] of this.#jobs) {
       for (const [name, watched] of jobs) {
         if (watched.registered.sessionId === sessionId) {
-          this.cancel(profileId, name);
+          this.cancel(botId, name);
         }
       }
     }
   }
 
-  cancelByProfile(profileId: ProfileId): void {
-    for (const name of this.#jobs.get(profileId)?.keys() ?? []) {
-      this.cancel(profileId, name);
+  cancelByBot(botId: BotId): void {
+    for (const name of this.#jobs.get(botId)?.keys() ?? []) {
+      this.cancel(botId, name);
     }
 
-    this.#jobs.delete(profileId);
+    this.#jobs.delete(botId);
   }
 
   stopAll(): void {
@@ -149,18 +145,18 @@ export class Poller {
     this.#jobs.clear();
   }
 
-  #watch(profileId: ProfileId, registered: RegisteredPollJob): void {
-    let jobs = this.#jobs.get(profileId);
+  #watch(botId: BotId, registered: RegisteredPollJob): void {
+    let jobs = this.#jobs.get(botId);
 
     if (jobs === undefined) {
       jobs = new Map();
-      this.#jobs.set(profileId, jobs);
+      this.#jobs.set(botId, jobs);
     }
 
     clearTimeout(jobs.get(registered.name)?.timer);
 
     const watched: WatchedJob = {
-      profileId,
+      botId,
       registered,
       timer: undefined,
       lastOutput: undefined,
@@ -178,11 +174,11 @@ export class Poller {
   }
 
   #isCurrent(watched: WatchedJob): boolean {
-    return this.#jobs.get(watched.profileId)?.get(watched.registered.name) === watched;
+    return this.#jobs.get(watched.botId)?.get(watched.registered.name) === watched;
   }
 
   async #check(watched: WatchedJob): Promise<void> {
-    const cwd = this.#profileDir(watched.profileId);
+    const cwd = this.#botDir(watched.botId);
 
     if (cwd === undefined) {
       this.#scheduleCheck(watched);
@@ -222,10 +218,10 @@ export class Poller {
   }
 
   #finish(watched: WatchedJob, outcome: PollOutcome): void {
-    this.cancel(watched.profileId, watched.registered.name);
+    this.cancel(watched.botId, watched.registered.name);
 
     try {
-      this.#onFire(watched.profileId, watched.registered, {
+      this.#onFire(watched.botId, watched.registered, {
         ...outcome,
         output: tail(outcome.output),
       });

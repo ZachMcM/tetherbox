@@ -2,8 +2,8 @@ import type { SecretHandlers, UnusedSecret } from "@tetherbox/core";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import { integrationSecretKeys, webhookSecretKeys } from "../../../credentials/owned-keys.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 
 export function createSecretHandlers({
   secrets,
@@ -14,7 +14,7 @@ export function createSecretHandlers({
   secrets: SecretStore;
   oauth: OAuthStore;
   integrations: IntegrationRegistry;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
 }): SecretHandlers {
   return {
     list: () => secrets.list(),

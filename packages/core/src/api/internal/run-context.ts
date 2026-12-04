@@ -1,8 +1,8 @@
-import type { ProfileId, RunId, SessionId } from "../../ids.ts";
+import type { BotId, RunId, SessionId } from "../../ids.ts";
 
 export interface RunContext {
   runId: RunId;
-  profileId: ProfileId;
+  botId: BotId;
   sessionId: SessionId;
 }
 
