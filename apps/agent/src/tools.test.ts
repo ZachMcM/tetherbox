@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import type { InternalClient, ModuleContext } from "@tetherbox/core";
+import {
+  integrationsLayout,
+  type BotValidation,
+  type InternalClient,
+  type ModuleContext,
+} from "@tetherbox/core";
 import { Value } from "typebox/value";
 import { createBuiltinTools } from "./tools.ts";
 
@@ -53,8 +58,9 @@ function builtinTool(
     throw new Error("unexpected fetchWithSecret call");
   },
   client: InternalClient = {} as InternalClient,
+  integrationsDir = workDir,
 ): ToolDefinition {
-  const tool = createBuiltinTools(client, fetchWithSecret, workDir, workDir, workDir).find(
+  const tool = createBuiltinTools(client, fetchWithSecret, workDir, workDir, integrationsDir).find(
     (candidate) => candidate.name === name,
   );
 
@@ -163,4 +169,58 @@ test("fetch_with_secret marks a truncated body", async () => {
     body: "x".repeat(32 * 1024),
     truncated: true,
   });
+});
+
+function mockValidateClient(validation: BotValidation): InternalClient {
+  return {
+    rpc: {
+      bot: {
+        validate: {
+          $post: async () =>
+            new Response(JSON.stringify(validation), {
+              status: 200,
+              headers: { "content-type": "application/json" },
+            }),
+        },
+      },
+    },
+  } as unknown as InternalClient;
+}
+
+test("validate_bot returns structured validation results matching its outputSchema", async () => {
+  const integrationsDir = await mkdtemp(join(workDir, "integrations-"));
+  const goodDir = join(integrationsDir, integrationsLayout.modulesDir, "good");
+  const badDir = join(integrationsDir, integrationsLayout.modulesDir, "bad");
+
+  await mkdir(goodDir, { recursive: true });
+  await mkdir(badDir, { recursive: true });
+  await writeFile(
+    join(goodDir, integrationsLayout.moduleEntry),
+    `export default {
+      name: "good",
+      description: "Good module",
+      requiredSecrets: [],
+      tools: [{ name: "ping", description: "Ping", parameters: { type: "object", properties: {} }, execute: async () => ({ kind: "text", text: "ok" }) }],
+    };\n`,
+  );
+  await writeFile(join(badDir, integrationsLayout.moduleEntry), "export default 42;\n");
+
+  const tool = builtinTool(
+    "validate_bot",
+    undefined,
+    mockValidateClient({ ok: false, issues: [{ file: "bot.json", message: "bad config" }] }),
+    integrationsDir,
+  );
+  const result = await execute(tool, {});
+
+  assertStructured(tool, result);
+  assert.partialDeepStrictEqual(result.structuredContent, {
+    valid: false,
+    issues: [{ file: "bot.json", message: "bad config" }],
+    modules: [
+      { id: "bad", status: "failed" },
+      { id: "good", status: "loaded", tools: ["good_ping"], secretIssues: [] },
+    ],
+  });
+  assert.deepEqual(JSON.parse(textOf(result)), result.structuredContent);
 });
