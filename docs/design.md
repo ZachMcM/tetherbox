@@ -34,6 +34,8 @@ A crash or a runaway turn takes down one run, not the service. Memory use drops 
 
 With Code Mode, the model writes one script per step that calls tools as functions, loops, and filters results before they reach the context. A task that would take ten tool calls with ten round trips through the model takes one. Turns use fewer tokens and finish sooner.
 
+File, shell, and web tools stay in the model's tool list, so file contents travel as JSON arguments instead of string literals inside a script. Tetherbox's other tools and module tools are reachable only from scripts, which keeps the tool list short.
+
 Remote MCP servers default to `"exposure": "codemode"` for the same reason. Their tools become functions the script can call and search, instead of entries in the model's tool list.
 
 ## Remote MCP servers only

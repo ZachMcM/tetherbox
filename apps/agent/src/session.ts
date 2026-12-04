@@ -9,6 +9,7 @@ import {
   ModelRuntime,
   SessionManager,
   SettingsManager,
+  type AgentSession,
   type AgentSessionEvent,
 } from "@earendil-works/pi-coding-agent";
 import {
@@ -133,6 +134,20 @@ async function loadPromptImages(
   );
 }
 
+/**
+ * Pi restores the active tools a session's transcript recorded, which declares `codemode`-exposure
+ * tools to the model if an older transcript had them active. Deactivating only when something is
+ * stale keeps tools that `tool_search` loaded in earlier turns.
+ */
+function deactivateCodemodeOnlyTools(session: AgentSession): void {
+  const active = session.getActiveToolNames();
+  const kept = active.filter((name) => session.getToolDefinition(name)?.exposure !== "codemode");
+
+  if (kept.length < active.length) {
+    session.setActiveToolsByName(kept);
+  }
+}
+
 export async function runTurn(
   input: TurnInput,
   emit: (event: TurnStreamEvent) => void,
@@ -177,10 +192,11 @@ export async function runTurn(
       await modelRuntime.setRuntimeApiKey(input.model.provider, runToken);
     }
 
-    const settingsManager = SettingsManager.inMemory();
-
     // The daemon's LLM proxy relays HTTP only, so Pi must not open WebSocket streams.
-    settingsManager.applyOverrides({ defaultTools: ["+codemode"], transport: "sse" });
+    const settingsManager = SettingsManager.inMemory({
+      defaultTools: ["+codemode"],
+      transport: "sse",
+    });
 
     const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const integrationConfig = await readIntegrationConfig(input.integrationsDir);
@@ -189,7 +205,7 @@ export async function runTurn(
       agentDir,
       settingsManager,
       extensionFactories: [
-        createCodemodeExtension({ mode: "only" }),
+        createCodemodeExtension({ mode: "on" }),
         createSystemPromptExtension(),
         ...(await createMcpExtensions(input, fetchWithSecret)),
       ],
@@ -277,6 +293,7 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
+      deactivateCodemodeOnlyTools(session);
       const prompt = formatTrigger(input.trigger, input.timezone);
 
       if (input.trigger.kind === "welcome") {

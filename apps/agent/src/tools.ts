@@ -81,6 +81,7 @@ function createBotTools(
   const checkSecret = defineTool({
     name: "check_secret",
     label: "Check secret",
+    exposure: "codemode",
     description:
       "Report whether a secret key (such as LINEAR_API_KEY) that an enabled integration or a webhook declares is stored, and its binding kind, without revealing its value. Never ask for a secret value in chat.",
     parameters: Type.Object({ key: Type.String({ pattern: SECRET_KEY_PATTERN }) }),
@@ -111,6 +112,7 @@ function createBotTools(
   const proxyFetch = defineTool({
     name: "fetch_with_secret",
     label: "Fetch with secret",
+    exposure: "codemode",
     description:
       "Send an HTTPS request through the daemon's domain-pinned secret proxy, injecting the named proxy-bound secret or OAuth token without exposing its value. The key must be declared by an integration enabled in this bot. Use this to probe APIs while reverse-engineering or testing an integration.",
     parameters: Type.Object({
@@ -150,6 +152,7 @@ function createBotTools(
   const validateBot = defineTool({
     name: "validate_bot",
     label: "Validate bot",
+    exposure: "codemode",
     description:
       "Check skill and module manifests, MCP server files, integration config, and cron and webhook definitions against the daemon's schemas. Run this after editing those files. Changes take effect when this turn ends.",
     parameters: Type.Object({}),
@@ -192,6 +195,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   const list = defineTool({
     name: "list_integrations",
     label: "List integrations",
+    exposure: "codemode",
     description:
       "List installed integrations, their status in this bot, and shipped starters with their required config keys. Integrations added by editing files appear on the next turn.",
     parameters: Type.Object({}, strictToolObject),
@@ -209,6 +213,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   const install = defineTool({
     name: "install_starter",
     label: "Install starter",
+    exposure: "codemode",
     description:
       "Install a shipped starter and enable it in this bot. Supply only non-secret config values.",
     parameters: Type.Object(
@@ -232,6 +237,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   const setEnabled = defineTool({
     name: "set_integration_enabled",
     label: "Set integration enabled",
+    exposure: "codemode",
     description:
       "Enable or disable an installed integration in this bot, or in another bot when botId is set.",
     parameters: Type.Object(
@@ -379,6 +385,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   const registerPollJob = defineTool({
     name: "register_poll_job",
     label: "Register poll job",
+    exposure: "codemode",
     description:
       "Use when you started work outside this turn that finishes later (a coding agent session, CI run, deploy, or review) and need to act on the result. The daemon runs `command` in this bot directory every intervalSeconds (30s timeout). Its first stdout line must be `running`, `done`, or `failed`, followed by any details; wrap tools that print something else with `sh -c`. On `done` or `failed`, or when a `running` check's output stays the same for stallAfterSeconds, a new turn starts in this session with `prompt`, the status, and the output. Include a detail that changes as the work progresses, such as the latest step or log line, and never a timestamp. Output without a valid status line counts as no progress, so a broken check ends as stalled. Registering an existing name replaces it. For recurring schedules, write a cron file instead.",
     parameters: Type.Object({
@@ -415,6 +422,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   const listPollJobs = defineTool({
     name: "list_poll_jobs",
     label: "List poll jobs",
+    exposure: "codemode",
     description: "List this bot's active poll jobs.",
     parameters: Type.Object({}),
     async execute() {
@@ -430,6 +438,7 @@ function createPollTools(client: InternalClient): ToolDefinition[] {
   const cancelPollJob = defineTool({
     name: "cancel_poll_job",
     label: "Cancel poll job",
+    exposure: "codemode",
     description: "Stop watching a poll job by name.",
     parameters: Type.Object({ name: Type.String({ pattern: SLUG_PATTERN }) }),
     async execute(_toolCallId, params) {
@@ -499,6 +508,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   const scheduleReminder = defineTool({
     name: "schedule_reminder",
     label: "Schedule reminder",
+    exposure: "codemode",
     description:
       "Schedule a one-shot reminder that wakes a new turn in this session at a future time (provide either fireAt as an ISO-8601 timestamp or delaySeconds). Registering an existing name replaces it. Use cron/ files for recurring schedules instead.",
     parameters: Type.Object({
@@ -542,6 +552,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   const listReminders = defineTool({
     name: "list_reminders",
     label: "List reminders",
+    exposure: "codemode",
     description: "List this bot's pending one-shot reminders.",
     parameters: Type.Object({}),
     async execute() {
@@ -557,6 +568,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   const cancelReminder = defineTool({
     name: "cancel_reminder",
     label: "Cancel reminder",
+    exposure: "codemode",
     description: "Cancel a pending one-shot reminder by name.",
     parameters: Type.Object({ name: Type.String({ pattern: SLUG_PATTERN }) }),
     async execute(_toolCallId, params) {
@@ -597,6 +609,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const listBots = defineTool({
     name: "list_bots",
     label: "List bots",
+    exposure: "codemode",
     description:
       "List every bot on this VM with its name, description, buddy, and enabled integrations.",
     parameters: Type.Object({}, strictToolObject),
@@ -613,6 +626,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const createBot = defineTool({
     name: "create_bot",
     label: "Create bot",
+    exposure: "codemode",
     description:
       "Create a bot. The description is the bot's standing instructions and is included in every turn it runs. Enable integrations on it with set_integration_enabled and botId.",
     parameters: Type.Object({ id: botIdParameter, ...botFieldParameters }, strictToolObject),
@@ -629,6 +643,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const updateBot = defineTool({
     name: "update_bot",
     label: "Update bot",
+    exposure: "codemode",
     description: "Change a bot's name, description, or buddy. Omitted fields stay the same.",
     parameters: Type.Object(
       {
@@ -655,6 +670,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const listSessions = defineTool({
     name: "list_sessions",
     label: "List sessions",
+    exposure: "codemode",
     description:
       "List the 50 most recently updated unarchived sessions with their status, for one bot or across all bots.",
     parameters: Type.Object({ botId: Type.Optional(botIdParameter) }, strictToolObject),
@@ -671,6 +687,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const readSession = defineTool({
     name: "read_session",
     label: "Read session",
+    exposure: "codemode",
     description:
       "Read a session's record, its 5 most recent runs, and its latest user and assistant messages. Messages come from the transcript and can lag a running turn. To check a run you started, use read_run.",
     parameters: Type.Object(
@@ -702,6 +719,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const createSession = defineTool({
     name: "create_session",
     label: "Create session",
+    exposure: "codemode",
     description:
       "Start a new session for a bot with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
@@ -727,6 +745,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const sendToSession = defineTool({
     name: "send_to_session",
     label: "Send to session",
+    exposure: "codemode",
     description:
       "Send a message to another session. It queues behind any running turn and returns the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
@@ -749,6 +768,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   const readRun = defineTool({
     name: "read_run",
     label: "Read run",
+    exposure: "codemode",
     description:
       "Read a run's status. queued and running haven't finished. completed carries the run's finalText, failed carries errorMessage, and aborted was stopped.",
     parameters: Type.Object({ runId: uuidParameter }, strictToolObject),

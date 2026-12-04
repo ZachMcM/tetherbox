@@ -35,7 +35,7 @@ The daemon listens on three sockets:
 1. Something starts a turn: a chat message, a cron job, a webhook delivery, a reminder, or a poll job that finished or stalled.
 2. The daemon issues a run token and spawns the agent entry point as `tetherbox-agent`. The child's environment holds only `PATH` and `LANG`. The turn input, including the run token, model choice, and enabled integrations, arrives as JSON on stdin.
 3. The agent builds the session. It loads the built-in skills, the bot's enabled skills, modules, and remote MCP servers, then the bot's `MEMORY.md` and memory index into the system prompt.
-4. The model works in Code Mode. Each step is one script that calls tools, instead of a chain of separate tool calls.
+4. The model works in Code Mode. It calls file, shell, and web tools directly, and batches the other tools into one script per step instead of a chain of separate tool calls.
 5. The agent streams newline-delimited `TurnStreamEvent` JSON on stdout. The daemon validates each line and forwards it to the web app live.
 6. Every model request and every authenticated API call goes through the daemon over the internal socket, tagged with the run token.
 7. When the run exits, the daemon revokes the run token, commits the integrations directory, and reloads the bot. New or changed cron jobs, webhooks, skills, and modules take effect for the next turn.

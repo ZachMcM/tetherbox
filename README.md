@@ -6,7 +6,7 @@ A lean, open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your 
 
 - **Bots** keep work, personal, and side projects apart, each with its own memory, integrations, and jobs.
 - **Cron jobs, webhooks, reminders, and poll jobs** start turns on their own while you're away.
-- **Code Mode** is on by default. The model writes one script per step instead of a long chain of tool calls, so turns use fewer tokens.
+- **Code Mode** is on by default. The model batches tool calls into one script per step instead of a long chain of calls, so turns use fewer tokens.
 - **Skills, TypeScript modules, and remote MCP servers** are plain files on the VM. The agent can write new ones when you ask.
 - **Coding work** runs off the VM, dispatched to tools like Cursor, OpenCode, Orca, or Rex on your workstation or in the cloud.
 

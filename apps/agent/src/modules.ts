@@ -22,6 +22,7 @@ function adaptModule(module: TetherboxModule, ctx: ModuleContext): ToolDefinitio
   return module.tools.map((tool) => ({
     name: `${module.name}_${tool.name}`,
     label: `${module.name}: ${tool.name}`,
+    exposure: "codemode",
     description: tool.description,
     parameters: tool.parameters as unknown as TSchema,
     async execute(_toolCallId, params) {
