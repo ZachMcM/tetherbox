@@ -52,15 +52,15 @@ function SatelliteIcon({ id }: { id: string }) {
   const svg = INTEGRATION_ICON_SVGS[id];
 
   if (svg === undefined) {
-    return <McpIcon className="size-5 text-foreground" />;
+    return <McpIcon className="size-4 text-foreground sm:size-5" />;
   }
 
-  return <BrandSvg svg={svg} className="size-5" />;
+  return <BrandSvg svg={svg} className="size-4 sm:size-5" />;
 }
 
 function TetherStage() {
   return (
-    <div className="relative overflow-hidden border-b bg-muted/40">
+    <div className="relative shrink-0 overflow-hidden border-b bg-muted/40 pt-3 md:pt-0">
       <div className="absolute inset-0 [background-image:radial-gradient(color-mix(in_oklch,var(--foreground)_9%,transparent)_1px,transparent_1px)] [background-size:16px_16px] [mask-image:radial-gradient(ellipse_at_center,black_35%,transparent_80%)]" />
       <div className="relative mx-auto aspect-[12/5] max-w-[480px]">
         <svg
@@ -95,7 +95,7 @@ function TetherStage() {
             style={stagePosition(satellite)}
           >
             <span
-              className="animate-bob grid size-10 place-items-center rounded-xl border bg-background shadow-sm dark:bg-card"
+              className="animate-bob grid size-9 place-items-center rounded-xl border bg-background shadow-sm sm:size-10 dark:bg-card"
               style={{ animationDelay: `${index * -0.7}s` }}
             >
               <SatelliteIcon id={satellite.id} />
@@ -165,6 +165,7 @@ export function IntegrationsIntroDialog() {
       <ResponsiveDialogContent
         className="gap-0 p-0"
         dialogClassName="overflow-hidden sm:max-w-[34rem]"
+        overlaySwipeHandle
       >
         <TetherStage />
         <div className="space-y-5 px-5 pt-5 pb-1 sm:px-6 sm:pt-6">

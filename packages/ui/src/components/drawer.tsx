@@ -99,8 +99,11 @@ function DrawerSwipeHandle({
 function DrawerContent({
   className,
   children,
+  overlaySwipeHandle = false,
   ...props
-}: DrawerPrimitive.Popup.Props) {
+}: DrawerPrimitive.Popup.Props & {
+  overlaySwipeHandle?: boolean
+}) {
   const { hasSnapPoints, modal, showSwipeHandle, swipeDirection } = useDrawer()
   const swipeAxis =
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
@@ -148,7 +151,15 @@ function DrawerContent({
           )}
           {...props}
         >
-          {showSwipeHandle && <DrawerSwipeHandle />}
+          {showSwipeHandle && (
+            <DrawerSwipeHandle
+              className={
+                overlaySwipeHandle
+                  ? "absolute group-data-[swipe-direction=down]/drawer-popup:inset-x-0 group-data-[swipe-direction=down]/drawer-popup:top-0 group-data-[swipe-direction=left]/drawer-popup:inset-y-0 group-data-[swipe-direction=left]/drawer-popup:right-0 group-data-[swipe-direction=right]/drawer-popup:inset-y-0 group-data-[swipe-direction=right]/drawer-popup:left-0 group-data-[swipe-direction=up]/drawer-popup:inset-x-0 group-data-[swipe-direction=up]/drawer-popup:bottom-0 after:bg-foreground/15"
+                  : undefined
+              }
+            />
+          )}
           <DrawerPrimitive.Content
             data-slot="drawer-content"
             className={cn(

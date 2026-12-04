@@ -55,18 +55,23 @@ function ResponsiveDialogContent({
   className,
   dialogClassName,
   drawerClassName,
+  overlaySwipeHandle = false,
   showCloseButton = true,
   children,
 }: {
   className?: string
   dialogClassName?: string
   drawerClassName?: string
+  overlaySwipeHandle?: boolean
   showCloseButton?: boolean
   children: React.ReactNode
 }) {
   if (useIsDrawer()) {
     return (
-      <DrawerContent className={drawerClassName}>
+      <DrawerContent
+        className={drawerClassName}
+        overlaySwipeHandle={overlaySwipeHandle}
+      >
         <div
           data-slot="responsive-dialog-content"
           className={cn(
