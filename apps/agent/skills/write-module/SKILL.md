@@ -68,6 +68,8 @@ export default {
 } satisfies TetherboxModule;
 ```
 
+`execute(params, ctx)` returns either `{ kind: "text", text: string }` or `{ kind: "json", value: unknown }`.
+
 ## Module types
 
 These are the types `@tetherbox/core` exports for modules. Import them with `import type`, as the example does. Type stripping erases that import, so it works without the package's `.d.ts` files on disk. Do not search for those files or copy these types into the module. `BotId` is a branded string.
