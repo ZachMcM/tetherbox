@@ -228,6 +228,16 @@ export async function serveDaemon(
     return shutdownPromise;
   };
 
-  process.once("SIGTERM", () => void shutdown());
-  process.once("SIGINT", () => void shutdown());
+  const exitAfterShutdown = () => {
+    shutdown().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error("tetherbox daemon shutdown failed", error);
+        process.exit(1);
+      },
+    );
+  };
+
+  process.once("SIGTERM", exitAfterShutdown);
+  process.once("SIGINT", exitAfterShutdown);
 }
