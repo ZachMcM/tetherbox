@@ -87,6 +87,10 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
   return { query, entry, isNameLoading, name: displayName ?? id };
 }
 
+function setupFinishedMessage(names: string): string {
+  return `Finished setting up ${names}.`;
+}
+
 export interface SetupCardReadiness {
   ready: boolean;
   transitioned: boolean;
@@ -151,7 +155,7 @@ export function useSetupTurnAutoContinue({
       });
       const label = names.length > 0 ? names.join(", ") : fallbackName;
 
-      void onSubmit(`Set up ${label}.`, { dedupeKey }).catch(() => undefined);
+      void onSubmit(setupFinishedMessage(label), { dedupeKey }).catch(() => undefined);
     },
     [dedupeKey, onSubmit, states, toolCallIds],
   );
@@ -182,7 +186,7 @@ export function useSetupTurnAutoContinue({
 
     const names = reported.flatMap((entry) => (entry === undefined ? [] : [entry.name]));
 
-    void onSubmit(`Set up ${names.join(", ")}.`, { dedupeKey })
+    void onSubmit(setupFinishedMessage(names.join(", ")), { dedupeKey })
       .catch(() => {
         setAutoSubmitFailed(true);
       })
