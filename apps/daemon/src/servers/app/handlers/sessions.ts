@@ -18,12 +18,9 @@ import {
   resolveSessionAttachments,
 } from "../../../sessions/attachments.ts";
 import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
-import {
-  DEFAULT_SESSION_TITLE,
-  sessionTitleFromUserMessage,
-  type TurnRunner,
-} from "../../../sessions/turns.ts";
+import { DEFAULT_SESSION_TITLE, type TurnRunner } from "../../../sessions/turns.ts";
 import { requireProfile } from "./require-profile.ts";
+import { requireSession } from "./require-session.ts";
 
 export function createSessionHandlers({
   config,
@@ -43,16 +40,6 @@ export function createSessionHandlers({
   turns: TurnRunner;
 }): SessionHandlers {
   const seenDedupeKeys = new Map<SessionId, Set<string>>();
-
-  const requireSession = (sessionId: SessionId): SessionRecord => {
-    const session = sessions.get(sessionId);
-
-    if (session === undefined) {
-      throw new RpcError(404, `session "${sessionId}" not found`);
-    }
-
-    return session;
-  };
 
   const moveLeaf = async (session: SessionRecord, leaf: SessionLeaf): Promise<SessionRecord> => {
     if (leaf.kind === "entry") {
@@ -86,7 +73,7 @@ export function createSessionHandlers({
       requireProfile(registry, profileId);
 
       if (input.prompt !== undefined) {
-        const sessionId = turns.enqueue(
+        const { sessionId } = turns.enqueue(
           profileId,
           { kind: "user", text: input.prompt, attachments: [] },
           { model: input.model },
@@ -121,13 +108,13 @@ export function createSessionHandlers({
       return created;
     },
     async get(sessionId) {
-      const session = requireSession(sessionId);
+      const session = requireSession(sessions, sessionId);
       const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
 
       return { session, entries };
     },
     async sendMessage(sessionId, { text, attachmentIds, model, leaf, dedupeKey }) {
-      const session = requireSession(sessionId);
+      const session = requireSession(sessions, sessionId);
 
       requireProfile(registry, session.profileId);
 
@@ -161,17 +148,6 @@ export function createSessionHandlers({
           await moveLeaf(session, leaf);
         }
 
-        if (session.title === DEFAULT_SESSION_TITLE) {
-          const renamed = sessions.rename(
-            sessionId,
-            sessionTitleFromUserMessage(text, attachments),
-          );
-
-          if (renamed !== undefined) {
-            events.emit({ kind: "session_updated", session: renamed });
-          }
-        }
-
         turns.enqueue(session.profileId, { kind: "user", text, attachments }, { sessionId, model });
 
         return { accepted: true, sessionId };
@@ -184,19 +160,19 @@ export function createSessionHandlers({
       }
     },
     async rewind(sessionId, { leaf }) {
-      const updated = await moveLeaf(requireSession(sessionId), leaf);
+      const updated = await moveLeaf(requireSession(sessions, sessionId), leaf);
 
       seenDedupeKeys.delete(sessionId);
 
       return updated;
     },
     abort(sessionId) {
-      requireSession(sessionId);
+      requireSession(sessions, sessionId);
 
       return { aborted: turns.abort(sessionId) };
     },
     update(sessionId, input) {
-      let session = requireSession(sessionId);
+      let session = requireSession(sessions, sessionId);
 
       if (input.title !== undefined) {
         session = sessions.rename(sessionId, input.title) ?? session;
@@ -215,7 +191,7 @@ export function createSessionHandlers({
       return session;
     },
     async delete(sessionId) {
-      const session = requireSession(sessionId);
+      const session = requireSession(sessions, sessionId);
 
       await turns.cancelSession(sessionId);
       seenDedupeKeys.delete(sessionId);

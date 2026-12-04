@@ -1,6 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
+import { profileIdSchema } from "../../../ids.ts";
 import {
   integrationIdSchema,
   integrationRefSchema,
@@ -17,6 +18,7 @@ export const installStarterArgsSchema = z.strictObject({
 export const setIntegrationEnabledArgsSchema = z.strictObject({
   ref: integrationRefSchema,
   enabled: z.boolean(),
+  profileId: profileIdSchema.optional(),
 });
 export const prepareSetupArgsSchema = z.strictObject({
   ref: integrationRefSchema,

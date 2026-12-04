@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { loadOrCreateAppToken } from "./servers/app/app-token.ts";
+import { createProfileHandlers } from "./servers/app/handlers/profiles.ts";
 import { createAppServer } from "./servers/app/server.ts";
 import { AgentProcessRunner } from "./clis/agent-process.ts";
 import { CliAuthFlows } from "./clis/auth-flows.ts";
@@ -42,6 +43,8 @@ export async function serveDaemon(
   if (resetCount > 0) {
     console.warn(`reset ${resetCount} stale running session(s) from a previous daemon run`);
   }
+
+  db.runs.failUnfinished();
 
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
@@ -108,6 +111,7 @@ export async function serveDaemon(
     registry,
     llmOAuth,
     sessions: db.sessions,
+    runs: db.runs,
     profiles: db.profiles,
     settings: db.settings,
     events,
@@ -142,8 +146,22 @@ export async function serveDaemon(
   telemetry.start();
 
   const shutdownController = new AbortController();
+  const profiles = createProfileHandlers({
+    integrations,
+    config,
+    sessions: db.sessions,
+    records: db.profiles,
+    events,
+    registry,
+    scheduler,
+    poller,
+    reminders,
+    turns,
+  });
   const internal = await startInternalServer({
     socketPath: config.socketPath,
+    config,
+    db,
     integrations,
     cliStatus,
     registry,
@@ -153,6 +171,7 @@ export async function serveDaemon(
     turns,
     poller,
     reminders,
+    profiles,
   });
   const publicServer = serve({
     fetch: createPublicServer({ registry, secrets, turns }).fetch,
@@ -179,6 +198,7 @@ export async function serveDaemon(
     cliAuthFlows,
     agentRunner,
     clis,
+    profiles,
     shutdownSignal: shutdownController.signal,
   });
   const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });

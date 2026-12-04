@@ -2,9 +2,14 @@ import { z } from "zod";
 import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
 import { profileIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { modelSelectionSchema } from "./profile.ts";
-import { sessionLeafSchema, turnStreamEventSchema, turnTriggerSchema } from "./turn.ts";
+import {
+  sessionLeafSchema,
+  turnStreamEventSchema,
+  turnTriggerSchema,
+  type SessionLeaf,
+} from "./turn.ts";
 
-export const sessionTriggerKindSchema = z.enum(["user", "welcome", "cron", "webhook"]);
+export const sessionTriggerKindSchema = z.enum(["user", "welcome", "cron", "webhook", "agent"]);
 export type SessionTriggerKind = z.infer<typeof sessionTriggerKindSchema>;
 
 export const sessionStatusSchema = z.enum(["idle", "running", "error"]);
@@ -34,6 +39,48 @@ export const transcriptEntrySchema = z.looseObject({
   timestamp: z.string().optional(),
 });
 export type TranscriptEntry = z.infer<typeof transcriptEntrySchema>;
+
+interface IndexedTranscriptEntry {
+  entry: TranscriptEntry;
+  index: number;
+}
+
+export function resolveActiveBranch(
+  entries: readonly TranscriptEntry[],
+  leaf: SessionLeaf | null,
+): IndexedTranscriptEntry[] {
+  if (leaf?.kind === "root") {
+    return [];
+  }
+
+  const byId = new Map<string, IndexedTranscriptEntry>();
+
+  entries.forEach((entry, index) => {
+    if (entry.type !== "session" && entry.id !== undefined) {
+      byId.set(entry.id, { entry, index });
+    }
+  });
+
+  const path: IndexedTranscriptEntry[] = [];
+  let id: string | null | undefined =
+    leaf?.kind === "entry" && byId.has(leaf.entryId) ? leaf.entryId : entries.at(-1)?.id;
+
+  const visited = new Set<string>();
+
+  while (typeof id === "string" && !visited.has(id)) {
+    const node = byId.get(id);
+
+    if (node === undefined) {
+      break;
+    }
+
+    visited.add(id);
+    path.push(node);
+    id = node.entry.parentId;
+  }
+
+  return path.toReversed();
+}
 
 export const daemonEventSchema = z.discriminatedUnion("kind", [
   z.object({

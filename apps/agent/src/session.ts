@@ -290,6 +290,12 @@ export async function runTurn(
         await session.prompt(prompt, images.length > 0 ? { images } : undefined);
       }
 
+      const lastAssistant = session.messages.findLast((message) => message.role === "assistant");
+
+      if (lastAssistant?.stopReason === "error") {
+        throw new Error(lastAssistant.errorMessage ?? "The model provider returned an error.");
+      }
+
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });
     } finally {
       unsubscribe();

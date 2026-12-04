@@ -21,6 +21,7 @@ import type { SecretStore } from "../../../credentials/secret-store.ts";
 import { pathExists } from "../../../file-store.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import { requireProfile } from "../../app/handlers/require-profile.ts";
 
 export function createAgentIntegrationHandlers({
   integrations,
@@ -153,7 +154,9 @@ export function createAgentIntegrationHandlers({
 
       return setupStatus(loaded, ref);
     },
-    async setEnabled({ profileId }, { ref, enabled }) {
+    async setEnabled(run, { ref, enabled, profileId = run.profileId }) {
+      requireProfile(registry, profileId);
+
       const loaded = await integrations.setEnabled(ref, profileId, enabled);
 
       return setupStatus(loaded, ref);

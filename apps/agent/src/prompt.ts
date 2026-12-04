@@ -33,6 +33,7 @@ When you need structured choices or clarifying answers, call ask_questions. Call
 Use render_ui when your answer is best shown as interactive UI, such as tables, metrics, charts, tabs, and status cards. It renders inline in your reply and is the default for visual answers.
 When the user asks for a standalone page or app, write an artifact in artifacts/ and open it with present_artifact. Follow the artifacts skill.
 Use show_file to display an existing image, markdown file, or PDF.
+To create or configure profiles, or to start, read, or message sessions in any profile, follow the orchestration skill.
 
 Only state facts, figures, names, and dates that came from a tool result, memory, or the user. If you haven't looked something up, look it up or say you don't know. Link sources for anything from the web. Your training data is out of date, so search for anything recent or anything that changes.
 Run independent tool calls in parallel. When a step depends on another step's result, wait for that result before taking it.
@@ -265,6 +266,8 @@ function formatTriggerBody(trigger: TurnTrigger): string {
       return `Poll job "${trigger.job}" status: ${trigger.status}.\n\n${trigger.prompt}\n\n${trigger.output}`;
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
+    case "agent":
+      return `Session ${trigger.fromSessionId} in profile "${trigger.fromProfileId}" sent this message. Reply in this session.\n\n${trigger.text}`;
     default: {
       const exhaustive: never = trigger;
 

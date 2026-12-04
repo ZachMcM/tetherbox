@@ -1,5 +1,7 @@
-import type { InternalApiHandlers } from "@tetherbox/core";
+import type { InternalApiHandlers, ProfileHandlers } from "@tetherbox/core";
 import type { CliStatusProbe } from "../../../clis/status.ts";
+import type { DaemonConfig } from "../../../config.ts";
+import type { DaemonDb } from "../../../db/database.ts";
 import type { LlmOAuth } from "../../../credentials/llm-oauth.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
@@ -8,6 +10,7 @@ import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
+import { createOrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createAgentIntegrationHandlers } from "./integrations.ts";
 import { createProfileValidationHandlers } from "./profile.ts";
@@ -16,6 +19,8 @@ import { createReminderHandlers } from "./reminders.ts";
 import { createSecretCheckHandlers } from "./secrets.ts";
 
 export interface InternalHandlerDeps {
+  config: DaemonConfig;
+  db: DaemonDb;
   integrations: IntegrationRegistry;
   cliStatus: CliStatusProbe;
   registry: ProfileRegistry;
@@ -25,6 +30,7 @@ export interface InternalHandlerDeps {
   turns: TurnRunner;
   poller: Poller;
   reminders: ReminderStore;
+  profiles: ProfileHandlers;
 }
 
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {
@@ -35,6 +41,12 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
     integrations: createAgentIntegrationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),
     reminders: createReminderHandlers(deps),
+    orchestration: createOrchestrationHandlers({
+      ...deps,
+      sessions: deps.db.sessions,
+      runs: deps.db.runs,
+      records: deps.db.profiles,
+    }),
     proxy: createProxyHandlers(deps),
   };
 }

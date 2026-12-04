@@ -12,6 +12,20 @@ const PROFILE_INTEGRATIONS = `
   );
 `;
 
+const RUNS = `
+  CREATE TABLE runs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    final_text TEXT,
+    error_message TEXT,
+    requested_at TEXT NOT NULL,
+    started_at TEXT,
+    completed_at TEXT
+  );
+  CREATE INDEX idx_runs_session_requested ON runs (session_id, requested_at DESC);
+`;
+
 const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
@@ -74,6 +88,7 @@ const SCHEMA = `
     updated_at TEXT NOT NULL
   );
   ${PROFILE_INTEGRATIONS}
+  ${RUNS}
 `;
 
 const MIGRATIONS: readonly string[] = [
@@ -87,6 +102,7 @@ const MIGRATIONS: readonly string[] = [
   PROFILE_INTEGRATIONS,
   "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
+  RUNS,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

@@ -5,15 +5,20 @@ import {
   ARTIFACT_FILE_EXTENSIONS,
   ASK_QUESTIONS_TOOL_NAME,
   askQuestionsArgsSchema,
+  buddyColorSchema,
+  buddyGazeSchema,
+  buddyShapeSchema,
   displayFileArgsSchema,
   inferArtifactKindFromPath,
   inferFileKindFromPath,
   installStarterArgsSchema,
   integrationKey,
   listIntegrationsArgsSchema,
+  MAX_SESSION_DIGEST_MESSAGES,
   normalizeProfileRelativePath,
   parseRenderUiArgs,
   PRESENT_ARTIFACT_TOOL_NAME,
+  PROFILE_DESCRIPTION_MAX_LENGTH,
   profileLayout,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
@@ -54,6 +59,8 @@ const integrationRefParameter = Type.Union([
     strictToolObject,
   ),
 ]);
+
+const profileIdParameter = Type.String({ pattern: SLUG_PATTERN });
 
 async function failure(response: Response, action: string): Promise<Error> {
   return new Error(`${action} failed with ${response.status}: ${await response.text()}`);
@@ -225,11 +232,13 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
   const setEnabled = defineTool({
     name: "set_integration_enabled",
     label: "Set integration enabled",
-    description: "Enable or disable an installed integration in this profile.",
+    description:
+      "Enable or disable an installed integration in this profile, or in another profile when profileId is set.",
     parameters: Type.Object(
       {
         ref: integrationRefParameter,
         enabled: Type.Boolean(),
+        profileId: Type.Optional(profileIdParameter),
       },
       strictToolObject,
     ),
@@ -568,6 +577,207 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   return [scheduleReminder, listReminders, cancelReminder];
 }
 
+const uuidParameter = Type.String({ format: "uuid" });
+const profileFieldParameters = {
+  name: Type.String({ minLength: 1 }),
+  description: Type.Optional(Type.String({ maxLength: PROFILE_DESCRIPTION_MAX_LENGTH })),
+  buddy: Type.Optional(
+    Type.Object(
+      {
+        shape: Type.Enum(buddyShapeSchema.options, { type: "string" }),
+        color: Type.Enum(buddyColorSchema.options, { type: "string" }),
+        gaze: Type.Enum(buddyGazeSchema.options, { type: "string" }),
+      },
+      strictToolObject,
+    ),
+  ),
+};
+
+function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
+  const listProfiles = defineTool({
+    name: "list_profiles",
+    label: "List profiles",
+    description:
+      "List every profile on this VM with its name, description, buddy, and enabled integrations.",
+    parameters: Type.Object({}, strictToolObject),
+    async execute() {
+      const response = await client.rpc.profiles.$get();
+
+      if (!response.ok) {
+        throw await failure(response, "list_profiles");
+      }
+
+      return json((await response.json()).profiles);
+    },
+  });
+  const createProfile = defineTool({
+    name: "create_profile",
+    label: "Create profile",
+    description:
+      "Create a profile. The description is the profile's standing instructions and is included in every turn it runs. Enable integrations on it with set_integration_enabled and profileId.",
+    parameters: Type.Object(
+      { id: profileIdParameter, ...profileFieldParameters },
+      strictToolObject,
+    ),
+    async execute(_id, params) {
+      const response = await client.rpc.profiles.$post({ json: params });
+
+      if (!response.ok) {
+        throw await failure(response, "create_profile");
+      }
+
+      return json((await response.json()).profile);
+    },
+  });
+  const updateProfile = defineTool({
+    name: "update_profile",
+    label: "Update profile",
+    description: "Change a profile's name, description, or buddy. Omitted fields stay the same.",
+    parameters: Type.Object(
+      {
+        profileId: profileIdParameter,
+        name: Type.Optional(profileFieldParameters.name),
+        description: profileFieldParameters.description,
+        buddy: profileFieldParameters.buddy,
+      },
+      strictToolObject,
+    ),
+    async execute(_id, { profileId, ...fields }) {
+      const response = await client.rpc.profiles[":profileId"].$patch({
+        param: { profileId },
+        json: fields,
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "update_profile");
+      }
+
+      return json((await response.json()).profile);
+    },
+  });
+  const listSessions = defineTool({
+    name: "list_sessions",
+    label: "List sessions",
+    description:
+      "List the 50 most recently updated unarchived sessions with their status, in one profile or across all profiles.",
+    parameters: Type.Object({ profileId: Type.Optional(profileIdParameter) }, strictToolObject),
+    async execute(_id, { profileId }) {
+      const response = await client.rpc.sessions.$get({ query: { profileId } });
+
+      if (!response.ok) {
+        throw await failure(response, "list_sessions");
+      }
+
+      return json((await response.json()).sessions);
+    },
+  });
+  const readSession = defineTool({
+    name: "read_session",
+    label: "Read session",
+    description:
+      "Read a session's record, its 5 most recent runs, and its latest user and assistant messages. Messages come from the transcript and can lag a running turn. To check a run you started, use read_run.",
+    parameters: Type.Object(
+      {
+        sessionId: uuidParameter,
+        messages: Type.Optional(
+          Type.Integer({
+            minimum: 1,
+            maximum: MAX_SESSION_DIGEST_MESSAGES,
+            description: "How many of the latest messages to return. Defaults to 3.",
+          }),
+        ),
+      },
+      strictToolObject,
+    ),
+    async execute(_id, { sessionId, messages }) {
+      const response = await client.rpc.sessions[":sessionId"].$get({
+        param: { sessionId },
+        query: messages === undefined ? {} : { messages: String(messages) },
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "read_session");
+      }
+
+      return json(await response.json());
+    },
+  });
+  const createSession = defineTool({
+    name: "create_session",
+    label: "Create session",
+    description:
+      "Start a new session in a profile with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
+    parameters: Type.Object(
+      {
+        profileId: profileIdParameter,
+        prompt: Type.String({ minLength: 1 }),
+      },
+      strictToolObject,
+    ),
+    async execute(_id, { profileId, prompt }) {
+      const response = await client.rpc.profiles[":profileId"].sessions.$post({
+        param: { profileId },
+        json: { prompt },
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "create_session");
+      }
+
+      return json(await response.json());
+    },
+  });
+  const sendToSession = defineTool({
+    name: "send_to_session",
+    label: "Send to session",
+    description:
+      "Send a message to another session. It queues behind any running turn and returns the queued run right away. Check the run later with read_run.",
+    parameters: Type.Object(
+      { sessionId: uuidParameter, text: Type.String({ minLength: 1 }) },
+      strictToolObject,
+    ),
+    async execute(_id, { sessionId, ...message }) {
+      const response = await client.rpc.sessions[":sessionId"].messages.$post({
+        param: { sessionId },
+        json: message,
+      });
+
+      if (!response.ok) {
+        throw await failure(response, "send_to_session");
+      }
+
+      return json((await response.json()).run);
+    },
+  });
+  const readRun = defineTool({
+    name: "read_run",
+    label: "Read run",
+    description:
+      "Read a run's status. queued and running haven't finished. completed carries the run's finalText, failed carries errorMessage, and aborted was stopped.",
+    parameters: Type.Object({ runId: uuidParameter }, strictToolObject),
+    async execute(_id, { runId }) {
+      const response = await client.rpc.runs[":runId"].$get({ param: { runId } });
+
+      if (!response.ok) {
+        throw await failure(response, "read_run");
+      }
+
+      return json((await response.json()).run);
+    },
+  });
+
+  return [
+    listProfiles,
+    createProfile,
+    updateProfile,
+    listSessions,
+    readSession,
+    createSession,
+    sendToSession,
+    readRun,
+  ];
+}
+
 const RENDER_UI_DESCRIPTION = `Render structured content inline in your chat response, built from the fixed component catalog below. Use it for tables, metrics, charts, tabs, and status cards that belong in the answer itself. This is the default for visual answers. When the user asks for a standalone page or app, write an artifact instead and follow the artifacts skill.
 
 Spec shape: { "root": "<rootKey>", "elements": { "<key>": { "type": "<Component>", "props": { ... }, "children": ["<childKey>", ...] } }, "state"?: { ... } }.
@@ -763,5 +973,6 @@ export function createBuiltinTools(
     ...createQuestionnaireTools(),
     ...createPollTools(client),
     ...createReminderTools(client),
+    ...createOrchestrationTools(client),
   ];
 }

@@ -11,6 +11,8 @@ import {
   type ProfileIssue,
   type RunContext,
   type RunId,
+  type RunOutcome,
+  type RunRecord,
   type SessionId,
   type SessionLeaf,
   type SessionTriggerKind,
@@ -21,6 +23,7 @@ import {
 } from "@tetherbox/core";
 import { runAgent, TurnTimeoutError } from "./agent-spawner.ts";
 import type { DaemonConfig } from "../config.ts";
+import type { RunTable } from "../db/runs.ts";
 import type { SessionTable } from "../db/sessions.ts";
 import type { AppSettingsTable } from "../db/settings.ts";
 import type { ProfileTable } from "../db/profiles.ts";
@@ -45,10 +48,7 @@ function sessionTitleFromText(text: string): string {
   return `${compact.slice(0, MAX_SESSION_TITLE_CHARS - 1).trimEnd()}…`;
 }
 
-export function sessionTitleFromUserMessage(
-  text: string,
-  attachments: readonly TurnAttachment[],
-): string {
+function sessionTitleFromUserMessage(text: string, attachments: readonly TurnAttachment[]): string {
   if (text.trim() !== "") {
     return sessionTitleFromText(text);
   }
@@ -94,6 +94,7 @@ export interface TurnRunnerDeps {
   registry: ProfileRegistry;
   llmOAuth: LlmOAuth;
   sessions: SessionTable;
+  runs: RunTable;
   profiles: ProfileTable;
   settings: AppSettingsTable;
   events: DaemonEventBus;
@@ -113,6 +114,8 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
       return `Cron: ${trigger.job}`;
     case "webhook":
       return `Webhook: ${trigger.hook}`;
+    case "agent":
+      return sessionTitleFromText(trigger.text);
     default: {
       const exhaustive: never = trigger;
 
@@ -151,7 +154,7 @@ export class TurnRunner {
     profileId: ProfileId,
     trigger: TurnTrigger,
     options: { sessionId?: SessionId | undefined; model?: ModelSelection | undefined } = {},
-  ): SessionId {
+  ): { sessionId: SessionId; run: RunRecord } {
     const { sessionId: existingSessionId, model } = options;
 
     if (this.#closing || this.#deletingProfiles.has(profileId)) {
@@ -187,6 +190,17 @@ export class TurnRunner {
 
       this.#deps.events.emit({ kind: "session_updated", session: created });
     } else {
+      if (
+        existing.title === DEFAULT_SESSION_TITLE &&
+        (trigger.kind === "user" || trigger.kind === "agent")
+      ) {
+        const renamed = this.#deps.sessions.rename(sessionId, deriveSessionTitle(trigger));
+
+        if (renamed !== undefined) {
+          this.#deps.events.emit({ kind: "session_updated", session: renamed });
+        }
+      }
+
       if (existing.archivedAt !== null) {
         const unarchived = this.#deps.sessions.setArchived(sessionId, false);
 
@@ -204,17 +218,24 @@ export class TurnRunner {
       }
     }
 
+    const run = this.#deps.runs.create(runIdSchema.parse(randomUUID()), sessionId);
     const previous = this.#queues.get(sessionId) ?? Promise.resolve();
     const next = previous
       .then(async () => {
         if (this.#isCancelled(profileId, sessionId)) {
+          this.#deps.runs.finish(run.id, { status: "aborted" });
+
           return;
         }
 
-        await this.#run(profileId, sessionId, trigger, model);
+        await this.#run(profileId, sessionId, run.id, trigger, model);
       })
       .catch((error: unknown) => {
         console.error(`turn for profile ${profileId} session ${sessionId} failed`, error);
+        this.#deps.runs.finish(run.id, {
+          status: "failed",
+          errorMessage: "This run failed before it finished. Check the daemon logs.",
+        });
       })
       .finally(() => {
         if (this.#queues.get(sessionId) === next) {
@@ -226,7 +247,7 @@ export class TurnRunner {
     this.#queues.set(sessionId, next);
     this.#queuedProfile.set(sessionId, profileId);
 
-    return sessionId;
+    return { sessionId, run };
   }
 
   startWelcome(profileId: ProfileId): void {
@@ -336,6 +357,11 @@ export class TurnRunner {
     }
   }
 
+  #failBeforeStart(sessionId: SessionId, runId: RunId, errorMessage: string): void {
+    this.#deps.runs.finish(runId, { status: "failed", errorMessage });
+    this.#setSessionStatus(sessionId, "error", errorMessage);
+  }
+
   #setSessionStatus(
     sessionId: SessionId,
     status: "idle" | "running" | "error",
@@ -379,6 +405,7 @@ export class TurnRunner {
   async #run(
     profileId: ProfileId,
     sessionId: SessionId,
+    runId: RunId,
     trigger: TurnTrigger,
     requestedModel: ModelSelection | undefined,
   ): Promise<void> {
@@ -386,7 +413,7 @@ export class TurnRunner {
     const profile = registry.get(profileId);
 
     if (profile === undefined) {
-      this.#setSessionStatus(sessionId, "error", `Profile "${profileId}" is not loaded.`);
+      this.#failBeforeStart(sessionId, runId, `Profile "${profileId}" is not loaded.`);
 
       return;
     }
@@ -397,9 +424,9 @@ export class TurnRunner {
       model = requestedModel ?? this.#resolveModel(sessionId, profileId);
     } catch (error) {
       console.error(`could not resolve the model for session ${sessionId}`, error);
-      this.#setSessionStatus(
+      this.#failBeforeStart(
         sessionId,
-        "error",
+        runId,
         "Could not read this session's model settings. Check the daemon logs.",
       );
 
@@ -407,16 +434,15 @@ export class TurnRunner {
     }
 
     if (model === undefined) {
-      this.#setSessionStatus(
+      this.#failBeforeStart(
         sessionId,
-        "error",
+        runId,
         "No model selected and no default model configured. Configure a provider and default model in Settings.",
       );
 
       return;
     }
 
-    const runId = runIdSchema.parse(randomUUID());
     const runToken = randomBytes(32).toString("base64url");
     const controller = new AbortController();
     const run: ActiveRun = {
@@ -436,6 +462,7 @@ export class TurnRunner {
     let producedText = false;
     let finishStatus: "idle" | "error" = "idle";
     let finishError: string | null = null;
+    let finalText: string | null = null;
     let baselineEntryCount = 0;
     let leaf: SessionLeaf | null = null;
 
@@ -446,11 +473,8 @@ export class TurnRunner {
         modelAuth = await this.#modelAuth(model);
       } catch (error) {
         console.error(`could not resolve model auth for profile ${profileId}`, error);
-        this.#setSessionStatus(
-          sessionId,
-          "error",
-          `Could not load the ${model.provider} login for this profile. Check the daemon logs.`,
-        );
+        finishStatus = "error";
+        finishError = `Could not load the ${model.provider} login for this profile. Check the daemon logs.`;
 
         return;
       }
@@ -460,11 +484,8 @@ export class TurnRunner {
       }
 
       if (modelAuth === undefined) {
-        this.#setSessionStatus(
-          sessionId,
-          "error",
-          `This profile signs in to ${model.provider} with OAuth, but the daemon has no login for it.`,
-        );
+        finishStatus = "error";
+        finishError = `This profile signs in to ${model.provider} with OAuth, but the daemon has no login for it.`;
 
         return;
       }
@@ -491,6 +512,7 @@ export class TurnRunner {
       this.#runsByToken.set(runToken, run);
       this.#runsById.set(runId, run);
       started = true;
+      this.#deps.runs.markRunning(runId);
       this.#setSessionStatus(sessionId, "running", null);
       const turnStarted: LiveRunEvent = {
         kind: "turn_started",
@@ -530,6 +552,10 @@ export class TurnRunner {
         {
           signal: controller.signal,
           onEvent: (event) => {
+            if (event.kind === "turn_end") {
+              finalText = event.finalText;
+            }
+
             if (event.kind === "text_delta" && event.delta.trim() !== "") {
               producedText = true;
             }
@@ -588,6 +614,15 @@ export class TurnRunner {
           console.error(`could not inspect transcript after run ${runId}`, error);
         }
       }
+
+      const outcome: RunOutcome =
+        finishError !== null
+          ? { status: "failed", errorMessage: finishError }
+          : started && !controller.signal.aborted
+            ? { status: "completed", finalText }
+            : { status: "aborted" };
+
+      this.#deps.runs.finish(runId, outcome);
 
       if (started || finishStatus === "error") {
         this.#setSessionStatus(sessionId, finishStatus, finishError);
