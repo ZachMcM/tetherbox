@@ -1,19 +1,14 @@
 import { z } from "zod";
 import { secretKeySchema, type BotId } from "./ids.ts";
 
-export const jsonSchemaObjectSchema = z.object({
-  type: z.literal("object"),
-  properties: z.record(z.string(), z.unknown()),
-  required: z.array(z.string()).readonly().optional(),
-  additionalProperties: z.boolean().optional(),
-});
-export type JsonSchemaObject = z.infer<typeof jsonSchemaObjectSchema>;
+export interface JsonSchemaObject {
+  type: "object";
+  properties: Record<string, unknown>;
+  required?: readonly string[] | undefined;
+  additionalProperties?: boolean | undefined;
+}
 
-export const moduleToolResultSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("text"), text: z.string() }),
-  z.object({ kind: z.literal("json"), value: z.unknown() }),
-]);
-export type ModuleToolResult = z.infer<typeof moduleToolResultSchema>;
+export type ModuleToolResult = { kind: "text"; text: string } | { kind: "json"; value: unknown };
 
 export interface ModuleContext {
   botId: BotId;
@@ -40,6 +35,18 @@ export interface TetherboxModule {
   requiredSecrets: readonly string[];
   tools: readonly ModuleTool[];
 }
+
+export const jsonSchemaObjectSchema: z.ZodType<JsonSchemaObject> = z.object({
+  type: z.literal("object"),
+  properties: z.record(z.string(), z.unknown()),
+  required: z.array(z.string()).readonly().optional(),
+  additionalProperties: z.boolean().optional(),
+});
+
+export const moduleToolResultSchema: z.ZodType<ModuleToolResult> = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("text"), text: z.string() }),
+  z.object({ kind: z.literal("json"), value: z.unknown() }),
+]);
 
 const moduleToolExecuteSchema = z.custom<ModuleTool["execute"]>(
   (value) => typeof value === "function",

@@ -70,6 +70,42 @@ export default {
 
 `execute(params, ctx)` returns either `{ kind: "text", text: string }` or `{ kind: "json", value: unknown }`.
 
+## Module types
+
+These are the types `@tetherbox/core` exports for modules. Import them with `import type`, as the example does. Type stripping erases that import, so it works without the package's `.d.ts` files on disk. Do not search for those files or copy these types into the module. `BotId` is a branded string.
+
+```ts
+interface JsonSchemaObject {
+  type: "object";
+  properties: Record<string, unknown>;
+  required?: readonly string[] | undefined;
+  additionalProperties?: boolean | undefined;
+}
+
+type ModuleToolResult = { kind: "text"; text: string } | { kind: "json"; value: unknown };
+
+interface ModuleContext {
+  botId: BotId;
+  config: Readonly<Record<string, string>>;
+  fetchWithSecret(secretKey: string, url: string | URL, init?: RequestInit): Promise<Response>;
+  hasSecret(secretKey: string): Promise<boolean>;
+}
+
+interface ModuleTool {
+  name: string;
+  description: string;
+  parameters: JsonSchemaObject;
+  execute(params: unknown, ctx: ModuleContext): Promise<ModuleToolResult>;
+}
+
+interface TetherboxModule {
+  name: string;
+  description: string;
+  requiredSecrets: readonly string[];
+  tools: readonly ModuleTool[];
+}
+```
+
 ## Auth and secrets
 
 Secrets never enter the agent process. The daemon injects them on the Unix socket proxy only when the target host matches the secret's pinned domains.
