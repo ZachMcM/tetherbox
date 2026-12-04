@@ -24,7 +24,9 @@ import {
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
 import { integrationsQueryOptions, startersQueryOptions } from "../lib/queries.ts";
+import { resolveSetupCardState } from "../lib/setup-card-state.ts";
 import type { ChatCardState } from "../lib/transcript.ts";
+import { InstallStarter } from "./integrations/install-starter.tsx";
 import {
   findInstalled,
   installedName,
@@ -84,7 +86,7 @@ function useIntegrationCardTarget(ref: IntegrationRef) {
 
   const isNameLoading = query.isPending || (kind === "mcp" && startersQuery.isPending);
 
-  return { query, entry, isNameLoading, name: displayName ?? id };
+  return { entry, isNameLoading, name: displayName ?? id };
 }
 
 export interface SetupCardReadiness {
@@ -293,32 +295,65 @@ function InstalledSetupCard({
 
 export function SetupRequestCard({
   toolCallId,
+  toolStatus,
+  turnRunning,
   args: { ref, reason },
   reply,
   autoContinue,
 }: {
   toolCallId: string;
+  toolStatus: "running" | "done" | "error";
+  turnRunning: boolean;
   args: RequestSetupArgs;
   reply: ChatCardState;
   autoContinue: SetupTurnAutoContinue;
 }) {
-  const { query, entry, name } = useIntegrationCardTarget(ref);
+  const query = useQuery(integrationsQueryOptions);
+  const startersQuery = useQuery(startersQueryOptions);
+  const state = resolveSetupCardState({
+    ref,
+    integrationsData: query.data,
+    integrationsPending: query.isPending,
+    integrationsFetching: query.isFetching,
+    integrationsError: query.error,
+    starters: startersQuery.data?.starters ?? [],
+    startersPending: startersQuery.isPending,
+    toolStatus,
+    turnRunning,
+  });
+  const { kind: stateKind, name: stateName } = state;
   const { report } = autoContinue;
-  const uninstalled = !query.isPending && query.error === null && entry === undefined;
 
   useEffect(() => {
-    if (uninstalled) {
-      report(toolCallId, { ready: false, transitioned: false, blocked: true, name });
-    }
-  }, [name, report, toolCallId, uninstalled]);
+    switch (stateKind) {
+      case "installed":
+      case "loading":
+        return;
+      case "install-starter":
+        report(toolCallId, { ready: false, transitioned: false, name: stateName });
 
-  if (entry !== undefined && query.data !== undefined) {
+        return;
+      case "error":
+      case "manifest-issue":
+      case "missing":
+        report(toolCallId, { ready: false, transitioned: false, blocked: true, name: stateName });
+
+        return;
+      default: {
+        const exhaustive: never = stateKind;
+
+        return exhaustive;
+      }
+    }
+  }, [report, stateKind, stateName, toolCallId]);
+
+  if (state.kind === "installed") {
     return (
       <InstalledSetupCard
         toolCallId={toolCallId}
-        entry={entry}
-        config={query.data.config}
-        name={name}
+        entry={state.entry}
+        config={state.config}
+        name={state.name}
         href={integrationPagePath(ref)}
         reason={reason}
         reply={reply}
@@ -328,13 +363,18 @@ export function SetupRequestCard({
   }
 
   return (
-    <RequestCard icon={<BlocksIcon />} title={`Set up ${name}`} reason={reason}>
-      {query.isPending ? (
+    <RequestCard icon={<BlocksIcon />} title={`Set up ${state.name}`} reason={reason}>
+      {state.kind === "loading" ? (
         <Spinner />
-      ) : query.error !== null ? (
-        <FieldError>{query.error.message}</FieldError>
+      ) : state.kind === "error" || state.kind === "manifest-issue" ? (
+        <FieldError>{state.message}</FieldError>
+      ) : state.kind === "install-starter" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">{state.name} isn't installed yet.</p>
+          <InstallStarter starter={state.starter} navigateOnInstall={false} />
+        </div>
       ) : (
-        <p className="text-xs text-muted-foreground">{name} isn't installed.</p>
+        <p className="text-xs text-muted-foreground">{state.name} isn't installed.</p>
       )}
     </RequestCard>
   );

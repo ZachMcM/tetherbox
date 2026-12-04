@@ -1,5 +1,5 @@
 import { lstat, mkdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   integrationKey,
   integrationPath,
@@ -32,6 +32,10 @@ export interface LoadedIntegrations {
   config: IntegrationConfig;
   issues: ProfileIssue[];
 }
+
+export type IntegrationSetupPreparation =
+  | { kind: "ready"; loaded: LoadedIntegrations }
+  | { kind: "missing"; issues: ProfileIssue[] };
 
 export function integrationRefs({
   integrations,
@@ -257,5 +261,34 @@ export class IntegrationRegistry {
       },
       { allowEmpty: true },
     );
+  }
+
+  prepareSetup(ref: IntegrationRef, profile: ProfileId): Promise<IntegrationSetupPreparation> {
+    return this.#lock.withLock(this.dir, async () => {
+      const loaded = await this.read();
+      const exists =
+        ref.kind === "mcp"
+          ? loaded.mcpServers.has(ref.name)
+          : loaded.integrations.some((entry) => entry.kind === ref.kind && entry.id === ref.id);
+
+      if (!exists) {
+        const target = join(
+          this.dir,
+          ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref),
+        );
+        const issues = loaded.issues.filter(
+          (issue) => issue.file === target || issue.file.startsWith(`${target}${sep}`),
+        );
+
+        return { kind: "missing", issues };
+      }
+
+      const key = integrationKey(ref);
+
+      this.#table.reconcile(key, profile);
+      this.#pendingOrigins.delete(key);
+
+      return { kind: "ready", loaded: await this.#reload() };
+    });
   }
 }

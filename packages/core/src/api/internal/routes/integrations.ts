@@ -18,6 +18,9 @@ export const setIntegrationEnabledArgsSchema = z.strictObject({
   ref: integrationRefSchema,
   enabled: z.boolean(),
 });
+export const prepareSetupArgsSchema = z.strictObject({
+  ref: integrationRefSchema,
+});
 
 interface IntegrationSetupStatus {
   ref: IntegrationRef;
@@ -50,6 +53,10 @@ export interface AgentIntegrationHandlers {
     run: RunContext,
     input: z.infer<typeof setIntegrationEnabledArgsSchema>,
   ): Promise<IntegrationSetupStatus>;
+  prepareSetup(
+    run: RunContext,
+    input: z.infer<typeof prepareSetupArgsSchema>,
+  ): Promise<IntegrationSetupStatus>;
 }
 
 export function createAgentIntegrationRoutes(handlers: AgentIntegrationHandlers) {
@@ -62,5 +69,8 @@ export function createAgentIntegrationRoutes(handlers: AgentIntegrationHandlers)
       "/rpc/integrations/enabled",
       zValidator("json", setIntegrationEnabledArgsSchema),
       async (c) => c.json(await handlers.setEnabled(c.get("run"), c.req.valid("json"))),
+    )
+    .post("/rpc/integrations/setup", zValidator("json", prepareSetupArgsSchema), async (c) =>
+      c.json(await handlers.prepareSetup(c.get("run"), c.req.valid("json"))),
     );
 }

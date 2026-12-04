@@ -13,6 +13,7 @@ export type { RunContext };
 export {
   installStarterArgsSchema,
   listIntegrationsArgsSchema,
+  prepareSetupArgsSchema,
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
 export type {

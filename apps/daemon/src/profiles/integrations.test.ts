@@ -1,0 +1,251 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+  profileIdSchema,
+  RpcError,
+  runIdSchema,
+  sessionIdSchema,
+  type RunContext,
+} from "@tetherbox/core";
+import { AgentProcessRunner } from "../clis/agent-process.ts";
+import { CliCatalog } from "../clis/cli-catalog.ts";
+import { CliStatusProbe } from "../clis/status.ts";
+import { createOAuthStore } from "../credentials/oauth-store.ts";
+import { createFileSecretStore } from "../credentials/secret-store.ts";
+import { openDaemonDb } from "../db/database.ts";
+import { createAgentIntegrationHandlers } from "../servers/internal/handlers/integrations.ts";
+import { createProfileValidationHandlers } from "../servers/internal/handlers/profile.ts";
+import { IntegrationRegistry } from "./integrations.ts";
+import { ProfileRegistry } from "./registry.ts";
+
+const JEV_MANIFEST = {
+  name: "Jev",
+  secrets: [
+    {
+      kind: "fixed",
+      key: "TYPESAFE_API_KEY",
+      binding: {
+        kind: "proxy",
+        domains: ["api.typesafe.example"],
+        inject: { kind: "bearer" },
+      },
+    },
+  ],
+};
+
+async function createTestHarness() {
+  const root = await mkdtemp(join(tmpdir(), "tetherbox-setup-test-"));
+  const dataDir = join(root, "data");
+  const profilesDir = join(root, "profiles");
+  const integrationsDir = join(root, "integrations");
+  const profileId = profileIdSchema.parse("work");
+  const otherProfileId = profileIdSchema.parse("personal");
+  const profileDir = join(profilesDir, profileId);
+  const otherProfileDir = join(profilesDir, otherProfileId);
+
+  await mkdir(dataDir, { recursive: true });
+  await mkdir(profileDir, { recursive: true });
+  await mkdir(otherProfileDir, { recursive: true });
+  await mkdir(integrationsDir, { recursive: true });
+
+  const db = openDaemonDb(dataDir);
+
+  db.profiles.upsert(profileId, { name: "Work" });
+  db.profiles.upsert(otherProfileId, { name: "Personal" });
+
+  const runner = new AgentProcessRunner(undefined);
+  const registry = new ProfileRegistry(profilesDir);
+
+  await registry.loadAll();
+
+  const integrations = await IntegrationRegistry.open({
+    dir: integrationsDir,
+    runner,
+    table: db.profileIntegrations,
+  });
+
+  await integrations.reload();
+
+  const secrets = createFileSecretStore(join(dataDir, "secrets"));
+  const oauth = createOAuthStore(dataDir, secrets);
+  const cliStatus = new CliStatusProbe({ runner, clis: new CliCatalog(integrations) });
+  const integrationHandlers = createAgentIntegrationHandlers({
+    integrations,
+    registry,
+    secrets,
+    oauth,
+    cliStatus,
+  });
+  const profileHandlers = createProfileValidationHandlers({ integrations, registry });
+  const run: RunContext = {
+    runId: runIdSchema.parse("00000000-0000-4000-8000-000000000001"),
+    profileId,
+    sessionId: sessionIdSchema.parse("00000000-0000-4000-8000-000000000002"),
+  };
+
+  return {
+    root,
+    profileId,
+    otherProfileId,
+    profileDir,
+    integrationsDir,
+    db,
+    integrations,
+    integrationHandlers,
+    profileHandlers,
+    run,
+    async cleanup() {
+      db.close();
+      await rm(root, { recursive: true, force: true });
+    },
+  };
+}
+
+test("prepareSetup exposes a newly written in-session module during an active turn", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+
+    const modDir = join(harness.integrationsDir, "modules", "jev");
+
+    await mkdir(modDir, { recursive: true });
+    await writeFile(join(modDir, "index.ts"), "export default {};\n");
+    await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
+
+    // Before prepareSetup, reload() hides new integrations while a turn is active.
+    const before = await harness.integrations.reload();
+
+    assert.equal(
+      before.integrations.some((entry) => entry.kind === "module" && entry.id === "jev"),
+      false,
+    );
+
+    const status = await harness.integrationHandlers.prepareSetup(harness.run, {
+      ref: { kind: "module", id: "jev" },
+    });
+
+    assert.deepEqual(status, { ref: { kind: "module", id: "jev" }, needsSetup: true });
+
+    // After prepareSetup, reload() immediately returns the module with its declared secret.
+    const after = await harness.integrations.reload();
+    const jev = after.integrations.find((entry) => entry.kind === "module" && entry.id === "jev");
+
+    assert.ok(jev !== undefined);
+    assert.equal(jev.name, "Jev");
+    assert.equal(jev.secrets.length, 1);
+    assert.equal(jev.secrets[0]?.key, "TYPESAFE_API_KEY");
+
+    // Enabled only in the profile that created it.
+    assert.deepEqual(harness.db.profileIntegrations.enabledProfiles("module/jev"), [
+      harness.profileId,
+    ]);
+
+    const finished = await harness.integrations.finishTurn(harness.run.runId, harness.profileId);
+
+    assert.equal(
+      finished.integrations.some((entry) => entry.kind === "module" && entry.id === "jev"),
+      true,
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("validate_profile and prepareSetup flag modules written in the profile directory", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    await harness.integrations.beginTurn(harness.run.runId, harness.profileId);
+
+    const wrongDir = join(harness.profileDir, "modules", "jev");
+
+    await mkdir(wrongDir, { recursive: true });
+    await writeFile(join(wrongDir, "index.ts"), "export default {};\n");
+    await writeFile(join(wrongDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
+
+    const validation = await harness.profileHandlers.validate(harness.run);
+
+    assert.equal(validation.ok, false);
+    assert.ok(
+      validation.issues.some(
+        (issue) => issue.file === wrongDir && issue.message.includes(harness.integrationsDir),
+      ),
+    );
+
+    await assert.rejects(
+      () =>
+        harness.integrationHandlers.prepareSetup(harness.run, {
+          ref: { kind: "module", id: "jev" },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 400);
+        assert.match(error.message, /profile directory/);
+        assert.ok(error.message.includes(harness.integrationsDir));
+
+        return true;
+      },
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("prepareSetup reports manifest errors, uninstalled starters, and missing integrations", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    const brokenDir = join(harness.integrationsDir, "modules", "broken");
+
+    await mkdir(brokenDir, { recursive: true });
+    await writeFile(join(brokenDir, "integration.json"), JSON.stringify({ id: "broken" }));
+
+    await assert.rejects(
+      () =>
+        harness.integrationHandlers.prepareSetup(harness.run, {
+          ref: { kind: "module", id: "broken" },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 400);
+        assert.match(error.message, /manifest errors/);
+
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      () =>
+        harness.integrationHandlers.prepareSetup(harness.run, {
+          ref: { kind: "skill", id: "gh" },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 400);
+        assert.match(error.message, /install_starter/);
+
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      () =>
+        harness.integrationHandlers.prepareSetup(harness.run, {
+          ref: { kind: "module", id: "nonexistent" },
+        }),
+      (error: unknown) => {
+        assert.ok(error instanceof RpcError);
+        assert.equal(error.status, 404);
+        assert.match(error.message, /No integration module\/nonexistent/);
+
+        return true;
+      },
+    );
+  } finally {
+    await harness.cleanup();
+  }
+});

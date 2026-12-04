@@ -259,7 +259,12 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
       strictToolObject,
     ),
     async execute(_id, params) {
-      requestSetupArgsSchema.parse(params);
+      const input = requestSetupArgsSchema.parse(params);
+      const response = await client.rpc.integrations.setup.$post({ json: { ref: input.ref } });
+
+      if (!response.ok) {
+        throw await failure(response, REQUEST_SETUP_TOOL_NAME);
+      }
 
       return text("Showed the user a setup card. Waiting for them to finish setup.");
     },

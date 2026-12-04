@@ -1,11 +1,11 @@
 ---
 name: write-module
-description: Write a TypeScript module for a service's HTTP API, including reverse-engineering an undocumented one.
+description: Write a TypeScript module in the integrations directory for a service's HTTP API, including reverse-engineering an undocumented one.
 ---
 
 # Writing a TypeScript module
 
-Call `list_integrations` to check for a starter. Write `modules/<name>/index.ts` when no starter or hosted MCP server fits, or when a service exposes an HTTP/REST/RPC API you can call directly without installing a CLI. Keep credentials behind the daemon's domain-pinned proxy.
+Call `list_integrations` to check for a starter. Write `modules/<name>/index.ts` in the integrations directory when no starter or hosted MCP server fits, or when a service exposes an HTTP/REST/RPC API you can call directly without installing a CLI. Keep credentials behind the daemon's domain-pinned proxy.
 
 If the API is undocumented, learn the hostname and auth scheme from vendor docs, OpenAPI specs, or unauthenticated responses. Write the initial module and manifest, then finish setup before probing authenticated endpoints.
 
@@ -15,7 +15,7 @@ Tetherbox runs on a 1 GB RAM VPS. Write modules as thin remote clients that make
 
 ## Runtime rules
 
-- Each module lives at `modules/<name>/index.ts`, where `<name>` is a lowercase slug.
+- Each module lives at `modules/<name>/index.ts` inside the integrations directory (not the profile working directory), where `<name>` is a lowercase slug.
 - Modules load with Node's built-in type stripping outside any npm package.
 - Only use `import type` from `@tetherbox/core`. Do not add runtime npm imports; use Node built-ins and `ModuleContext` instead.
 - Tool names are registered as `<module.name>_<tool.name>`.
@@ -80,7 +80,7 @@ The proxy only injects secrets that the manifest of an integration enabled in th
 
 ## Manifest
 
-Write `modules/<name>/integration.json` next to `index.ts`. The integration page uses it to show the module's setup fields. Do not include `id` or `kind`; the directory path sets both.
+Write `modules/<name>/integration.json` next to `index.ts` in the integrations directory. The integration page uses it to show the module's setup fields. Do not include `id` or `kind`; the directory path sets both.
 
 ```json
 {

@@ -26,7 +26,13 @@ import { IntegrationDialog } from "./integration-dialog.tsx";
 import { WizardShell } from "./wizard-shell.tsx";
 import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
-export function InstallStarter({ starter }: { starter: StarterSummary }) {
+export function InstallStarter({
+  starter,
+  navigateOnInstall = true,
+}: {
+  starter: StarterSummary;
+  navigateOnInstall?: boolean;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -37,10 +43,12 @@ export function InstallStarter({ starter }: { starter: StarterSummary }) {
       queryClient.setQueryData(integrationsQueryOptions.queryKey, data);
       invalidateIntegrations(queryClient);
       setOpen(false);
-      void navigate({
-        to: "/integrations/$kind/$id",
-        params: integrationParams(starterRef(starter)),
-      });
+      if (navigateOnInstall) {
+        void navigate({
+          to: "/integrations/$kind/$id",
+          params: integrationParams(starterRef(starter)),
+        });
+      }
     },
   });
 

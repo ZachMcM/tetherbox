@@ -1,7 +1,12 @@
+import { join } from "node:path";
 import {
   integrationKey,
+  integrationPath,
+  integrationsLayout,
   mcpSecretKey,
+  mcpServerPath,
   parseIntegrationConfig,
+  RpcError,
   starterConfigKeys,
   starterRef,
   type AgentIntegrationHandlers,
@@ -14,15 +19,19 @@ import { getStarter, starters } from "@tetherbox/starters";
 import type { CliStatusProbe } from "../../../clis/status.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
+import { pathExists } from "../../../file-store.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../../../profiles/integrations.ts";
+import type { ProfileRegistry } from "../../../profiles/registry.ts";
 
 export function createAgentIntegrationHandlers({
   integrations,
+  registry,
   secrets,
   oauth,
   cliStatus,
 }: {
   integrations: IntegrationRegistry;
+  registry: ProfileRegistry;
   secrets: SecretStore;
   oauth: OAuthStore;
   cliStatus: CliStatusProbe;
@@ -149,6 +158,50 @@ export function createAgentIntegrationHandlers({
       const loaded = await integrations.setEnabled(ref, profileId, enabled);
 
       return setupStatus(loaded, ref);
+    },
+    async prepareSetup({ profileId }, { ref }) {
+      const prepared = await integrations.prepareSetup(ref, profileId);
+
+      if (prepared.kind === "ready") {
+        return setupStatus(prepared.loaded, ref);
+      }
+
+      const key = integrationKey(ref);
+
+      if (prepared.issues.length > 0) {
+        const detail = prepared.issues.map((issue) => `${issue.file}: ${issue.message}`).join("; ");
+
+        throw new RpcError(400, `${key} has manifest errors: ${detail}`);
+      }
+
+      const relPath = ref.kind === "mcp" ? mcpServerPath(ref.name) : integrationPath(ref);
+      const profile = registry.get(profileId);
+
+      if (profile !== undefined && (await pathExists(join(profile.dir, relPath)))) {
+        throw new RpcError(
+          400,
+          `${key} is in the profile directory (${join(profile.dir, relPath)}) instead of the integrations directory (${integrations.dir}). Move it to ${join(integrations.dir, relPath)}, run validate_profile, then call request_setup again.`,
+        );
+      }
+
+      const starter = starters.find((item) => integrationKey(starterRef(item)) === key);
+
+      if (starter !== undefined) {
+        throw new RpcError(
+          400,
+          `${key} is not installed yet. Call install_starter with starterId "${starter.id}" first, then call request_setup again.`,
+        );
+      }
+
+      const expectedFile =
+        ref.kind === "mcp"
+          ? join(integrations.dir, relPath)
+          : join(integrations.dir, relPath, integrationsLayout.integrationManifest);
+
+      throw new RpcError(
+        404,
+        `No integration ${key} found in ${integrations.dir}. Write ${expectedFile}, run validate_profile, then call request_setup again.`,
+      );
     },
   };
 }
