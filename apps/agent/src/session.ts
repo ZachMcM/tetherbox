@@ -136,11 +136,12 @@ async function loadPromptImages(
 }
 
 /**
- * Pi restores the active tools a transcript recorded, so a branch recorded before Tetherbox's tools
- * had `codemode` exposure would declare them all to the model. Branches past the marker entry keep
- * their restored tools, including ones `tool_search` loaded.
+ * Pi restores the active tools a transcript recorded. Branches recorded before code mode ran in `on`
+ * mode lack the codemode tool and have every Tetherbox tool active. Branches past the marker entry
+ * keep their restored tools, including ones `tool_search` loaded.
  */
-function deactivateToolsFromOnlyMode(session: AgentSession, sessionManager: SessionManager): void {
+function migrateToolsToCodemodeOn(session: AgentSession): void {
+  const { sessionManager } = session;
   const migrated = sessionManager
     .getBranch()
     .some((entry) => entry.type === "custom" && entry.customType === CODEMODE_ON_ENTRY_TYPE);
@@ -149,11 +150,13 @@ function deactivateToolsFromOnlyMode(session: AgentSession, sessionManager: Sess
     return;
   }
 
-  session.setActiveToolsByName(
-    session
-      .getActiveToolNames()
-      .filter((name) => session.getToolDefinition(name)?.exposure !== "codemode"),
-  );
+  const direct = session
+    .getActiveToolNames()
+    .filter(
+      (name) => name !== "codemode" && session.getToolDefinition(name)?.exposure !== "codemode",
+    );
+
+  session.setActiveToolsByName([...direct, "codemode"]);
   sessionManager.appendCustomEntry(CODEMODE_ON_ENTRY_TYPE);
 }
 
@@ -302,7 +305,7 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
-      deactivateToolsFromOnlyMode(session, sessionManager);
+      migrateToolsToCodemodeOn(session);
       const prompt = formatTrigger(input.trigger, input.timezone);
 
       if (input.trigger.kind === "welcome") {
