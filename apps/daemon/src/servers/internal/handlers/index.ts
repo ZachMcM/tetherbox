@@ -44,6 +44,7 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
     orchestration: createOrchestrationHandlers({
       ...deps,
       sessions: deps.db.sessions,
+      runs: deps.db.runs,
       records: deps.db.profiles,
     }),
     proxy: createProxyHandlers(deps),

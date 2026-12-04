@@ -73,7 +73,7 @@ export function createSessionHandlers({
       requireProfile(registry, profileId);
 
       if (input.prompt !== undefined) {
-        const sessionId = turns.enqueue(
+        const { sessionId } = turns.enqueue(
           profileId,
           { kind: "user", text: input.prompt, attachments: [] },
           { model: input.model },

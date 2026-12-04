@@ -6,12 +6,14 @@ import { PollJobTable } from "./poll-jobs.ts";
 import { ProfileIntegrationTable } from "./profile-integrations.ts";
 import { ProfileTable } from "./profiles.ts";
 import { ReminderTable } from "./reminders.ts";
+import { RunTable } from "./runs.ts";
 import { migrateSchema } from "./schema.ts";
 import { SessionTable } from "./sessions.ts";
 import { AppSettingsTable } from "./settings.ts";
 
 export interface DaemonDb {
   readonly sessions: SessionTable;
+  readonly runs: RunTable;
   readonly pollJobs: PollJobTable;
   readonly reminders: ReminderTable;
   readonly settings: AppSettingsTable;
@@ -34,6 +36,7 @@ export function openDaemonDb(dataDir: string): DaemonDb {
 
   return {
     sessions: new SessionTable(db),
+    runs: new RunTable(db),
     pollJobs: new PollJobTable(db),
     reminders: new ReminderTable(db),
     settings: new AppSettingsTable(db),

@@ -577,7 +577,7 @@ function createReminderTools(client: InternalClient): ToolDefinition[] {
   return [scheduleReminder, listReminders, cancelReminder];
 }
 
-const sessionIdParameter = Type.String({ format: "uuid" });
+const uuidParameter = Type.String({ format: "uuid" });
 const profileFieldParameters = {
   name: Type.String({ minLength: 1 }),
   description: Type.Optional(Type.String({ maxLength: PROFILE_DESCRIPTION_MAX_LENGTH })),
@@ -662,9 +662,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       "List the 50 most recently updated unarchived sessions with their status, in one profile or across all profiles.",
     parameters: Type.Object({ profileId: Type.Optional(profileIdParameter) }, strictToolObject),
     async execute(_id, { profileId }) {
-      const response = await client.rpc.sessions.$get({
-        query: profileId === undefined ? {} : { profileId },
-      });
+      const response = await client.rpc.sessions.$get({ query: { profileId } });
 
       if (!response.ok) {
         throw await failure(response, "list_sessions");
@@ -677,10 +675,10 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "read_session",
     label: "Read session",
     description:
-      "Read a session's status and its latest user and assistant messages. hasPendingTurns stays true while a turn is running or queued, so the latest reply is final only once it is false.",
+      "Read a session's record, its 5 most recent runs, and its latest user and assistant messages. Messages come from the transcript and can lag a running turn. To check a run you started, use read_run.",
     parameters: Type.Object(
       {
-        sessionId: sessionIdParameter,
+        sessionId: uuidParameter,
         messages: Type.Optional(
           Type.Integer({
             minimum: 1,
@@ -708,7 +706,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "create_session",
     label: "Create session",
     description:
-      "Start a new session in a profile with a first message. The turn runs in the background, so this returns right away. Check on it later with read_session.",
+      "Start a new session in a profile with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
       {
         profileId: profileIdParameter,
@@ -726,16 +724,16 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "create_session");
       }
 
-      return json((await response.json()).session);
+      return json(await response.json());
     },
   });
   const sendToSession = defineTool({
     name: "send_to_session",
     label: "Send to session",
     description:
-      "Send a message to another session. It queues behind any running turn and returns right away. Check on the reply later with read_session.",
+      "Send a message to another session. It queues behind any running turn and returns the queued run right away. Check the run later with read_run.",
     parameters: Type.Object(
-      { sessionId: sessionIdParameter, text: Type.String({ minLength: 1 }) },
+      { sessionId: uuidParameter, text: Type.String({ minLength: 1 }) },
       strictToolObject,
     ),
     async execute(_id, { sessionId, ...message }) {
@@ -748,7 +746,23 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
         throw await failure(response, "send_to_session");
       }
 
-      return text(`Sent to session ${sessionId}.`);
+      return json((await response.json()).run);
+    },
+  });
+  const readRun = defineTool({
+    name: "read_run",
+    label: "Read run",
+    description:
+      "Read a run's status. queued and running haven't finished. completed carries the run's finalText, failed carries errorMessage, and aborted was stopped.",
+    parameters: Type.Object({ runId: uuidParameter }, strictToolObject),
+    async execute(_id, { runId }) {
+      const response = await client.rpc.runs[":runId"].$get({ param: { runId } });
+
+      if (!response.ok) {
+        throw await failure(response, "read_run");
+      }
+
+      return json((await response.json()).run);
     },
   });
 
@@ -760,6 +774,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     readSession,
     createSession,
     sendToSession,
+    readRun,
   ];
 }
 

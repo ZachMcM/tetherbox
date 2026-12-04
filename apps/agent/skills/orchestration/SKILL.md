@@ -17,13 +17,15 @@ Deleting profiles and sessions stays with the user in the web app.
 
 ## Handing off work
 
+`create_session` and `send_to_session` return a run. Keep its `id`, since that's how you check the result.
+
 Write each message so the recipient can act on it alone. They see only their own session, plus a note naming your session. Say what you need back and when the task counts as done.
 
 Tell the user what you started and where, with the session ID.
 
 ## Following up
 
-Nothing wakes you when another session finishes. If the user wants you to follow up, call `schedule_reminder` for when the work should be done, and name the session to read in its prompt. When it fires, call `read_session`. If `hasPendingTurns` is still true, schedule another reminder with a longer delay. Otherwise act on the reply.
+Nothing wakes you when a run finishes. If the user wants you to follow up, call `schedule_reminder` for when the work should be done, and put the run ID in its prompt. When it fires, call `read_run`. If the run is still `queued` or `running`, schedule another reminder with a longer delay. Otherwise act on its `finalText` or `errorMessage`.
 
 Don't poll in a loop inside one turn.
 

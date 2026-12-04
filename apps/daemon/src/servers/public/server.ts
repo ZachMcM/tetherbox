@@ -42,7 +42,7 @@ export function createPublicServer({ registry, secrets, turns }: PublicServerDep
         return c.json({ error: "signature mismatch" }, 401);
       }
 
-      const sessionId = turns.enqueue(profile.id, {
+      const { sessionId } = turns.enqueue(profile.id, {
         kind: "webhook",
         hook: name.data,
         prompt: hook.prompt,

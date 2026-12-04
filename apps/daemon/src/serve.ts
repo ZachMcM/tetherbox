@@ -44,6 +44,8 @@ export async function serveDaemon(
     console.warn(`reset ${resetCount} stale running session(s) from a previous daemon run`);
   }
 
+  db.runs.failUnfinished();
+
   const events = new DaemonEventBus();
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new ProfileRegistry(config.profilesDir);
@@ -109,6 +111,7 @@ export async function serveDaemon(
     registry,
     llmOAuth,
     sessions: db.sessions,
+    runs: db.runs,
     profiles: db.profiles,
     settings: db.settings,
     events,

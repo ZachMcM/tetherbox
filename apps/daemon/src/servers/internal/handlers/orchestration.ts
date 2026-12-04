@@ -3,15 +3,14 @@ import {
   RpcError,
   type AgentProfile,
   type OrchestrationHandlers,
-  type ProfileDetail,
   type ProfileHandlers,
+  type ProfileId,
   type RunContext,
-  type SessionId,
-  type SessionRecord,
   type TurnTrigger,
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../../../config.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
+import type { RunTable } from "../../../db/runs.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
 import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
@@ -21,33 +20,7 @@ import { requireProfile } from "../../app/handlers/require-profile.ts";
 import { requireSession } from "../../app/handlers/require-session.ts";
 
 const MAX_LISTED_SESSIONS = 50;
-const MAX_READ_ATTEMPTS = 3;
-
-interface BranchState {
-  session: SessionRecord;
-  hasPendingTurns: boolean;
-  rewoundTurnBaseline: number | undefined;
-}
-
-function sameBranchState(a: BranchState, b: BranchState): boolean {
-  return (
-    a.session.updatedAt === b.session.updatedAt &&
-    JSON.stringify(a.session.leaf) === JSON.stringify(b.session.leaf) &&
-    a.hasPendingTurns === b.hasPendingTurns &&
-    a.rewoundTurnBaseline === b.rewoundTurnBaseline
-  );
-}
-
-function toAgentProfile({
-  id,
-  name,
-  description,
-  buddy,
-  model,
-  enabledIntegrations,
-}: ProfileDetail): AgentProfile {
-  return { id, name, description, buddy, model, enabledIntegrations };
-}
+const RECENT_RUNS = 5;
 
 function agentTrigger(run: RunContext, text: string): TurnTrigger {
   return { kind: "agent", fromProfileId: run.profileId, fromSessionId: run.sessionId, text };
@@ -56,6 +29,7 @@ function agentTrigger(run: RunContext, text: string): TurnTrigger {
 export function createOrchestrationHandlers({
   config,
   sessions,
+  runs,
   records,
   registry,
   integrations,
@@ -64,33 +38,34 @@ export function createOrchestrationHandlers({
 }: {
   config: DaemonConfig;
   sessions: SessionTable;
+  runs: RunTable;
   records: ProfileTable;
   registry: ProfileRegistry;
   integrations: IntegrationRegistry;
   turns: TurnRunner;
   profiles: ProfileHandlers;
 }): OrchestrationHandlers {
-  const branchState = (sessionId: SessionId): BranchState => ({
-    session: requireSession(sessions, sessionId),
-    hasPendingTurns: turns.hasPendingTurns(sessionId),
-    rewoundTurnBaseline: turns.rewoundTurnBaseline(sessionId),
+  const agentProfile = (id: ProfileId): AgentProfile => ({
+    ...records.get(id),
+    id,
+    enabledIntegrations: integrations.enabledRefs(id).map(integrationKey),
   });
 
   return {
     async listProfiles() {
       await integrations.reload();
 
-      return registry.all().map(({ id }) => ({
-        ...records.get(id),
-        id,
-        enabledIntegrations: integrations.enabledRefs(id).map(integrationKey),
-      }));
+      return registry.all().map(({ id }) => agentProfile(id));
     },
     async createProfile(input) {
-      return toAgentProfile(await profiles.create(input));
+      await profiles.create(input);
+
+      return agentProfile(input.id);
     },
     async updateProfile(profileId, input) {
-      return toAgentProfile(await profiles.update(profileId, input));
+      await profiles.update(profileId, input);
+
+      return agentProfile(profileId);
     },
     listSessions(profileId) {
       return sessions
@@ -99,43 +74,30 @@ export function createOrchestrationHandlers({
         .slice(0, MAX_LISTED_SESSIONS);
     },
     async readSession(sessionId, messages) {
-      for (let attempt = 1; ; attempt += 1) {
-        const before = branchState(sessionId);
-        const entries = await readSessionTranscript(
-          config.sessionsDir,
-          before.session.profileId,
-          sessionId,
-        );
-        const after = branchState(sessionId);
+      const session = requireSession(sessions, sessionId);
+      const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
 
-        if (!sameBranchState(before, after)) {
-          if (attempt < MAX_READ_ATTEMPTS) {
-            continue;
-          }
+      return {
+        session,
+        recentRuns: runs.listRecent(sessionId, RECENT_RUNS),
+        messages: recentBranchMessages(entries, session.leaf, messages),
+      };
+    },
+    readRun(runId) {
+      const run = runs.get(runId);
 
-          throw new RpcError(
-            409,
-            `session "${sessionId}" kept changing while it was read. Try again.`,
-          );
-        }
-
-        const { session, hasPendingTurns, rewoundTurnBaseline } = after;
-        const leaf =
-          rewoundTurnBaseline !== undefined && entries.length > rewoundTurnBaseline
-            ? null
-            : session.leaf;
-
-        return {
-          session,
-          hasPendingTurns,
-          messages: recentBranchMessages(entries, leaf, messages),
-        };
+      if (run === undefined) {
+        throw new RpcError(404, `run "${runId}" not found`);
       }
+
+      return run;
     },
     createSession(run, profileId, prompt) {
       requireProfile(registry, profileId);
 
-      return requireSession(sessions, turns.enqueue(profileId, agentTrigger(run, prompt)));
+      const { sessionId, run: created } = turns.enqueue(profileId, agentTrigger(run, prompt));
+
+      return { session: requireSession(sessions, sessionId), run: created };
     },
     sendMessage(run, sessionId, text) {
       if (sessionId === run.sessionId) {
@@ -148,7 +110,8 @@ export function createOrchestrationHandlers({
       const session = requireSession(sessions, sessionId);
 
       requireProfile(registry, session.profileId);
-      turns.enqueue(session.profileId, agentTrigger(run, text), { sessionId });
+
+      return turns.enqueue(session.profileId, agentTrigger(run, text), { sessionId }).run;
     },
   };
 }
