@@ -251,6 +251,17 @@ export class TurnRunner {
     }
   }
 
+  hasPendingTurns(sessionId: SessionId): boolean {
+    return this.#queues.has(sessionId);
+  }
+
+  liveBaselineEntryCount(sessionId: SessionId): number | undefined {
+    const run = this.#activeBySession.get(sessionId);
+    const started = run === undefined ? undefined : this.#liveEvents.get(run.context.runId)?.[0];
+
+    return started?.kind === "turn_started" ? started.baselineEntryCount : undefined;
+  }
+
   isRunning(sessionId: SessionId): boolean {
     return this.#activeBySession.has(sessionId);
   }

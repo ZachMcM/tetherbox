@@ -17,24 +17,8 @@ export {
   prepareSetupArgsSchema,
   setIntegrationEnabledArgsSchema,
 } from "./integrations.ts";
-export {
-  createAgentProfileArgsSchema,
-  createAgentSessionArgsSchema,
-  listAgentSessionsArgsSchema,
-  MAX_SESSION_DIGEST_MESSAGES,
-  readAgentSessionArgsSchema,
-  sendAgentMessageArgsSchema,
-  updateAgentProfileArgsSchema,
-} from "./orchestration.ts";
-export type {
-  AgentProfile,
-  CreateAgentProfileArgs,
-  CreateAgentSessionArgs,
-  SendAgentMessageArgs,
-  SessionDigest,
-  SessionDigestMessage,
-  UpdateAgentProfileArgs,
-} from "./orchestration.ts";
+export { MAX_SESSION_DIGEST_MESSAGES } from "./orchestration.ts";
+export type { AgentProfile, SessionDigestMessage } from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,
   OrchestrationHandlers,

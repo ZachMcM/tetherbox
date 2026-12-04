@@ -8,14 +8,11 @@ import {
   buddyColorSchema,
   buddyGazeSchema,
   buddyShapeSchema,
-  createAgentProfileArgsSchema,
-  createAgentSessionArgsSchema,
   displayFileArgsSchema,
   inferArtifactKindFromPath,
   inferFileKindFromPath,
   installStarterArgsSchema,
   integrationKey,
-  listAgentSessionsArgsSchema,
   listIntegrationsArgsSchema,
   MAX_SESSION_DIGEST_MESSAGES,
   normalizeProfileRelativePath,
@@ -28,12 +25,10 @@ import {
   RENDER_UI_TOOL_NAME,
   REQUEST_SETUP_TOOL_NAME,
   requestSetupArgsSchema,
-  sendAgentMessageArgsSchema,
   setIntegrationEnabledArgsSchema,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
   TETHERBOX_UI_COMPONENT_NAMES,
-  updateAgentProfileArgsSchema,
   type InternalClient,
   type IntegrationRef,
   type ModuleContext,
@@ -628,8 +623,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       strictToolObject,
     ),
     async execute(_id, params) {
-      const input = createAgentProfileArgsSchema.parse(params);
-      const response = await client.rpc.profiles.$post({ json: input });
+      const response = await client.rpc.profiles.$post({ json: params });
 
       if (!response.ok) {
         throw await failure(response, "create_profile");
@@ -652,10 +646,9 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       strictToolObject,
     ),
     async execute(_id, { profileId, ...fields }) {
-      const input = updateAgentProfileArgsSchema.parse(fields);
       const response = await client.rpc.profiles[":profileId"].$patch({
         param: { profileId },
-        json: input,
+        json: fields,
       });
 
       if (!response.ok) {
@@ -671,8 +664,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     description:
       "List the 50 most recently updated unarchived sessions with their status, in one profile or across all profiles.",
     parameters: Type.Object({ profileId: Type.Optional(profileIdParameter) }, strictToolObject),
-    async execute(_id, params) {
-      const { profileId } = listAgentSessionsArgsSchema.parse(params);
+    async execute(_id, { profileId }) {
       const response = await client.rpc.sessions.$get({
         query: profileId === undefined ? {} : { profileId },
       });
@@ -688,7 +680,7 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "read_session",
     label: "Read session",
     description:
-      "Read a session's status and its latest user and assistant messages. A running status means a turn is still in progress.",
+      "Read a session's status and its latest user and assistant messages. hasPendingTurns stays true while a turn is running or queued, so the latest reply is final only once it is false.",
     parameters: Type.Object(
       {
         sessionId: sessionIdParameter,
@@ -724,15 +716,13 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       {
         profileId: profileIdParameter,
         prompt: Type.String({ minLength: 1 }),
-        title: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
       },
       strictToolObject,
     ),
-    async execute(_id, { profileId, ...fields }) {
-      const input = createAgentSessionArgsSchema.parse(fields);
+    async execute(_id, { profileId, prompt }) {
       const response = await client.rpc.profiles[":profileId"].sessions.$post({
         param: { profileId },
-        json: input,
+        json: { prompt },
       });
 
       if (!response.ok) {
@@ -751,11 +741,10 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       { sessionId: sessionIdParameter, text: Type.String({ minLength: 1 }) },
       strictToolObject,
     ),
-    async execute(_id, { sessionId, ...fields }) {
-      const input = sendAgentMessageArgsSchema.parse(fields);
+    async execute(_id, { sessionId, ...message }) {
       const response = await client.rpc.sessions[":sessionId"].messages.$post({
         param: { sessionId },
-        json: input,
+        json: message,
       });
 
       if (!response.ok) {

@@ -40,7 +40,7 @@ export const transcriptEntrySchema = z.looseObject({
 });
 export type TranscriptEntry = z.infer<typeof transcriptEntrySchema>;
 
-export interface IndexedTranscriptEntry {
+interface IndexedTranscriptEntry {
   entry: TranscriptEntry;
   index: number;
 }
@@ -65,13 +65,16 @@ export function resolveActiveBranch(
   let id: string | null | undefined =
     leaf?.kind === "entry" && byId.has(leaf.entryId) ? leaf.entryId : entries.at(-1)?.id;
 
-  while (typeof id === "string") {
+  const visited = new Set<string>();
+
+  while (typeof id === "string" && !visited.has(id)) {
     const node = byId.get(id);
 
     if (node === undefined) {
       break;
     }
 
+    visited.add(id);
     path.push(node);
     id = node.entry.parentId;
   }

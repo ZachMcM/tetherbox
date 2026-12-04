@@ -5,7 +5,6 @@ import {
   type OrchestrationHandlers,
   type ProfileDetail,
   type ProfileHandlers,
-  type ProfileId,
   type RunContext,
   type SessionId,
   type SessionRecord,
@@ -14,7 +13,6 @@ import {
 import type { DaemonConfig } from "../../../config.ts";
 import type { ProfileTable } from "../../../db/profiles.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
-import type { DaemonEventBus } from "../../../events.ts";
 import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
 import type { ProfileRegistry } from "../../../profiles/registry.ts";
 import { readSessionTranscript, recentBranchMessages } from "../../../sessions/transcript.ts";
@@ -42,7 +40,6 @@ export function createOrchestrationHandlers({
   config,
   sessions,
   records,
-  events,
   registry,
   integrations,
   turns,
@@ -51,7 +48,6 @@ export function createOrchestrationHandlers({
   config: DaemonConfig;
   sessions: SessionTable;
   records: ProfileTable;
-  events: DaemonEventBus;
   registry: ProfileRegistry;
   integrations: IntegrationRegistry;
   turns: TurnRunner;
@@ -77,40 +73,36 @@ export function createOrchestrationHandlers({
         enabledIntegrations: integrations.enabledRefs(id).map(integrationKey),
       }));
     },
-    async createProfile(_run, input) {
+    async createProfile(input) {
       return toAgentProfile(await profiles.create(input));
     },
-    async updateProfile(_run, profileId, input) {
+    async updateProfile(profileId, input) {
       return toAgentProfile(await profiles.update(profileId, input));
     },
-    listSessions(_run, profileId: ProfileId | undefined) {
+    listSessions(profileId) {
       return sessions
         .list(profileId)
         .filter((session) => session.archivedAt === null)
         .slice(0, MAX_LISTED_SESSIONS);
     },
-    async readSession(_run, sessionId, messages) {
+    async readSession(sessionId, messages) {
       const session = requireSession(sessionId);
       const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
+      const baseline = turns.liveBaselineEntryCount(sessionId);
+      const leaf = baseline !== undefined && entries.length > baseline ? null : session.leaf;
 
-      return { session, messages: recentBranchMessages(entries, session.leaf, messages) };
+      return {
+        session,
+        hasPendingTurns: turns.hasPendingTurns(sessionId),
+        messages: recentBranchMessages(entries, leaf, messages),
+      };
     },
-    createSession(run, profileId, { title, prompt }) {
+    createSession(run, profileId, prompt) {
       requireProfile(registry, profileId);
 
-      const sessionId = turns.enqueue(profileId, agentTrigger(run, prompt));
-
-      if (title === undefined) {
-        return requireSession(sessionId);
-      }
-
-      const renamed = sessions.rename(sessionId, title) ?? requireSession(sessionId);
-
-      events.emit({ kind: "session_updated", session: renamed });
-
-      return renamed;
+      return requireSession(turns.enqueue(profileId, agentTrigger(run, prompt)));
     },
-    sendMessage(run, sessionId, { text }) {
+    sendMessage(run, sessionId, text) {
       if (sessionId === run.sessionId) {
         throw new RpcError(
           400,
@@ -122,8 +114,6 @@ export function createOrchestrationHandlers({
 
       requireProfile(registry, session.profileId);
       turns.enqueue(session.profileId, agentTrigger(run, text), { sessionId });
-
-      return { accepted: true, sessionId };
     },
   };
 }

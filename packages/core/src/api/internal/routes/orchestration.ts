@@ -7,7 +7,6 @@ import type { SessionRecord } from "../../../session.ts";
 import { profileIdParam, sessionIdParam } from "../../params.ts";
 import {
   createProfileInputSchema,
-  createSessionInputSchema,
   updateProfileInputSchema,
   type ProfileRecord,
 } from "../../app/schemas.ts";
@@ -15,30 +14,14 @@ import type { InternalEnv, RunContext } from "../run-context.ts";
 
 export const MAX_SESSION_DIGEST_MESSAGES = 20;
 
-export const createAgentProfileArgsSchema = createProfileInputSchema.omit({ model: true }).strict();
-export type CreateAgentProfileArgs = z.infer<typeof createAgentProfileArgsSchema>;
-
-export const updateAgentProfileArgsSchema = updateProfileInputSchema.omit({ model: true }).strict();
-export type UpdateAgentProfileArgs = z.infer<typeof updateAgentProfileArgsSchema>;
-
-export const listAgentSessionsArgsSchema = z.strictObject({
-  profileId: profileIdSchema.optional(),
-});
-
-export const readAgentSessionArgsSchema = z.strictObject({
+const createAgentProfileArgsSchema = createProfileInputSchema.omit({ model: true }).strict();
+const updateAgentProfileArgsSchema = updateProfileInputSchema.omit({ model: true }).strict();
+const listAgentSessionsArgsSchema = z.strictObject({ profileId: profileIdSchema.optional() });
+const readAgentSessionArgsSchema = z.strictObject({
   messages: z.coerce.number().int().min(1).max(MAX_SESSION_DIGEST_MESSAGES).default(3),
 });
-
-export const createAgentSessionArgsSchema = createSessionInputSchema
-  .omit({ model: true })
-  .extend({ prompt: z.string().trim().min(1) })
-  .strict();
-export type CreateAgentSessionArgs = z.infer<typeof createAgentSessionArgsSchema>;
-
-export const sendAgentMessageArgsSchema = z.strictObject({
-  text: z.string().trim().min(1),
-});
-export type SendAgentMessageArgs = z.infer<typeof sendAgentMessageArgsSchema>;
+const createAgentSessionArgsSchema = z.strictObject({ prompt: z.string().trim().min(1) });
+const sendAgentMessageArgsSchema = z.strictObject({ text: z.string().trim().min(1) });
 
 export interface AgentProfile extends ProfileRecord {
   id: ProfileId;
@@ -51,40 +34,30 @@ export interface SessionDigestMessage {
   timestamp: string | null;
 }
 
-export interface SessionDigest {
+interface SessionDigest {
   session: SessionRecord;
+  hasPendingTurns: boolean;
   messages: SessionDigestMessage[];
 }
 
 export interface OrchestrationHandlers {
-  listProfiles(run: RunContext): Promise<AgentProfile[]>;
-  createProfile(run: RunContext, input: CreateAgentProfileArgs): Promise<AgentProfile>;
+  listProfiles(): Promise<AgentProfile[]>;
+  createProfile(input: z.infer<typeof createAgentProfileArgsSchema>): Promise<AgentProfile>;
   updateProfile(
-    run: RunContext,
     profileId: ProfileId,
-    input: UpdateAgentProfileArgs,
+    input: z.infer<typeof updateAgentProfileArgsSchema>,
   ): Promise<AgentProfile>;
-  listSessions(run: RunContext, profileId: ProfileId | undefined): SessionRecord[];
-  readSession(run: RunContext, sessionId: SessionId, messages: number): Promise<SessionDigest>;
-  createSession(
-    run: RunContext,
-    profileId: ProfileId,
-    input: CreateAgentSessionArgs,
-  ): SessionRecord;
-  sendMessage(
-    run: RunContext,
-    sessionId: SessionId,
-    input: SendAgentMessageArgs,
-  ): { accepted: true; sessionId: SessionId };
+  listSessions(profileId: ProfileId | undefined): SessionRecord[];
+  readSession(sessionId: SessionId, messages: number): Promise<SessionDigest>;
+  createSession(run: RunContext, profileId: ProfileId, prompt: string): SessionRecord;
+  sendMessage(run: RunContext, sessionId: SessionId, text: string): void;
 }
 
 export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
   return new Hono<InternalEnv>()
-    .get("/rpc/profiles", async (c) =>
-      c.json({ profiles: await handlers.listProfiles(c.get("run")) }),
-    )
+    .get("/rpc/profiles", async (c) => c.json({ profiles: await handlers.listProfiles() }))
     .post("/rpc/profiles", zValidator("json", createAgentProfileArgsSchema), async (c) =>
-      c.json({ profile: await handlers.createProfile(c.get("run"), c.req.valid("json")) }),
+      c.json({ profile: await handlers.createProfile(c.req.valid("json")) }),
     )
     .patch(
       "/rpc/profiles/:profileId",
@@ -93,16 +66,13 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       async (c) =>
         c.json({
           profile: await handlers.updateProfile(
-            c.get("run"),
             c.req.valid("param").profileId,
             c.req.valid("json"),
           ),
         }),
     )
     .get("/rpc/sessions", zValidator("query", listAgentSessionsArgsSchema), (c) =>
-      c.json({
-        sessions: handlers.listSessions(c.get("run"), c.req.valid("query").profileId),
-      }),
+      c.json({ sessions: handlers.listSessions(c.req.valid("query").profileId) }),
     )
     .get(
       "/rpc/sessions/:sessionId",
@@ -110,11 +80,7 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       zValidator("query", readAgentSessionArgsSchema),
       async (c) =>
         c.json(
-          await handlers.readSession(
-            c.get("run"),
-            c.req.valid("param").sessionId,
-            c.req.valid("query").messages,
-          ),
+          await handlers.readSession(c.req.valid("param").sessionId, c.req.valid("query").messages),
         ),
     )
     .post(
@@ -126,7 +92,7 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
           session: handlers.createSession(
             c.get("run"),
             c.req.valid("param").profileId,
-            c.req.valid("json"),
+            c.req.valid("json").prompt,
           ),
         }),
     )
@@ -134,9 +100,14 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       "/rpc/sessions/:sessionId/messages",
       zValidator("param", sessionIdParam),
       zValidator("json", sendAgentMessageArgsSchema),
-      (c) =>
-        c.json(
-          handlers.sendMessage(c.get("run"), c.req.valid("param").sessionId, c.req.valid("json")),
-        ),
+      (c) => {
+        handlers.sendMessage(
+          c.get("run"),
+          c.req.valid("param").sessionId,
+          c.req.valid("json").text,
+        );
+
+        return c.body(null, 204);
+      },
     );
 }
