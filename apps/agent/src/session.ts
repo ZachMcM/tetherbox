@@ -241,7 +241,6 @@ export async function runTurn(
       settingsManager,
       resourceLoader,
       sessionManager,
-      ...(input.trigger.kind === "welcome" ? { tools: [] } : {}),
       customTools: [
         ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir),
         createWebSearchTool(webSearchMode),
@@ -281,6 +280,27 @@ export async function runTurn(
       const prompt = formatTrigger(input.trigger, input.timezone);
 
       if (input.trigger.kind === "welcome") {
+        const prepareRequest = session.agent.prepareRequest;
+
+        // Pi restores tools from the transcript. Hide them only in the welcome request.
+        session.agent.prepareRequest = async (request, signal) => {
+          const update = await prepareRequest?.(request, signal);
+          const context = update?.context ?? request.context;
+
+          return {
+            ...update,
+            context: {
+              ...context,
+              tools: [],
+              messages: context.messages.map((message) =>
+                message.role === "system"
+                  ? { ...message, toolsAdded: [], toolsRemoved: [] }
+                  : message,
+              ),
+            },
+          };
+        };
+
         await session.sendCustomMessage(
           { customType: "welcome", content: prompt, display: false },
           { triggerTurn: true },
