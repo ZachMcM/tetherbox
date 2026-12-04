@@ -44,12 +44,10 @@ function moduleDir(integrationsDir: string, id: string): string {
   return join(integrationsDir, integrationPath({ kind: "module", id }));
 }
 
-async function importModule(dir: string, { fresh }: { fresh: boolean }): Promise<TetherboxModule> {
-  const url = new URL(pathToFileURL(join(dir, integrationsLayout.moduleEntry)));
+async function importModule(dir: string): Promise<TetherboxModule> {
+  const url = pathToFileURL(join(dir, integrationsLayout.moduleEntry));
 
-  if (fresh) {
-    url.searchParams.set("validate", `${Date.now()}-${Math.random()}`);
-  }
+  url.searchParams.set("v", `${Date.now()}-${Math.random()}`);
 
   const imported: unknown = await import(url.href);
   const defaultExport =
@@ -78,7 +76,7 @@ export async function loadModules(
     }
 
     try {
-      const loaded = await importModule(moduleDir(integrationsDir, ref.id), { fresh: false });
+      const loaded = await importModule(moduleDir(integrationsDir, ref.id));
       const ctx: ModuleContext = {
         ...baseCtx,
         config: Object.hasOwn(integrationConfig, ref.id) ? (integrationConfig[ref.id] ?? {}) : {},
@@ -184,7 +182,7 @@ export async function validateModules(integrationsDir: string): Promise<ModuleVa
     const dir = moduleDir(integrationsDir, id);
 
     try {
-      const module = await importModule(dir, { fresh: true });
+      const module = await importModule(dir);
 
       results.push({
         id,

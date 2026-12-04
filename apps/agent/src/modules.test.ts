@@ -22,15 +22,13 @@ function moduleSource({
 }: { toolName?: string; requiredSecrets?: string[] } = {}): string {
   return `import type { TetherboxModule } from "@tetherbox/core";
 
-const tool: { name: string } = { name: ${JSON.stringify(toolName)} };
-
 export default {
   name: "example",
   description: "Example module.",
   requiredSecrets: ${JSON.stringify(requiredSecrets)},
   tools: [
     {
-      ...tool,
+      name: ${JSON.stringify(toolName)},
       description: "List items.",
       parameters: { type: "object", properties: {} },
       async execute() {
