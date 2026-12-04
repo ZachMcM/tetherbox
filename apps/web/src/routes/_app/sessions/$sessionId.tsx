@@ -36,6 +36,14 @@ import {
 } from "../../../components/session-transcript.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../../lib/api.ts";
 import { extractPanelArtifacts } from "../../../lib/artifacts.ts";
+import {
+  addSessionDraftAttachments,
+  clearSessionDraft,
+  removeSessionDraftAttachments,
+  setDraftSubmitting,
+  setSessionDraftText,
+  useDrafts,
+} from "../../../lib/drafts.ts";
 import { useLiveTurn } from "../../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -77,12 +85,30 @@ function resolveComposerQuestion(
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
+  const drafts = useDrafts();
+  const sessionDraft = drafts.sessions.get(sessionId);
+  const isSubmittingDraft = drafts.submittingSessions.has(sessionId);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState(() => sessionDraft?.text ?? "");
+  const [editText, setEditText] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
   const [questionTrayState, setQuestionTrayState] = useState<QuestionTrayState | null>(null);
   const composerRef = useRef<ComposerEditorHandle>(null);
   const seenArtifactIds = useRef<Set<string> | null>(null);
+  const prevSubmittingRef = useRef(isSubmittingDraft);
+
+  useEffect(() => {
+    if (prevSubmittingRef.current && !isSubmittingDraft && sessionDraft === undefined) {
+      setDraft("");
+    }
+
+    prevSubmittingRef.current = isSubmittingDraft;
+  }, [isSubmittingDraft, sessionDraft]);
+
+  const updateDraft = (next: string) => {
+    setDraft(next);
+    setSessionDraftText(sessionId, next);
+  };
 
   const sessionQuery = useQuery({
     queryKey: queryKeys.session(sessionId),
@@ -107,6 +133,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
     mutationFn: async ({
       files = [],
       attachmentIds = [],
+      clearDraft = false,
       ...json
     }: {
       text: string;
@@ -115,18 +142,35 @@ function SessionView({ sessionId }: { sessionId: string }) {
       dedupeKey?: string;
       files?: File[];
       attachmentIds?: AttachmentId[];
+      clearDraft?: boolean;
     }) => {
-      const uploaded = files.length > 0 ? await uploadSessionAttachments(sessionId, files) : [];
+      if (clearDraft) {
+        setDraftSubmitting({ kind: "session", sessionId }, true);
+      }
 
-      return unwrapJson(
-        await appClient.sessions[":sessionId"].messages.$post({
-          param: { sessionId },
-          json: {
-            ...json,
-            attachmentIds: [...attachmentIds, ...uploaded.map((attachment) => attachment.id)],
-          },
-        }),
-      );
+      try {
+        const uploaded = files.length > 0 ? await uploadSessionAttachments(sessionId, files) : [];
+
+        const response = await unwrapJson(
+          await appClient.sessions[":sessionId"].messages.$post({
+            param: { sessionId },
+            json: {
+              ...json,
+              attachmentIds: [...attachmentIds, ...uploaded.map((attachment) => attachment.id)],
+            },
+          }),
+        );
+
+        if (clearDraft) {
+          clearSessionDraft(sessionId);
+        }
+
+        return response;
+      } finally {
+        if (clearDraft) {
+          setDraftSubmitting({ kind: "session", sessionId }, false);
+        }
+      }
     },
   });
 
@@ -250,6 +294,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const canEditMessages = !running;
+  const busy = sendMutation.isPending || rewindMutation.isPending || isSubmittingDraft;
   const composerError =
     sendMutation.error?.message ??
     rewindMutation.error?.message ??
@@ -271,7 +316,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }
         canEditMessages={canEditMessages}
         canSubmitCardReply={activeModel !== null}
-        busy={sendMutation.isPending || rewindMutation.isPending}
+        busy={busy}
         onCardSubmit={async (message, options) => {
           if (activeModel === null) {
             throw new Error("Select a model before replying.");
@@ -287,11 +332,12 @@ function SessionView({ sessionId }: { sessionId: string }) {
           const targetLeaf = leafBefore(item.parentId);
 
           setEditingMessage(null);
+          setEditText("");
           rewindMutation.mutate(targetLeaf, {
             onSuccess: () => {
               if (isQuestionnaireResponse(item.text)) {
                 setQuestionTrayState(null);
-                setDraft("");
+                updateDraft("");
               } else {
                 const rewoundItems = buildDisplayItems(
                   sessionQuery.data?.entries ?? [],
@@ -306,7 +352,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
                     ? null
                     : { kind: "dismissed", toolCallId: rewoundPending.toolCallId },
                 );
-                setDraft(item.text);
+                updateDraft(item.text);
               }
 
               requestAnimationFrame(() => composerRef.current?.focus());
@@ -315,17 +361,23 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }}
         onEditMessage={(item) => {
           setEditingMessage(item);
-          setDraft(item.text);
+          setEditText(item.text);
           requestAnimationFrame(() => composerRef.current?.focus());
         }}
       />
 
       <SessionComposer
-        value={draft}
-        onValueChange={setDraft}
+        value={editingMessage !== null ? editText : draft}
+        onValueChange={editingMessage !== null ? setEditText : updateDraft}
+        attachmentsSource={{
+          kind: "external",
+          attachments: sessionDraft?.attachments ?? [],
+          onAdd: (added) => addSessionDraftAttachments(sessionId, added),
+          onRemove: (ids) => removeSessionDraftAttachments(sessionId, ids),
+        }}
         editorRef={composerRef}
         running={running}
-        disabled={sendMutation.isPending || rewindMutation.isPending}
+        disabled={busy}
         aborting={abortMutation.isPending}
         error={composerError}
         model={activeModel}
@@ -333,29 +385,37 @@ function SessionView({ sessionId }: { sessionId: string }) {
           editingMessage === null
             ? null
             : {
+                id: editingMessage.id,
                 keptAttachmentCount: editingMessage.attachments.length,
                 onCancel: () => {
                   setEditingMessage(null);
-                  setDraft("");
+                  setEditText("");
                 },
               }
         }
         pendingQuestion={pendingQuestion}
-        onSend={async ({ text, files }) => {
+        onSend={async ({ text, files, kind }) => {
           if (activeModel === null) {
             return;
           }
+
+          const targetEditing = editingMessage;
 
           await sendMutation.mutateAsync({
             text,
             files,
             model: activeModel,
-            ...(editingMessage !== null && {
-              leaf: leafBefore(editingMessage.parentId),
-              attachmentIds: editingMessage.attachments.map((attachment) => attachment.id),
+            clearDraft: targetEditing === null && kind === "message",
+            ...(targetEditing !== null && {
+              leaf: leafBefore(targetEditing.parentId),
+              attachmentIds: targetEditing.attachments.map((attachment) => attachment.id),
             }),
           });
-          setEditingMessage(null);
+
+          if (targetEditing !== null) {
+            setEditingMessage(null);
+          }
+
           if (pendingQuestionnaire !== undefined) {
             setQuestionTrayState({
               kind: "submitted",

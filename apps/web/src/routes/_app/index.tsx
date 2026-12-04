@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import type { ModelSelection } from "@tetherbox/core/app";
-import { MessageSquarePlusIcon, PlusIcon } from "lucide-react";
+import { MessageSquarePlusIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { Badge } from "@tetherbox/ui/components/badge";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import {
@@ -34,6 +35,17 @@ import { useProfileNavigation } from "../../components/profile-manager/use-profi
 import { useOpenSettings } from "../../components/settings/use-open-settings.ts";
 import { ProfileSelect } from "../../components/profile-select.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../lib/api.ts";
+import {
+  addNewSessionDraftAttachments,
+  deleteNewSessionDraft,
+  hasDraftContent,
+  removeNewSessionDraftAttachments,
+  setDraftSubmitting,
+  updateNewSessionDraftMeta,
+  upsertNewSessionDraft,
+  useDrafts,
+  type DraftAttachment,
+} from "../../lib/drafts.ts";
 import { usePreferences } from "../../lib/preferences.ts";
 import {
   appSettingsQueryOptions,
@@ -44,22 +56,73 @@ import {
 interface HomeSearch {
   profile?: string;
   prompt?: string;
+  draft?: string;
 }
 
-function HomePage() {
+const EMPTY_ATTACHMENTS: readonly DraftAttachment[] = [];
+
+function HomeView({
+  draftId,
+  requestedDraft,
+  requestedProfile,
+  requestedPrompt,
+  onResetSlot,
+}: {
+  draftId: string;
+  requestedDraft: string | undefined;
+  requestedProfile: string | undefined;
+  requestedPrompt: string | undefined;
+  onResetSlot: () => void;
+}) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const requestedProfile = Route.useSearch({ select: (search) => search.profile });
-  const requestedPrompt = Route.useSearch({ select: (search) => search.prompt });
   const { preferences } = usePreferences();
+  const drafts = useDrafts();
 
   const profileNav = useProfileNavigation();
   const openSettings = useOpenSettings();
   const editorRef = useRef<ComposerEditorHandle>(null);
-  const focusOnReadyRef = useRef(false);
-  const [draft, setDraft] = useState(requestedPrompt ?? "");
-  const [chosenModel, setChosenModel] = useState<ModelSelection | null>(null);
-  const attachments = useComposerAttachments();
+  const mountedRef = useRef(true);
+  const submittingLocallyRef = useRef(false);
+
+  const activeDraft = drafts.newSessions.get(draftId);
+  const draftAttachments = activeDraft?.attachments ?? EMPTY_ATTACHMENTS;
+  const isSubmittingDraft = drafts.submittingNewDrafts.has(draftId);
+  const prevSubmittingRef = useRef(isSubmittingDraft);
+
+  const [text, setText] = useState(() => activeDraft?.text ?? "");
+  const [chosenModel, setChosenModel] = useState<ModelSelection | null>(
+    () => activeDraft?.model ?? null,
+  );
+
+  useEffect(() => {
+    mountedRef.current = true;
+
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !submittingLocallyRef.current &&
+      prevSubmittingRef.current &&
+      !isSubmittingDraft &&
+      activeDraft === undefined
+    ) {
+      if (requestedDraft === undefined) {
+        onResetSlot();
+      }
+
+      void navigate({
+        to: "/",
+        search: (prev) => (prev.profile !== undefined ? { profile: prev.profile } : {}),
+        replace: true,
+      });
+    }
+
+    prevSubmittingRef.current = isSubmittingDraft;
+  }, [activeDraft, isSubmittingDraft, navigate, onResetSlot, requestedDraft]);
 
   const profilesQuery = useQuery(profilesQueryOptions);
   const settingsQuery = useQuery(appSettingsQueryOptions);
@@ -68,31 +131,53 @@ function HomePage() {
   const profiles = profilesQuery.data?.profiles ?? [];
   const models = modelsQuery.data?.models ?? [];
 
-  const activeProfile = profiles.find((profile) => profile.id === requestedProfile) ?? profiles[0];
+  const activeProfile =
+    profiles.find((profile) => profile.id === (requestedProfile ?? activeDraft?.profileId)) ??
+    profiles[0];
   const activeProfileId = activeProfile?.id;
 
+  const syncDraftInUrl = () => {
+    if (requestedDraft !== draftId) {
+      void navigate({
+        to: "/",
+        search: (prev) => ({ ...prev, draft: draftId }),
+        replace: true,
+      });
+    }
+  };
+
   useEffect(() => {
-    if (requestedPrompt === undefined) {
+    if (
+      activeDraft !== undefined &&
+      activeDraft.profileId === null &&
+      activeProfileId !== undefined
+    ) {
+      updateNewSessionDraftMeta(draftId, { profileId: activeProfileId });
+    }
+  }, [activeDraft, activeProfileId, draftId]);
+
+  useEffect(() => {
+    if (requestedPrompt === undefined || profilesQuery.isPending || activeProfile === undefined) {
       return;
     }
 
-    setDraft(requestedPrompt);
-    focusOnReadyRef.current = true;
+    setText(requestedPrompt);
+    upsertNewSessionDraft({
+      draftId,
+      text: requestedPrompt,
+      profileId: activeProfile.id,
+      model: null,
+    });
+    requestAnimationFrame(() => editorRef.current?.focus());
     void navigate({
       to: "/",
-      search: (prev) => (prev.profile !== undefined ? { profile: prev.profile } : {}),
+      search: (prev) => ({
+        ...(prev.profile !== undefined ? { profile: prev.profile } : {}),
+        draft: draftId,
+      }),
       replace: true,
     });
-  }, [navigate, requestedPrompt]);
-
-  useEffect(() => {
-    if (!focusOnReadyRef.current || profilesQuery.isPending || activeProfile === undefined) {
-      return;
-    }
-
-    focusOnReadyRef.current = false;
-    editorRef.current?.focus();
-  }, [activeProfile, profilesQuery.isPending]);
+  }, [activeProfile, draftId, navigate, profilesQuery.isPending, requestedPrompt]);
 
   const activeModel = resolveAvailableModel(models, [
     chosenModel,
@@ -102,62 +187,132 @@ function HomePage() {
 
   const startConversationMutation = useMutation({
     mutationFn: async ({
+      targetDraftId,
       profileId,
-      text,
+      promptText,
       files,
       model,
     }: {
+      targetDraftId: string;
       profileId: string;
-      text: string;
+      promptText: string;
       files: File[];
       model: ModelSelection;
     }) => {
-      const { session } = await unwrapJson(
-        await appClient.profiles[":profileId"].sessions.$post({
-          param: { profileId },
-          json: files.length === 0 ? { prompt: text, model } : { model },
-        }),
-      );
+      setDraftSubmitting({ kind: "new", draftId: targetDraftId }, true);
 
-      if (files.length > 0) {
-        try {
-          const uploaded = await uploadSessionAttachments(session.id, files);
+      try {
+        const { session } = await unwrapJson(
+          await appClient.profiles[":profileId"].sessions.$post({
+            param: { profileId },
+            json: files.length === 0 ? { prompt: promptText, model } : { model },
+          }),
+        );
 
-          await unwrapJson(
-            await appClient.sessions[":sessionId"].messages.$post({
-              param: { sessionId: session.id },
-              json: { text, attachmentIds: uploaded.map((attachment) => attachment.id), model },
-            }),
-          );
-        } catch (error) {
-          await appClient.sessions[":sessionId"]
-            .$delete({ param: { sessionId: session.id } })
-            .catch(() => undefined);
-          throw error;
+        if (files.length > 0) {
+          try {
+            const uploaded = await uploadSessionAttachments(session.id, files);
+
+            await unwrapJson(
+              await appClient.sessions[":sessionId"].messages.$post({
+                param: { sessionId: session.id },
+                json: {
+                  text: promptText,
+                  attachmentIds: uploaded.map((attachment) => attachment.id),
+                  model,
+                },
+              }),
+            );
+          } catch (error) {
+            await appClient.sessions[":sessionId"]
+              .$delete({ param: { sessionId: session.id } })
+              .catch(() => undefined);
+            throw error;
+          }
         }
-      }
 
-      return session;
+        deleteNewSessionDraft(targetDraftId);
+
+        return session;
+      } finally {
+        setDraftSubmitting({ kind: "new", draftId: targetDraftId }, false);
+      }
     },
     onSuccess: (session) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
-      void navigate({ to: "/sessions/$sessionId", params: { sessionId: session.id } });
+
+      if (mountedRef.current) {
+        void navigate({ to: "/sessions/$sessionId", params: { sessionId: session.id } });
+      }
+    },
+    onError: () => {
+      submittingLocallyRef.current = false;
     },
   });
 
+  const isPending = startConversationMutation.isPending || isSubmittingDraft;
+  const attachments = useComposerAttachments(
+    {
+      kind: "external",
+      attachments: draftAttachments,
+      onAdd: (added) => {
+        addNewSessionDraftAttachments(draftId, added, {
+          profileId: activeProfileId ?? null,
+          model: chosenModel,
+        });
+        syncDraftInUrl();
+      },
+      onRemove: (ids) => removeNewSessionDraftAttachments(draftId, ids),
+    },
+    isPending,
+  );
+
+  const updateDraftText = (next: string) => {
+    setText(next);
+
+    const kept = upsertNewSessionDraft({
+      draftId,
+      text: next,
+      profileId: activeProfileId ?? null,
+      model: chosenModel,
+    });
+
+    if (kept) {
+      syncDraftInUrl();
+    }
+  };
+
   const dictation = useComposerDictation({
-    value: draft,
-    onChange: setDraft,
-    disabled: startConversationMutation.isPending,
+    value: text,
+    onChange: updateDraftText,
+    disabled: isPending,
   });
-  const text = draft.trim();
-  const canSend =
-    !startConversationMutation.isPending &&
-    activeProfileId !== undefined &&
-    activeModel !== null &&
-    (text !== "" || attachments.attachments.length > 0);
+
+  const trimmedText = text.trim();
+  const hasContent = hasDraftContent({ text, attachments: draftAttachments });
+  const showDraftControls = !profilesQuery.isPending && activeProfile !== undefined && hasContent;
+  const canSend = !isPending && activeProfileId !== undefined && activeModel !== null && hasContent;
   const displayedError =
     startConversationMutation.error?.message ?? attachments.error ?? dictation.error;
+
+  const discardCurrentDraft = () => {
+    if (isPending) {
+      return;
+    }
+
+    dictation.abort();
+    deleteNewSessionDraft(draftId);
+
+    if (requestedDraft === undefined) {
+      onResetSlot();
+    }
+
+    void navigate({
+      to: "/",
+      search: (prev) => (prev.profile !== undefined ? { profile: prev.profile } : {}),
+      replace: true,
+    });
+  };
 
   const submit = () => {
     const submitted = attachments.attachments;
@@ -167,31 +322,40 @@ function HomePage() {
     }
 
     dictation.abort();
-    startConversationMutation.mutate(
-      {
-        profileId: activeProfileId,
-        text,
-        files: submitted.map((attachment) => attachment.file),
-        model: activeModel,
-      },
-      {
-        onSuccess: () => {
-          setDraft("");
-          attachments.remove(...submitted.map((attachment) => attachment.id));
-        },
-      },
-    );
+    submittingLocallyRef.current = true;
+    startConversationMutation.mutate({
+      targetDraftId: draftId,
+      profileId: activeProfileId,
+      promptText: trimmedText,
+      files: submitted.map((attachment) => attachment.file),
+      model: activeModel,
+    });
   };
 
   return (
     <div className="flex flex-1 flex-col">
-      <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
-        <SidebarTrigger className="-ml-1" />
-        <Separator
-          orientation="vertical"
-          className="mr-2 data-vertical:h-4 data-vertical:self-center"
-        />
-        <span className="text-sm font-medium text-muted-foreground">New conversation</span>
+      <header className="flex h-16 shrink-0 items-center justify-between gap-2 px-4 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+        <div className="flex min-w-0 items-center gap-2">
+          <SidebarTrigger className="-ml-1" />
+          <Separator
+            orientation="vertical"
+            className="mr-2 data-vertical:h-4 data-vertical:self-center"
+          />
+          <span className="text-sm font-medium text-muted-foreground">New conversation</span>
+          {showDraftControls && <Badge variant="secondary">Draft</Badge>}
+        </div>
+        {showDraftControls && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={isPending}
+            onClick={discardCurrentDraft}
+          >
+            <Trash2Icon data-icon="inline-start" />
+            <span>Discard</span>
+          </Button>
+        )}
       </header>
 
       <div className="flex flex-1 items-center justify-center p-6">
@@ -224,16 +388,20 @@ function HomePage() {
             </div>
 
             <PromptInput onSubmit={submit} {...attachments.dropTarget}>
-              <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
+              <AttachmentList
+                attachments={attachments.attachments}
+                onRemove={attachments.remove}
+                disabled={isPending}
+              />
               <ComposerEditor
                 ref={editorRef}
-                value={draft}
+                value={text}
                 onChange={(markdown) => {
                   dictation.abort();
-                  setDraft(markdown);
+                  updateDraftText(markdown);
                 }}
                 placeholder={`Ask ${activeProfile.name} anything...`}
-                disabled={startConversationMutation.isPending}
+                disabled={isPending}
                 sendShortcut={preferences.sendShortcut}
                 className="min-h-20"
                 onSubmit={submit}
@@ -241,17 +409,23 @@ function HomePage() {
               />
               <PromptInputFooter>
                 <PromptInputTools>
-                  <AttachmentButton onFiles={attachments.add} />
+                  <AttachmentButton onFiles={attachments.add} disabled={isPending} />
                   <ProfileSelect
                     profiles={profiles}
                     value={activeProfile.id}
-                    onChange={(nextId) =>
+                    onChange={(nextId) => {
+                      const nextProfile = profiles.find((profile) => profile.id === nextId);
+
+                      if (nextProfile !== undefined) {
+                        updateNewSessionDraftMeta(draftId, { profileId: nextProfile.id });
+                      }
+
                       void navigate({
                         to: "/",
                         search: (prev) => ({ ...prev, profile: nextId }),
                         replace: true,
-                      })
-                    }
+                      });
+                    }}
                     onCreateProfile={profileNav.openCreate}
                   />
                 </PromptInputTools>
@@ -262,13 +436,16 @@ function HomePage() {
                     align="end"
                     models={models}
                     value={activeModel}
-                    onChange={setChosenModel}
+                    onChange={(nextModel) => {
+                      setChosenModel(nextModel);
+                      updateNewSessionDraftMeta(draftId, { model: nextModel });
+                    }}
                     onConfigureProviders={() => openSettings("providers")}
                   />
                   <DictationButton
                     supported={dictation.supported}
                     listening={dictation.listening}
-                    disabled={startConversationMutation.isPending}
+                    disabled={isPending}
                     onToggle={dictation.toggle}
                   />
                   <PromptInputSubmit disabled={!canSend} />
@@ -286,12 +463,51 @@ function HomePage() {
   );
 }
 
+function HomePage() {
+  const requestedProfile = Route.useSearch({ select: (search) => search.profile });
+  const requestedPrompt = Route.useSearch({ select: (search) => search.prompt });
+  const requestedDraft = Route.useSearch({ select: (search) => search.draft });
+  const [slot, setSlot] = useState(() => ({
+    draftId: requestedDraft ?? crypto.randomUUID(),
+    prevRequestedDraft: requestedDraft,
+  }));
+
+  if (requestedDraft !== slot.prevRequestedDraft) {
+    setSlot({
+      draftId:
+        requestedDraft === slot.draftId ? slot.draftId : (requestedDraft ?? crypto.randomUUID()),
+      prevRequestedDraft: requestedDraft,
+    });
+  }
+
+  return (
+    <HomeView
+      key={slot.draftId}
+      draftId={slot.draftId}
+      requestedDraft={requestedDraft}
+      requestedProfile={requestedProfile}
+      requestedPrompt={requestedPrompt}
+      onResetSlot={() =>
+        setSlot({
+          draftId: crypto.randomUUID(),
+          prevRequestedDraft: requestedDraft,
+        })
+      }
+    />
+  );
+}
+
 export const Route = createFileRoute("/_app/")({
   validateSearch: (search: Record<string, unknown>): HomeSearch => ({
     ...(typeof search.profile === "string" && search.profile !== ""
       ? { profile: search.profile }
       : {}),
-    ...(typeof search.prompt === "string" && search.prompt !== "" ? { prompt: search.prompt } : {}),
+    ...(typeof search.prompt === "string" && search.prompt.trim() !== ""
+      ? { prompt: search.prompt }
+      : {}),
+    ...(typeof search.draft === "string" && search.draft !== "" && search.draft !== "__proto__"
+      ? { draft: search.draft }
+      : {}),
   }),
   component: HomePage,
 });

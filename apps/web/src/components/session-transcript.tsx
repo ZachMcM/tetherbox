@@ -77,7 +77,7 @@ import { Markdown } from "./markdown.tsx";
 import { ThinkingTrace, ToolTrace } from "./transcript-traces.tsx";
 
 type UserDisplayItem = Extract<DisplayItem, { kind: "user" }>;
-export type UserMessageTarget = Pick<UserDisplayItem, "parentId" | "text" | "attachments">;
+export type UserMessageTarget = Pick<UserDisplayItem, "id" | "parentId" | "text" | "attachments">;
 
 const MESSAGE_ACTIONS_CLASS =
   "gap-1 px-0 opacity-0 transition-opacity group-focus-within/message:opacity-100 group-hover/message:opacity-100 pointer-coarse:opacity-100";

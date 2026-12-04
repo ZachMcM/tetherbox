@@ -38,18 +38,19 @@ function RootErrorScreen({ error }: ErrorComponentProps) {
   );
 }
 
-function CloseMobileSidebarOnNavigate({ pathname }: { pathname: string }) {
+function CloseMobileSidebarOnNavigate({ href }: { href: string }) {
   const { setOpenMobile } = useSidebar();
 
   useEffect(() => {
     setOpenMobile(false);
-  }, [pathname, setOpenMobile]);
+  }, [href, setOpenMobile]);
 
   return null;
 }
 
 function RootLayout() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const href = useRouterState({ select: (state) => state.location.href });
   const authQuery = useQuery(authQueryOptions);
   const authenticated = authQuery.data?.authenticated === true;
   const settingsQuery = useQuery({ ...appSettingsQueryOptions, enabled: authenticated });
@@ -86,7 +87,7 @@ function RootLayout() {
     <TooltipProvider>
       <SidebarProvider className="h-svh overflow-hidden">
         <CommandPaletteProvider>
-          <CloseMobileSidebarOnNavigate pathname={pathname} />
+          <CloseMobileSidebarOnNavigate href={href} />
           <Outlet />
         </CommandPaletteProvider>
       </SidebarProvider>

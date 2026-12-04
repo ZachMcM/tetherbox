@@ -15,6 +15,8 @@ import {
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
 import { appClient, expectOk, queryKeys } from "../../lib/api.ts";
+import { clearDraftsForProfile } from "../../lib/drafts.ts";
+import { sessionsQueryOptions } from "../../lib/queries.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 export function DangerZone({
@@ -32,6 +34,12 @@ export function DangerZone({
       await expectOk(await appClient.profiles[":profileId"].$delete({ param: { profileId } }));
     },
     onSuccess: () => {
+      const cachedSessions = queryClient.getQueryData(sessionsQueryOptions.queryKey);
+      const deletedSessionIds = (cachedSessions?.sessions ?? [])
+        .filter((session) => session.profileId === profileId)
+        .map((session) => session.id);
+
+      clearDraftsForProfile(profileId, deletedSessionIds);
       void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });
       queryClient.removeQueries({ queryKey: queryKeys.profile(profileId) });

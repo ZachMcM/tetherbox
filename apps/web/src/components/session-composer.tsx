@@ -15,6 +15,7 @@ import {
   AttachmentButton,
   AttachmentList,
   useComposerAttachments,
+  type ComposerAttachmentsSource,
 } from "./composer-attachments.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
@@ -27,6 +28,7 @@ export type ComposerQuestionState =
 export function SessionComposer({
   value,
   onValueChange,
+  attachmentsSource = { kind: "local" },
   editorRef,
   running,
   disabled,
@@ -40,29 +42,46 @@ export function SessionComposer({
 }: {
   value: string;
   onValueChange: (value: string) => void;
+  attachmentsSource?: ComposerAttachmentsSource;
   editorRef?: Ref<ComposerEditorHandle>;
   running: boolean;
   disabled: boolean;
   aborting?: boolean;
   error?: string | null;
   model: ModelSelection | null;
-  editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
+  editing?: { id: string; keptAttachmentCount: number; onCancel: () => void } | null;
   pendingQuestion?: ComposerQuestionState | null;
-  onSend: (payload: { text: string; files: File[] }) => Promise<void>;
+  onSend: (payload: { text: string; files: File[]; kind: "message" | "question" }) => Promise<void>;
   onAbort: () => void;
 }) {
   const { preferences } = usePreferences();
-  const attachments = useComposerAttachments();
-  const dictation = useComposerDictation({
-    value,
-    onChange: onValueChange,
-    disabled,
-  });
-
   const visibleQuestion = editing === null && !running ? pendingQuestion : null;
   const activeQuestion = visibleQuestion?.kind === "open" ? visibleQuestion : null;
   const dismissedQuestion = visibleQuestion?.kind === "dismissed" ? visibleQuestion : null;
-  const questionDraft = useQuestionDraft({ activeQuestion, value, onValueChange });
+  const questionDraft = useQuestionDraft({ activeQuestion });
+
+  const editorValue = activeQuestion !== null ? questionDraft.currentText : value;
+  const setEditorValue = activeQuestion !== null ? questionDraft.setCurrentText : onValueChange;
+  const editorKey =
+    editing !== null
+      ? `editing:${editing.id}`
+      : activeQuestion !== null
+        ? `question:${activeQuestion.toolCallId}:${questionDraft.stepIndex}`
+        : "reply";
+
+  const attachments = useComposerAttachments(
+    editing !== null
+      ? { kind: "local", scope: `editing:${editing.id}` }
+      : activeQuestion !== null
+        ? { kind: "local", scope: `question:${activeQuestion.toolCallId}` }
+        : attachmentsSource,
+    disabled,
+  );
+  const dictation = useComposerDictation({
+    value: editorValue,
+    onChange: setEditorValue,
+    disabled,
+  });
 
   const text = value.trim();
   const canSend =
@@ -77,8 +96,9 @@ export function SessionComposer({
 
   const submit = async () => {
     let outgoingText = text;
+    const submittingQuestion = activeQuestion !== null;
 
-    if (activeQuestion !== null) {
+    if (submittingQuestion) {
       if (disabled || model === null) {
         return;
       }
@@ -100,9 +120,18 @@ export function SessionComposer({
     const submitted = attachments.attachments;
 
     try {
-      await onSend({ text: outgoingText, files: submitted.map((attachment) => attachment.file) });
-      onValueChange("");
-      questionDraft.reset();
+      await onSend({
+        text: outgoingText,
+        files: submitted.map((attachment) => attachment.file),
+        kind: submittingQuestion ? "question" : "message",
+      });
+
+      if (submittingQuestion) {
+        questionDraft.reset();
+      } else {
+        onValueChange("");
+      }
+
       attachments.remove(...submitted.map((attachment) => attachment.id));
     } catch {
       return;
@@ -143,7 +172,6 @@ export function SessionComposer({
               size="xs"
               onClick={() => {
                 dictation.abort();
-                onValueChange("");
                 dismissedQuestion.onReopen();
               }}
             >
@@ -165,20 +193,23 @@ export function SessionComposer({
             disabled={disabled}
             onDismiss={() => {
               dictation.abort();
-              onValueChange("");
               activeQuestion.onDismiss();
             }}
           />
         )}
         <PromptInput onSubmit={() => void submit()} {...attachments.dropTarget}>
-          <AttachmentList attachments={attachments.attachments} onRemove={attachments.remove} />
+          <AttachmentList
+            attachments={attachments.attachments}
+            onRemove={attachments.remove}
+            disabled={disabled}
+          />
           <ComposerEditor
+            key={editorKey}
             ref={editorRef}
-            value={value}
+            value={editorValue}
             onChange={(markdown) => {
               dictation.abort();
-              questionDraft.clearError();
-              onValueChange(markdown);
+              setEditorValue(markdown);
             }}
             placeholder={questionDraft.placeholder ?? "Reply…"}
             disabled={disabled}
@@ -188,7 +219,7 @@ export function SessionComposer({
           />
           <PromptInputFooter>
             <PromptInputTools>
-              <AttachmentButton onFiles={attachments.add} />
+              <AttachmentButton onFiles={attachments.add} disabled={disabled} />
             </PromptInputTools>
             <PromptInputActions>
               <DictationButton
