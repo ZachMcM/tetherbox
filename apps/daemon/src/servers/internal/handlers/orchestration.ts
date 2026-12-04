@@ -31,7 +31,7 @@ interface BranchState {
 
 function sameBranchState(a: BranchState, b: BranchState): boolean {
   return (
-    a.session.status === b.session.status &&
+    a.session.updatedAt === b.session.updatedAt &&
     JSON.stringify(a.session.leaf) === JSON.stringify(b.session.leaf) &&
     a.hasPendingTurns === b.hasPendingTurns &&
     a.rewoundTurnBaseline === b.rewoundTurnBaseline
