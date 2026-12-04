@@ -4,7 +4,7 @@ import {
   integrationKey,
   type IntegrationConfig,
   type InstalledIntegration,
-  type ProfileId,
+  type BotId,
 } from "@tetherbox/core/app";
 import { BlocksIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
@@ -31,16 +31,16 @@ import { IntegrationSwitch } from "./integration-switch.tsx";
 import { useMcpStarters } from "./mcp-server-info.tsx";
 import { LogoTile } from "@tetherbox/ui/components/logo-tile";
 
-function ProfileIntegrationRow({
+function BotIntegrationRow({
   entry,
   name,
   config,
-  profileId,
+  botId,
 }: {
   entry: InstalledIntegration;
   name: string;
   config: IntegrationConfig;
-  profileId: ProfileId;
+  botId: BotId;
 }) {
   const { needsSetup } = useIntegrationSetupState(entry, config);
 
@@ -54,12 +54,12 @@ function ProfileIntegrationRow({
       title={<span className="break-all">{name}</span>}
       description={entry.kind === "mcp" ? "MCP server" : integrationKindLabel(entry.integration)}
       status={needsSetup ? <StatusBadge status="attention">Needs setup</StatusBadge> : undefined}
-      control={<IntegrationSwitch entry={entry} profileId={profileId} label={`Enable ${name}`} />}
+      control={<IntegrationSwitch entry={entry} botId={botId} label={`Enable ${name}`} />}
     />
   );
 }
 
-export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }) {
+export function BotIntegrationsGroup({ botId }: { botId: BotId }) {
   const query = useQuery(integrationsQueryOptions);
   const starters = useMcpStarters();
 
@@ -71,7 +71,7 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
             <BlocksIcon />
           </EmptyMedia>
           <EmptyTitle>No integrations installed</EmptyTitle>
-          <EmptyDescription>Install a starter, or ask an agent to build one.</EmptyDescription>
+          <EmptyDescription>Install a starter, or ask this bot to build one.</EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button
@@ -89,7 +89,7 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
   return (
     <SettingGroup
       title="Integrations"
-      description="Choose what this profile loads. Manage installs and sign-ins in Integrations."
+      description="Choose what this bot loads. Manage installs and sign-ins in Integrations."
       action={
         <Button size="sm" nativeButton={false} render={<Link to="/integrations" />}>
           Manage
@@ -103,12 +103,12 @@ export function ProfileIntegrationsGroup({ profileId }: { profileId: ProfileId }
         <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>
       ) : (
         installedByName(query.data.integrations, starters).map(({ entry, name }) => (
-          <ProfileIntegrationRow
+          <BotIntegrationRow
             key={integrationKey(installedRef(entry))}
             entry={entry}
             name={name}
             config={query.data.config}
-            profileId={profileId}
+            botId={botId}
           />
         ))
       )}

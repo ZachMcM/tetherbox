@@ -2,11 +2,11 @@ import {
   integrationKey,
   ownedSecretKeys,
   type IntegrationRef,
-  type ProfileId,
+  type BotId,
   type SecretKey,
 } from "@tetherbox/core";
-import type { IntegrationRegistry, LoadedIntegrations } from "../profiles/integrations.ts";
-import type { LoadedProfile } from "../profiles/registry.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../bots/integrations.ts";
+import type { LoadedBot } from "../bots/registry.ts";
 
 export function integrationSecretKeys(
   loaded: LoadedIntegrations,
@@ -20,19 +20,16 @@ export function integrationSecretKeys(
   return new Set(owners.filter(include).flatMap(ownedSecretKeys));
 }
 
-export function enabledSecretKeys(
-  integrations: IntegrationRegistry,
-  profileId: ProfileId,
-): Set<SecretKey> {
-  const enabled = new Set(integrations.enabledRefs(profileId).map(integrationKey));
+export function enabledSecretKeys(integrations: IntegrationRegistry, botId: BotId): Set<SecretKey> {
+  const enabled = new Set(integrations.enabledRefs(botId).map(integrationKey));
 
   return integrationSecretKeys(integrations.current(), (ref) => enabled.has(integrationKey(ref)));
 }
 
-export function webhookSecretKeys(profiles: readonly LoadedProfile[]): Set<SecretKey> {
+export function webhookSecretKeys(bots: readonly LoadedBot[]): Set<SecretKey> {
   return new Set(
-    profiles.flatMap((profile) =>
-      Array.from(profile.webhooks.values()).flatMap(({ verify }) =>
+    bots.flatMap((bot) =>
+      Array.from(bot.webhooks.values()).flatMap(({ verify }) =>
         verify.kind === "hmac-sha256" ? [verify.secretKey] : [],
       ),
     ),

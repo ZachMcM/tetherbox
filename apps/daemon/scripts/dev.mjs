@@ -13,7 +13,7 @@ function envOrDefault(name, fallback) {
 const env = {
   ...process.env,
   TETHERBOX_DATA_DIR: envOrDefault("TETHERBOX_DATA_DIR", resolve(localRoot, "data")),
-  TETHERBOX_PROFILES_DIR: envOrDefault("TETHERBOX_PROFILES_DIR", resolve(localRoot, "profiles")),
+  TETHERBOX_BOTS_DIR: envOrDefault("TETHERBOX_BOTS_DIR", resolve(localRoot, "bots")),
   TETHERBOX_INTEGRATIONS_DIR: envOrDefault(
     "TETHERBOX_INTEGRATIONS_DIR",
     resolve(localRoot, "integrations"),

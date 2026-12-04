@@ -22,10 +22,10 @@ services:
       - ../../apps/agent/skills:/workspace/apps/agent/skills:ro
       - ../../packages/starters/templates:/workspace/packages/starters/templates:ro
       - data:/var/lib/tetherbox
-      - profiles:/srv/tetherbox
+      - bots:/srv/tetherbox
       - agent-home:/home/tetherbox-agent
 
 volumes:
   data:
-  profiles:
+  bots:
   agent-home:

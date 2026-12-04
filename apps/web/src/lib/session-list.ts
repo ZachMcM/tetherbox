@@ -30,7 +30,7 @@ export function matchesSessionFilter(
   filter: SessionFilter,
   now: Date,
 ): boolean {
-  if (filter.profileIds.length > 0 && !filter.profileIds.includes(session.profileId)) {
+  if (filter.botIds.length > 0 && !filter.botIds.includes(session.botId)) {
     return false;
   }
 

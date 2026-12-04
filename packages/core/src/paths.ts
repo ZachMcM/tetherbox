@@ -1,4 +1,4 @@
-export const profileLayout = {
+export const botLayout = {
   memory: "MEMORY.md",
   memoryDir: "memory",
   cronDir: "cron",
@@ -7,10 +7,10 @@ export const profileLayout = {
 } as const;
 
 export function webhookPath<P extends string, N extends string>(
-  profileId: P,
+  botId: P,
   name: N,
 ): `/hooks/${P}/${N}` {
-  return `/hooks/${profileId}/${name}`;
+  return `/hooks/${botId}/${name}`;
 }
 
 export const integrationsLayout = {

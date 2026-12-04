@@ -1,5 +1,5 @@
 import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
-import type { ProfileId, SecretBinding, ProfileSummary, SecretKey } from "@tetherbox/core/app";
+import type { BotId, SecretBinding, BotSummary, SecretKey } from "@tetherbox/core/app";
 import { appClient, expectOk, getAuthStatus, queryKeys, unwrapJson } from "./api.ts";
 import { seedCliInstallJobs } from "./live/cli-store.ts";
 
@@ -13,20 +13,19 @@ export const appSettingsQueryOptions = queryOptions({
   queryFn: async () => unwrapJson(await appClient.settings.$get()),
 });
 
-export const profilesQueryOptions = queryOptions({
-  queryKey: queryKeys.profiles,
-  queryFn: async () => unwrapJson(await appClient.profiles.$get()),
+export const botsQueryOptions = queryOptions({
+  queryKey: queryKeys.bots,
+  queryFn: async () => unwrapJson(await appClient.bots.$get()),
 });
 
-export function useProfileSummary(profileId: ProfileId): ProfileSummary | undefined {
-  return useQuery(profilesQueryOptions).data?.profiles.find((profile) => profile.id === profileId);
+export function useBotSummary(botId: BotId): BotSummary | undefined {
+  return useQuery(botsQueryOptions).data?.bots.find((bot) => bot.id === botId);
 }
 
-export function profileDetailQueryOptions(profileId: string) {
+export function botDetailQueryOptions(botId: string) {
   return queryOptions({
-    queryKey: queryKeys.profile(profileId),
-    queryFn: async () =>
-      unwrapJson(await appClient.profiles[":profileId"].$get({ param: { profileId } })),
+    queryKey: queryKeys.bot(botId),
+    queryFn: async () => unwrapJson(await appClient.bots[":botId"].$get({ param: { botId } })),
   });
 }
 
@@ -119,7 +118,7 @@ export function invalidateCredentialQueries(queryClient: QueryClient): void {
 
 export function invalidateIntegrations(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: queryKeys.integrations });
-  void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.bots });
   void queryClient.invalidateQueries({ queryKey: queryKeys.cliStatus });
   void queryClient.invalidateQueries({ queryKey: queryKeys.unusedSecrets });
 }

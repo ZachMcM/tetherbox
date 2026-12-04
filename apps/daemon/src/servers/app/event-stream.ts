@@ -1,4 +1,4 @@
-import { profileIdSchema, sessionIdSchema, type ProfileId } from "@tetherbox/core";
+import { botIdSchema, sessionIdSchema, type BotId } from "@tetherbox/core";
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { DaemonEvent, DaemonEventBus } from "../../events.ts";
@@ -7,15 +7,15 @@ const SSE_HEARTBEAT_MS = 25_000;
 
 function matchesEventFilter(
   event: DaemonEvent,
-  profileId: ProfileId | undefined,
+  botId: BotId | undefined,
   sessionId: string | undefined,
 ): boolean {
   if (event.kind === "cli_install_updated" || event.kind === "cli_auth_updated") {
-    return profileId === undefined && sessionId === undefined;
+    return botId === undefined && sessionId === undefined;
   }
 
   if (event.kind === "session_updated") {
-    if (profileId !== undefined && event.session.profileId !== profileId) {
+    if (botId !== undefined && event.session.botId !== botId) {
       return false;
     }
 
@@ -26,7 +26,7 @@ function matchesEventFilter(
     return true;
   }
 
-  if (profileId !== undefined && event.profileId !== profileId) {
+  if (botId !== undefined && event.botId !== botId) {
     return false;
   }
 
@@ -47,20 +47,20 @@ export function createEventStreamHandler({
   shutdownSignal?: AbortSignal | undefined;
 }) {
   return (c: Context) => {
-    const rawProfileId = c.req.query("profileId");
+    const rawBotId = c.req.query("botId");
     const rawSessionId = c.req.query("sessionId");
-    const profileId = rawProfileId !== undefined ? profileIdSchema.safeParse(rawProfileId) : null;
+    const botId = rawBotId !== undefined ? botIdSchema.safeParse(rawBotId) : null;
     const sessionId = rawSessionId !== undefined ? sessionIdSchema.safeParse(rawSessionId) : null;
 
-    if (profileId !== null && !profileId.success) {
-      return c.json({ error: "invalid profileId" }, 400);
+    if (botId !== null && !botId.success) {
+      return c.json({ error: "invalid botId" }, 400);
     }
 
     if (sessionId !== null && !sessionId.success) {
       return c.json({ error: "invalid sessionId" }, 400);
     }
 
-    const filterProfileId = profileId?.data;
+    const filterBotId = botId?.data;
     const filterSessionId = sessionId?.data;
 
     return streamSSE(c, async (stream) => {
@@ -72,7 +72,7 @@ export function createEventStreamHandler({
       const { promise: closed, resolve: resolveClosed } = Promise.withResolvers<void>();
 
       const send = (event: DaemonEvent): void => {
-        if (!closedFlag && matchesEventFilter(event, filterProfileId, filterSessionId)) {
+        if (!closedFlag && matchesEventFilter(event, filterBotId, filterSessionId)) {
           void stream.writeSSE({ event: event.kind, data: JSON.stringify(event) });
         }
       };

@@ -1,18 +1,18 @@
 import { join } from "node:path";
 import {
-  profileLayout,
+  botLayout,
   type CronJob,
   type EntryName,
-  type ProfileId,
-  type ProfileIssue,
+  type BotId,
+  type BotIssue,
 } from "@tetherbox/core";
 import { Cron } from "croner";
-import type { LoadedProfile } from "../profiles/registry.ts";
+import type { LoadedBot } from "../bots/registry.ts";
 
-export type CronFire = (profile: LoadedProfile, name: EntryName, job: CronJob) => void;
+export type CronFire = (bot: LoadedBot, name: EntryName, job: CronJob) => void;
 
 export class Scheduler {
-  readonly #jobs = new Map<ProfileId, Cron[]>();
+  readonly #jobs = new Map<BotId, Cron[]>();
   readonly #onFire: CronFire;
   readonly #userTimezone: () => string;
 
@@ -21,62 +21,62 @@ export class Scheduler {
     this.#userTimezone = userTimezone;
   }
 
-  sync(profile: LoadedProfile): ProfileIssue[] {
-    this.remove(profile.id);
+  sync(bot: LoadedBot): BotIssue[] {
+    this.remove(bot.id);
 
-    const issues: ProfileIssue[] = [];
+    const issues: BotIssue[] = [];
     const crons: Cron[] = [];
     const userTimezone = this.#userTimezone();
 
-    for (const [name, job] of profile.cron) {
+    for (const [name, job] of bot.cron) {
       try {
         crons.push(
           new Cron(job.schedule, { timezone: job.timezone ?? userTimezone, protect: true }, () =>
-            this.#onFire(profile, name, job),
+            this.#onFire(bot, name, job),
           ),
         );
       } catch (error) {
         issues.push({
-          file: join(profile.dir, profileLayout.cronDir, `${name}.json`),
+          file: join(bot.dir, botLayout.cronDir, `${name}.json`),
           message: error instanceof Error ? error.message : String(error),
         });
       }
     }
 
-    this.#jobs.set(profile.id, crons);
+    this.#jobs.set(bot.id, crons);
 
     return issues;
   }
 
-  syncAll(profiles: readonly LoadedProfile[]): ProfileIssue[] {
-    const active = new Set(profiles.map((profile) => profile.id));
+  syncAll(bots: readonly LoadedBot[]): BotIssue[] {
+    const active = new Set(bots.map((bot) => bot.id));
 
-    for (const profileId of this.#jobs.keys()) {
-      if (!active.has(profileId)) {
-        this.remove(profileId);
+    for (const botId of this.#jobs.keys()) {
+      if (!active.has(botId)) {
+        this.remove(botId);
       }
     }
 
-    const issues: ProfileIssue[] = [];
+    const issues: BotIssue[] = [];
 
-    for (const profile of profiles) {
-      issues.push(...this.sync(profile));
+    for (const bot of bots) {
+      issues.push(...this.sync(bot));
     }
 
     return issues;
   }
 
-  remove(profileId: ProfileId): void {
-    for (const cron of this.#jobs.get(profileId) ?? []) {
+  remove(botId: BotId): void {
+    for (const cron of this.#jobs.get(botId) ?? []) {
       cron.stop();
     }
 
-    this.#jobs.delete(profileId);
+    this.#jobs.delete(botId);
   }
 
   stopAll(): void {
-    for (const profileId of this.#jobs.keys()) {
-      this.remove(profileId);
+    for (const botId of this.#jobs.keys()) {
+      this.remove(botId);
     }
   }
 }

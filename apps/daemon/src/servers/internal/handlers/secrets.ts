@@ -2,8 +2,8 @@ import type { SecretCheckHandlers } from "@tetherbox/core";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import { enabledSecretKeys, webhookSecretKeys } from "../../../credentials/owned-keys.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 
 export function createSecretCheckHandlers({
   secrets,
@@ -14,14 +14,14 @@ export function createSecretCheckHandlers({
   secrets: SecretStore;
   oauth: OAuthStore;
   integrations: IntegrationRegistry;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
 }): SecretCheckHandlers {
   return {
     async check(run, key) {
-      const profile = registry.get(run.profileId);
+      const bot = registry.get(run.botId);
       const declared =
-        enabledSecretKeys(integrations, run.profileId).has(key) ||
-        (profile !== undefined && webhookSecretKeys([profile]).has(key));
+        enabledSecretKeys(integrations, run.botId).has(key) ||
+        (bot !== undefined && webhookSecretKeys([bot]).has(key));
 
       if (!declared) {
         return { status: "undeclared" };

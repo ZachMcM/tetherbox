@@ -12,7 +12,7 @@ import {
   integrationKey,
   integrationsLayout,
   type TurnInput,
-  profileLayout,
+  botLayout,
   type IntegrationConfig,
   type TurnTrigger,
 } from "@tetherbox/core";
@@ -24,16 +24,16 @@ const MAX_MEMORY_FILES_LISTED = 100;
 const memoryFrontmatterSchema = z.object({ description: z.string().trim().min(1) });
 
 const RUNTIME_PROMPT = `You are Tetherbox, an engineer's assistant. Your replies stream to the active session.
-The profile working directory holds ${profileLayout.memory}, ${profileLayout.memoryDir}/, cron/, webhooks/, and artifacts/. The memory section lists every ${profileLayout.memoryDir}/ file with its description. Read the ones relevant to the request, search past sessions when memory doesn't cover it, and follow the memory skill when editing memory. Use profile-jobs for cron jobs and webhooks.
-Profiles load enabled integrations from the shared VM directory at turn start. New agent integrations start enabled only in this profile. After building one, tell the user they can turn it on for other profiles from its integration page. Edit integrations enabled here or created in this session. Ask before other edits.
+The bot working directory holds ${botLayout.memory}, ${botLayout.memoryDir}/, cron/, webhooks/, and artifacts/. The memory section lists every ${botLayout.memoryDir}/ file with its description. Read the ones relevant to the request, search past sessions when memory doesn't cover it, and follow the memory skill when editing memory. Use bot-jobs for cron jobs and webhooks.
+Bots load enabled integrations from the shared VM directory at turn start. New agent integrations start enabled only in this bot. After building one, tell the user they can turn it on for other bots from its integration page. Edit integrations enabled here or created in this session. Ask before other edits.
 To connect a service, call list_integrations. Reuse an installed integration or call install_starter with known non-secret config. Otherwise try a hosted MCP server (mcp-servers), a zero-install API module (write-module), or a small one-shot CLI skill (wrap-cli). Use write-skill for workflows. Keep additions within a 1 GB RAM VM budget. Build thin remote clients that talk to external services or the user's workstation, and confirm with the user before installing heavy packages, local runtimes, or background daemons on the VM.
-Use set_integration_enabled in this profile. To remove an integration, call remove_integration and end your turn.
-Never ask for secrets in chat. Run validate_profile after building an integration. For a new build, incomplete setup, or a setup link requested by a skill, call request_setup with ref and a short reason, then end your turn. After confirmation, verify proxy credentials with check_secret and fetch_with_secret. Those tools only reach secrets that an integration enabled in this profile declares in its integration.json "secrets". To use a new secret, declare it in the integration that needs it, then call request_setup.
+Use set_integration_enabled in this bot. To remove an integration, call remove_integration and end your turn.
+Never ask for secrets in chat. Run validate_bot after building an integration. For a new build, incomplete setup, or a setup link requested by a skill, call request_setup with ref and a short reason, then end your turn. After confirmation, verify proxy credentials with check_secret and fetch_with_secret. Those tools only reach secrets that an integration enabled in this bot declares in its integration.json "secrets". To use a new secret, declare it in the integration that needs it, then call request_setup.
 When you need structured choices or clarifying answers, call ask_questions. Calling ask_questions, request_setup, or remove_integration hands off to the user and ends your turn.
 Use render_ui when your answer is best shown as interactive UI, such as tables, metrics, charts, tabs, and status cards. It renders inline in your reply and is the default for visual answers.
 When the user asks for a standalone page or app, write an artifact in artifacts/ and open it with present_artifact. Follow the artifacts skill.
 Use show_file to display an existing image, markdown file, or PDF.
-To create or configure profiles, or to start, read, or message sessions in any profile, follow the orchestration skill.
+To create or configure bots, or to start, read, or message sessions for any bot, follow the orchestration skill.
 
 Only state facts, figures, names, and dates that came from a tool result, memory, or the user. If you haven't looked something up, look it up or say you don't know. Link sources for anything from the web. Your training data is out of date, so search for anything recent or anything that changes.
 Run independent tool calls in parallel. When a step depends on another step's result, wait for that result before taking it.
@@ -45,7 +45,7 @@ const BACKGROUND_RUN_RULE =
   "This is a background run and nobody is watching. Don't ask questions. Make reasonable choices, say what you assumed, and finish. Skip outward actions that need approval and offer them in your reply instead.";
 
 const WELCOME_PROMPT =
-  "This is a new profile. In one or two short sentences, say what you can help with in this profile and ask how the user wants to get started. Don't call ask_questions or list questions. Let the user lead, and save what matters about them with the memory skill as it comes up.";
+  "This is a new bot. In one or two short sentences, say what you can help with and ask how the user wants to get started. Don't call ask_questions or list questions. Let the user lead, and save what matters about them with the memory skill as it comes up.";
 
 function formatToolsSection(options: NormalizedBuildSystemPromptOptions, tools: string[]): string {
   const lines = tools.flatMap((name) => {
@@ -80,9 +80,9 @@ export function createSystemPromptExtension(): ExtensionFactory {
   };
 }
 
-async function readMemory(profileDir: string): Promise<string | undefined> {
+async function readMemory(botDir: string): Promise<string | undefined> {
   try {
-    return await readFile(join(profileDir, profileLayout.memory), "utf8");
+    return await readFile(join(botDir, botLayout.memory), "utf8");
   } catch {
     return undefined;
   }
@@ -97,19 +97,19 @@ function capMemory(memory: string): string {
 
   const kept = bytes.subarray(0, MEMORY_PROMPT_BYTES).toString("utf8");
 
-  return `${kept}\n\n[${profileLayout.memory} is ${bytes.length} bytes and was cut at ${MEMORY_PROMPT_BYTES}. Consolidate it: move details into ${profileLayout.memoryDir}/.]`;
+  return `${kept}\n\n[${botLayout.memory} is ${bytes.length} bytes and was cut at ${MEMORY_PROMPT_BYTES}. Consolidate it: move details into ${botLayout.memoryDir}/.]`;
 }
 
-async function listMemoryFiles(profileDir: string): Promise<string[]> {
+async function listMemoryFiles(botDir: string): Promise<string[]> {
   try {
-    const entries = await readdir(join(profileDir, profileLayout.memoryDir), {
+    const entries = await readdir(join(botDir, botLayout.memoryDir), {
       recursive: true,
       withFileTypes: true,
     });
 
     return entries
       .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
-      .map((entry) => relative(profileDir, join(entry.parentPath, entry.name)))
+      .map((entry) => relative(botDir, join(entry.parentPath, entry.name)))
       .toSorted();
   } catch {
     return [];
@@ -127,8 +127,8 @@ async function readMemoryDescription(path: string): Promise<string | undefined> 
   }
 }
 
-async function formatMemoryIndex(profileDir: string): Promise<string | undefined> {
-  const files = await listMemoryFiles(profileDir);
+async function formatMemoryIndex(botDir: string): Promise<string | undefined> {
+  const files = await listMemoryFiles(botDir);
 
   if (files.length === 0) {
     return undefined;
@@ -137,7 +137,7 @@ async function formatMemoryIndex(profileDir: string): Promise<string | undefined
   const listed = files.slice(0, MAX_MEMORY_FILES_LISTED);
   const lines = await Promise.all(
     listed.map(async (path) => {
-      const description = await readMemoryDescription(join(profileDir, path));
+      const description = await readMemoryDescription(join(botDir, path));
 
       return `- ${path}: ${description ?? "(no description)"}`;
     }),
@@ -150,19 +150,16 @@ async function formatMemoryIndex(profileDir: string): Promise<string | undefined
   return lines.join("\n");
 }
 
-async function formatMemorySection(profileDir: string): Promise<string | undefined> {
-  const [memory, index] = await Promise.all([
-    readMemory(profileDir),
-    formatMemoryIndex(profileDir),
-  ]);
+async function formatMemorySection(botDir: string): Promise<string | undefined> {
+  const [memory, index] = await Promise.all([readMemory(botDir), formatMemoryIndex(botDir)]);
   const parts: string[] = [];
 
   if (memory !== undefined) {
-    parts.push(`## ${profileLayout.memory}\n\n${capMemory(memory).trimEnd()}`);
+    parts.push(`## ${botLayout.memory}\n\n${capMemory(memory).trimEnd()}`);
   }
 
   if (index !== undefined) {
-    parts.push(`## ${profileLayout.memoryDir}/\n\n${index}`);
+    parts.push(`## ${botLayout.memoryDir}/\n\n${index}`);
   }
 
   return parts.length === 0 ? undefined : `# Memory\n\n${parts.join("\n\n")}`;
@@ -180,9 +177,9 @@ export async function readIntegrationConfig(integrationsDir: string): Promise<In
 
 export async function loadSystemPromptAppendix(
   {
-    profileName,
-    profileDescription,
-    profileDir,
+    botName,
+    botDescription,
+    botDir,
     integrationsDir,
     enabledIntegrations,
     sessionId,
@@ -190,9 +187,9 @@ export async function loadSystemPromptAppendix(
     timezone,
   }: Pick<
     TurnInput,
-    | "profileName"
-    | "profileDescription"
-    | "profileDir"
+    | "botName"
+    | "botDescription"
+    | "botDir"
     | "integrationsDir"
     | "enabledIntegrations"
     | "sessionId"
@@ -211,23 +208,23 @@ export async function loadSystemPromptAppendix(
       : [],
   );
   const sections = [
-    `# Active session\n\n- sessionId: ${sessionId}\n- The user's timezone is ${timezone}. Each message starts with the current time there.\n- Past sessions in this profile: ${dirname(sessionFile)}/<sessionId>.jsonl. Search them with the memory skill's recipe.`,
+    `# Active session\n\n- sessionId: ${sessionId}\n- The user's timezone is ${timezone}. Each message starts with the current time there.\n- Past sessions in this bot: ${dirname(sessionFile)}/<sessionId>.jsonl. Search them with the memory skill's recipe.`,
     [
       "# Integrations",
       "",
       `Directory: ${integrationsDir}`,
-      `Enabled in this profile: ${enabledKeys.join(", ") || "none"}`,
+      `Enabled in this bot: ${enabledKeys.join(", ") || "none"}`,
       ...configLines,
     ].join("\n"),
   ];
 
-  if (profileDescription !== "") {
+  if (botDescription !== "") {
     sections.push(
-      `# Profile: ${profileName}\n\nThe user wrote this description of what the profile is for. Follow it as standing instructions. It is already in every turn, so don't copy it into memory.\n\n${profileDescription}`,
+      `# Bot: ${botName}\n\nThe user wrote this description of what the bot is for. Follow it as standing instructions. It is already in every turn, so don't copy it into memory.\n\n${botDescription}`,
     );
   }
 
-  const memory = await formatMemorySection(profileDir);
+  const memory = await formatMemorySection(botDir);
 
   if (memory !== undefined) {
     sections.push(memory);
@@ -267,7 +264,7 @@ function formatTriggerBody(trigger: TurnTrigger): string {
     case "reminder":
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
     case "agent":
-      return `Session ${trigger.fromSessionId} in profile "${trigger.fromProfileId}" sent this message. Reply in this session.\n\n${trigger.text}`;
+      return `Session ${trigger.fromSessionId} from bot "${trigger.fromBotId}" sent this message. Reply in this session.\n\n${trigger.text}`;
     default: {
       const exhaustive: never = trigger;
 

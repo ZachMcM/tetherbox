@@ -1,14 +1,10 @@
 import { readFile, realpath, stat } from "node:fs/promises";
 import { resolve, sep } from "node:path";
-import {
-  normalizeProfileRelativePath,
-  servedMimeTypeForPath,
-  sessionIdSchema,
-} from "@tetherbox/core";
+import { normalizeBotRelativePath, servedMimeTypeForPath, sessionIdSchema } from "@tetherbox/core";
 import type { Context } from "hono";
 import type { SessionTable } from "../../db/sessions.ts";
 import { isMissing } from "../../file-store.ts";
-import type { ProfileRegistry } from "../../profiles/registry.ts";
+import type { BotRegistry } from "../../bots/registry.ts";
 
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
 
@@ -17,7 +13,7 @@ export function createSessionArtifactHandler({
   registry,
 }: {
   sessions: SessionTable;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
 }) {
   return async (c: Context) => {
     const parsedSessionId = sessionIdSchema.safeParse(c.req.param("sessionId"));
@@ -32,7 +28,7 @@ export function createSessionArtifactHandler({
       return c.json({ error: "path query parameter is required" }, 400);
     }
 
-    const relativePath = normalizeProfileRelativePath(rawPath);
+    const relativePath = normalizeBotRelativePath(rawPath);
 
     if (relativePath === undefined) {
       return c.json({ error: "invalid path" }, 400);
@@ -50,18 +46,18 @@ export function createSessionArtifactHandler({
       return c.json({ error: `session "${parsedSessionId.data}" not found` }, 404);
     }
 
-    const profile = registry.get(session.profileId);
+    const bot = registry.get(session.botId);
 
-    if (profile === undefined) {
-      return c.json({ error: `profile "${session.profileId}" not found` }, 404);
+    if (bot === undefined) {
+      return c.json({ error: `bot "${session.botId}" not found` }, 404);
     }
 
-    let profileRoot: string;
+    let botRoot: string;
     let resolvedPath: string;
 
     try {
-      profileRoot = await realpath(profile.dir);
-      resolvedPath = await realpath(resolve(profileRoot, relativePath));
+      botRoot = await realpath(bot.dir);
+      resolvedPath = await realpath(resolve(botRoot, relativePath));
     } catch (error) {
       if (isMissing(error)) {
         return c.json({ error: "artifact not found" }, 404);
@@ -70,8 +66,8 @@ export function createSessionArtifactHandler({
       throw error;
     }
 
-    if (resolvedPath === profileRoot || !resolvedPath.startsWith(`${profileRoot}${sep}`)) {
-      return c.json({ error: "artifact path escapes profile directory" }, 403);
+    if (resolvedPath === botRoot || !resolvedPath.startsWith(`${botRoot}${sep}`)) {
+      return c.json({ error: "artifact path escapes bot directory" }, 403);
     }
 
     const info = await stat(resolvedPath);

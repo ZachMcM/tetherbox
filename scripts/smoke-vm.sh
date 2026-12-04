@@ -24,7 +24,7 @@ groupadd --system tetherbox
 useradd --system --gid tetherbox --home-dir /var/lib/tetherbox tetherbox
 useradd --create-home --gid tetherbox tetherbox-agent
 install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
-install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/profiles /srv/tetherbox/integrations /srv/tetherbox/sessions
+install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
 install -d -o tetherbox -g tetherbox -m 0750 /run/tetherbox
 install -d /opt/tetherbox/current
 package=$(npm pack --ignore-scripts --pack-destination /tmp "/release/$1")

@@ -1,11 +1,11 @@
 ---
 name: memory
-description: How this profile's memory is laid out, how to read, write, and search it, and how to run or schedule memory upkeep. Use before changing MEMORY.md or anything in memory/, or when searching past sessions.
+description: How this bot's memory is laid out, how to read, write, and search it, and how to run or schedule memory upkeep. Use before changing MEMORY.md or anything in memory/, or when searching past sessions.
 ---
 
 # Memory
 
-Memory holds facts and context about this profile in plain Markdown. Use `write-skill` to save procedures in the integrations directory.
+Memory holds facts and context about this bot in plain Markdown. Use `write-skill` to save procedures in the integrations directory.
 
 ## Layout
 
@@ -38,7 +38,7 @@ If the prompt says `MEMORY.md` was cut, move detail out of it into `memory/` fil
 
 ## Searching past sessions
 
-The prompt names this profile's session transcript directory. Each session is a JSONL file. This prints one line per user or assistant message with the session id, timestamp, role, and text, and skips tool output:
+The prompt names this bot's session transcript directory. Each session is a JSONL file. This prints one line per user or assistant message with the session id, timestamp, role, and text, and skips tool output:
 
 ```sh
 cd <transcript directory>
@@ -51,7 +51,7 @@ jq -r '
 ' *.jsonl | grep -i '<term>'
 ```
 
-Pipe through `sort -k2,2` for time order, or pass a single file instead of `*.jsonl` to read one session. Only search this profile's directory. When a search answers something memory should have known, save it.
+Pipe through `sort -k2,2` for time order, or pass a single file instead of `*.jsonl` to read one session. Only search this bot's directory. When a search answers something memory should have known, save it.
 
 ## Upkeep
 
@@ -80,7 +80,7 @@ Upkeep reviews recent sessions and tidies memory. Run it when the user asks, or 
 
 ### Scheduling upkeep
 
-When `MEMORY.md` was cut, several files have no description, or memory contradicts itself, offer the user a nightly upkeep job and create it only after they agree. Each run uses their model. Follow `profile-jobs` and leave out `sessionId` so each run starts a fresh session:
+When `MEMORY.md` was cut, several files have no description, or memory contradicts itself, offer the user a nightly upkeep job and create it only after they agree. Each run uses their model. Follow `bot-jobs` and leave out `sessionId` so each run starts a fresh session:
 
 ```json
 {

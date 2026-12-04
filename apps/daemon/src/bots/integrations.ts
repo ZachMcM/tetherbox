@@ -12,13 +12,13 @@ import {
   type IntegrationConfig,
   type IntegrationRef,
   type McpServer,
-  type ProfileId,
-  type ProfileIssue,
+  type BotId,
+  type BotIssue,
   type IntegrationKey,
   type RunId,
 } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
-import type { ProfileIntegrationTable } from "../db/profile-integrations.ts";
+import type { BotIntegrationTable } from "../db/bot-integrations.ts";
 import { createKeyedLock, pathExists } from "../file-store.ts";
 import { initRepo, commitAll } from "./git-repo.ts";
 import { describe, loadEntries, loadIntegrationDirs } from "./registry.ts";
@@ -29,14 +29,14 @@ export interface LoadedIntegrations {
   integrations: Integration[];
   mcpServers: Map<EntryName, McpServer>;
   config: IntegrationConfig;
-  issues: ProfileIssue[];
+  issues: BotIssue[];
 }
 
 export type IntegrationSetupPreparation =
   | { kind: "ready"; loaded: LoadedIntegrations }
   | { kind: "disabled" }
   | { kind: "pending-elsewhere" }
-  | { kind: "missing"; issues: ProfileIssue[] };
+  | { kind: "missing"; issues: BotIssue[] };
 
 export function integrationRefs({
   integrations,
@@ -51,16 +51,16 @@ export function integrationRefs({
 interface IntegrationRegistryOptions {
   dir: string;
   runner: AgentProcessRunner;
-  table: ProfileIntegrationTable;
+  table: BotIntegrationTable;
 }
 
 export class IntegrationRegistry {
   readonly dir: string;
   readonly #runner: AgentProcessRunner;
-  readonly #table: ProfileIntegrationTable;
+  readonly #table: BotIntegrationTable;
   readonly #lock = createKeyedLock<string>();
-  readonly #activeTurns = new Map<RunId, ProfileId>();
-  readonly #pendingOrigins = new Map<IntegrationKey, ProfileId>();
+  readonly #activeTurns = new Map<RunId, BotId>();
+  readonly #pendingOrigins = new Map<IntegrationKey, BotId>();
   #loaded: LoadedIntegrations = { integrations: [], mcpServers: new Map(), config: {}, issues: [] };
 
   private constructor({ dir, runner, table }: IntegrationRegistryOptions) {
@@ -91,7 +91,7 @@ export class IntegrationRegistry {
 
   async read(): Promise<LoadedIntegrations> {
     await this.#requireDirectory();
-    const issues: ProfileIssue[] = [];
+    const issues: BotIssue[] = [];
     const read = (path: string) => readIntegrationJson(this.dir, path);
     const collect = async <T>(file: string, load: () => Promise<T>, fallback: T): Promise<T> => {
       try {
@@ -112,7 +112,7 @@ export class IntegrationRegistry {
     return { integrations, mcpServers, config, issues };
   }
 
-  async #reload(finishing?: ProfileId): Promise<LoadedIntegrations> {
+  async #reload(finishing?: BotId): Promise<LoadedIntegrations> {
     const loaded = await this.read();
     const installed = integrationRefs(loaded).map(integrationKey);
     const installedKeys = new Set(installed);
@@ -135,8 +135,8 @@ export class IntegrationRegistry {
       }
     }
 
-    const activeProfiles = new Set(this.#activeTurns.values());
-    const onlyActive = activeProfiles.size === 1 ? activeProfiles.values().next().value : undefined;
+    const activeBots = new Set(this.#activeTurns.values());
+    const onlyActive = activeBots.size === 1 ? activeBots.values().next().value : undefined;
     const pending = new Set<IntegrationKey>();
 
     for (const key of installed) {
@@ -144,7 +144,7 @@ export class IntegrationRegistry {
 
       if (
         !known.has(key) &&
-        activeProfiles.size > 0 &&
+        activeBots.size > 0 &&
         (finishing === undefined || (origin !== undefined && origin !== finishing))
       ) {
         if (origin !== undefined) {
@@ -181,21 +181,21 @@ export class IntegrationRegistry {
     return this.#lock.withLock(this.dir, () => this.#reload());
   }
 
-  beginTurn(run: RunId, profile: ProfileId): Promise<IntegrationRef[]> {
+  beginTurn(run: RunId, bot: BotId): Promise<IntegrationRef[]> {
     return this.#lock.withLock(this.dir, async () => {
       await this.#reload();
-      this.#activeTurns.set(run, profile);
+      this.#activeTurns.set(run, bot);
 
-      return this.enabledRefs(profile);
+      return this.enabledRefs(bot);
     });
   }
 
-  finishTurn(run: RunId, profile: ProfileId): Promise<LoadedIntegrations> {
+  finishTurn(run: RunId, bot: BotId): Promise<LoadedIntegrations> {
     return this.#lock.withLock(this.dir, async () => {
       try {
-        const loaded = await this.#reload(profile);
+        const loaded = await this.#reload(bot);
 
-        await commitAll(this.dir, `Turn in profile ${profile}`, this.#runner);
+        await commitAll(this.dir, `Turn in bot ${bot}`, this.#runner);
 
         return loaded;
       } finally {
@@ -221,8 +221,8 @@ export class IntegrationRegistry {
     });
   }
 
-  enabledRefs(profile: ProfileId): IntegrationRef[] {
-    const enabled = this.#table.enabledKeys(profile);
+  enabledRefs(bot: BotId): IntegrationRef[] {
+    const enabled = this.#table.enabledKeys(bot);
 
     return integrationRefs(this.#loaded).filter((ref) => enabled.has(integrationKey(ref)));
   }
@@ -230,39 +230,35 @@ export class IntegrationRegistry {
   async installStarter(
     starterId: string,
     config: Readonly<Record<string, string>>,
-    onlyProfile?: ProfileId,
+    onlyBot?: BotId,
   ): Promise<{ loaded: LoadedIntegrations; ref: IntegrationRef }> {
     const starter = requireStarter(starterId);
     const ref = starterRef(starter);
     const loaded = await this.change(`Install ${starterId}`, async () => {
       await installStarter({ dir: this.dir, starter, config });
-      this.#table.setInitialEnablement(integrationKey(ref), onlyProfile);
+      this.#table.setInitialEnablement(integrationKey(ref), onlyBot);
     });
 
     return { loaded, ref };
   }
 
-  setEnabled(
-    ref: IntegrationRef,
-    profile: ProfileId,
-    enabled: boolean,
-  ): Promise<LoadedIntegrations> {
+  setEnabled(ref: IntegrationRef, bot: BotId, enabled: boolean): Promise<LoadedIntegrations> {
     const key = integrationKey(ref);
 
     return this.change(
-      `${enabled ? "Enable" : "Disable"} ${key} in ${profile}`,
+      `${enabled ? "Enable" : "Disable"} ${key} in ${bot}`,
       async (loaded) => {
         if (!integrationRefs(loaded).some((entry) => integrationKey(entry) === key)) {
           throw new RpcError(404, `No integration ${key}`);
         }
 
-        this.#table.set(profile, key, enabled);
+        this.#table.set(bot, key, enabled);
       },
       { allowEmpty: true },
     );
   }
 
-  prepareSetup(ref: IntegrationRef, profile: ProfileId): Promise<IntegrationSetupPreparation> {
+  prepareSetup(ref: IntegrationRef, bot: BotId): Promise<IntegrationSetupPreparation> {
     return this.#lock.withLock(this.dir, async () => {
       const loaded = await this.read();
       const key = integrationKey(ref);
@@ -279,16 +275,16 @@ export class IntegrationRegistry {
 
       const pendingOrigin = this.#pendingOrigins.get(key);
 
-      if (pendingOrigin !== undefined && pendingOrigin !== profile) {
+      if (pendingOrigin !== undefined && pendingOrigin !== bot) {
         return { kind: "pending-elsewhere" };
       }
 
-      this.#table.reconcile(key, profile);
+      this.#table.reconcile(key, bot);
       this.#pendingOrigins.delete(key);
 
       const updated = await this.#reload();
 
-      if (!this.#table.enabledKeys(profile).has(key)) {
+      if (!this.#table.enabledKeys(bot).has(key)) {
         return { kind: "disabled" };
       }
 

@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
+import type { BotSummary, SessionRecord } from "@tetherbox/core/app";
 import { MessageSquarePlusIcon, PlusIcon, SunMoonIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import {
@@ -14,8 +14,8 @@ import {
   CommandList,
   CommandSeparator,
 } from "@tetherbox/ui/components/command";
-import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
-import { useProfileNavigation } from "./profile-manager/use-profile-navigation.ts";
+import { activeSessionsQueryOptions, botsQueryOptions } from "../lib/queries.ts";
+import { useBotNavigation } from "./bot-manager/use-bot-navigation.ts";
 import { SETTINGS_NAV } from "./settings/types.ts";
 import { useOpenSettings } from "./settings/use-open-settings.ts";
 import { useTheme } from "./theme-provider.tsx";
@@ -30,7 +30,7 @@ export function useOpenCommandPalette() {
 
 export function CommandPaletteProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const profilesQuery = useQuery(profilesQueryOptions);
+  const botsQuery = useQuery(botsQueryOptions);
   const sessionsQuery = useQuery(activeSessionsQueryOptions);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
       <CommandPalette
         open={open}
         onOpenChange={setOpen}
-        profiles={profilesQuery.data?.profiles ?? []}
+        bots={botsQuery.data?.bots ?? []}
         sessions={sessionsQuery.data ?? []}
       />
     </OpenCommandPaletteContext>
@@ -62,20 +62,20 @@ export function CommandPaletteProvider({ children }: { children: ReactNode }) {
 function CommandPalette({
   open,
   onOpenChange,
-  profiles,
+  bots,
   sessions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  profiles: readonly ProfileSummary[];
+  bots: readonly BotSummary[];
   sessions: readonly SessionRecord[];
 }) {
   const navigate = useNavigate();
-  const profileNav = useProfileNavigation();
+  const botNav = useBotNavigation();
   const openSettings = useOpenSettings();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const botById = new Map(bots.map((bot) => [bot.id, bot]));
   const listedSessions = (
     query === ""
       ? sessions.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -99,12 +99,12 @@ function CommandPalette({
         }
       }}
       title="Search"
-      description="Search conversations, profiles, and settings"
+      description="Search conversations, bots, and settings"
       className="sm:max-w-xl"
     >
       <Command>
         <CommandInput
-          placeholder="Search conversations, profiles, settings"
+          placeholder="Search conversations, bots, settings"
           value={query}
           onValueChange={setQuery}
         />
@@ -115,12 +115,12 @@ function CommandPalette({
             <>
               <CommandGroup heading={query === "" ? "Recent conversations" : "Conversations"}>
                 {listedSessions.map((session) => {
-                  const profile = profileById.get(session.profileId);
+                  const bot = botById.get(session.botId);
 
                   return (
                     <CommandItem
                       key={session.id}
-                      value={`session ${session.id} ${session.title} ${profile?.name ?? ""}`}
+                      value={`session ${session.id} ${session.title} ${bot?.name ?? ""}`}
                       onSelect={() =>
                         run(
                           () =>
@@ -131,11 +131,11 @@ function CommandPalette({
                         )
                       }
                     >
-                      {profile !== undefined && <Buddy {...profile.buddy} size={20} />}
+                      {bot !== undefined && <Buddy {...bot.buddy} size={20} />}
                       <span className="truncate">{session.title}</span>
-                      {profile !== undefined && (
+                      {bot !== undefined && (
                         <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                          {profile.name}
+                          {bot.name}
                         </span>
                       )}
                     </CommandItem>
@@ -146,27 +146,25 @@ function CommandPalette({
             </>
           )}
 
-          {profiles.length > 0 && (
+          {bots.length > 0 && (
             <>
-              <CommandGroup heading="Profiles">
-                {profiles.flatMap((profile) => [
+              <CommandGroup heading="Bots">
+                {bots.flatMap((bot) => [
                   <CommandItem
-                    key={`${profile.id}-new`}
-                    value={`new conversation in ${profile.name} ${profile.id}`}
-                    onSelect={() =>
-                      run(() => void navigate({ to: "/", search: { profile: profile.id } }))
-                    }
+                    key={`${bot.id}-new`}
+                    value={`new conversation with ${bot.name} ${bot.id}`}
+                    onSelect={() => run(() => void navigate({ to: "/", search: { bot: bot.id } }))}
                   >
-                    <Buddy {...profile.buddy} size={20} />
-                    <span>New conversation in {profile.name}</span>
+                    <Buddy {...bot.buddy} size={20} />
+                    <span>New conversation with {bot.name}</span>
                   </CommandItem>,
                   <CommandItem
-                    key={`${profile.id}-settings`}
-                    value={`manage ${profile.name} ${profile.id} profile settings`}
-                    onSelect={() => run(() => profileNav.openManager(profile.id))}
+                    key={`${bot.id}-settings`}
+                    value={`manage ${bot.name} ${bot.id} bot settings`}
+                    onSelect={() => run(() => botNav.openManager(bot.id))}
                   >
-                    <Buddy {...profile.buddy} size={20} />
-                    <span>Manage {profile.name}</span>
+                    <Buddy {...bot.buddy} size={20} />
+                    <span>Manage {bot.name}</span>
                   </CommandItem>,
                 ])}
               </CommandGroup>
@@ -182,9 +180,9 @@ function CommandPalette({
               <MessageSquarePlusIcon />
               <span>New conversation</span>
             </CommandItem>
-            <CommandItem value="new profile create" onSelect={() => run(profileNav.openCreate)}>
+            <CommandItem value="new bot create" onSelect={() => run(botNav.openCreate)}>
               <PlusIcon />
-              <span>New profile</span>
+              <span>New bot</span>
             </CommandItem>
             <CommandItem
               value="toggle theme dark light"

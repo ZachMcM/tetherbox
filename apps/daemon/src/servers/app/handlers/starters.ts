@@ -1,7 +1,7 @@
 import { RpcError, type StarterHandlers } from "@tetherbox/core";
 import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
-import { checkConnection } from "../../../profiles/connection-check.ts";
-import { listStarterSummaries, requireStarter } from "../../../profiles/starters.ts";
+import { checkConnection } from "../../../bots/connection-check.ts";
+import { listStarterSummaries, requireStarter } from "../../../bots/starters.ts";
 
 export function createStarterHandlers({
   agentRunner,

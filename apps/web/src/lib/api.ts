@@ -18,8 +18,8 @@ export const appClient = createAppClient();
 export const queryKeys = {
   auth: ["auth"] as const,
   settings: ["settings"] as const,
-  profiles: ["profiles"] as const,
-  profile: (profileId: string) => ["profiles", profileId] as const,
+  bots: ["bots"] as const,
+  bot: (botId: string) => ["bots", botId] as const,
   starters: ["starters"] as const,
   cliStatus: ["clis", "status"] as const,
   sessions: ["sessions"] as const,

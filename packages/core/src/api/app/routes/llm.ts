@@ -1,7 +1,7 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import type { LlmOAuthStatusEntry, LlmProvider } from "../../../llm-auth.ts";
-import { modelRefSchema, type ModelRef } from "../../../profile.ts";
+import { modelRefSchema, type ModelRef } from "../../../bot.ts";
 import { requestOrigin } from "../origin.ts";
 import { llmProviderParam } from "../../params.ts";
 import {

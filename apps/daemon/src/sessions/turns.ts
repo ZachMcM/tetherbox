@@ -7,8 +7,8 @@ import {
   sessionIdSchema,
   type IntegrationRef,
   type ModelSelection,
-  type ProfileId,
-  type ProfileIssue,
+  type BotId,
+  type BotIssue,
   type RunContext,
   type RunId,
   type RunOutcome,
@@ -26,11 +26,11 @@ import type { DaemonConfig } from "../config.ts";
 import type { RunTable } from "../db/runs.ts";
 import type { SessionTable } from "../db/sessions.ts";
 import type { AppSettingsTable } from "../db/settings.ts";
-import type { ProfileTable } from "../db/profiles.ts";
+import type { BotTable } from "../db/bots.ts";
 import type { DaemonEvent, DaemonEventBus } from "../events.ts";
 import type { LlmOAuth } from "../credentials/llm-oauth.ts";
-import type { IntegrationRegistry, LoadedIntegrations } from "../profiles/integrations.ts";
-import type { LoadedProfile, ProfileRegistry } from "../profiles/registry.ts";
+import type { IntegrationRegistry, LoadedIntegrations } from "../bots/integrations.ts";
+import type { LoadedBot, BotRegistry } from "../bots/registry.ts";
 import type { Telemetry, TurnTelemetryStatus } from "../telemetry.ts";
 import { readSessionTranscript, sessionTranscriptPath } from "./transcript.ts";
 
@@ -91,17 +91,17 @@ interface ActiveRun {
 
 export interface TurnRunnerDeps {
   config: DaemonConfig;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   llmOAuth: LlmOAuth;
   sessions: SessionTable;
   runs: RunTable;
-  profiles: ProfileTable;
+  bots: BotTable;
   settings: AppSettingsTable;
   events: DaemonEventBus;
   integrations: IntegrationRegistry;
   telemetry: Telemetry;
   onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
-  onProfileReloaded(profile: LoadedProfile): Promise<ProfileIssue[]>;
+  onBotReloaded(bot: LoadedBot): Promise<BotIssue[]>;
 }
 
 function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTriggerKind }>): string {
@@ -134,9 +134,9 @@ export class TurnRunner {
   readonly #runsById = new Map<RunId, ActiveRun>();
   readonly #activeBySession = new Map<SessionId, ActiveRun>();
   readonly #queues = new Map<SessionId, Promise<void>>();
-  readonly #queuedProfile = new Map<SessionId, ProfileId>();
+  readonly #queuedBot = new Map<SessionId, BotId>();
   readonly #deletedSessions = new Set<SessionId>();
-  readonly #deletingProfiles = new Set<ProfileId>();
+  readonly #deletingBots = new Set<BotId>();
   readonly #liveEvents = new Map<RunId, LiveRunEvent[]>();
   #closing = false;
 
@@ -151,14 +151,14 @@ export class TurnRunner {
   }
 
   enqueue(
-    profileId: ProfileId,
+    botId: BotId,
     trigger: TurnTrigger,
     options: { sessionId?: SessionId | undefined; model?: ModelSelection | undefined } = {},
   ): { sessionId: SessionId; run: RunRecord } {
     const { sessionId: existingSessionId, model } = options;
 
-    if (this.#closing || this.#deletingProfiles.has(profileId)) {
-      throw new RpcError(409, `profile "${profileId}" is not accepting turns`);
+    if (this.#closing || this.#deletingBots.has(botId)) {
+      throw new RpcError(409, `bot "${botId}" is not accepting turns`);
     }
 
     if (existingSessionId !== undefined && this.#deletedSessions.has(existingSessionId)) {
@@ -168,10 +168,10 @@ export class TurnRunner {
     const sessionId = existingSessionId ?? sessionIdSchema.parse(randomUUID());
     const existing = this.#deps.sessions.get(sessionId);
 
-    if (existing !== undefined && existing.profileId !== profileId) {
+    if (existing !== undefined && existing.botId !== botId) {
       throw new RpcError(
         409,
-        `session "${sessionId}" belongs to profile "${existing.profileId}", not "${profileId}"`,
+        `session "${sessionId}" belongs to bot "${existing.botId}", not "${botId}"`,
       );
     }
 
@@ -182,7 +182,7 @@ export class TurnRunner {
 
       const created = this.#deps.sessions.create({
         id: sessionId,
-        profileId,
+        botId,
         title: deriveSessionTitle(trigger),
         triggerKind: trigger.kind,
         model: model ?? null,
@@ -222,16 +222,16 @@ export class TurnRunner {
     const previous = this.#queues.get(sessionId) ?? Promise.resolve();
     const next = previous
       .then(async () => {
-        if (this.#isCancelled(profileId, sessionId)) {
+        if (this.#isCancelled(botId, sessionId)) {
           this.#deps.runs.finish(run.id, { status: "aborted" });
 
           return;
         }
 
-        await this.#run(profileId, sessionId, run.id, trigger, model);
+        await this.#run(botId, sessionId, run.id, trigger, model);
       })
       .catch((error: unknown) => {
-        console.error(`turn for profile ${profileId} session ${sessionId} failed`, error);
+        console.error(`turn for bot ${botId} session ${sessionId} failed`, error);
         this.#deps.runs.finish(run.id, {
           status: "failed",
           errorMessage: "This run failed before it finished. Check the daemon logs.",
@@ -240,25 +240,25 @@ export class TurnRunner {
       .finally(() => {
         if (this.#queues.get(sessionId) === next) {
           this.#queues.delete(sessionId);
-          this.#queuedProfile.delete(sessionId);
+          this.#queuedBot.delete(sessionId);
         }
       });
 
     this.#queues.set(sessionId, next);
-    this.#queuedProfile.set(sessionId, profileId);
+    this.#queuedBot.set(sessionId, botId);
 
     return { sessionId, run };
   }
 
-  startWelcome(profileId: ProfileId): SessionId | null {
+  startWelcome(botId: BotId): SessionId | null {
     try {
-      const model = this.#profileModel(profileId);
+      const model = this.#botModel(botId);
 
       return model === undefined
         ? null
-        : this.enqueue(profileId, { kind: "welcome" }, { model }).sessionId;
+        : this.enqueue(botId, { kind: "welcome" }, { model }).sessionId;
     } catch (error) {
-      console.error(`could not start the welcome session for profile ${profileId}`, error);
+      console.error(`could not start the welcome session for bot ${botId}`, error);
 
       return null;
     }
@@ -292,19 +292,19 @@ export class TurnRunner {
     }
   }
 
-  async cancelProfile(profileId: ProfileId, sessionIds: readonly SessionId[]): Promise<void> {
-    this.#deletingProfiles.add(profileId);
+  async cancelBot(botId: BotId, sessionIds: readonly SessionId[]): Promise<void> {
+    this.#deletingBots.add(botId);
 
     const targets = new Set<SessionId>(sessionIds);
 
-    for (const [sessionId, queuedProfileId] of this.#queuedProfile) {
-      if (queuedProfileId === profileId) {
+    for (const [sessionId, queuedBotId] of this.#queuedBot) {
+      if (queuedBotId === botId) {
         targets.add(sessionId);
       }
     }
 
     for (const [sessionId, run] of this.#activeBySession) {
-      if (run.context.profileId === profileId) {
+      if (run.context.botId === botId) {
         targets.add(sessionId);
       }
     }
@@ -312,8 +312,8 @@ export class TurnRunner {
     await Promise.all([...targets].map((sessionId) => this.cancelSession(sessionId)));
   }
 
-  finishProfileDeletion(profileId: ProfileId): void {
-    this.#deletingProfiles.delete(profileId);
+  finishBotDeletion(botId: BotId): void {
+    this.#deletingBots.delete(botId);
   }
 
   async shutdown(): Promise<void> {
@@ -334,10 +334,8 @@ export class TurnRunner {
     return this.#runsById.get(runId)?.model;
   }
 
-  #isCancelled(profileId: ProfileId, sessionId: SessionId): boolean {
-    return (
-      this.#closing || this.#deletedSessions.has(sessionId) || this.#deletingProfiles.has(profileId)
-    );
+  #isCancelled(botId: BotId, sessionId: SessionId): boolean {
+    return this.#closing || this.#deletedSessions.has(sessionId) || this.#deletingBots.has(botId);
   }
 
   #revokeRun(run: ActiveRun): void {
@@ -392,30 +390,26 @@ export class TurnRunner {
     }
   }
 
-  #profileModel(profileId: ProfileId): ModelSelection | undefined {
-    return (
-      this.#deps.profiles.get(profileId).model ??
-      this.#deps.settings.get().defaultModel ??
-      undefined
-    );
+  #botModel(botId: BotId): ModelSelection | undefined {
+    return this.#deps.bots.get(botId).model ?? this.#deps.settings.get().defaultModel ?? undefined;
   }
 
-  #resolveModel(sessionId: SessionId, profileId: ProfileId): ModelSelection | undefined {
-    return this.#deps.sessions.get(sessionId)?.model ?? this.#profileModel(profileId);
+  #resolveModel(sessionId: SessionId, botId: BotId): ModelSelection | undefined {
+    return this.#deps.sessions.get(sessionId)?.model ?? this.#botModel(botId);
   }
 
   async #run(
-    profileId: ProfileId,
+    botId: BotId,
     sessionId: SessionId,
     runId: RunId,
     trigger: TurnTrigger,
     requestedModel: ModelSelection | undefined,
   ): Promise<void> {
     const { config, registry, events } = this.#deps;
-    const profile = registry.get(profileId);
+    const bot = registry.get(botId);
 
-    if (profile === undefined) {
-      this.#failBeforeStart(sessionId, runId, `Profile "${profileId}" is not loaded.`);
+    if (bot === undefined) {
+      this.#failBeforeStart(sessionId, runId, `Bot "${botId}" is not loaded.`);
 
       return;
     }
@@ -423,7 +417,7 @@ export class TurnRunner {
     let model: ModelSelection | undefined;
 
     try {
-      model = requestedModel ?? this.#resolveModel(sessionId, profileId);
+      model = requestedModel ?? this.#resolveModel(sessionId, botId);
     } catch (error) {
       console.error(`could not resolve the model for session ${sessionId}`, error);
       this.#failBeforeStart(
@@ -448,7 +442,7 @@ export class TurnRunner {
     const runToken = randomBytes(32).toString("base64url");
     const controller = new AbortController();
     const run: ActiveRun = {
-      context: { runId, profileId, sessionId },
+      context: { runId, botId, sessionId },
       runToken,
       controller,
       model,
@@ -474,39 +468,39 @@ export class TurnRunner {
       try {
         modelAuth = await this.#modelAuth(model);
       } catch (error) {
-        console.error(`could not resolve model auth for profile ${profileId}`, error);
+        console.error(`could not resolve model auth for bot ${botId}`, error);
         finishStatus = "error";
-        finishError = `Could not load the ${model.provider} login for this profile. Check the daemon logs.`;
+        finishError = `Could not load the ${model.provider} login for this bot. Check the daemon logs.`;
 
         return;
       }
 
-      if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
+      if (controller.signal.aborted || this.#isCancelled(botId, sessionId)) {
         return;
       }
 
       if (modelAuth === undefined) {
         finishStatus = "error";
-        finishError = `This profile signs in to ${model.provider} with OAuth, but the daemon has no login for it.`;
+        finishError = `This bot signs in to ${model.provider} with OAuth, but the daemon has no login for it.`;
 
         return;
       }
 
-      const sessionFile = sessionTranscriptPath(config.sessionsDir, profileId, sessionId);
+      const sessionFile = sessionTranscriptPath(config.sessionsDir, botId, sessionId);
 
       await mkdir(dirname(sessionFile), { recursive: true });
 
-      baselineEntryCount = (await readSessionTranscript(config.sessionsDir, profileId, sessionId))
+      baselineEntryCount = (await readSessionTranscript(config.sessionsDir, botId, sessionId))
         .length;
 
-      if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
+      if (controller.signal.aborted || this.#isCancelled(botId, sessionId)) {
         return;
       }
 
-      enabledIntegrations = await this.#deps.integrations.beginTurn(runId, profileId);
+      enabledIntegrations = await this.#deps.integrations.beginTurn(runId, botId);
 
       integrationTurnStarted = true;
-      if (controller.signal.aborted || this.#isCancelled(profileId, sessionId)) {
+      if (controller.signal.aborted || this.#isCancelled(botId, sessionId)) {
         return;
       }
 
@@ -518,7 +512,7 @@ export class TurnRunner {
       this.#setSessionStatus(sessionId, "running", null);
       const turnStarted: LiveRunEvent = {
         kind: "turn_started",
-        profileId,
+        botId,
         sessionId,
         runId,
         trigger,
@@ -529,18 +523,18 @@ export class TurnRunner {
       this.#liveEvents.set(runId, [turnStarted]);
       events.emit(turnStarted);
 
-      const record = this.#deps.profiles.get(profileId);
+      const record = this.#deps.bots.get(botId);
 
       await runAgent(
         config.agent,
         {
           runId,
           runToken,
-          profileId,
-          profileName: record.name,
-          profileDescription: record.description,
+          botId,
+          botName: record.name,
+          botDescription: record.description,
           sessionId,
-          profileDir: profile.dir,
+          botDir: bot.dir,
           integrationsDir: this.#deps.integrations.dir,
           enabledIntegrations,
           sessionFile,
@@ -563,14 +557,14 @@ export class TurnRunner {
             }
 
             if (!this.#deletedSessions.has(sessionId)) {
-              this.#emitTurnEvent({ kind: "turn_event", profileId, sessionId, runId, event });
+              this.#emitTurnEvent({ kind: "turn_event", botId, sessionId, runId, event });
             }
           },
         },
       );
     } catch (error) {
       if (!controller.signal.aborted) {
-        console.error(`run ${runId} for profile ${profileId} session ${sessionId} failed`, error);
+        console.error(`run ${runId} for bot ${botId} session ${sessionId} failed`, error);
         timedOut = error instanceof TurnTimeoutError;
         finishStatus = "error";
         finishError = "This run failed before it finished. Check the daemon logs.";
@@ -581,7 +575,7 @@ export class TurnRunner {
 
       if (integrationTurnStarted) {
         try {
-          const loaded = await this.#deps.integrations.finishTurn(runId, profileId);
+          const loaded = await this.#deps.integrations.finishTurn(runId, botId);
 
           for (const issue of loaded.issues) {
             console.warn(`${issue.file}: ${issue.message}`);
@@ -599,11 +593,7 @@ export class TurnRunner {
 
       if (started && leaf !== null && !this.#deletedSessions.has(sessionId)) {
         try {
-          const afterEntries = await readSessionTranscript(
-            config.sessionsDir,
-            profileId,
-            sessionId,
-          );
+          const afterEntries = await readSessionTranscript(config.sessionsDir, botId, sessionId);
 
           if (afterEntries.length > baselineEntryCount) {
             const cleared = this.#deps.sessions.updateLeaf(sessionId, null);
@@ -644,7 +634,7 @@ export class TurnRunner {
               : "completed";
 
         this.#deps.telemetry.captureTurnCompleted({
-          profileId,
+          botId,
           model,
           triggerKind: trigger.kind,
           status: turnStatus,
@@ -655,7 +645,7 @@ export class TurnRunner {
       if (started && !this.#deletedSessions.has(sessionId)) {
         events.emit({
           kind: "turn_finished",
-          profileId,
+          botId,
           sessionId,
           runId,
           status: finishStatus,
@@ -664,8 +654,8 @@ export class TurnRunner {
       }
     }
 
-    if (!this.#closing && !this.#deletingProfiles.has(profileId)) {
-      await this.#reloadAfterRun(profileId);
+    if (!this.#closing && !this.#deletingBots.has(botId)) {
+      await this.#reloadAfterRun(botId);
     }
   }
 
@@ -703,24 +693,24 @@ export class TurnRunner {
     this.#deps.events.emit(event);
   }
 
-  async #reloadAfterRun(profileId: ProfileId): Promise<void> {
-    if (this.#deletingProfiles.has(profileId)) {
+  async #reloadAfterRun(botId: BotId): Promise<void> {
+    if (this.#deletingBots.has(botId)) {
       return;
     }
 
-    const load = await this.#deps.registry.reload(profileId);
+    const load = await this.#deps.registry.reload(botId);
 
-    if (this.#deletingProfiles.has(profileId)) {
+    if (this.#deletingBots.has(botId)) {
       return;
     }
 
     const issues =
       load.kind === "loaded"
-        ? [...load.issues, ...(await this.#deps.onProfileReloaded(load.profile))]
+        ? [...load.issues, ...(await this.#deps.onBotReloaded(load.bot))]
         : load.issues;
 
     for (const issue of issues) {
-      console.warn(`profile ${profileId} config issue: ${issue.file}: ${issue.message}`);
+      console.warn(`bot ${botId} config issue: ${issue.file}: ${issue.message}`);
     }
   }
 }

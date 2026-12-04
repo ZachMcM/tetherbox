@@ -21,13 +21,13 @@ const valueJsonRowSchema = z.object({
 });
 
 const TELEMETRY_INSTALL_ID_KEY = "telemetry_install_id";
-const TELEMETRY_PROFILE_SALT_KEY = "telemetry_profile_salt";
+const TELEMETRY_BOT_SALT_KEY = "telemetry_bot_salt";
 
 export type StoredAppSettings = Omit<AppSettings, "telemetryDisabledReason">;
 
 export interface TelemetryIds {
   installId: string;
-  profileSalt: string;
+  botSalt: string;
 }
 
 export class AppSettingsTable {
@@ -79,7 +79,7 @@ export class AppSettingsTable {
   getOrCreateTelemetryIds(): TelemetryIds {
     return {
       installId: this.#getOrCreateUuid(TELEMETRY_INSTALL_ID_KEY),
-      profileSalt: this.#getOrCreateUuid(TELEMETRY_PROFILE_SALT_KEY),
+      botSalt: this.#getOrCreateUuid(TELEMETRY_BOT_SALT_KEY),
     };
   }
 

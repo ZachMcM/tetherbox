@@ -13,7 +13,7 @@ import { integrationIcons } from "@/lib/brand-icons";
 
 type Look = Pick<ComponentProps<typeof Buddy>, "shape" | "color" | "gaze">;
 
-interface Profile {
+interface Bot {
   name: string;
   look: Look;
   description: string;
@@ -21,7 +21,7 @@ interface Profile {
   jobs: string;
 }
 
-const profiles: Profile[] = [
+const bots: Bot[] = [
   {
     name: "Personal",
     look: { shape: "circle", color: "sky", gaze: "up-right" },
@@ -49,22 +49,22 @@ function iconFor(name: string) {
   return integrationIcons.find((icon) => icon.name === name);
 }
 
-function ProfileCard({ profile }: { profile: Profile }) {
+function BotCard({ bot }: { bot: Bot }) {
   return (
     <Card className="gap-5 py-6">
       <CardHeader className="flex items-center gap-4 px-6">
         <span className="grid size-[72px] place-items-center rounded-xl bg-muted">
-          <Buddy {...profile.look} size={60} />
+          <Buddy {...bot.look} size={60} />
         </span>
         <div className="grid gap-1">
-          <CardTitle>{profile.name}</CardTitle>
-          <CardDescription className="font-mono text-xs">{profile.jobs}</CardDescription>
+          <CardTitle>{bot.name}</CardTitle>
+          <CardDescription className="font-mono text-xs">{bot.jobs}</CardDescription>
         </div>
       </CardHeader>
       <CardContent className="flex flex-1 flex-col gap-6 px-6">
-        <p className="leading-relaxed text-muted-foreground">{profile.description}</p>
+        <p className="leading-relaxed text-muted-foreground">{bot.description}</p>
         <div className="mt-auto flex items-center gap-2">
-          {profile.integrations.map((name) => {
+          {bot.integrations.map((name) => {
             const icon = iconFor(name);
 
             return icon === undefined ? null : (
@@ -83,18 +83,18 @@ function ProfileCard({ profile }: { profile: Profile }) {
   );
 }
 
-export function Profiles() {
+export function Bots() {
   return (
     <section className="border-b border-border py-24 sm:py-32">
       <Container>
-        <SectionHeading eyebrow="Profiles" title="Personal, work, and side projects stay apart.">
-          A profile is a folder of plain files: a standing description, memory, jobs, and the
+        <SectionHeading eyebrow="Bots" title="Personal, work, and side projects stay apart.">
+          A bot is a folder of plain files: a standing description, memory, jobs, and the
           integrations it may load. Pick one per conversation. Its buddy sits next to every
           conversation, so you always know which one you&apos;re talking to.
         </SectionHeading>
         <div className="mt-16 grid gap-4 md:grid-cols-3">
-          {profiles.map((profile) => (
-            <ProfileCard key={profile.name} profile={profile} />
+          {bots.map((bot) => (
+            <BotCard key={bot.name} bot={bot} />
           ))}
         </div>
       </Container>

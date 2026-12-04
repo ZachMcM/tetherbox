@@ -7,8 +7,8 @@ export function createReminderHandlers({
   reminders: ReminderStore;
 }): ReminderHandlers {
   return {
-    schedule: async (run, input) => reminders.schedule(run.profileId, input, run.sessionId),
-    list: (run) => reminders.list(run.profileId),
-    cancel: async (run, name) => ({ cancelled: reminders.cancel(run.profileId, name) }),
+    schedule: async (run, input) => reminders.schedule(run.botId, input, run.sessionId),
+    list: (run) => reminders.list(run.botId),
+    cancel: async (run, name) => ({ cancelled: reminders.cancel(run.botId, name) }),
   };
 }

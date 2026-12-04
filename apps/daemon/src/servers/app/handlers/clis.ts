@@ -2,7 +2,7 @@ import type { CliHandlers } from "@tetherbox/core";
 import type { CliAuthFlows } from "../../../clis/auth-flows.ts";
 import type { CliInstallJobs } from "../../../clis/install-jobs.ts";
 import type { CliStatusProbe } from "../../../clis/status.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 
 export function createCliHandlers({
   cliStatus,

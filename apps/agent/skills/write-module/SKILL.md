@@ -15,7 +15,7 @@ Tetherbox runs on a 1 GB RAM VPS. Write modules as thin remote clients that make
 
 ## Runtime rules
 
-- Each module lives at `modules/<name>/index.ts` inside the integrations directory (not the profile working directory), where `<name>` is a lowercase slug.
+- Each module lives at `modules/<name>/index.ts` inside the integrations directory (not the bot working directory), where `<name>` is a lowercase slug.
 - Modules load with Node's built-in type stripping outside any npm package.
 - Only use `import type` from `@tetherbox/core`. Do not add runtime npm imports; use Node built-ins and `ModuleContext` instead.
 - Tool names are registered as `<module.name>_<tool.name>`.
@@ -76,7 +76,7 @@ Secrets never enter the agent process. The daemon injects them on the Unix socke
 
 Use `ctx.fetchWithSecret(key, url, init)` with an HTTPS URL inside tool handlers. Pin the narrowest hostname the API needs. Keep credentials out of requests you build by hand, chat, memory, and files.
 
-The proxy only injects secrets that the manifest of an integration enabled in this profile declares. List every key from `requiredSecrets` in the manifest's `secrets`. The user sets each one on the module's integration page, which the `request_setup` card links to.
+The proxy only injects secrets that the manifest of an integration enabled in this bot declares. List every key from `requiredSecrets` in the manifest's `secrets`. The user sets each one on the module's integration page, which the `request_setup` card links to.
 
 ## Manifest
 
@@ -149,7 +149,7 @@ Write `modules/<name>/integration.json` next to `index.ts` in the integrations d
 
 ## Finish setup
 
-1. Check that Node can import the module. Run `validate_profile` and fix any reported issues.
+1. Check that Node can import the module. Run `validate_bot` and fix any reported issues.
 2. Call `request_setup` with `ref: { kind: "module", id: "<name>" }` and a one-sentence `reason`. End your turn.
 3. When the user confirms setup, call `check_secret` for each required key and confirm its binding is `proxy` or `oauth`. Test a read-only HTTPS endpoint with `fetch_with_secret`. If the binding or pinned host is wrong, call `request_setup` again.
 4. Check status codes, pagination, and response shapes. For redirects, inspect the `location` header since the proxy leaves redirects to you. Fix the module when responses differ from what it expects.

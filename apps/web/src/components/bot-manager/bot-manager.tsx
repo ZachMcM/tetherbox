@@ -1,29 +1,29 @@
 import { useQuery } from "@tanstack/react-query";
-import type { ProfileId } from "@tetherbox/core/app";
+import type { BotId } from "@tetherbox/core/app";
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import { Buddy } from "@tetherbox/ui/components/buddy";
-import { profileDetailQueryOptions } from "../../lib/queries.ts";
+import { botDetailQueryOptions } from "../../lib/queries.ts";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 import { SectionHeader } from "../settings/shared.tsx";
-import { ProfileIntegrationsGroup } from "../integrations/profile-integrations-group.tsx";
+import { BotIntegrationsGroup } from "../integrations/bot-integrations-group.tsx";
 import { AutomationGroup } from "./automation-group.tsx";
 import { DangerZone } from "./danger-zone.tsx";
-import { ProfileModelGroup } from "./profile-model-group.tsx";
-import { useApplyProfileUpdate } from "./use-profile-update.ts";
+import { BotModelGroup } from "./bot-model-group.tsx";
+import { useApplyBotUpdate } from "./use-bot-update.ts";
 import { WebhooksGroup } from "./webhooks-group.tsx";
 
 export function SettingsManagerHome({
-  profileId,
+  botId,
   onBack,
   onDeleted,
 }: {
-  profileId: ProfileId;
+  botId: BotId;
   onBack: () => void;
   onDeleted: () => void;
 }) {
-  const query = useQuery(profileDetailQueryOptions(profileId));
-  const applyUpdate = useApplyProfileUpdate();
+  const query = useQuery(botDetailQueryOptions(botId));
+  const applyUpdate = useApplyBotUpdate();
 
   if (query.isPending) {
     return <CenteredSpinner />;
@@ -33,7 +33,7 @@ export function SettingsManagerHome({
     return <div className="px-4 py-4 text-xs text-destructive">{query.error.message}</div>;
   }
 
-  const { profile } = query.data;
+  const { bot } = query.data;
 
   return (
     <div className="space-y-6">
@@ -41,20 +41,20 @@ export function SettingsManagerHome({
         onBack={onBack}
         title={
           <span className="flex min-w-0 items-center gap-3">
-            <Buddy {...profile.buddy} size={32} />
-            <span className="truncate">{profile.name}</span>
+            <Buddy {...bot.buddy} size={32} />
+            <span className="truncate">{bot.name}</span>
           </span>
         }
-        description={`Profile ID: ${profile.id}`}
+        description={`Bot ID: ${bot.id}`}
       />
 
-      {profile.issues.length > 0 && (
+      {bot.issues.length > 0 && (
         <Alert variant="destructive">
           <AlertCircleIcon />
-          <AlertTitle>Profile validation issues</AlertTitle>
+          <AlertTitle>Bot validation issues</AlertTitle>
           <AlertDescription>
             <ul className="list-disc pl-4">
-              {profile.issues.map((issue) => (
+              {bot.issues.map((issue) => (
                 <li key={`${issue.file}:${issue.message}`}>
                   <code>{issue.file}</code>: {issue.message}
                 </li>
@@ -64,12 +64,12 @@ export function SettingsManagerHome({
         </Alert>
       )}
 
-      <ProfileModelGroup profile={profile} onUpdated={applyUpdate} />
+      <BotModelGroup bot={bot} onUpdated={applyUpdate} />
 
-      <ProfileIntegrationsGroup profileId={profile.id} />
-      <AutomationGroup profile={profile} />
-      <WebhooksGroup profile={profile} />
-      <DangerZone profile={profile} onDeleted={onDeleted} />
+      <BotIntegrationsGroup botId={bot.id} />
+      <AutomationGroup bot={bot} />
+      <WebhooksGroup bot={bot} />
+      <DangerZone bot={bot} onDeleted={onDeleted} />
     </div>
   );
 }

@@ -1,19 +1,19 @@
 ---
 name: orchestration
-description: Create and configure profiles, and start, read, or message sessions in any profile. Use when the user wants you to hand work to another profile, set up a new profile, or check on work running elsewhere.
+description: Create and configure bots, and start, read, or message sessions for any bot. Use when the user wants you to hand work to another bot, set up a new bot, or check on work running elsewhere.
 ---
 
 # Orchestration
 
-Every profile on this VM can create profiles and drive sessions in any profile, including its own. The user decides how profiles relate to each other. Follow what they set up in profile descriptions and memory.
+Every bot on this VM can create bots and drive any bot's sessions, including its own. The user decides how bots relate to each other. Follow what they set up in bot descriptions and memory.
 
-## Setting up a profile
+## Setting up a bot
 
-1. Call `list_profiles` first so you don't duplicate an existing profile.
-2. Write the `description` as instructions to that profile: what it owns, how it should work, and who it reports to. It loads into every turn the profile runs.
-3. Check `enabledIntegrations` on the profile `create_profile` returns. Turn integrations on or off for it with `set_integration_enabled` and `profileId`.
+1. Call `list_bots` first so you don't duplicate an existing bot.
+2. Write the `description` as instructions to that bot: what it owns, how it should work, and who it reports to. It loads into every turn the bot runs.
+3. Check `enabledIntegrations` on the bot `create_bot` returns. Turn integrations on or off for it with `set_integration_enabled` and `botId`.
 
-Deleting profiles and sessions stays with the user in the web app.
+Deleting bots and sessions stays with the user in the web app.
 
 ## Handing off work
 

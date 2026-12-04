@@ -4,7 +4,7 @@ import {
   sessionLeafSchema,
   sessionRecordSchema,
   type ModelSelection,
-  type ProfileId,
+  type BotId,
   type SessionId,
   type SessionLeaf,
   type SessionRecord,
@@ -16,7 +16,7 @@ import { parseJsonColumn } from "./json-column.ts";
 
 const sessionRowSchema = z.object({
   id: z.string(),
-  profile_id: z.string(),
+  bot_id: z.string(),
   title: z.string(),
   trigger_kind: z.string(),
   status: z.string(),
@@ -35,7 +35,7 @@ function mapSessionRow(raw: unknown): SessionRecord {
 
   return sessionRecordSchema.parse({
     id: row.id,
-    profileId: row.profile_id,
+    botId: row.bot_id,
     title: row.title,
     triggerKind: row.trigger_kind,
     status: row.status,
@@ -85,7 +85,7 @@ export class SessionTable {
 
   create(input: {
     id: SessionId;
-    profileId: ProfileId;
+    botId: BotId;
     title: string;
     triggerKind: SessionTriggerKind;
     model: ModelSelection | null;
@@ -94,12 +94,12 @@ export class SessionTable {
 
     this.#db
       .prepare(
-        `INSERT INTO sessions (id, profile_id, title, trigger_kind, status, model_json, created_at, updated_at, last_read_at, unread_alert, error_message)
+        `INSERT INTO sessions (id, bot_id, title, trigger_kind, status, model_json, created_at, updated_at, last_read_at, unread_alert, error_message)
          VALUES (?, ?, ?, ?, 'idle', ?, ?, ?, NULL, 0, NULL)`,
       )
       .run(
         input.id,
-        input.profileId,
+        input.botId,
         input.title,
         input.triggerKind,
         input.model === null ? null : JSON.stringify(input.model),
@@ -109,7 +109,7 @@ export class SessionTable {
 
     return {
       id: input.id,
-      profileId: input.profileId,
+      botId: input.botId,
       title: input.title,
       triggerKind: input.triggerKind,
       status: "idle",
@@ -128,13 +128,13 @@ export class SessionTable {
     return mapOptionalRow(this.#db.prepare("SELECT * FROM sessions WHERE id = ?").get(id));
   }
 
-  list(profileId?: ProfileId): SessionRecord[] {
+  list(botId?: BotId): SessionRecord[] {
     const rows =
-      profileId === undefined
+      botId === undefined
         ? this.#db.prepare("SELECT * FROM sessions ORDER BY updated_at DESC").all()
         : this.#db
-            .prepare("SELECT * FROM sessions WHERE profile_id = ? ORDER BY updated_at DESC")
-            .all(profileId);
+            .prepare("SELECT * FROM sessions WHERE bot_id = ? ORDER BY updated_at DESC")
+            .all(botId);
 
     return rows.map(mapSessionRow);
   }
@@ -209,12 +209,12 @@ export class SessionTable {
     return Number(result.changes) > 0;
   }
 
-  deleteByProfile(profileId: ProfileId): SessionId[] {
-    const ids = this.list(profileId).map((session) => session.id);
+  deleteByBot(botId: BotId): SessionId[] {
+    const ids = this.list(botId).map((session) => session.id);
 
-    this.#db.prepare("DELETE FROM poll_jobs WHERE profile_id = ?").run(profileId);
-    this.#db.prepare("DELETE FROM reminders WHERE profile_id = ?").run(profileId);
-    this.#db.prepare("DELETE FROM sessions WHERE profile_id = ?").run(profileId);
+    this.#db.prepare("DELETE FROM poll_jobs WHERE bot_id = ?").run(botId);
+    this.#db.prepare("DELETE FROM reminders WHERE bot_id = ?").run(botId);
+    this.#db.prepare("DELETE FROM sessions WHERE bot_id = ?").run(botId);
 
     return ids;
   }

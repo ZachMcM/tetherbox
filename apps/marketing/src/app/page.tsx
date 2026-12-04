@@ -4,7 +4,7 @@ import { Compare } from "@/components/sections/compare";
 import { Extend } from "@/components/sections/extend";
 import { IntegrationsStrip } from "@/components/sections/integrations-strip";
 import { Pillars } from "@/components/sections/pillars";
-import { Profiles } from "@/components/sections/profiles";
+import { Bots } from "@/components/sections/bots";
 import { Security } from "@/components/sections/security";
 import { Triggers } from "@/components/sections/triggers";
 import { Vm } from "@/components/sections/vm";
@@ -19,7 +19,7 @@ export default function Home() {
         <Hero />
         <IntegrationsStrip />
         <Pillars />
-        <Profiles />
+        <Bots />
         <Triggers />
         <Security />
         <Compare />

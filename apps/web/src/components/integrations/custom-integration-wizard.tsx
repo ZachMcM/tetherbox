@@ -10,7 +10,7 @@ import { WizardShell } from "./wizard-shell.tsx";
 
 const CONNECTIONS = {
   auto: {
-    label: "Let the agent choose",
+    label: "Let the bot choose",
     instruction:
       "Pick the lightest fit: a hosted MCP server, a TypeScript module for its HTTP API, or a skill that wraps a small CLI.",
   },
@@ -87,7 +87,7 @@ export function CustomIntegrationWizard({ onSubmit }: { onSubmit: (prompt: strin
           </LogoTile>
         }
         title="Build a custom integration"
-        description="Describe the tool and your agent writes the integration. You review the prompt in chat before anything runs."
+        description="Describe the tool and a bot writes the integration. You review the prompt in chat before anything runs."
         footer={
           <Button type="submit" disabled={!ready}>
             Open in chat
@@ -105,7 +105,7 @@ export function CustomIntegrationWizard({ onSubmit }: { onSubmit: (prompt: strin
           />
         </Field>
         <Field>
-          <FieldLabel htmlFor={`${fieldId}-goal`}>What should your agent do with it?</FieldLabel>
+          <FieldLabel htmlFor={`${fieldId}-goal`}>What should the bot do with it?</FieldLabel>
           <Textarea
             id={`${fieldId}-goal`}
             placeholder="Pull last week's traffic and flag pages that dropped more than 20%"
@@ -143,8 +143,8 @@ export function CustomIntegrationWizard({ onSubmit }: { onSubmit: (prompt: strin
           />
         </Field>
         <p className="text-xs text-muted-foreground">
-          The integration is enabled for the profile you build it in. Turn it on for other profiles
-          from its integration page.
+          The integration is enabled for the bot you build it with. Turn it on for other bots from
+          its integration page.
         </p>
       </WizardShell>
     </form>

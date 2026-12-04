@@ -31,8 +31,7 @@ const TOOL_CALL_DISPLAY_OPTIONS = [
   {
     value: "hide-all",
     label: "Hide all",
-    description:
-      "Hide tool calls and thinking, showing a working indicator while the assistant runs.",
+    description: "Hide tool calls and thinking, showing a working indicator while the bot runs.",
   },
   {
     value: "zen",
@@ -84,7 +83,7 @@ function telemetryDescription(disabledReason: "env" | "unconfigured" | null | un
     case "unconfigured":
       return "Telemetry is not configured on this daemon.";
     default:
-      return "Send anonymous daily heartbeats and turn summaries (model, trigger, status, and built-in starter IDs). Never includes prompts, transcripts, profile names, or custom integration names.";
+      return "Send anonymous daily heartbeats and turn summaries (model, trigger, status, and built-in starter IDs). Never includes prompts, transcripts, bot names, or custom integration names.";
   }
 }
 
@@ -164,7 +163,7 @@ export function GeneralSection() {
       <SettingGroup title="Time">
         <SettingRow
           title="Timezone"
-          description="The assistant and cron jobs without their own timezone use this."
+          description="Bots and cron jobs without their own timezone use this."
           control={<TimezoneSelect />}
         />
       </SettingGroup>
@@ -199,7 +198,7 @@ export function GeneralSection() {
       <SettingGroup title="Setup">
         <SettingRow
           title="Guided setup"
-          description="Walk through connecting providers, picking a default model, and creating a profile."
+          description="Walk through connecting providers, picking a default model, and creating a bot."
           control={
             <Button
               variant="outline"

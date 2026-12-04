@@ -1,4 +1,4 @@
-import type { InternalApiHandlers, ProfileHandlers } from "@tetherbox/core";
+import type { InternalApiHandlers, BotHandlers } from "@tetherbox/core";
 import type { CliStatusProbe } from "../../../clis/status.ts";
 import type { DaemonConfig } from "../../../config.ts";
 import type { DaemonDb } from "../../../db/database.ts";
@@ -7,13 +7,13 @@ import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createOrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createAgentIntegrationHandlers } from "./integrations.ts";
-import { createProfileValidationHandlers } from "./profile.ts";
+import { createBotValidationHandlers } from "./bot.ts";
 import { createProxyHandlers } from "./proxy.ts";
 import { createReminderHandlers } from "./reminders.ts";
 import { createSecretCheckHandlers } from "./secrets.ts";
@@ -23,21 +23,21 @@ export interface InternalHandlerDeps {
   db: DaemonDb;
   integrations: IntegrationRegistry;
   cliStatus: CliStatusProbe;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   secrets: SecretStore;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
   turns: TurnRunner;
   poller: Poller;
   reminders: ReminderStore;
-  profiles: ProfileHandlers;
+  bots: BotHandlers;
 }
 
 export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHandlers {
   return {
     resolveRun: (token) => deps.turns.resolveRun(token),
     secrets: createSecretCheckHandlers(deps),
-    profile: createProfileValidationHandlers(deps),
+    bot: createBotValidationHandlers(deps),
     integrations: createAgentIntegrationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),
     reminders: createReminderHandlers(deps),
@@ -45,7 +45,7 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
       ...deps,
       sessions: deps.db.sessions,
       runs: deps.db.runs,
-      records: deps.db.profiles,
+      records: deps.db.bots,
     }),
     proxy: createProxyHandlers(deps),
   };

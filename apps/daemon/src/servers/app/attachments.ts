@@ -64,7 +64,7 @@ export function createAttachmentRoutes({
         const files = formData.getAll("files").filter((value) => value instanceof File);
         const attachments = await saveSessionAttachments(
           config.sessionsDir,
-          session.profileId,
+          session.botId,
           session.id,
           files,
         );
@@ -78,7 +78,7 @@ export function createAttachmentRoutes({
       const attachment = attachmentId.success
         ? await readSessionAttachment(
             config.sessionsDir,
-            session.profileId,
+            session.botId,
             session.id,
             attachmentId.data,
           )

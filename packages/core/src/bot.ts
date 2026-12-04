@@ -54,10 +54,10 @@ export const buddySchema = z.object({
 });
 export type Buddy = z.infer<typeof buddySchema>;
 
-export function defaultBuddy(profileId: string): Buddy {
+export function defaultBuddy(botId: string): Buddy {
   let hash = 7;
 
-  for (const char of profileId) {
+  for (const char of botId) {
     hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   }
 
@@ -105,9 +105,9 @@ export const webhookSchema = z.object({
 });
 export type Webhook = z.infer<typeof webhookSchema>;
 
-export interface ProfileIssue {
+export interface BotIssue {
   file: string;
   message: string;
 }
 
-export type ProfileValidation = { ok: true } | { ok: false; issues: ProfileIssue[] };
+export type BotValidation = { ok: true } | { ok: false; issues: BotIssue[] };

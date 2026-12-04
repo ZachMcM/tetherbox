@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AlwaysOnFigure, CodeModeFigure, ProfilesFigure } from "../figures";
+import { AlwaysOnFigure, CodeModeFigure, BotsFigure } from "../figures";
 import { Container } from "../section";
 
 const pillars: { fig: string; title: string; body: string; figure: ReactNode }[] = [
@@ -11,9 +11,9 @@ const pillars: { fig: string; title: string; body: string; figure: ReactNode }[]
   },
   {
     fig: "Fig 0.2",
-    title: "Profiles, not one big context",
-    body: "Each profile has its own memory, integrations, and jobs. Your work sessions never see your personal notes.",
-    figure: <ProfilesFigure />,
+    title: "Bots, not one big context",
+    body: "Each bot has its own memory, integrations, and jobs. Your work sessions never see your personal notes.",
+    figure: <BotsFigure />,
   },
   {
     fig: "Fig 0.3",
@@ -30,7 +30,7 @@ export function Pillars() {
         <p className="max-w-[30ch] text-[1.9rem] leading-[1.15] font-medium tracking-[-0.03em] text-balance sm:text-[2.6rem]">
           A chat app on the front, a daemon on the back.{" "}
           <span className="text-muted-foreground">
-            Every turn gets a fresh process, a scoped profile, and no access to your keys.
+            Every turn gets a fresh process, one bot's context, and no access to your keys.
           </span>
         </p>
         <div className="mt-20 grid gap-px overflow-hidden rounded-xl bg-border ring-1 ring-foreground/10 md:grid-cols-3">

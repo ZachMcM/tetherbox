@@ -6,7 +6,7 @@ import type {
   LlmProviderStatus,
   ModelSelection,
   OnboardingState,
-  ProfileId,
+  BotId,
   SessionId,
 } from "@tetherbox/core/app";
 import { ArrowLeftIcon } from "lucide-react";
@@ -26,12 +26,12 @@ import {
   appSettingsQueryOptions,
   llmModelsQueryOptions,
   llmStatusQueryOptions,
-  profileDetailQueryOptions,
+  botDetailQueryOptions,
   secretsQueryOptions,
 } from "../lib/queries.ts";
 import { LlmProviderAuthPanel } from "./auth-setup/llm-provider-auth-panel.tsx";
 import { findProviderApiKey, isProviderConnected } from "../lib/auth-status.ts";
-import { ProfileForm } from "./profile-form.tsx";
+import { BotForm } from "./bot-form.tsx";
 import { ModelPicker, resolveAvailableModel } from "./model-picker.tsx";
 import { ProviderIcon } from "./provider-icons.tsx";
 import { CenteredSpinner } from "./centered-spinner.tsx";
@@ -47,8 +47,8 @@ function connectionLabel(provider: LlmProviderStatus): string {
 }
 
 type OnboardingCompletion =
-  | { kind: "profile-saved"; profileId: ProfileId; welcomeSessionId: SessionId | null }
-  | { kind: "skip"; profileId: ProfileId | null };
+  | { kind: "bot-saved"; botId: BotId; welcomeSessionId: SessionId | null }
+  | { kind: "skip"; botId: BotId | null };
 
 function OnboardingPage({
   children,
@@ -70,7 +70,7 @@ function OnboardingPage({
   );
 }
 
-function isMissingProfileError(error: Error | null): boolean {
+function isMissingBotError(error: Error | null): boolean {
   return error instanceof ApiError && error.status === 404;
 }
 
@@ -88,13 +88,13 @@ export function OnboardingScreen() {
   const { onboarding } = settings;
   const showTelemetryNotice =
     settings.telemetryDisabledReason === null && settings.telemetryEnabled;
-  const profileId = onboarding.step === "completed" ? null : onboarding.profileId;
+  const botId = onboarding.step === "completed" ? null : onboarding.botId;
 
-  const profileQuery = useQuery({
-    ...profileDetailQueryOptions(profileId ?? ""),
-    enabled: profileId !== null,
+  const botQuery = useQuery({
+    ...botDetailQueryOptions(botId ?? ""),
+    enabled: botId !== null,
   });
-  const profileMissing = isMissingProfileError(profileQuery.error);
+  const botMissing = isMissingBotError(botQuery.error);
 
   const providers = llmStatusQuery.data?.providers ?? [];
   const secrets = secretsQuery.data?.secrets ?? [];
@@ -143,10 +143,10 @@ export function OnboardingScreen() {
 
   const completeMutation = useMutation({
     mutationFn: async (completion: OnboardingCompletion) => {
-      if (completion.kind === "profile-saved") {
+      if (completion.kind === "bot-saved") {
         await unwrapJson(
           await appClient.settings.$patch({
-            json: { onboarding: { step: "profile", profileId: completion.profileId } },
+            json: { onboarding: { step: "bot", botId: completion.botId } },
           }),
         );
       }
@@ -163,7 +163,7 @@ export function OnboardingScreen() {
     onSuccess: (data, completion) => {
       queryClient.setQueryData(queryKeys.settings, data);
 
-      if (completion.kind === "profile-saved" && completion.welcomeSessionId !== null) {
+      if (completion.kind === "bot-saved" && completion.welcomeSessionId !== null) {
         void navigate({
           to: "/sessions/$sessionId",
           params: { sessionId: completion.welcomeSessionId },
@@ -175,7 +175,7 @@ export function OnboardingScreen() {
 
       void navigate({
         to: "/",
-        search: completion.profileId !== null ? { profile: completion.profileId } : {},
+        search: completion.botId !== null ? { bot: completion.botId } : {},
         replace: true,
       });
     },
@@ -194,26 +194,26 @@ export function OnboardingScreen() {
       size="sm"
       className="mr-auto"
       disabled={completeMutation.isPending}
-      onClick={() => completeMutation.mutate({ kind: "skip", profileId })}
+      onClick={() => completeMutation.mutate({ kind: "skip", botId })}
     >
       Skip for now
     </Button>
   );
 
-  if (onboarding.step === "profile" && profileQuery.isError && !profileMissing) {
+  if (onboarding.step === "bot" && botQuery.isError && !botMissing) {
     return (
       <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
         <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>Couldn't load your profile</CardTitle>
-            <CardDescription>{profileQuery.error.message}</CardDescription>
+            <CardTitle>Couldn't load your bot</CardTitle>
+            <CardDescription>{botQuery.error.message}</CardDescription>
           </CardHeader>
           <CardFooter className="justify-end border-t pt-4">
             <Button
               type="button"
               size="sm"
-              disabled={profileQuery.isFetching}
-              onClick={() => void profileQuery.refetch()}
+              disabled={botQuery.isFetching}
+              onClick={() => void botQuery.refetch()}
             >
               Try again
             </Button>
@@ -223,23 +223,21 @@ export function OnboardingScreen() {
     );
   }
 
-  if (onboarding.step === "profile") {
-    const existingProfile = profileMissing ? undefined : profileQuery.data?.profile;
+  if (onboarding.step === "bot") {
+    const existingBot = botMissing ? undefined : botQuery.data?.bot;
 
     return (
       <OnboardingPage showTelemetryNotice={showTelemetryNotice}>
         <Card className="max-h-[90svh] w-full max-w-md px-4">
-          {profileId !== null && profileQuery.isPending ? (
+          {botId !== null && botQuery.isPending ? (
             <CenteredSpinner />
           ) : (
-            <ProfileForm
-              key={existingProfile?.id ?? "new"}
-              idPrefix="onboarding-profile"
-              title="3. Create your first profile"
+            <BotForm
+              key={existingBot?.id ?? "new"}
+              idPrefix="onboarding-bot"
+              title="3. Create your first bot"
               mode={
-                existingProfile === undefined
-                  ? { kind: "create" }
-                  : { kind: "edit", profile: existingProfile }
+                existingBot === undefined ? { kind: "create" } : { kind: "edit", bot: existingBot }
               }
               secondaryAction={
                 <>
@@ -247,7 +245,7 @@ export function OnboardingScreen() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => goTo({ step: "model", profileId: existingProfile?.id ?? null })}
+                    onClick={() => goTo({ step: "model", botId: existingBot?.id ?? null })}
                   >
                     <ArrowLeftIcon className="size-3.5" />
                     <span>Back</span>
@@ -265,11 +263,11 @@ export function OnboardingScreen() {
               renderFooter={(actions) => (
                 <CardFooter className="-mx-4 flex-wrap justify-end gap-2">{actions}</CardFooter>
               )}
-              onSaved={(savedProfileId, welcomeSessionId) => {
-                setCachedOnboarding({ step: "profile", profileId: savedProfileId });
+              onSaved={(savedBotId, welcomeSessionId) => {
+                setCachedOnboarding({ step: "bot", botId: savedBotId });
                 completeMutation.mutate({
-                  kind: "profile-saved",
-                  profileId: savedProfileId,
+                  kind: "bot-saved",
+                  botId: savedBotId,
                   welcomeSessionId,
                 });
               }}
@@ -305,7 +303,7 @@ export function OnboardingScreen() {
               type="button"
               variant="ghost"
               size="sm"
-              onClick={() => goTo({ step: "providers", profileId })}
+              onClick={() => goTo({ step: "providers", botId })}
             >
               <ArrowLeftIcon className="size-3.5" />
               <span>Back</span>
@@ -317,11 +315,11 @@ export function OnboardingScreen() {
               disabled={effectiveDefaultModel === null || stepMutation.isPending}
               onClick={() => {
                 if (effectiveDefaultModel !== null) {
-                  goTo({ step: "profile", profileId }, effectiveDefaultModel);
+                  goTo({ step: "bot", botId }, effectiveDefaultModel);
                 }
               }}
             >
-              Next: Create a profile
+              Next: Create a bot
             </Button>
           </CardFooter>
         </Card>
@@ -428,7 +426,7 @@ export function OnboardingScreen() {
             disabled={models.length === 0}
             onClick={() => {
               setActiveProviderId(null);
-              goTo({ step: "model", profileId });
+              goTo({ step: "model", botId });
             }}
           >
             Next: Choose a default model

@@ -4,18 +4,18 @@ Tetherbox gets more useful the longer you use it. The agent remembers what you t
 
 ## Memory
 
-Each profile keeps memory in Markdown:
+Each bot keeps memory in Markdown:
 
 - `MEMORY.md` holds the few facts every turn needs, such as who you are and standing preferences. It loads into every turn's prompt, capped at 8 KB. When it grows past that, the prompt tells the agent to move detail into `memory/`.
 - `memory/<topic>.md` holds detail for one topic, such as `memory/projects/billing-v2.md` or `memory/people.md`. Each file starts with a one-line `description` in its frontmatter. Every turn's prompt lists the files with their descriptions, and the agent opens only the ones that matter for the request.
 
-The agent updates memory when you tell it something worth keeping. It replaces a fact that changed instead of appending a contradiction, and it commits each change to the profile's git repo.
+The agent updates memory when you tell it something worth keeping. It replaces a fact that changed instead of appending a contradiction, and it commits each change to the bot's git repo.
 
-To teach it something, say it plainly: "Remember that I review PRs in the morning and don't want pings before 10." To see what it knows, open the profile directory or ask it.
+To teach it something, say it plainly: "Remember that I review PRs in the morning and don't want pings before 10." To see what it knows, open the bot directory or ask it.
 
 ### Past sessions
 
-Every session is a JSONL transcript in the profile's sessions directory. When memory doesn't answer a question, the agent searches past transcripts with `jq` and `grep`, and saves what it finds so it doesn't have to search again.
+Every session is a JSONL transcript in the bot's sessions directory. When memory doesn't answer a question, the agent searches past transcripts with `jq` and `grep`, and saves what it finds so it doesn't have to search again.
 
 ### Upkeep
 
@@ -60,7 +60,7 @@ New integrations are available in the next turn. The daemon commits the integrat
 
 The most common way to extend Tetherbox is to do a task once in chat, then say "save that as a skill." The agent writes the steps it took, the services it used, and where to find things in memory. Next time, "do the weekly update" follows the skill instead of rediscovering the process.
 
-Skills you save live in the shared integrations directory. Enable a skill in another profile from the web app to use it there too.
+Skills you save live in the shared integrations directory. Enable a skill for another bot from the web app to use it there too.
 
 ### Jobs
 
@@ -71,11 +71,11 @@ The agent can also give itself work:
 - **Reminders** wake a session once at a set time.
 - **Poll jobs** run a status check on an interval and start a turn when work it handed off finishes, fails, or stalls.
 
-The agent runs `validate_profile` after editing cron or webhook files, and the daemon schedules them when the turn ends.
+The agent runs `validate_bot` after editing cron or webhook files, and the daemon schedules them when the turn ends.
 
 ## Guardrails
 
-- **Everything is in git.** Run `git log` in the profile directory or `/srv/tetherbox/integrations` to see what the agent changed. Revert any change with `git revert`, or ask the agent to.
+- **Everything is in git.** Run `git log` in the bot directory or `/srv/tetherbox/integrations` to see what the agent changed. Revert any change with `git revert`, or ask the agent to.
 - **Secrets stay with the daemon.** A new module declares the secrets it needs and the domains they may go to. You enter the values in the web app. The agent never sees them.
 - **The VM's limits hold.** The skills for writing integrations tell the agent to stop and ask before installing anything that runs a persistent daemon, pulls a large runtime, or needs more than the VM's 1 GB of RAM.
 - **Background runs don't take outward actions that need approval.** A cron, webhook, reminder, or poll turn offers them in its reply instead.

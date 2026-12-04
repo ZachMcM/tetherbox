@@ -80,7 +80,7 @@ const stack = [
   { offset: 2, label: "personal" },
 ];
 
-export function ProfilesFigure() {
+export function BotsFigure() {
   return (
     <Svg viewBox="0 0 320 200">
       {stack.map((card) => {

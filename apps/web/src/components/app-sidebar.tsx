@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import type { ProfileSummary, SessionRecord } from "@tetherbox/core/app";
+import type { BotSummary, SessionRecord } from "@tetherbox/core/app";
 import {
   ArchiveIcon,
   BlocksIcon,
@@ -30,7 +30,7 @@ import {
 } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { EMPTY_SESSION_FILTER, usePreferences, type SessionFilter } from "../lib/preferences.ts";
-import { activeSessionsQueryOptions, profilesQueryOptions } from "../lib/queries.ts";
+import { activeSessionsQueryOptions, botsQueryOptions } from "../lib/queries.ts";
 import { useSetSessionArchived } from "../lib/session-archive.ts";
 import { groupSessionsByDay, matchesSessionFilter } from "../lib/session-list.ts";
 import { useOpenCommandPalette } from "./command-palette.tsx";
@@ -77,12 +77,12 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
 
 function SessionRow({
   session,
-  profile,
+  bot,
   isActive,
   onArchive,
 }: {
   session: SessionRecord;
-  profile: ProfileSummary | undefined;
+  bot: BotSummary | undefined;
   isActive: boolean;
   onArchive: () => void;
 }) {
@@ -94,13 +94,11 @@ function SessionRow({
         className="gap-2.5 pr-10! group-hover/menu-item:bg-sidebar-accent group-hover/menu-item:text-sidebar-accent-foreground max-md:pr-16!"
         render={<Link to="/sessions/$sessionId" params={{ sessionId: session.id }} />}
       >
-        {profile !== undefined && <Buddy {...profile.buddy} size={28} />}
+        {bot !== undefined && <Buddy {...bot.buddy} size={28} />}
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate">{session.title}</span>
-          {profile !== undefined && (
-            <span className="truncate text-xs font-normal text-muted-foreground">
-              {profile.name}
-            </span>
+          {bot !== undefined && (
+            <span className="truncate text-xs font-normal text-muted-foreground">{bot.name}</span>
           )}
         </span>
       </SidebarMenuButton>
@@ -121,28 +119,28 @@ function SessionRow({
 
 function ActiveFilterChips({
   filter,
-  profiles,
+  bots,
   onChange,
 }: {
   filter: SessionFilter;
-  profiles: readonly ProfileSummary[];
+  bots: readonly BotSummary[];
   onChange: (next: SessionFilter) => void;
 }) {
   const chips = [
-    ...filter.profileIds.flatMap((id) => {
-      const profile = profiles.find((entry) => entry.id === id);
+    ...filter.botIds.flatMap((id) => {
+      const bot = bots.find((entry) => entry.id === id);
 
-      return profile === undefined
+      return bot === undefined
         ? []
         : [
             {
-              key: `profile-${id}`,
-              label: profile.name,
-              buddy: profile.buddy,
+              key: `bot-${id}`,
+              label: bot.name,
+              buddy: bot.buddy,
               remove: () =>
                 onChange({
                   ...filter,
-                  profileIds: filter.profileIds.filter((entry) => entry !== id),
+                  botIds: filter.botIds.filter((entry) => entry !== id),
                 }),
             },
           ];
@@ -213,7 +211,7 @@ export function AppSidebar() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const { preferences, updatePreferences } = usePreferences();
   const openCommandPalette = useOpenCommandPalette();
-  const profilesQuery = useQuery(profilesQueryOptions);
+  const botsQuery = useQuery(botsQueryOptions);
   const sessionsQuery = useQuery(activeSessionsQueryOptions);
 
   const setArchived = useSetSessionArchived();
@@ -230,16 +228,14 @@ export function AppSidebar() {
     );
   };
 
-  const profiles = profilesQuery.data?.profiles ?? [];
+  const bots = botsQuery.data?.bots ?? [];
   const sessions = sessionsQuery.data ?? [];
-  const profileById = new Map(profiles.map((profile) => [profile.id, profile]));
+  const botById = new Map(bots.map((bot) => [bot.id, bot]));
   const storedFilter = preferences.sessionFilter;
-  const filter = profilesQuery.isSuccess
+  const filter = botsQuery.isSuccess
     ? {
         ...storedFilter,
-        profileIds: storedFilter.profileIds.filter((id) =>
-          profiles.some((profile) => profile.id === id),
-        ),
+        botIds: storedFilter.botIds.filter((id) => bots.some((bot) => bot.id === id)),
       }
     : storedFilter;
   const setFilter = (sessionFilter: SessionFilter) => updatePreferences({ sessionFilter });
@@ -263,7 +259,7 @@ export function AppSidebar() {
               <SearchIcon />
             </Button>
             <SessionFilterPopover
-              profiles={profiles}
+              bots={bots}
               sessions={sessions}
               filter={filter}
               visibleCount={visibleSessions.length}
@@ -274,12 +270,12 @@ export function AppSidebar() {
         <Button
           className="w-full justify-start"
           onClick={() => void navigate({ to: "/" })}
-          disabled={profiles.length === 0}
+          disabled={bots.length === 0}
         >
           <PlusIcon data-icon="inline-start" />
           <span>New conversation</span>
         </Button>
-        <ActiveFilterChips filter={filter} profiles={profiles} onChange={setFilter} />
+        <ActiveFilterChips filter={filter} bots={bots} onChange={setFilter} />
       </SidebarHeader>
 
       <SidebarContent>
@@ -297,7 +293,7 @@ export function AppSidebar() {
                   <SessionRow
                     key={session.id}
                     session={session}
-                    profile={profileById.get(session.profileId)}
+                    bot={botById.get(session.botId)}
                     isActive={pathname === `/sessions/${session.id}`}
                     onArchive={() => archiveSession(session)}
                   />

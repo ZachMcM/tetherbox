@@ -22,12 +22,12 @@ export function Extend() {
           />
           <FeatureCard
             title="Remote MCP servers"
-            description="Point a profile at a hosted MCP server. The daemon handles the OAuth sign-in."
+            description="Point a bot at a hosted MCP server. The daemon handles the OAuth sign-in."
             figure={<McpFigure />}
           />
           <FeatureCard
             title="Memory in Markdown"
-            description="Each profile keeps a short MEMORY.md that loads into every turn, plus a folder for detail."
+            description="Each bot keeps a short MEMORY.md that loads into every turn, plus a folder for detail."
             figure={<MemoryFigure />}
           />
         </div>

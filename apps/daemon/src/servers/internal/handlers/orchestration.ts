@@ -1,29 +1,29 @@
 import {
   integrationKey,
   RpcError,
-  type AgentProfile,
+  type OrchestrationBot,
   type OrchestrationHandlers,
-  type ProfileHandlers,
-  type ProfileId,
+  type BotHandlers,
+  type BotId,
   type RunContext,
   type TurnTrigger,
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../../../config.ts";
-import type { ProfileTable } from "../../../db/profiles.ts";
+import type { BotTable } from "../../../db/bots.ts";
 import type { RunTable } from "../../../db/runs.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
-import type { IntegrationRegistry } from "../../../profiles/integrations.ts";
-import type { ProfileRegistry } from "../../../profiles/registry.ts";
+import type { IntegrationRegistry } from "../../../bots/integrations.ts";
+import type { BotRegistry } from "../../../bots/registry.ts";
 import { readSessionTranscript, recentBranchMessages } from "../../../sessions/transcript.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
-import { requireProfile } from "../../app/handlers/require-profile.ts";
+import { requireBot } from "../../app/handlers/require-bot.ts";
 import { requireSession } from "../../app/handlers/require-session.ts";
 
 const MAX_LISTED_SESSIONS = 50;
 const RECENT_RUNS = 5;
 
 function agentTrigger(run: RunContext, text: string): TurnTrigger {
-  return { kind: "agent", fromProfileId: run.profileId, fromSessionId: run.sessionId, text };
+  return { kind: "agent", fromBotId: run.botId, fromSessionId: run.sessionId, text };
 }
 
 export function createOrchestrationHandlers({
@@ -34,48 +34,48 @@ export function createOrchestrationHandlers({
   registry,
   integrations,
   turns,
-  profiles,
+  bots,
 }: {
   config: DaemonConfig;
   sessions: SessionTable;
   runs: RunTable;
-  records: ProfileTable;
-  registry: ProfileRegistry;
+  records: BotTable;
+  registry: BotRegistry;
   integrations: IntegrationRegistry;
   turns: TurnRunner;
-  profiles: ProfileHandlers;
+  bots: BotHandlers;
 }): OrchestrationHandlers {
-  const agentProfile = (id: ProfileId): AgentProfile => ({
+  const orchestrationBot = (id: BotId): OrchestrationBot => ({
     ...records.get(id),
     id,
     enabledIntegrations: integrations.enabledRefs(id).map(integrationKey),
   });
 
   return {
-    async listProfiles() {
+    async listBots() {
       await integrations.reload();
 
-      return registry.all().map(({ id }) => agentProfile(id));
+      return registry.all().map(({ id }) => orchestrationBot(id));
     },
-    async createProfile(input) {
-      await profiles.create(input);
+    async createBot(input) {
+      await bots.create(input);
 
-      return agentProfile(input.id);
+      return orchestrationBot(input.id);
     },
-    async updateProfile(profileId, input) {
-      await profiles.update(profileId, input);
+    async updateBot(botId, input) {
+      await bots.update(botId, input);
 
-      return agentProfile(profileId);
+      return orchestrationBot(botId);
     },
-    listSessions(profileId) {
+    listSessions(botId) {
       return sessions
-        .list(profileId)
+        .list(botId)
         .filter((session) => session.archivedAt === null)
         .slice(0, MAX_LISTED_SESSIONS);
     },
     async readSession(sessionId, messages) {
       const session = requireSession(sessions, sessionId);
-      const entries = await readSessionTranscript(config.sessionsDir, session.profileId, sessionId);
+      const entries = await readSessionTranscript(config.sessionsDir, session.botId, sessionId);
 
       return {
         session,
@@ -92,10 +92,10 @@ export function createOrchestrationHandlers({
 
       return run;
     },
-    createSession(run, profileId, prompt) {
-      requireProfile(registry, profileId);
+    createSession(run, botId, prompt) {
+      requireBot(registry, botId);
 
-      const { sessionId, run: created } = turns.enqueue(profileId, agentTrigger(run, prompt));
+      const { sessionId, run: created } = turns.enqueue(botId, agentTrigger(run, prompt));
 
       return { session: requireSession(sessions, sessionId), run: created };
     },
@@ -109,9 +109,9 @@ export function createOrchestrationHandlers({
 
       const session = requireSession(sessions, sessionId);
 
-      requireProfile(registry, session.profileId);
+      requireBot(registry, session.botId);
 
-      return turns.enqueue(session.profileId, agentTrigger(run, text), { sessionId }).run;
+      return turns.enqueue(session.botId, agentTrigger(run, text), { sessionId }).run;
     },
   };
 }

@@ -46,7 +46,7 @@ const rows: Row[] = [
 const fits = [
   {
     title: "Pick Tetherbox if",
-    body: "you want a small agent that runs on a 1 GB RAM VPS, separate profiles for work and personal, and keys the agent can't reach.",
+    body: "you want a small agent that runs on a 1 GB RAM VPS, separate bots for work and personal, and keys the agent can't reach.",
   },
   {
     title: "Pick OpenClaw or Hermes if",

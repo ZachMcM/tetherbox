@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { attachmentIdSchema, profileIdSchema, type EntryName, type ProfileId } from "../../ids.ts";
+import { attachmentIdSchema, botIdSchema, type EntryName, type BotId } from "../../ids.ts";
 import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
 import type { CliInstallJobState } from "../../cli.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
@@ -13,9 +13,9 @@ import {
   type ModelEffort,
   type ModelSelection,
   type CronJob,
-  type ProfileIssue,
+  type BotIssue,
   type Webhook,
-} from "../../profile.ts";
+} from "../../bot.ts";
 import type {
   Integration,
   IntegrationConfig,
@@ -26,25 +26,25 @@ import type { McpServer } from "../../mcp.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { secretBindingSchema } from "../../secrets.ts";
 
-export const PROFILE_DESCRIPTION_MAX_LENGTH = 2000;
-const profileDescriptionSchema = z.string().trim().max(PROFILE_DESCRIPTION_MAX_LENGTH);
+export const BOT_DESCRIPTION_MAX_LENGTH = 2000;
+const botDescriptionSchema = z.string().trim().max(BOT_DESCRIPTION_MAX_LENGTH);
 
-export const createProfileInputSchema = z.object({
-  id: profileIdSchema,
+export const createBotInputSchema = z.object({
+  id: botIdSchema,
   name: z.string().trim().min(1),
-  description: profileDescriptionSchema.optional(),
+  description: botDescriptionSchema.optional(),
   model: modelSelectionSchema.optional(),
   buddy: buddySchema.optional(),
 });
-export type CreateProfileInput = z.infer<typeof createProfileInputSchema>;
+export type CreateBotInput = z.infer<typeof createBotInputSchema>;
 
-export const updateProfileInputSchema = z.object({
+export const updateBotInputSchema = z.object({
   name: z.string().trim().min(1).optional(),
-  description: profileDescriptionSchema.optional(),
+  description: botDescriptionSchema.optional(),
   model: modelSelectionSchema.nullable().optional(),
   buddy: buddySchema.optional(),
 });
-export type UpdateProfileInput = z.infer<typeof updateProfileInputSchema>;
+export type UpdateBotInput = z.infer<typeof updateBotInputSchema>;
 
 export const createSessionInputSchema = z.object({
   title: z.string().trim().min(1).max(120).optional(),
@@ -87,14 +87,14 @@ export type UpdateSessionInput = z.infer<typeof updateSessionInputSchema>;
 
 export const onboardingStateSchema = z.discriminatedUnion("step", [
   z.object({
-    step: z.enum(["providers", "model", "profile"]),
-    profileId: profileIdSchema.nullable(),
+    step: z.enum(["providers", "model", "bot"]),
+    botId: botIdSchema.nullable(),
   }),
   z.object({ step: z.literal("completed") }),
 ]);
 export type OnboardingState = z.infer<typeof onboardingStateSchema>;
 
-export const initialOnboardingState: OnboardingState = { step: "providers", profileId: null };
+export const initialOnboardingState: OnboardingState = { step: "providers", botId: null };
 
 export const telemetryDisabledReasonSchema = z.enum(["env", "unconfigured"]);
 export type TelemetryDisabledReason = z.infer<typeof telemetryDisabledReasonSchema>;
@@ -139,25 +139,25 @@ export type IntegrationConfigInput = z.infer<typeof integrationConfigInputSchema
 
 export type IntegrationConnectionCheckResult = { ok: true } | { ok: false; error: string };
 
-export interface ProfileCronSummary {
+export interface BotCronSummary {
   name: EntryName;
   job: CronJob;
 }
 
-export interface ProfileWebhookSummary {
+export interface BotWebhookSummary {
   name: EntryName;
   webhook: Webhook;
 }
 
-export interface ProfileRecord {
+export interface BotRecord {
   name: string;
   description: string;
   buddy: Buddy;
   model: ModelSelection | null;
 }
 
-export interface ProfileSummary extends ProfileRecord {
-  id: ProfileId;
+export interface BotSummary extends BotRecord {
+  id: BotId;
   integrationCount: number;
   cronCount: number;
   webhookCount: number;
@@ -165,13 +165,13 @@ export interface ProfileSummary extends ProfileRecord {
   reminderCount: number;
 }
 
-export interface ProfileDetail extends ProfileRecord {
-  id: ProfileId;
-  cron: ProfileCronSummary[];
-  webhooks: ProfileWebhookSummary[];
+export interface BotDetail extends BotRecord {
+  id: BotId;
+  cron: BotCronSummary[];
+  webhooks: BotWebhookSummary[];
   pollJobs: RegisteredPollJob[];
   reminders: ScheduledReminder[];
-  issues: ProfileIssue[];
+  issues: BotIssue[];
   enabledIntegrations: IntegrationKey[];
 }
 
@@ -256,11 +256,11 @@ export type LlmOAuthFlowState =
   | (LlmOAuthFlowBase & { status: "failed" | "cancelled"; prompt: null; error: string });
 
 export type InstalledIntegration =
-  | { kind: Integration["kind"]; integration: IntegrationSummary; enabledProfileIds: ProfileId[] }
-  | { kind: "mcp"; name: EntryName; server: McpServer; enabledProfileIds: ProfileId[] };
+  | { kind: Integration["kind"]; integration: IntegrationSummary; enabledBotIds: BotId[] }
+  | { kind: "mcp"; name: EntryName; server: McpServer; enabledBotIds: BotId[] };
 
 export interface IntegrationsResponse {
   integrations: InstalledIntegration[];
   config: IntegrationConfig;
-  issues: ProfileIssue[];
+  issues: BotIssue[];
 }

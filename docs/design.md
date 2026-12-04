@@ -48,15 +48,15 @@ When a tool has a clean headless CLI, a Markdown skill that explains its flags i
 
 ## Everything the agent changes is a file in git
 
-Memory, cron jobs, webhooks, artifacts, skills, modules, and MCP server configs are all plain files. Each profile directory is a git repo, and so is the integrations directory. The daemon commits the integrations directory after every turn.
+Memory, cron jobs, webhooks, artifacts, skills, modules, and MCP server configs are all plain files. Each bot directory is a git repo, and so is the integrations directory. The daemon commits the integrations directory after every turn.
 
 You can read exactly what the agent knows and what it can do, see when it changed, and revert one change with `git revert`. The agent uses the same history to answer "when did this change?" without keeping dated notes in memory.
 
 The cost is that there is no structured database of facts to query. The agent finds memory by reading file descriptions and grepping.
 
-## Profiles separate contexts
+## Bots separate contexts
 
-A profile has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written in one profile can be enabled in another without copying it.
+A bot has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written with one bot can be enabled for another without copying it.
 
 Work memory never leaks into a personal turn, and a personal integration's credentials are never declared in a work turn.
 

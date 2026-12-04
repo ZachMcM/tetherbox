@@ -1,8 +1,8 @@
 import { access } from "node:fs/promises";
 import { join } from "node:path";
-import type { ProfileTable } from "../db/profiles.ts";
+import type { BotTable } from "../db/bots.ts";
 import { isMissing } from "../file-store.ts";
-import type { ProfileRegistry } from "./registry.ts";
+import type { BotRegistry } from "./registry.ts";
 
 async function dirExists(path: string): Promise<boolean> {
   try {
@@ -18,23 +18,23 @@ async function dirExists(path: string): Promise<boolean> {
   }
 }
 
-export async function reconcileProfileRecords({
-  profilesDir,
+export async function reconcileBotRecords({
+  botsDir,
   registry,
   table,
 }: {
-  profilesDir: string;
-  registry: ProfileRegistry;
-  table: ProfileTable;
+  botsDir: string;
+  registry: BotRegistry;
+  table: BotTable;
 }): Promise<void> {
-  for (const profile of registry.all()) {
-    if (table.find(profile.id) === undefined) {
-      table.upsert(profile.id, {});
+  for (const bot of registry.all()) {
+    if (table.find(bot.id) === undefined) {
+      table.upsert(bot.id, {});
     }
   }
 
   for (const id of table.ids()) {
-    if (!(await dirExists(join(profilesDir, id)))) {
+    if (!(await dirExists(join(botsDir, id)))) {
       table.delete(id);
     }
   }

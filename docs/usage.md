@@ -2,15 +2,15 @@
 
 Tetherbox works best as an assistant that runs your recurring engineering chores while you're away and hands coding work to the machines built for it. This guide shows how to set it up that way.
 
-## Set up profiles
+## Set up bots
 
-Create one profile for each area you want kept apart, such as work, personal, and a side project. Each profile has its own memory, sessions, cron jobs, webhooks, and set of enabled integrations. A work turn never sees personal memory or credentials.
+Create one bot for each area you want kept apart, such as work, personal, and a side project. Each bot has its own memory, sessions, cron jobs, webhooks, and set of enabled integrations. A work turn never sees personal memory or credentials.
 
-In each new profile, start by telling the agent who you are and how you work: your role, your repos, the tools your team uses, and when you want to be interrupted. It saves this to `MEMORY.md` and `memory/`, and every later turn starts with it.
+When you create a bot, start by telling it who you are and how you work: your role, your repos, the tools your team uses, and when you want to be interrupted. It saves this to `MEMORY.md` and `memory/`, and every later turn starts with it.
 
 ## Connect your services
 
-Open **Integrations** in the web app. Install starters for the services you use, such as `gh` for GitHub or `ntfy` for push notifications to your phone, and add hosted MCP servers such as Linear. Enable each one in the profiles that need it and enter its secrets or sign in there.
+Open **Integrations** in the web app. Install starters for the services you use, such as `gh` for GitHub or `ntfy` for push notifications to your phone, and add hosted MCP servers such as Linear. Enable each one for the bots that need it and enter its secrets or sign in there.
 
 When nothing covers a service, ask the agent to connect it: "Add an integration for our deploy API, docs are at …". It writes a module, skill, or MCP config, and asks you to enter any secret in the web app. See [How Tetherbox improves itself](self-improvement.md#new-capabilities).
 
@@ -25,7 +25,7 @@ Good candidates are tasks you repeat with small variations: a weekly status upda
 Background turns are where Tetherbox earns its keep. Ask the agent to set them up in plain language:
 
 - **Cron jobs.** "Every weekday at 9, summarize yesterday's merged PRs and anything waiting on my review."
-- **Webhooks.** "When GitHub sends a failed check run on main, find the cause and tell me." Webhooks need a public URL, so run `tetherbox funnel on`. The agent asks you to set the signing secret in the profile's settings.
+- **Webhooks.** "When GitHub sends a failed check run on main, find the cause and tell me." Webhooks need a public URL, so run `tetherbox funnel on`. The agent asks you to set the signing secret in the bot's settings.
 - **Reminders.** "Remind me Thursday at 3 to follow up on the vendor contract."
 - **Poll jobs.** The agent registers these itself when it hands off work that finishes later, like a CI run, a deploy, or a coding session.
 
@@ -47,9 +47,9 @@ The agent picks how to show a result:
 
 ## Keep memory healthy
 
-Correct the agent when it gets something wrong, and it updates memory. Once a profile has a few weeks of sessions, schedule nightly memory upkeep so it reviews recent sessions and tidies memory on its own. See [Upkeep](self-improvement.md#upkeep).
+Correct the agent when it gets something wrong, and it updates memory. Once a bot has a few weeks of sessions, schedule nightly memory upkeep so it reviews recent sessions and tidies memory on its own. See [Upkeep](self-improvement.md#upkeep).
 
-To see what changed, run `git log` in the profile directory, or ask "what did you change in memory this week?"
+To see what changed, run `git log` in the bot directory, or ask "what did you change in memory this week?"
 
 ## What Tetherbox is not for
 

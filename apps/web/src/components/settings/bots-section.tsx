@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
-import { BoxIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
+import { BotIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { Buddy } from "@tetherbox/ui/components/buddy";
 import { Button } from "@tetherbox/ui/components/button";
 import {
@@ -19,47 +19,47 @@ import {
   ResponsiveDialogHeader,
   ResponsiveDialogTitle,
 } from "@tetherbox/ui/components/responsive-dialog";
-import { profilesQueryOptions } from "../../lib/queries.ts";
-import { ProfileForm } from "../profile-form.tsx";
-import { SettingsManagerHome } from "../profile-manager/profile-manager.tsx";
-import { useProfileNavigation } from "../profile-manager/use-profile-navigation.ts";
+import { botsQueryOptions } from "../../lib/queries.ts";
+import { BotForm } from "../bot-form.tsx";
+import { SettingsManagerHome } from "../bot-manager/bot-manager.tsx";
+import { useBotNavigation } from "../bot-manager/use-bot-navigation.ts";
 import { SectionHeader, SettingGroup } from "./shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 
 const settingsTabRoute = getRouteApi("/settings/$tab");
 
-export function ProfilesSection() {
-  const profileNav = useProfileNavigation();
-  const profileId = settingsTabRoute.useSearch({ select: (search) => search.manage });
-  const creating = settingsTabRoute.useSearch({ select: (search) => search.newProfile === true });
+export function BotsSection() {
+  const botNav = useBotNavigation();
+  const botId = settingsTabRoute.useSearch({ select: (search) => search.manage });
+  const creating = settingsTabRoute.useSearch({ select: (search) => search.newBot === true });
 
   return (
     <>
-      {profileId === undefined ? (
-        <ProfileList />
+      {botId === undefined ? (
+        <BotList />
       ) : (
         <SettingsManagerHome
-          key={profileId}
-          profileId={profileId}
-          onBack={profileNav.showProfiles}
-          onDeleted={profileNav.showProfiles}
+          key={botId}
+          botId={botId}
+          onBack={botNav.showBots}
+          onDeleted={botNav.showBots}
         />
       )}
       <ResponsiveDialog
         open={creating}
         onOpenChange={(open) => {
           if (!open) {
-            profileNav.closeCreate();
+            botNav.closeCreate();
           }
         }}
       >
         <ResponsiveDialogContent dialogClassName="flex max-h-[85vh] flex-col sm:max-w-md">
-          <ProfileForm
-            idPrefix="create-profile"
-            title="New profile"
+          <BotForm
+            idPrefix="create-bot"
+            title="New bot"
             mode={{ kind: "create" }}
             secondaryAction={
-              <Button type="button" variant="outline" onClick={profileNav.closeCreate}>
+              <Button type="button" variant="outline" onClick={botNav.closeCreate}>
                 Cancel
               </Button>
             }
@@ -70,7 +70,7 @@ export function ProfilesSection() {
               </ResponsiveDialogHeader>
             )}
             renderFooter={(actions) => <ResponsiveDialogFooter>{actions}</ResponsiveDialogFooter>}
-            onSaved={profileNav.showCreatedProfile}
+            onSaved={botNav.showCreatedBot}
           />
         </ResponsiveDialogContent>
       </ResponsiveDialog>
@@ -78,25 +78,25 @@ export function ProfilesSection() {
   );
 }
 
-function ProfileList() {
-  const profileNav = useProfileNavigation();
-  const profilesQuery = useQuery(profilesQueryOptions);
-  const profiles = profilesQuery.data?.profiles ?? [];
+function BotList() {
+  const botNav = useBotNavigation();
+  const botsQuery = useQuery(botsQueryOptions);
+  const bots = botsQuery.data?.bots ?? [];
 
   let content = (
     <>
-      {profiles.map((profile) => (
+      {bots.map((bot) => (
         <button
-          key={profile.id}
+          key={bot.id}
           type="button"
-          onClick={() => profileNav.openManager(profile.id)}
+          onClick={() => botNav.openManager(bot.id)}
           className="flex w-full cursor-pointer items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none"
         >
-          <Buddy {...profile.buddy} size={30} />
+          <Buddy {...bot.buddy} size={30} />
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{profile.name}</div>
+            <div className="truncate text-sm font-medium">{bot.name}</div>
             <div className="mt-0.5 truncate text-xs text-muted-foreground">
-              {profile.id} · {profile.integrationCount} integrations
+              {bot.id} · {bot.integrationCount} integrations
             </div>
           </div>
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -105,41 +105,39 @@ function ProfileList() {
     </>
   );
 
-  if (profilesQuery.isPending) {
+  if (botsQuery.isPending) {
     content = <CenteredSpinner />;
-  } else if (profilesQuery.error !== null) {
-    content = (
-      <div className="px-4 py-4 text-xs text-destructive">{profilesQuery.error.message}</div>
-    );
+  } else if (botsQuery.error !== null) {
+    content = <div className="px-4 py-4 text-xs text-destructive">{botsQuery.error.message}</div>;
   }
 
-  const newProfileButton = (variant: "default" | "outline") => (
-    <Button size="sm" variant={variant} onClick={profileNav.openCreate}>
+  const newBotButton = (variant: "default" | "outline") => (
+    <Button size="sm" variant={variant} onClick={botNav.openCreate}>
       <PlusIcon data-icon="inline-start" />
-      <span>New profile</span>
+      <span>New bot</span>
     </Button>
   );
   const empty =
-    profilesQuery.isSuccess && profiles.length === 0 ? (
+    botsQuery.isSuccess && bots.length === 0 ? (
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <BoxIcon />
+            <BotIcon />
           </EmptyMedia>
-          <EmptyTitle>No profiles yet</EmptyTitle>
-          <EmptyDescription>Each profile keeps its own memory and conversations.</EmptyDescription>
+          <EmptyTitle>No bots yet</EmptyTitle>
+          <EmptyDescription>Each bot keeps its own memory and conversations.</EmptyDescription>
         </EmptyHeader>
-        <EmptyContent>{newProfileButton("outline")}</EmptyContent>
+        <EmptyContent>{newBotButton("outline")}</EmptyContent>
       </Empty>
     ) : undefined;
 
   return (
     <div className="space-y-6">
       <SectionHeader
-        title="Profiles"
-        description="Each profile has its own memory, cron jobs, and sessions, and chooses which integrations it loads."
+        title="Bots"
+        description="Each bot has its own memory, cron jobs, and sessions, and chooses which integrations it loads."
       />
-      <SettingGroup title="All profiles" action={newProfileButton("default")} empty={empty}>
+      <SettingGroup title="All bots" action={newBotButton("default")} empty={empty}>
         {content}
       </SettingGroup>
     </div>

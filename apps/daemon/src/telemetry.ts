@@ -1,14 +1,14 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import type { IntegrationRef, ModelSelection, ProfileId, TurnTrigger } from "@tetherbox/core";
+import type { IntegrationRef, ModelSelection, BotId, TurnTrigger } from "@tetherbox/core";
 import { getStarter } from "@tetherbox/starters";
 import { z } from "zod";
 import type { TelemetryConfig } from "./config.ts";
 import type { PollJobTable } from "./db/poll-jobs.ts";
 import type { ReminderTable } from "./db/reminders.ts";
 import type { AppSettingsTable, TelemetryIds } from "./db/settings.ts";
-import { integrationRefs, type IntegrationRegistry } from "./profiles/integrations.ts";
-import type { ProfileRegistry } from "./profiles/registry.ts";
+import { integrationRefs, type IntegrationRegistry } from "./bots/integrations.ts";
+import type { BotRegistry } from "./bots/registry.ts";
 
 const HEARTBEAT_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const CAPTURE_TIMEOUT_MS = 3_000;
@@ -26,7 +26,7 @@ function readDaemonVersion(): string {
 export type TurnTelemetryStatus = "completed" | "failed" | "aborted" | "timed_out";
 
 export interface TurnCompletedTelemetryInput {
-  profileId: ProfileId;
+  botId: BotId;
   model: ModelSelection;
   triggerKind: TurnTrigger["kind"];
   status: TurnTelemetryStatus;
@@ -36,7 +36,7 @@ export interface TurnCompletedTelemetryInput {
 export interface TelemetryDeps {
   config: TelemetryConfig;
   settings: AppSettingsTable;
-  registry: ProfileRegistry;
+  registry: BotRegistry;
   integrations: IntegrationRegistry;
   pollJobs: PollJobTable;
   reminders: ReminderTable;
@@ -63,8 +63,8 @@ function classifyIntegrations(refs: readonly IntegrationRef[]): {
   return { starterIds: starterIds.toSorted(), customCount };
 }
 
-function hashProfileId(salt: string, profileId: ProfileId): string {
-  return createHash("sha256").update(`${salt}:${profileId}`).digest("hex").slice(0, 16);
+function hashBotId(salt: string, botId: BotId): string {
+  return createHash("sha256").update(`${salt}:${botId}`).digest("hex").slice(0, 16);
 }
 
 export class Telemetry {
@@ -112,11 +112,11 @@ export class Telemetry {
         return;
       }
 
-      const { profileSalt } = this.#getIds();
+      const { botSalt } = this.#getIds();
       const { starterIds, customCount } = classifyIntegrations(input.enabledIntegrations);
 
       this.#capture("turn_completed", {
-        profile_hash: hashProfileId(profileSalt, input.profileId),
+        bot_hash: hashBotId(botSalt, input.botId),
         provider: input.model.provider,
         model_id: input.model.id,
         trigger_kind: input.triggerKind,
@@ -133,7 +133,7 @@ export class Telemetry {
         return;
       }
 
-      const profiles = this.#deps.registry.all();
+      const bots = this.#deps.registry.all();
       const { starterIds, customCount } = classifyIntegrations(
         integrationRefs(this.#deps.integrations.current()),
       );
@@ -141,14 +141,14 @@ export class Telemetry {
       let cronJobCount = 0;
       let webhookCount = 0;
 
-      for (const profile of profiles) {
-        cronJobCount += profile.cron.size;
-        webhookCount += profile.webhooks.size;
+      for (const bot of bots) {
+        cronJobCount += bot.cron.size;
+        webhookCount += bot.webhooks.size;
       }
 
       this.#capture("instance_heartbeat", {
         version: this.#version,
-        profile_count: profiles.length,
+        bot_count: bots.length,
         installed_starters: starterIds,
         custom_integration_count: customCount,
         cron_job_count: cronJobCount,

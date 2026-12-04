@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { entryNameSchema, profileIdSchema, secretKeySchema, sessionIdSchema } from "../ids.ts";
+import { entryNameSchema, botIdSchema, secretKeySchema, sessionIdSchema } from "../ids.ts";
 import { llmProviderSchema } from "../llm-auth.ts";
 import { integrationIdSchema } from "../integration.ts";
 
-export const profileIdParam = z.object({ profileId: profileIdSchema });
+export const botIdParam = z.object({ botId: botIdSchema });
 export const sessionIdParam = z.object({ sessionId: sessionIdSchema });
 export const entryNameParam = z.object({ name: entryNameSchema });
-export const profileEntryParam = z.object({ profileId: profileIdSchema, name: entryNameSchema });
+export const botEntryParam = z.object({ botId: botIdSchema, name: entryNameSchema });
 export const secretKeyParam = z.object({ key: secretKeySchema });
 export const llmProviderParam = z.object({ provider: llmProviderSchema });
 export const integrationIdParam = z.object({ integrationId: z.string().min(1) });

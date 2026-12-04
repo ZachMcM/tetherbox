@@ -1,9 +1,9 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
-import { profileIdSchema, type ProfileId, type SessionId } from "../../../ids.ts";
+import { botIdSchema, type BotId, type SessionId } from "../../../ids.ts";
 import type { SessionRecord, TranscriptEntry } from "../../../session.ts";
-import { profileIdParam, sessionIdParam } from "../../params.ts";
+import { botIdParam, sessionIdParam } from "../../params.ts";
 import {
   createSessionInputSchema,
   rewindSessionInputSchema,
@@ -16,8 +16,8 @@ import {
 } from "../schemas.ts";
 
 export interface SessionHandlers {
-  list(profileId?: ProfileId): SessionRecord[];
-  create(profileId: ProfileId, input: CreateSessionInput): SessionRecord;
+  list(botId?: BotId): SessionRecord[];
+  create(botId: BotId, input: CreateSessionInput): SessionRecord;
   get(sessionId: SessionId): Promise<{ session: SessionRecord; entries: TranscriptEntry[] }>;
   sendMessage(
     sessionId: SessionId,
@@ -31,20 +31,15 @@ export interface SessionHandlers {
 
 export function createSessionRoutes(handlers: SessionHandlers) {
   return new Hono()
-    .get(
-      "/sessions",
-      zValidator("query", z.object({ profileId: profileIdSchema.optional() })),
-      (c) => c.json({ sessions: handlers.list(c.req.valid("query").profileId) }, 200),
+    .get("/sessions", zValidator("query", z.object({ botId: botIdSchema.optional() })), (c) =>
+      c.json({ sessions: handlers.list(c.req.valid("query").botId) }, 200),
     )
     .post(
-      "/profiles/:profileId/sessions",
-      zValidator("param", profileIdParam),
+      "/bots/:botId/sessions",
+      zValidator("param", botIdParam),
       zValidator("json", createSessionInputSchema),
       (c) =>
-        c.json(
-          { session: handlers.create(c.req.valid("param").profileId, c.req.valid("json")) },
-          201,
-        ),
+        c.json({ session: handlers.create(c.req.valid("param").botId, c.req.valid("json")) }, 201),
     )
     .get("/sessions/:sessionId", zValidator("param", sessionIdParam), async (c) =>
       c.json(await handlers.get(c.req.valid("param").sessionId), 200),

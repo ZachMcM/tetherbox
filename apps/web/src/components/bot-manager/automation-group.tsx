@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import type { ProfileDetail } from "@tetherbox/core/app";
+import type { BotDetail } from "@tetherbox/core/app";
 import { ClockIcon, PlusIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
@@ -16,47 +16,46 @@ import { appClient, queryKeys, unwrapJson } from "../../lib/api.ts";
 import { SettingGroup, SettingRow } from "../settings/shared.tsx";
 
 const ADD_AUTOMATION_PROMPT =
-  "Help me set up a new automation (cron job, reminder, or poll job) for this profile: ";
+  "Help me set up a new automation (cron job, reminder, or poll job) for this bot: ";
 
-export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
+export function AutomationGroup({ bot }: { bot: BotDetail }) {
   const queryClient = useQueryClient();
-  const profileId = profile.id;
+  const botId = bot.id;
 
   const cancelPollMutation = useMutation({
     mutationFn: async (name: string) =>
       unwrapJson(
-        await appClient.profiles[":profileId"]["poll-jobs"][":name"].$delete({
-          param: { profileId, name },
+        await appClient.bots[":botId"]["poll-jobs"][":name"].$delete({
+          param: { botId, name },
         }),
       ),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile(profileId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bot(botId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bots });
     },
   });
 
   const cancelReminderMutation = useMutation({
     mutationFn: async (name: string) =>
       unwrapJson(
-        await appClient.profiles[":profileId"].reminders[":name"].$delete({
-          param: { profileId, name },
+        await appClient.bots[":botId"].reminders[":name"].$delete({
+          param: { botId, name },
         }),
       ),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profile(profileId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.profiles });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bot(botId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.bots });
     },
   });
 
-  const hasAutomation =
-    profile.cron.length > 0 || profile.pollJobs.length > 0 || profile.reminders.length > 0;
+  const hasAutomation = bot.cron.length > 0 || bot.pollJobs.length > 0 || bot.reminders.length > 0;
 
   const addAutomationButton = (
     <Button
       size="sm"
       variant="outline"
       nativeButton={false}
-      render={<Link to="/" search={{ profile: profileId, prompt: ADD_AUTOMATION_PROMPT }} />}
+      render={<Link to="/" search={{ bot: botId, prompt: ADD_AUTOMATION_PROMPT }} />}
     >
       <PlusIcon data-icon="inline-start" />
       <span>Add automation</span>
@@ -71,7 +70,7 @@ export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
         </EmptyMedia>
         <EmptyTitle>No automation configured</EmptyTitle>
         <EmptyDescription>
-          Ask the assistant to schedule a cron job, reminder, or poll job.
+          Ask this bot to schedule a cron job, reminder, or poll job.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>{addAutomationButton}</EmptyContent>
@@ -80,14 +79,14 @@ export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
 
   return (
     <SettingGroup title="Automation" action={addAutomationButton} empty={empty}>
-      {profile.cron.length > 0 && (
+      {bot.cron.length > 0 && (
         <SettingRow
           title="Cron jobs"
-          description={profile.cron.map(({ name, job }) => `${name} (${job.schedule})`).join(", ")}
-          control={<Badge variant="attribute">{profile.cron.length}</Badge>}
+          description={bot.cron.map(({ name, job }) => `${name} (${job.schedule})`).join(", ")}
+          control={<Badge variant="attribute">{bot.cron.length}</Badge>}
         />
       )}
-      {profile.pollJobs.map((job) => (
+      {bot.pollJobs.map((job) => (
         <SettingRow
           key={`poll-${job.name}`}
           title={`Poll: ${job.name}`}
@@ -104,7 +103,7 @@ export function AutomationGroup({ profile }: { profile: ProfileDetail }) {
           }
         />
       ))}
-      {profile.reminders.map((reminder) => (
+      {bot.reminders.map((reminder) => (
         <SettingRow
           key={`reminder-${reminder.name}`}
           title={`Reminder: ${reminder.name}`}

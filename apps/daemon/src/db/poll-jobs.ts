@@ -1,26 +1,26 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
-  profileIdSchema,
+  botIdSchema,
   registeredPollJobSchema,
   type EntryName,
-  type ProfileId,
+  type BotId,
   type RegisteredPollJob,
 } from "@tetherbox/core";
 import { z } from "zod";
 
 const pollJobRowSchema = z.object({
-  profile_id: z.string(),
+  bot_id: z.string(),
   name: z.string(),
   session_id: z.string(),
   job_json: z.string(),
   registered_at: z.string(),
 });
 
-function mapPollJobRow(raw: unknown): { profileId: ProfileId; job: RegisteredPollJob } {
+function mapPollJobRow(raw: unknown): { botId: BotId; job: RegisteredPollJob } {
   const row = pollJobRowSchema.parse(raw);
 
   return {
-    profileId: profileIdSchema.parse(row.profile_id),
+    botId: botIdSchema.parse(row.bot_id),
     job: registeredPollJobSchema.parse({
       name: row.name,
       job: JSON.parse(row.job_json),
@@ -37,7 +37,7 @@ export class PollJobTable {
     this.#db = db;
   }
 
-  listAll(): { profileId: ProfileId; job: RegisteredPollJob }[] {
+  listAll(): { botId: BotId; job: RegisteredPollJob }[] {
     return this.#db.prepare("SELECT * FROM poll_jobs").all().map(mapPollJobRow);
   }
 
@@ -47,23 +47,23 @@ export class PollJobTable {
       .parse(this.#db.prepare("SELECT COUNT(*) AS count FROM poll_jobs").get()).count;
   }
 
-  upsert(profileId: ProfileId, job: RegisteredPollJob): void {
+  upsert(botId: BotId, job: RegisteredPollJob): void {
     this.#db
       .prepare(
-        `INSERT INTO poll_jobs (profile_id, name, session_id, job_json, registered_at)
+        `INSERT INTO poll_jobs (bot_id, name, session_id, job_json, registered_at)
          VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (profile_id, name) DO UPDATE SET
+         ON CONFLICT (bot_id, name) DO UPDATE SET
            session_id = excluded.session_id,
            job_json = excluded.job_json,
            registered_at = excluded.registered_at`,
       )
-      .run(profileId, job.name, job.sessionId, JSON.stringify(job.job), job.registeredAt);
+      .run(botId, job.name, job.sessionId, JSON.stringify(job.job), job.registeredAt);
   }
 
-  delete(profileId: ProfileId, name: EntryName): boolean {
+  delete(botId: BotId, name: EntryName): boolean {
     const result = this.#db
-      .prepare("DELETE FROM poll_jobs WHERE profile_id = ? AND name = ?")
-      .run(profileId, name);
+      .prepare("DELETE FROM poll_jobs WHERE bot_id = ? AND name = ?")
+      .run(botId, name);
 
     return Number(result.changes) > 0;
   }

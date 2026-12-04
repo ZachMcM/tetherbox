@@ -54,7 +54,7 @@ export type SecretCheckResult =
   | { status: "set"; kind: SecretCheckKind };
 
 export function undeclaredSecretMessage(key: string): string {
-  return `${key} is not declared by any integration enabled in this profile. Add it to the "secrets" in that integration's integration.json, run validate_profile, then call request_setup for the integration so the user can set it.`;
+  return `${key} is not declared by any integration enabled in this bot. Add it to the "secrets" in that integration's integration.json, run validate_bot, then call request_setup for the integration so the user can set it.`;
 }
 
 export type UnusedSecret =

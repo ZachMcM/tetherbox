@@ -2,10 +2,10 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   defaultBuddy,
-  PROFILE_DESCRIPTION_MAX_LENGTH,
+  BOT_DESCRIPTION_MAX_LENGTH,
   type Buddy as BuddyValue,
-  type ProfileDetail,
-  type ProfileId,
+  type BotDetail,
+  type BotId,
   type SessionId,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
@@ -14,11 +14,11 @@ import { Input } from "@tetherbox/ui/components/input";
 import { Textarea } from "@tetherbox/ui/components/textarea";
 import { appClient, unwrapJson } from "../lib/api.ts";
 import { BuddyPicker, BuddyTile } from "./buddy-picker.tsx";
-import { useApplyProfileUpdate } from "./profile-manager/use-profile-update.ts";
+import { useApplyBotUpdate } from "./bot-manager/use-bot-update.ts";
 
-type ProfileFormMode = { kind: "create" } | { kind: "edit"; profile: ProfileDetail };
+type BotFormMode = { kind: "create" } | { kind: "edit"; bot: BotDetail };
 
-export function ProfileForm({
+export function BotForm({
   idPrefix,
   title,
   mode,
@@ -29,19 +29,19 @@ export function ProfileForm({
 }: {
   idPrefix: string;
   title: string;
-  mode: ProfileFormMode;
+  mode: BotFormMode;
   secondaryAction: ReactNode;
   renderHeader: (heading: { title: string; description: string }) => ReactNode;
   renderFooter: (actions: ReactNode) => ReactNode;
-  onSaved: (profileId: ProfileId, welcomeSessionId: SessionId | null) => void;
+  onSaved: (botId: BotId, welcomeSessionId: SessionId | null) => void;
 }) {
-  const applyUpdate = useApplyProfileUpdate();
-  const editing = mode.kind === "edit" ? mode.profile : undefined;
+  const applyUpdate = useApplyBotUpdate();
+  const editing = mode.kind === "edit" ? mode.bot : undefined;
   const [id, setId] = useState(editing?.id ?? "");
   const [name, setName] = useState(editing?.name ?? "");
   const [description, setDescription] = useState(editing?.description ?? "");
   const [chosenBuddy, setChosenBuddy] = useState<BuddyValue | null>(editing?.buddy ?? null);
-  const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "profile");
+  const buddy = chosenBuddy ?? defaultBuddy(id.trim().toLowerCase() || "bot");
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -50,30 +50,30 @@ export function ProfileForm({
 
       if (editing === undefined) {
         return unwrapJson(
-          await appClient.profiles.$post({
+          await appClient.bots.$post({
             json: { id: trimmedId.toLowerCase(), name: displayName, description, buddy },
           }),
         );
       }
 
-      const { profile } = await unwrapJson(
-        await appClient.profiles[":profileId"].$patch({
-          param: { profileId: editing.id },
+      const { bot } = await unwrapJson(
+        await appClient.bots[":botId"].$patch({
+          param: { botId: editing.id },
           json: { name: displayName, description, buddy },
         }),
       );
 
-      return { profile, welcomeSessionId: null };
+      return { bot, welcomeSessionId: null };
     },
-    onSuccess: ({ profile, welcomeSessionId }) => {
-      applyUpdate({ profile });
-      onSaved(profile.id, welcomeSessionId);
+    onSuccess: ({ bot, welcomeSessionId }) => {
+      applyUpdate({ bot });
+      onSaved(bot.id, welcomeSessionId);
     },
   });
 
   const submitLabel =
     editing === undefined
-      ? { idle: "Create profile", pending: "Creating…" }
+      ? { idle: "Create bot", pending: "Creating…" }
       : { idle: "Save changes", pending: "Saving…" };
 
   const handleSubmit = (event: FormEvent) => {
@@ -87,8 +87,8 @@ export function ProfileForm({
         title,
         description:
           editing === undefined
-            ? "Choose an ID and display name, and tell the assistant what this profile is for."
-            : "Change how this profile looks and what it is for. Its ID is fixed once the profile exists.",
+            ? "Choose an ID and display name, and describe what this bot is for."
+            : "Change how this bot looks and what it is for. Its ID is fixed once the bot exists.",
       })}
       <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
         <fieldset disabled={mutation.isPending} className="min-w-0 space-y-4 pb-4">
@@ -96,7 +96,7 @@ export function ProfileForm({
             <BuddyTile buddy={buddy} />
             <div className="grid flex-1 grid-cols-2 gap-3">
               <Field>
-                <FieldLabel htmlFor={`${idPrefix}-id`}>Profile ID</FieldLabel>
+                <FieldLabel htmlFor={`${idPrefix}-id`}>Bot ID</FieldLabel>
                 <Input
                   id={`${idPrefix}-id`}
                   placeholder="work"
@@ -127,12 +127,12 @@ export function ProfileForm({
               placeholder="My work at Acme. I'm on the payments team, we track issues in Linear, and I prefer short answers."
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              maxLength={PROFILE_DESCRIPTION_MAX_LENGTH}
+              maxLength={BOT_DESCRIPTION_MAX_LENGTH}
               rows={3}
             />
             <FieldDescription>
-              Included in every session in this profile. Describe what it is for and how the
-              assistant should work here.
+              Included in every session with this bot. Describe what it is for and how it should
+              work.
             </FieldDescription>
           </Field>
           <BuddyPicker value={buddy} onChange={setChosenBuddy} />

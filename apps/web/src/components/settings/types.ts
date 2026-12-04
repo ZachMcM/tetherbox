@@ -1,19 +1,19 @@
 import {
   ArchiveIcon,
-  BoxIcon,
+  BotIcon,
   PaletteIcon,
   SlidersHorizontalIcon,
   SparklesIcon,
   type LucideIcon,
 } from "lucide-react";
 
-export type SettingsTab = "general" | "appearance" | "providers" | "profiles" | "archived";
+export type SettingsTab = "general" | "appearance" | "providers" | "bots" | "archived";
 
 export const SETTINGS_NAV = [
   { tab: "general", label: "General", Icon: SlidersHorizontalIcon },
   { tab: "appearance", label: "Appearance", Icon: PaletteIcon },
   { tab: "providers", label: "Models & Providers", Icon: SparklesIcon },
-  { tab: "profiles", label: "Profiles", Icon: BoxIcon },
+  { tab: "bots", label: "Bots", Icon: BotIcon },
   { tab: "archived", label: "Archived chats", Icon: ArchiveIcon },
 ] as const satisfies readonly { tab: SettingsTab; label: string; Icon: LucideIcon }[];
 

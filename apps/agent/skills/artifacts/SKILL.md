@@ -5,7 +5,7 @@ description: Write and present an artifact, a standalone HTML page or React comp
 
 # Artifacts
 
-An artifact is a standalone page or app you build for the user, such as an interactive tool, a dashboard, a report with its own layout, a visualization, or a small game. It lives in `artifacts/` in the profile, opens in the web app's side panel, and is versioned with the profile like any other file.
+An artifact is a standalone page or app you build for the user, such as an interactive tool, a dashboard, a report with its own layout, a visualization, or a small game. It lives in `artifacts/` in this bot's directory, opens in the web app's side panel, and is versioned with the bot like any other file.
 
 ## Choosing how to show something
 
@@ -23,9 +23,9 @@ Default to `render_ui` for visual answers. Write an artifact only when the user 
 1. Pick a short kebab-case file name, such as `artifacts/setup-plan.tsx` or `artifacts/latency-report.html`.
 2. Write the file. To revise an artifact, edit the same file instead of creating a new one.
 3. Call `present_artifact` with the path and a title.
-4. Commit the file with the profile's git skill.
+4. Commit the file with the bot's git skill.
 
-Artifacts run in a sandboxed iframe with no access to the Tetherbox app, its components, its styles, the user's session, or the daemon. They cannot call `/api`, read secrets, or reach the profile directory. Put all the data the artifact needs into the file.
+Artifacts run in a sandboxed iframe with no access to the Tetherbox app, its components, its styles, the user's session, or the daemon. They cannot call `/api`, read secrets, or reach the bot directory. Put all the data the artifact needs into the file.
 
 ## React artifacts (`.tsx` or `.jsx`)
 

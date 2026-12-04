@@ -157,7 +157,7 @@ install_runtime() {
   install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
   install -d -o tetherbox-agent -g tetherbox -m 0700 /home/tetherbox-agent
   install -d -m 0755 /srv/tetherbox
-  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/profiles /srv/tetherbox/integrations /srv/tetherbox/sessions
+  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
 
   cat > "$temp/sudoers" <<'SUDOERS'
 Defaults:tetherbox umask=0002
