@@ -37,6 +37,22 @@ const JEV_MANIFEST = {
   ],
 };
 
+async function writeJevModule(integrationsDir: string): Promise<void> {
+  const modDir = join(integrationsDir, "modules", "jev");
+
+  await mkdir(modDir, { recursive: true });
+  await writeFile(join(modDir, "index.ts"), "export default {};\n");
+  await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
+}
+
+function isPendingConflict(error: unknown): boolean {
+  assert.ok(error instanceof RpcError);
+  assert.equal(error.status, 409);
+  assert.match(error.message, /module\/jev is pending in another bot's active turn/);
+
+  return true;
+}
+
 async function createTestHarness() {
   const root = await mkdtemp(join(tmpdir(), "tetherbox-setup-test-"));
   const dataDir = join(root, "data");
@@ -115,11 +131,7 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
     await harness.integrations.beginTurn(harness.run.runId, harness.botId);
     await harness.integrations.beginTurn(harness.otherRun.runId, harness.otherBotId);
 
-    const modDir = join(harness.integrationsDir, "modules", "jev");
-
-    await mkdir(modDir, { recursive: true });
-    await writeFile(join(modDir, "index.ts"), "export default {};\n");
-    await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
+    await writeJevModule(harness.integrationsDir);
 
     const before = await harness.integrations.reload();
 
@@ -174,14 +186,6 @@ test("prepareSetup exposes a newly written module during concurrent turns and sc
   }
 });
 
-async function writeJevModule(integrationsDir: string): Promise<void> {
-  const modDir = join(integrationsDir, "modules", "jev");
-
-  await mkdir(modDir, { recursive: true });
-  await writeFile(join(modDir, "index.ts"), "export default {};\n");
-  await writeFile(join(modDir, "integration.json"), JSON.stringify(JEV_MANIFEST, null, 2));
-}
-
 test("setEnabled claims a module written earlier in the same turn", async () => {
   const harness = await createTestHarness();
   const ref = { kind: "module" as const, id: entryNameSchema.parse("jev") };
@@ -213,13 +217,6 @@ test("setEnabled claims a module written earlier in the same turn", async () => 
 test("setEnabled rejects claims on a module pending in another bot's turn", async () => {
   const harness = await createTestHarness();
   const ref = { kind: "module" as const, id: entryNameSchema.parse("jev") };
-  const isPendingConflict = (error: unknown) => {
-    assert.ok(error instanceof RpcError);
-    assert.equal(error.status, 409);
-    assert.match(error.message, /module\/jev is pending in another bot's active turn/);
-
-    return true;
-  };
 
   try {
     await harness.integrations.beginTurn(harness.run.runId, harness.botId);
