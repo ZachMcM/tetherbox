@@ -4,18 +4,15 @@ import type { LlmOAuth } from "./llm-oauth.ts";
 import { LlmWebAuthManager } from "./llm-web-auth.ts";
 
 function startWithStubLogin() {
-  let tryCommit: () => boolean = () => false;
-  let finishWrite: () => void = () => {};
-  const written = new Promise<void>((resolve) => {
-    finishWrite = resolve;
-  });
+  let tryCommit: (() => boolean) | undefined;
+  const written = Promise.withResolvers<void>();
   const llmOAuth = {
     async login(options: Parameters<LlmOAuth["login"]>[0]) {
       tryCommit = options.tryCommit;
       options.interaction.notify({ type: "auth_url", url: "https://openrouter.ai/auth" });
       await new Promise<void>((resolve, reject) => {
         options.interaction.signal.addEventListener("abort", () => reject(new Error("cancelled")));
-        written.then(resolve, reject);
+        written.promise.then(resolve, reject);
       });
 
       return { provider: options.provider, expires: Number.MAX_SAFE_INTEGER };
@@ -23,7 +20,7 @@ function startWithStubLogin() {
   } as unknown as LlmOAuth;
   const manager = new LlmWebAuthManager({ llmOAuth, allowLoopback: false });
 
-  return { manager, tryCommit: () => tryCommit(), finishWrite };
+  return { manager, tryCommit: () => tryCommit?.() ?? false, finishWrite: written.resolve };
 }
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
