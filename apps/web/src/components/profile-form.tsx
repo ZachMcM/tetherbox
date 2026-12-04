@@ -6,6 +6,7 @@ import {
   type Buddy as BuddyValue,
   type ProfileDetail,
   type ProfileId,
+  type SessionId,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
@@ -32,7 +33,7 @@ export function ProfileForm({
   secondaryAction: ReactNode;
   renderHeader: (heading: { title: string; description: string }) => ReactNode;
   renderFooter: (actions: ReactNode) => ReactNode;
-  onSaved: (profileId: ProfileId) => void;
+  onSaved: (profileId: ProfileId, welcomeSessionId: SessionId | null) => void;
 }) {
   const applyUpdate = useApplyProfileUpdate();
   const editing = mode.kind === "edit" ? mode.profile : undefined;
@@ -47,20 +48,26 @@ export function ProfileForm({
       const trimmedId = id.trim();
       const displayName = name.trim() || trimmedId;
 
-      return unwrapJson(
-        editing === undefined
-          ? await appClient.profiles.$post({
-              json: { id: trimmedId.toLowerCase(), name: displayName, description, buddy },
-            })
-          : await appClient.profiles[":profileId"].$patch({
-              param: { profileId: editing.id },
-              json: { name: displayName, description, buddy },
-            }),
+      if (editing === undefined) {
+        return unwrapJson(
+          await appClient.profiles.$post({
+            json: { id: trimmedId.toLowerCase(), name: displayName, description, buddy },
+          }),
+        );
+      }
+
+      const { profile } = await unwrapJson(
+        await appClient.profiles[":profileId"].$patch({
+          param: { profileId: editing.id },
+          json: { name: displayName, description, buddy },
+        }),
       );
+
+      return { profile, welcomeSessionId: null };
     },
-    onSuccess: (data) => {
-      applyUpdate(data);
-      onSaved(data.profile.id);
+    onSuccess: ({ profile, welcomeSessionId }) => {
+      applyUpdate({ profile });
+      onSaved(profile.id, welcomeSessionId);
     },
   });
 

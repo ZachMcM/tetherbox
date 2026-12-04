@@ -1,6 +1,6 @@
 import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
-import type { EntryName, ProfileId } from "../../../ids.ts";
+import type { EntryName, ProfileId, SessionId } from "../../../ids.ts";
 import { profileEntryParam, profileIdParam } from "../../params.ts";
 import {
   createProfileInputSchema,
@@ -14,7 +14,9 @@ import {
 export interface ProfileHandlers {
   list(): Promise<ProfileSummary[]> | ProfileSummary[];
   get(id: ProfileId): Promise<ProfileDetail>;
-  create(input: CreateProfileInput): Promise<ProfileDetail>;
+  create(
+    input: CreateProfileInput,
+  ): Promise<{ profile: ProfileDetail; welcomeSessionId: SessionId | null }>;
   update(id: ProfileId, input: UpdateProfileInput): Promise<ProfileDetail>;
   delete(id: ProfileId): Promise<void>;
   cancelPollJob(id: ProfileId, name: EntryName): { cancelled: boolean };
@@ -25,7 +27,7 @@ export function createProfileRoutes(handlers: ProfileHandlers) {
   return new Hono()
     .get("/profiles", async (c) => c.json({ profiles: await handlers.list() }, 200))
     .post("/profiles", zValidator("json", createProfileInputSchema), async (c) =>
-      c.json({ profile: await handlers.create(c.req.valid("json")) }, 201),
+      c.json(await handlers.create(c.req.valid("json")), 201),
     )
     .get("/profiles/:profileId", zValidator("param", profileIdParam), async (c) =>
       c.json({ profile: await handlers.get(c.req.valid("param").profileId) }, 200),

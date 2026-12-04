@@ -45,7 +45,7 @@ const BACKGROUND_RUN_RULE =
   "This is a background run and nobody is watching. Don't ask questions. Make reasonable choices, say what you assumed, and finish. Skip outward actions that need approval and offer them in your reply instead.";
 
 const WELCOME_PROMPT =
-  "This is a new profile. Greet the user in a sentence or two, say what you can help with in this profile, and ask a few short questions about who they are and how they want you to work. When they answer, save what matters with the memory skill.";
+  "This is a new profile. In one or two short sentences, say what you can help with in this profile and ask how the user wants to get started. Don't call ask_questions or list questions. Let the user lead, and save what matters about them with the memory skill as it comes up.";
 
 function formatToolsSection(options: NormalizedBuildSystemPromptOptions, tools: string[]): string {
   const lines = tools.flatMap((name) => {
