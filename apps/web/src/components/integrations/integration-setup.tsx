@@ -164,6 +164,24 @@ function FileIntegrationSetup({
           )}
         </SettingGroup>
       )}
+      {integration.configFields.length === 0 &&
+        integration.hasConnectionCheck &&
+        readiness.isStatusLoaded &&
+        readiness.missingSecrets.length === 0 && (
+          <SettingGroup title="Connection">
+            <div className="px-4 py-3.5">
+              <IntegrationConfigFields
+                integration={integration}
+                idPrefix={integration.id}
+                checkTarget={{ kind: "installed" }}
+                values={{}}
+                fieldErrors={{}}
+                canTestConnection={!readiness.needsBinaryInstall}
+                onChange={() => {}}
+              />
+            </div>
+          </SettingGroup>
+        )}
       {integration.cli !== undefined && (
         <SettingGroup title="CLI">
           {readiness.cliEntry !== undefined ? (

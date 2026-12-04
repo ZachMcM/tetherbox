@@ -1,4 +1,5 @@
 import {
+  matchesPinnedDomain,
   RUN_TOKEN_HEADER,
   SECRET_KEY_HEADER,
   secretKeySchema,
@@ -11,15 +12,18 @@ import type { SecretStore } from "../credentials/secret-store.ts";
 const HOP_BY_HOP_HEADERS = ["connection", "host", "keep-alive", "transfer-encoding", "upgrade"];
 const PROXY_PATH = /^\/proxy\/([^/]+)(\/.*)?$/;
 
-export interface SecretProxyDeps {
-  readonly secrets: SecretStore;
-  readonly oauth: OAuthStore;
+export interface SecretStores {
+  readonly secrets: Pick<SecretStore, "get">;
+  readonly oauth: Pick<OAuthStore, "access">;
+}
+
+export interface SecretProxyDeps extends SecretStores {
   readonly declaredKeys: ReadonlySet<SecretKey>;
 }
 
-function matchesPinnedDomain(host: string, domains: readonly string[]): boolean {
-  return domains.some((domain) => host === domain || host.endsWith(`.${domain}`));
-}
+export type SecretRequestResult =
+  | { ok: true; upstream: Response }
+  | { ok: false; status: number; error: string };
 
 function fail(status: number, error: string): Response {
   return Response.json({ error }, { status });
@@ -75,15 +79,33 @@ export async function proxyWithSecret(
     return fail(403, undeclaredSecretMessage(key.data));
   }
 
-  const secret = await secrets.get(key.data);
+  const result = await sendWithSecret({ secrets, oauth }, { key: key.data, target, request });
+
+  return result.ok ? wrapUpstream(result.upstream) : fail(result.status, result.error);
+}
+
+/**
+ * Sends `request` to `target` with the VM's secret or OAuth2 bearer token for `key` injected, only
+ * when `target`'s host is one of that secret's pinned domains. Callers check that `key` is declared.
+ */
+export async function sendWithSecret(
+  { secrets, oauth }: SecretStores,
+  {
+    key,
+    target,
+    request,
+    signal = null,
+  }: { key: SecretKey; target: URL; request: Request; signal?: AbortSignal | null },
+): Promise<SecretRequestResult> {
+  const secret = await secrets.get(key);
 
   if (secret !== undefined) {
     if (secret.binding.kind !== "proxy") {
-      return fail(403, `secret ${key.data} is not bound for proxy use`);
+      return { ok: false, status: 403, error: `secret ${key} is not bound for proxy use` };
     }
 
     if (!matchesPinnedDomain(target.hostname, secret.binding.domains)) {
-      return fail(403, `secret ${key.data} is not pinned to ${target.hostname}`);
+      return { ok: false, status: 403, error: `secret ${key} is not pinned to ${target.hostname}` };
     }
 
     const headers = stripProxyHeaders(request.headers);
@@ -112,19 +134,20 @@ export async function proxyWithSecret(
       body: request.body,
       duplex: "half",
       redirect: "manual",
+      signal,
     });
 
-    return wrapUpstream(upstream);
+    return { ok: true, upstream };
   }
 
-  const oauthAccess = await oauth.access(key.data);
+  const oauthAccess = await oauth.access(key);
 
   if (oauthAccess === undefined) {
-    return fail(404, `secret ${key.data} is not set`);
+    return { ok: false, status: 404, error: `secret ${key} is not set` };
   }
 
   if (!matchesPinnedDomain(target.hostname, oauthAccess.domains)) {
-    return fail(403, `secret ${key.data} is not pinned to ${target.hostname}`);
+    return { ok: false, status: 403, error: `secret ${key} is not pinned to ${target.hostname}` };
   }
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD" && request.body !== null;
@@ -139,13 +162,14 @@ export async function proxyWithSecret(
       headers,
       ...(bodyBuffer !== undefined ? { body: bodyBuffer } : {}),
       redirect: "manual",
+      signal,
     });
   };
 
   let upstream = await sendWithToken(oauthAccess.token);
 
   if (upstream.status === 401) {
-    const refreshed = await oauth.access(key.data, {
+    const refreshed = await oauth.access(key, {
       staleToken: oauthAccess.token,
     });
 
@@ -155,5 +179,5 @@ export async function proxyWithSecret(
     }
   }
 
-  return wrapUpstream(upstream);
+  return { ok: true, upstream };
 }

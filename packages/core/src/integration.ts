@@ -15,7 +15,7 @@ import {
 } from "./mcp.ts";
 import { httpsUrlSchema, nonEmptyHostnamesSchema, nonEmptyStringsSchema } from "./oauth.ts";
 import { integrationsLayout } from "./paths.ts";
-import { proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
+import { matchesPinnedDomain, proxySecretBindingSchema, secretInjectionSchema } from "./secrets.ts";
 
 const OAUTH_KEY_MAX_LENGTH = SECRET_KEY_MAX_LENGTH - "_CLIENT_SECRET".length;
 
@@ -110,6 +110,15 @@ export const integrationConnectionCheckSchema = z.discriminatedUnion("kind", [
     urlField: z.string().min(1),
     path: z.string().startsWith("/").optional(),
   }),
+  z.object({
+    kind: z.literal("http-secret"),
+    url: httpsUrlSchema.refine((value) => {
+      const url = new URL(value);
+
+      return url.port === "" && url.username === "" && url.password === "";
+    }, "use an https:// URL without a port or credentials"),
+    secretKey: secretKeySchema,
+  }),
 ]);
 export type IntegrationConnectionCheck = z.infer<typeof integrationConnectionCheckSchema>;
 
@@ -171,29 +180,47 @@ export const integrationSchema = z
 
     const check = integration.connectionCheck;
 
-    if (check !== undefined) {
-      if (check.kind === "http") {
-        const urlField = integration.configFields.find((field) => field.key === check.urlField);
+    if (check?.kind === "http") {
+      const urlField = integration.configFields.find((field) => field.key === check.urlField);
 
-        if (urlField === undefined || urlField.kind !== "url") {
+      if (urlField === undefined || urlField.kind !== "url") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["connectionCheck", "urlField"],
+          message: 'must name one of this integration\'s "url" config fields',
+        });
+      }
+    } else if (check?.kind === "http-secret") {
+      const secret = integration.secrets.find((item) => item.key === check.secretKey);
+
+      if (secret === undefined || secret.kind === "prompt-domain") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["connectionCheck", "secretKey"],
+          message: 'must name one of this integration\'s "fixed" or "oauth" secrets',
+        });
+      } else {
+        const domains = secret.kind === "fixed" ? secret.binding.domains : secret.domains;
+
+        if (!matchesPinnedDomain(new URL(check.url).hostname, domains)) {
           ctx.addIssue({
             code: "custom",
-            path: ["connectionCheck", "urlField"],
-            message: 'must name one of this integration\'s "url" config fields',
+            path: ["connectionCheck", "url"],
+            message: `host must match one of ${check.secretKey}'s domains: ${domains.join(", ")}`,
           });
         }
-      } else {
-        for (const [index, arg] of check.command.entries()) {
-          for (const match of arg.matchAll(CONFIG_PLACEHOLDER_PATTERN)) {
-            const key = match[1];
+      }
+    } else if (check?.kind === "command") {
+      for (const [index, arg] of check.command.entries()) {
+        for (const match of arg.matchAll(CONFIG_PLACEHOLDER_PATTERN)) {
+          const key = match[1];
 
-            if (key !== undefined && !configKeys.has(key)) {
-              ctx.addIssue({
-                code: "custom",
-                path: ["connectionCheck", "command", index],
-                message: `placeholder "{{${key}}}" must name one of this integration's config fields`,
-              });
-            }
+          if (key !== undefined && !configKeys.has(key)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["connectionCheck", "command", index],
+              message: `placeholder "{{${key}}}" must name one of this integration's config fields`,
+            });
           }
         }
       }
