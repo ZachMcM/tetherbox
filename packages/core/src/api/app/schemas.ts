@@ -9,9 +9,7 @@ import {
   buddySchema,
   modelSelectionSchema,
   timezoneSchema,
-  type Buddy,
   type ModelEffort,
-  type ModelSelection,
   type CronJob,
   type BotIssue,
   type Webhook,
@@ -149,12 +147,13 @@ export interface BotWebhookSummary {
   webhook: Webhook;
 }
 
-export interface BotRecord {
-  name: string;
-  description: string;
-  buddy: Buddy;
-  model: ModelSelection | null;
-}
+export const botRecordSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  buddy: buddySchema,
+  model: modelSelectionSchema.nullable(),
+});
+export type BotRecord = z.infer<typeof botRecordSchema>;
 
 export interface BotSummary extends BotRecord {
   id: BotId;

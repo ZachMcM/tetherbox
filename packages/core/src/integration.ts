@@ -350,7 +350,11 @@ export const removeIntegrationArgsSchema = z.strictObject({
 });
 export type RemoveIntegrationArgs = z.infer<typeof removeIntegrationArgsSchema>;
 
-export type IntegrationKey = `${IntegrationKind}/${IntegrationId}` | `mcp/${EntryName}`;
+export const integrationKeySchema = z.union([
+  z.templateLiteral([integrationKindSchema, "/", integrationIdSchema]),
+  z.templateLiteral(["mcp/", entryNameSchema]),
+]);
+export type IntegrationKey = z.infer<typeof integrationKeySchema>;
 
 export function starterRef(
   starter: Pick<Integration, "kind" | "id"> | Pick<McpStarter, "kind" | "id">,

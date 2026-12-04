@@ -105,9 +105,14 @@ export const webhookSchema = z.object({
 });
 export type Webhook = z.infer<typeof webhookSchema>;
 
-export interface BotIssue {
-  file: string;
-  message: string;
-}
+export const botIssueSchema = z.object({
+  file: z.string(),
+  message: z.string(),
+});
+export type BotIssue = z.infer<typeof botIssueSchema>;
 
-export type BotValidation = { ok: true } | { ok: false; issues: BotIssue[] };
+export const botValidationSchema = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ ok: z.literal(false), issues: z.array(botIssueSchema) }),
+]);
+export type BotValidation = z.infer<typeof botValidationSchema>;

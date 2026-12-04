@@ -2,12 +2,12 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { botIdSchema, runIdSchema, type BotId, type RunId, type SessionId } from "../../../ids.ts";
-import type { IntegrationKey } from "../../../integration.ts";
+import { integrationKeySchema } from "../../../integration.ts";
 import { buddySchema } from "../../../bot.ts";
-import type { RunRecord } from "../../../run.ts";
-import type { SessionRecord } from "../../../session.ts";
+import { runRecordSchema, type RunRecord } from "../../../run.ts";
+import { sessionRecordSchema, type SessionRecord } from "../../../session.ts";
 import { botIdParam, sessionIdParam } from "../../params.ts";
-import { createBotInputSchema, type BotRecord } from "../../app/schemas.ts";
+import { botRecordSchema, createBotInputSchema } from "../../app/schemas.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
 
 export const MAX_SESSION_DIGEST_MESSAGES = 20;
@@ -27,22 +27,25 @@ const createAgentSessionArgsSchema = z.strictObject({ prompt: z.string().trim().
 const sendAgentMessageArgsSchema = z.strictObject({ text: z.string().trim().min(1) });
 const runIdParam = z.object({ runId: runIdSchema });
 
-export interface OrchestrationBot extends BotRecord {
-  id: BotId;
-  enabledIntegrations: IntegrationKey[];
-}
+export const orchestrationBotSchema = botRecordSchema.extend({
+  id: botIdSchema,
+  enabledIntegrations: z.array(integrationKeySchema),
+});
+export type OrchestrationBot = z.infer<typeof orchestrationBotSchema>;
 
-export interface SessionDigestMessage {
-  role: "user" | "assistant";
-  text: string;
-  timestamp: string | null;
-}
+const sessionDigestMessageSchema = z.object({
+  role: z.enum(["user", "assistant"]),
+  text: z.string(),
+  timestamp: z.string().nullable(),
+});
+export type SessionDigestMessage = z.infer<typeof sessionDigestMessageSchema>;
 
-interface SessionDigest {
-  session: SessionRecord;
-  recentRuns: RunRecord[];
-  messages: SessionDigestMessage[];
-}
+export const sessionDigestSchema = z.object({
+  session: sessionRecordSchema,
+  recentRuns: z.array(runRecordSchema),
+  messages: z.array(sessionDigestMessageSchema),
+});
+type SessionDigest = z.infer<typeof sessionDigestSchema>;
 
 export interface OrchestrationHandlers {
   listBots(): Promise<OrchestrationBot[]>;
