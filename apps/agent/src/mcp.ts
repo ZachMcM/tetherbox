@@ -83,7 +83,7 @@ interface ConnectedServer {
   hasResources: boolean;
   instructions?: string;
   ready?: Promise<void>;
-  activeElicitations: Set<AbortController>;
+  inFlightToolCalls: number;
 }
 
 async function readJsonFile(path: string): Promise<unknown> {
@@ -279,7 +279,8 @@ function createTempOutputSaver(): McpOutputSaver {
 
   return async (data, extension) => {
     outputDir ??= mkdtemp(join(tmpdir(), "tetherbox-mcp-"));
-    const filePath = join(await outputDir, `${randomUUID()}.${extension}`);
+    const suffix = extension.startsWith(".") ? extension : `.${extension}`;
+    const filePath = join(await outputDir, `${randomUUID()}${suffix}`);
 
     await writeFile(filePath, data);
 
@@ -319,6 +320,14 @@ async function convertCallToolResult(
     >,
     ...(result.isError ? { isError: true } : {}),
   };
+}
+
+function abortElicitationSet(controllers: Set<AbortController>): void {
+  for (const controller of controllers) {
+    controller.abort();
+  }
+
+  controllers.clear();
 }
 
 export function createElicitationClient(
@@ -369,11 +378,7 @@ export function createElicitationClient(
   });
 
   client.onClose(() => {
-    for (const controller of activeElicitations) {
-      controller.abort();
-    }
-
-    activeElicitations.clear();
+    abortElicitationSet(activeElicitations);
   });
 
   return client;
@@ -398,14 +403,6 @@ export function createDaemonElicitationRequester(
   };
 }
 
-function abortActiveElicitations(server: ConnectedServer): void {
-  for (const controller of server.activeElicitations) {
-    controller.abort();
-  }
-
-  server.activeElicitations.clear();
-}
-
 export function createTetherboxMcpExtension({
   servers: configuredServers,
   fetchWithSecret,
@@ -420,21 +417,21 @@ export function createTetherboxMcpExtension({
       entry,
       tools: [],
       hasResources: false,
-      activeElicitations: new Set(),
+      inFlightToolCalls: 0,
     }));
     const toolOwners = new Map<string, string>();
     const saveOutput = createTempOutputSaver();
     const inFlightClients = new Set<McpClient>();
+    const clientElicitations = new WeakMap<McpClient, Set<AbortController>>();
     let shutdownController = new AbortController();
     let waitedForStartup = false;
     let resourceToolsExposure: McpExposure | undefined;
 
     const connectClientOnce = async (server: ConnectedServer): Promise<McpClient> => {
-      const client = createElicitationClient(
-        server.entry,
-        requestElicitation,
-        server.activeElicitations,
-      );
+      const elicitations = new Set<AbortController>();
+      const client = createElicitationClient(server.entry, requestElicitation, elicitations);
+
+      clientElicitations.set(client, elicitations);
       const secretKey = mcpSecretKey(server.entry.name);
       const transport = new StreamableHttpTransport({
         url: server.entry.config.url,
@@ -477,6 +474,10 @@ export function createTetherboxMcpExtension({
     };
 
     const openServer = (server: ConnectedServer): Promise<McpClient> => {
+      if (shutdownController.signal.aborted) {
+        return Promise.reject(new Error("MCP extension shut down"));
+      }
+
       if (server.client !== undefined && server.client.connectionState === "connected") {
         return Promise.resolve(server.client);
       }
@@ -497,6 +498,10 @@ export function createTetherboxMcpExtension({
         let lastError: unknown;
 
         for (let attempt = 0; attempt <= CONNECT_RETRY_DELAYS_MS.length; attempt += 1) {
+          if (shutdownController.signal.aborted) {
+            throw new Error("MCP extension shut down");
+          }
+
           try {
             return await connectClientOnce(server);
           } catch (error) {
@@ -574,6 +579,8 @@ export function createTetherboxMcpExtension({
         return;
       }
 
+      const wasDirect = resourceToolsExposure === "direct";
+
       resourceToolsExposure = next;
       const exposure = toToolExposure(next);
 
@@ -592,6 +599,11 @@ export function createTetherboxMcpExtension({
             server?: string;
             cursor?: string;
           };
+
+          if (cursor !== undefined && serverName === undefined) {
+            throw new Error("A server name is required when passing a pagination cursor.");
+          }
+
           const targets =
             serverName !== undefined
               ? resourceServers().filter((entry) => entry.entry.name === serverName)
@@ -601,7 +613,7 @@ export function createTetherboxMcpExtension({
             throw new Error(`MCP server "${serverName}" has no readable resources.`);
           }
 
-          const results = await Promise.all(
+          const settled = await Promise.allSettled(
             targets.map(async (target) => ({
               server: target.entry.name,
               ...(cursor !== undefined
@@ -620,10 +632,28 @@ export function createTetherboxMcpExtension({
                   }),
             })),
           );
+          const results = settled.map((outcome, index) =>
+            outcome.status === "fulfilled"
+              ? outcome.value
+              : {
+                  server: targets[index]?.entry.name ?? "unknown",
+                  error:
+                    outcome.reason instanceof Error
+                      ? outcome.reason.message
+                      : String(outcome.reason),
+                },
+          );
+          const { content, fullOutputPath } = await limitMcpContent(
+            [{ type: "text", text: JSON.stringify(results, null, 2) }],
+            saveOutput,
+          );
 
           return {
-            content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
-            details: { servers: targets.map((target) => target.entry.name) },
+            content,
+            details: {
+              servers: targets.map((target) => target.entry.name),
+              ...(fullOutputPath !== undefined ? { fullOutputPath } : {}),
+            },
           };
         },
       };
@@ -643,6 +673,11 @@ export function createTetherboxMcpExtension({
             server?: string;
             cursor?: string;
           };
+
+          if (cursor !== undefined && serverName === undefined) {
+            throw new Error("A server name is required when passing a pagination cursor.");
+          }
+
           const targets =
             serverName !== undefined
               ? resourceServers().filter((entry) => entry.entry.name === serverName)
@@ -652,7 +687,7 @@ export function createTetherboxMcpExtension({
             throw new Error(`MCP server "${serverName}" has no readable resources.`);
           }
 
-          const results = await Promise.all(
+          const settled = await Promise.allSettled(
             targets.map(async (target) => ({
               server: target.entry.name,
               ...(cursor !== undefined
@@ -675,10 +710,28 @@ export function createTetherboxMcpExtension({
                   }),
             })),
           );
+          const results = settled.map((outcome, index) =>
+            outcome.status === "fulfilled"
+              ? outcome.value
+              : {
+                  server: targets[index]?.entry.name ?? "unknown",
+                  error:
+                    outcome.reason instanceof Error
+                      ? outcome.reason.message
+                      : String(outcome.reason),
+                },
+          );
+          const { content, fullOutputPath } = await limitMcpContent(
+            [{ type: "text", text: JSON.stringify(results, null, 2) }],
+            saveOutput,
+          );
 
           return {
-            content: [{ type: "text", text: JSON.stringify(results, null, 2) }],
-            details: { servers: targets.map((target) => target.entry.name) },
+            content,
+            details: {
+              servers: targets.map((target) => target.entry.name),
+              ...(fullOutputPath !== undefined ? { fullOutputPath } : {}),
+            },
           };
         },
       };
@@ -706,10 +759,30 @@ export function createTetherboxMcpExtension({
             (client) => client.readResource(uri, signal !== undefined ? { signal } : {}),
             { retryOnTransient: true },
           );
+          const blocks = result.contents.map((resource) => ({
+            type: "resource" as const,
+            resource,
+          }));
+          const converted = await toMcpModelContent(
+            serverName,
+            { content: blocks },
+            { saveOutput, readResourceTool: READ_MCP_RESOURCE_TOOL },
+          );
+          const { content, fullOutputPath } = await limitMcpContent(converted, saveOutput);
+          const contentsWithoutMeta = result.contents.map(({ _meta: _ignored, ...item }) => item);
 
           return {
-            content: [{ type: "text", text: JSON.stringify(result, null, 2) }],
-            details: { server: serverName, uri },
+            content,
+            details: {
+              server: serverName,
+              uri,
+              ...(fullOutputPath !== undefined ? { fullOutputPath } : {}),
+            },
+            structuredContent: {
+              server: serverName,
+              uri,
+              contents: contentsWithoutMeta,
+            } as unknown as NonNullable<AgentToolResult<unknown>["structuredContent"]>,
           };
         },
       };
@@ -717,6 +790,10 @@ export function createTetherboxMcpExtension({
       pi.registerTool(listResourcesTool);
       pi.registerTool(listTemplatesTool);
       pi.registerTool(readResourceTool);
+
+      if (wasDirect && next !== "direct") {
+        pi.setActiveTools(pi.getActiveTools().filter((name) => !RESOURCE_TOOL_NAMES.has(name)));
+      }
     };
 
     const registerServerTools = (server: ConnectedServer) => {
@@ -765,10 +842,15 @@ export function createTetherboxMcpExtension({
               typeof params === "object" && params !== null && !Array.isArray(params)
                 ? (params as Record<string, unknown>)
                 : {};
+            let usedClient: McpClient | undefined;
+
+            server.inFlightToolCalls += 1;
 
             try {
-              const result = await withClient(server, (client) =>
-                client.callTool(tool.name, args, {
+              const result = await withClient(server, (client) => {
+                usedClient = client;
+
+                return client.callTool(tool.name, args, {
                   timeoutMs: CALL_TOOL_TIMEOUT_MS,
                   ...(signal !== undefined ? { signal } : {}),
                   onProgress: (progress) => {
@@ -780,8 +862,8 @@ export function createTetherboxMcpExtension({
                       details: { server: serverName, tool: tool.name },
                     });
                   },
-                }),
-              );
+                });
+              });
 
               return convertCallToolResult(
                 serverName,
@@ -791,8 +873,17 @@ export function createTetherboxMcpExtension({
                 server.hasResources,
               );
             } catch (error) {
-              abortActiveElicitations(server);
+              if (server.inFlightToolCalls === 1 && usedClient !== undefined) {
+                const elicitations = clientElicitations.get(usedClient);
+
+                if (elicitations !== undefined) {
+                  abortElicitationSet(elicitations);
+                }
+              }
+
               throw error;
+            } finally {
+              server.inFlightToolCalls -= 1;
             }
           },
         };
@@ -935,11 +1026,17 @@ export function createTetherboxMcpExtension({
       const clients = new Set<McpClient>(inFlightClients);
 
       for (const server of connected) {
-        abortActiveElicitations(server);
-
         if (server.client !== undefined) {
           clients.add(server.client);
           server.client = undefined;
+        }
+      }
+
+      for (const client of clients) {
+        const elicitations = clientElicitations.get(client);
+
+        if (elicitations !== undefined) {
+          abortElicitationSet(elicitations);
         }
       }
 
