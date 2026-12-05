@@ -20,7 +20,6 @@ import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
-import { McpElicitationTray } from "../../../components/mcp-elicitation-tray.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
 import type { ComposerEditorHandle } from "../../../components/composer-editor.tsx";
 import {
@@ -323,15 +322,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }}
       />
 
-      {pendingElicitations[0] !== undefined && (
-        <McpElicitationTray
-          key={pendingElicitations[0].id}
-          sessionId={sessionId}
-          elicitation={pendingElicitations[0]}
-          pendingCount={pendingElicitations.length}
-        />
-      )}
-
       <SessionComposer
         value={draft}
         onValueChange={setDraft}
@@ -353,6 +343,15 @@ function SessionView({ sessionId }: { sessionId: string }) {
               }
         }
         pendingQuestion={pendingQuestion}
+        pendingElicitation={
+          pendingElicitations[0] !== undefined
+            ? {
+                sessionId,
+                elicitation: pendingElicitations[0],
+                pendingCount: pendingElicitations.length,
+              }
+            : null
+        }
         onSend={async ({ text, files }) => {
           if (activeModel === null) {
             return;

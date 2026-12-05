@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { PencilIcon, XIcon } from "lucide-react";
-import type { ModelSelection } from "@tetherbox/core/app";
+import type { ModelSelection, PendingMcpElicitation } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   PromptInput,
@@ -18,6 +18,7 @@ import {
 } from "./composer-attachments.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
+import { McpElicitationTray } from "./mcp-elicitation-tray.tsx";
 import { QuestionTray, useQuestionDraft, type PendingQuestionnaire } from "./question-tray.tsx";
 
 export type ComposerQuestionState =
@@ -35,6 +36,7 @@ export function SessionComposer({
   model,
   editing = null,
   pendingQuestion = null,
+  pendingElicitation = null,
   onSend,
   onAbort,
 }: {
@@ -48,6 +50,11 @@ export function SessionComposer({
   model: ModelSelection | null;
   editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
   pendingQuestion?: ComposerQuestionState | null;
+  pendingElicitation?: {
+    sessionId: string;
+    elicitation: PendingMcpElicitation;
+    pendingCount: number;
+  } | null;
   onSend: (payload: { text: string; files: File[] }) => Promise<void>;
   onAbort: () => void;
 }) {
@@ -151,7 +158,15 @@ export function SessionComposer({
             </Button>
           </div>
         )}
-        {activeQuestion !== null && (
+        {pendingElicitation !== null && (
+          <McpElicitationTray
+            key={pendingElicitation.elicitation.id}
+            sessionId={pendingElicitation.sessionId}
+            elicitation={pendingElicitation.elicitation}
+            pendingCount={pendingElicitation.pendingCount}
+          />
+        )}
+        {pendingElicitation === null && activeQuestion !== null && (
           <QuestionTray
             key={activeQuestion.toolCallId}
             args={activeQuestion.args}

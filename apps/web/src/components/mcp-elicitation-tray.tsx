@@ -9,7 +9,7 @@ import {
   type McpElicitationStringFormat,
   type PendingMcpElicitation,
 } from "@tetherbox/core/app";
-import { CheckIcon, ShieldAlertIcon, XIcon } from "lucide-react";
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, ShieldAlertIcon, XIcon } from "lucide-react";
 import { Badge } from "@tetherbox/ui/components/badge";
 import { Button } from "@tetherbox/ui/components/button";
 import { Input } from "@tetherbox/ui/components/input";
@@ -218,13 +218,15 @@ function ElicitationFieldInput({
 
       return (
         <div className="space-y-1.5">
-          <div className="flex items-baseline gap-2">
-            <Label className="text-xs font-medium text-foreground">{field.label}</Label>
-            {!field.required && <span className="text-xs text-muted-foreground">Optional</span>}
+          <div className="space-y-0.5">
+            <div className="flex items-baseline gap-2">
+              <Label className="text-xs font-medium text-foreground">{field.label}</Label>
+              {!field.required && <span className="text-xs text-muted-foreground">Optional</span>}
+            </div>
+            {field.description !== undefined && (
+              <p className="text-xs text-muted-foreground">{field.description}</p>
+            )}
           </div>
-          {field.description !== undefined && (
-            <p className="text-xs text-muted-foreground">{field.description}</p>
-          )}
           <div role="radiogroup" aria-label={field.label} className="space-y-1">
             {field.options.map((option) => {
               const selected = selectedValue === option.value;
@@ -238,10 +240,10 @@ function ElicitationFieldInput({
                   disabled={disabled}
                   onClick={() => onChange(option.value)}
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
                     selected
-                      ? "border-primary bg-accent text-accent-foreground"
-                      : "border-border/70 text-foreground hover:bg-accent/50",
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground hover:bg-accent/50",
                     disabled && "pointer-events-none opacity-50",
                   )}
                 >
@@ -267,13 +269,15 @@ function ElicitationFieldInput({
 
       return (
         <div className="space-y-1.5">
-          <div className="flex items-baseline gap-2">
-            <Label className="text-xs font-medium text-foreground">{field.label}</Label>
-            {!field.required && <span className="text-xs text-muted-foreground">Optional</span>}
+          <div className="space-y-0.5">
+            <div className="flex items-baseline gap-2">
+              <Label className="text-xs font-medium text-foreground">{field.label}</Label>
+              {!field.required && <span className="text-xs text-muted-foreground">Optional</span>}
+            </div>
+            {field.description !== undefined && (
+              <p className="text-xs text-muted-foreground">{field.description}</p>
+            )}
           </div>
-          {field.description !== undefined && (
-            <p className="text-xs text-muted-foreground">{field.description}</p>
-          )}
           <div role="group" aria-label={field.label} className="space-y-1">
             {field.options.map((option) => {
               const selected = selectedValues.includes(option.value);
@@ -293,10 +297,10 @@ function ElicitationFieldInput({
                     )
                   }
                   className={cn(
-                    "flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
                     selected
-                      ? "border-primary bg-accent text-accent-foreground"
-                      : "border-border/70 text-foreground hover:bg-accent/50",
+                      ? "bg-accent text-accent-foreground"
+                      : "text-foreground hover:bg-accent/50",
                     disabled && "pointer-events-none opacity-50",
                   )}
                 >
@@ -321,7 +325,7 @@ function ElicitationFieldInput({
     }
     case "boolean":
       return (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2">
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-accent/30 px-2.5 py-2">
           <div className="min-w-0 flex-1 space-y-0.5">
             <Label htmlFor={inputId} className="text-sm font-medium text-foreground">
               {field.label}
@@ -406,6 +410,7 @@ export function McpElicitationTray({
     () => parseMcpElicitationFields(elicitation.requestedSchema),
     [elicitation.requestedSchema],
   );
+  const [collapsed, setCollapsed] = useState(false);
   const [values, setValues] = useState<Record<string, DraftFieldValue>>(() =>
     initialDraftValues(fields),
   );
@@ -449,27 +454,43 @@ export function McpElicitationTray({
 
   const submitting = respondMutation.isPending;
   const displayedError = validationError ?? respondMutation.error?.message ?? null;
-  const approveLabel = isApprovalLike(fields) ? "Approve" : "Submit";
+  const approvalLike = isApprovalLike(fields);
+  const approveLabel = approvalLike ? "Approve" : "Submit";
 
   return (
-    <div className="px-4 pt-2 sm:px-6">
-      <form
-        onSubmit={handleAccept}
-        className="mx-auto w-full max-w-3xl rounded-2xl border border-border/80 bg-card text-card-foreground shadow-sm"
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5">
-          <div className="flex min-w-0 items-center gap-2">
-            <ShieldAlertIcon className="size-4 shrink-0 text-amber-500" />
-            <span className="truncate text-xs font-medium text-foreground">
-              {isApprovalLike(fields) ? "Approval required" : "Input requested"}
+    <form
+      onSubmit={handleAccept}
+      className="mx-3 rounded-t-2xl border border-b-0 border-border/80 bg-card text-card-foreground shadow-sm"
+    >
+      <div className="flex items-center justify-between gap-2 px-4 pt-3 pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <ShieldAlertIcon className="size-3.5 shrink-0 text-amber-500" />
+          <span className="truncate text-xs font-medium text-muted-foreground">
+            {approvalLike ? "Approval required" : "Input requested"}
+          </span>
+          <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
+            {elicitation.serverName}
+          </Badge>
+          {pendingCount > 1 && (
+            <span className="text-xs tabular-nums text-muted-foreground">
+              +{pendingCount - 1} more
             </span>
-            <Badge variant="secondary" className="shrink-0 font-mono text-[11px]">
-              {elicitation.serverName}
-            </Badge>
-            {pendingCount > 1 && (
-              <span className="text-xs text-muted-foreground">+{pendingCount - 1} more</span>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={collapsed ? "Expand request" : "Collapse request"}
+            onClick={() => setCollapsed((current) => !current)}
+          >
+            {collapsed ? (
+              <ChevronUpIcon className="size-3.5" />
+            ) : (
+              <ChevronDownIcon className="size-3.5" />
             )}
-          </div>
+          </Button>
           <Button
             type="button"
             variant="ghost"
@@ -481,14 +502,16 @@ export function McpElicitationTray({
             <XIcon className="size-3.5" />
           </Button>
         </div>
+      </div>
 
-        <div className="space-y-3 px-4 py-3">
-          <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
+      {!collapsed && (
+        <div className="space-y-3 px-4 pb-3.5">
+          <p className="whitespace-pre-wrap text-sm font-medium leading-snug text-foreground">
             {elicitation.message}
           </p>
 
           {fields.length > 0 && (
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {fields.map((field) => (
                 <ElicitationFieldInput
                   key={field.name}
@@ -506,32 +529,34 @@ export function McpElicitationTray({
           )}
 
           {displayedError !== null && <p className="text-xs text-destructive">{displayedError}</p>}
-        </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-border/60 px-4 py-2.5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={submitting}
-            onClick={() => submitResponse({ action: "cancel" })}
-          >
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={submitting}
-            onClick={() => submitResponse({ action: "decline" })}
-          >
-            Decline
-          </Button>
-          <Button type="submit" size="sm" disabled={submitting}>
-            {approveLabel}
-          </Button>
+          <div className="flex items-center justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="rounded-full"
+              disabled={submitting}
+              onClick={() => submitResponse({ action: "cancel" })}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              disabled={submitting}
+              onClick={() => submitResponse({ action: "decline" })}
+            >
+              Decline
+            </Button>
+            <Button type="submit" size="sm" className="rounded-full px-3.5" disabled={submitting}>
+              {approveLabel}
+            </Button>
+          </div>
         </div>
-      </form>
-    </div>
+      )}
+    </form>
   );
 }
