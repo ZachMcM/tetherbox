@@ -4,7 +4,6 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   isQuestionnaireResponse,
   type AttachmentId,
-  type McpElicitationResponse,
   type ModelSelection,
   type SessionLeaf,
 } from "@tetherbox/core/app";
@@ -153,22 +152,6 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const abortMutation = useMutation({
     mutationFn: async () =>
       unwrapJson(await appClient.sessions[":sessionId"].abort.$post({ param: { sessionId } })),
-  });
-
-  const respondElicitationMutation = useMutation({
-    mutationFn: async ({
-      elicitationId,
-      response,
-    }: {
-      elicitationId: string;
-      response: McpElicitationResponse;
-    }) =>
-      unwrapJson(
-        await appClient.sessions[":sessionId"].elicitations[":elicitationId"].$post({
-          param: { sessionId, elicitationId },
-          json: response,
-        }),
-      ),
   });
 
   const session = sessionQuery.data?.session;
@@ -343,22 +326,9 @@ function SessionView({ sessionId }: { sessionId: string }) {
       {pendingElicitations[0] !== undefined && (
         <McpElicitationTray
           key={pendingElicitations[0].id}
+          sessionId={sessionId}
           elicitation={pendingElicitations[0]}
           pendingCount={pendingElicitations.length}
-          submitting={respondElicitationMutation.isPending}
-          error={respondElicitationMutation.error?.message ?? null}
-          onRespond={(response) => {
-            const active = pendingElicitations[0];
-
-            if (active === undefined) {
-              return;
-            }
-
-            respondElicitationMutation.mutate({
-              elicitationId: active.id,
-              response,
-            });
-          }}
         />
       )}
 

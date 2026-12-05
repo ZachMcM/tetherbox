@@ -274,6 +274,7 @@ export class TurnRunner {
     }
 
     this.#revokeRun(run);
+    this.#deps.elicitations.cancelRun(run.context.runId);
     run.controller.abort();
 
     return true;

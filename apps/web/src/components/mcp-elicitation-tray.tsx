@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react";
+import { useMutation } from "@tanstack/react-query";
 import {
   parseMcpElicitationFields,
   validateMcpElicitationContent,
@@ -15,8 +16,33 @@ import { Input } from "@tetherbox/ui/components/input";
 import { Label } from "@tetherbox/ui/components/label";
 import { Switch } from "@tetherbox/ui/components/switch";
 import { cn } from "@tetherbox/ui/lib/utils";
+import { appClient, unwrapJson } from "../lib/api.ts";
 
 type DraftFieldValue = string | boolean | string[];
+
+function pad2(value: number): string {
+  return String(value).padStart(2, "0");
+}
+
+function toDateTimeLocalValue(iso: string): string {
+  const parsed = new Date(iso);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+
+  return `${parsed.getFullYear()}-${pad2(parsed.getMonth() + 1)}-${pad2(parsed.getDate())}T${pad2(parsed.getHours())}:${pad2(parsed.getMinutes())}`;
+}
+
+function fromDateTimeLocalValue(localValue: string): string | null {
+  const parsed = new Date(localValue);
+
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed.toISOString();
+}
 
 function initialDraftValues(
   fields: readonly McpElicitationField[],
@@ -45,7 +71,14 @@ function initialDraftValues(
         initial[field.name] = field.defaultValue !== undefined ? String(field.defaultValue) : "";
         break;
       case "string":
-        initial[field.name] = field.defaultValue ?? "";
+        if (field.defaultValue === undefined) {
+          initial[field.name] = "";
+        } else if (field.format === "date-time") {
+          initial[field.name] = toDateTimeLocalValue(field.defaultValue);
+        } else {
+          initial[field.name] = field.defaultValue;
+        }
+
         break;
       default: {
         const exhaustive: never = field;
@@ -123,7 +156,19 @@ function buildElicitationContent(
       case "string": {
         const text = typeof raw === "string" ? raw : "";
 
-        if (text !== "") {
+        if (text === "") {
+          break;
+        }
+
+        if (field.format === "date-time") {
+          const iso = fromDateTimeLocalValue(text);
+
+          if (iso === null) {
+            return { ok: false, error: `"${field.label}" must be a valid date and time.` };
+          }
+
+          content[field.name] = iso;
+        } else {
           content[field.name] = text;
         }
 
@@ -349,17 +394,13 @@ function ElicitationFieldInput({
 }
 
 export function McpElicitationTray({
+  sessionId,
   elicitation,
   pendingCount,
-  submitting,
-  error,
-  onRespond,
 }: {
+  sessionId: string;
   elicitation: PendingMcpElicitation;
   pendingCount: number;
-  submitting: boolean;
-  error: string | null;
-  onRespond: (response: McpElicitationResponse) => void;
 }) {
   const fields = useMemo(
     () => parseMcpElicitationFields(elicitation.requestedSchema),
@@ -369,6 +410,20 @@ export function McpElicitationTray({
     initialDraftValues(fields),
   );
   const [validationError, setValidationError] = useState<string | null>(null);
+  const respondMutation = useMutation({
+    mutationFn: async (response: McpElicitationResponse) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].elicitations[":elicitationId"].$post({
+          param: { sessionId, elicitationId: elicitation.id },
+          json: response,
+        }),
+      ),
+  });
+
+  const submitResponse = (response: McpElicitationResponse) => {
+    setValidationError(null);
+    respondMutation.mutate(response);
+  };
 
   const handleAccept = (event: FormEvent) => {
     event.preventDefault();
@@ -389,11 +444,11 @@ export function McpElicitationTray({
       return;
     }
 
-    setValidationError(null);
-    onRespond({ action: "accept", content: built.content });
+    submitResponse({ action: "accept", content: built.content });
   };
 
-  const displayedError = validationError ?? error;
+  const submitting = respondMutation.isPending;
+  const displayedError = validationError ?? respondMutation.error?.message ?? null;
   const approveLabel = isApprovalLike(fields) ? "Approve" : "Submit";
 
   return (
@@ -421,7 +476,7 @@ export function McpElicitationTray({
             size="icon-xs"
             disabled={submitting}
             aria-label="Cancel request"
-            onClick={() => onRespond({ action: "cancel" })}
+            onClick={() => submitResponse({ action: "cancel" })}
           >
             <XIcon className="size-3.5" />
           </Button>
@@ -442,6 +497,7 @@ export function McpElicitationTray({
                   disabled={submitting}
                   onChange={(next) => {
                     setValidationError(null);
+                    respondMutation.reset();
                     setValues((previous) => ({ ...previous, [field.name]: next }));
                   }}
                 />
@@ -458,7 +514,7 @@ export function McpElicitationTray({
             variant="ghost"
             size="sm"
             disabled={submitting}
-            onClick={() => onRespond({ action: "cancel" })}
+            onClick={() => submitResponse({ action: "cancel" })}
           >
             Cancel
           </Button>
@@ -467,7 +523,7 @@ export function McpElicitationTray({
             variant="outline"
             size="sm"
             disabled={submitting}
-            onClick={() => onRespond({ action: "decline" })}
+            onClick={() => submitResponse({ action: "decline" })}
           >
             Decline
           </Button>

@@ -135,4 +135,67 @@ describe("mcp-elicitation", () => {
     assert.deepEqual(parseMcpElicitationFields(params.requestedSchema), []);
     assert.equal(validateMcpElicitationContent(params.requestedSchema, {}), null);
   });
+
+  it("validates string formats (email, uri, date, date-time)", () => {
+    const params = mcpFormElicitationParamsSchema.parse({
+      mode: "form",
+      message: "Provide scheduling details",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          email: { type: "string", format: "email" },
+          link: { type: "string", format: "uri" },
+          day: { type: "string", format: "date" },
+          start: { type: "string", format: "date-time" },
+        },
+        required: ["email", "link", "day", "start"],
+      },
+    });
+
+    assert.equal(
+      validateMcpElicitationContent(params.requestedSchema, {
+        email: "alice@example.com",
+        link: "https://example.com/meeting",
+        day: "2026-12-05",
+        start: "2026-12-05T14:30:00Z",
+      }),
+      null,
+    );
+    assert.notEqual(
+      validateMcpElicitationContent(params.requestedSchema, {
+        email: "not-an-email",
+        link: "https://example.com/meeting",
+        day: "2026-12-05",
+        start: "2026-12-05T14:30:00Z",
+      }),
+      null,
+    );
+    assert.notEqual(
+      validateMcpElicitationContent(params.requestedSchema, {
+        email: "alice@example.com",
+        link: "not-a-uri",
+        day: "2026-12-05",
+        start: "2026-12-05T14:30:00Z",
+      }),
+      null,
+    );
+    assert.notEqual(
+      validateMcpElicitationContent(params.requestedSchema, {
+        email: "alice@example.com",
+        link: "https://example.com/meeting",
+        day: "12/05/2026",
+        start: "2026-12-05T14:30:00Z",
+      }),
+      null,
+    );
+    assert.notEqual(
+      validateMcpElicitationContent(params.requestedSchema, {
+        email: "alice@example.com",
+        link: "https://example.com/meeting",
+        day: "2026-12-05",
+        start: "2026-12-05T14:30",
+      }),
+      null,
+    );
+  });
 });

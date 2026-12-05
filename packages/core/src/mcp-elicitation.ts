@@ -345,6 +345,40 @@ export function validateMcpElicitationContent(
           return `"${field.label}" must be at most ${field.maxLength} character(s).`;
         }
 
+        if (field.format !== undefined) {
+          switch (field.format) {
+            case "email":
+              if (!z.email().safeParse(value).success) {
+                return `"${field.label}" must be a valid email address.`;
+              }
+
+              break;
+            case "uri":
+              if (!URL.canParse(value)) {
+                return `"${field.label}" must be a valid URI.`;
+              }
+
+              break;
+            case "date":
+              if (!z.iso.date().safeParse(value).success) {
+                return `"${field.label}" must be a valid date (YYYY-MM-DD).`;
+              }
+
+              break;
+            case "date-time":
+              if (!z.iso.datetime({ offset: true }).safeParse(value).success) {
+                return `"${field.label}" must be a valid RFC 3339 date-time.`;
+              }
+
+              break;
+            default: {
+              const exhaustive: never = field.format;
+
+              return exhaustive;
+            }
+          }
+        }
+
         break;
       default: {
         const exhaustive: never = field;
