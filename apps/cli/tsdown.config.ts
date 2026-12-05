@@ -5,4 +5,8 @@ export default defineConfig({
   platform: "node",
   target: "node22",
   format: "esm",
+  deps: {
+    alwaysBundle: [/.*/],
+    onlyBundle: false,
+  },
 });
