@@ -12,7 +12,6 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     text: z.string(),
     attachments: z.array(turnAttachmentSchema).max(MAX_ATTACHMENTS_PER_MESSAGE),
   }),
-  z.object({ kind: z.literal("welcome") }),
   z.object({
     kind: z.literal("cron"),
     job: z.string(),

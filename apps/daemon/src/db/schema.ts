@@ -126,6 +126,7 @@ const MIGRATIONS: readonly string[] = [
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
   RUNS,
   RENAME_PROFILES_TO_BOTS,
+  "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind = 'welcome';",
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

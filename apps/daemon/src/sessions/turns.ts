@@ -108,8 +108,6 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
   switch (trigger.kind) {
     case "user":
       return sessionTitleFromUserMessage(trigger.text, trigger.attachments);
-    case "welcome":
-      return "Getting started";
     case "cron":
       return `Cron: ${trigger.job}`;
     case "webhook":
@@ -248,20 +246,6 @@ export class TurnRunner {
     this.#queuedBot.set(sessionId, botId);
 
     return { sessionId, run };
-  }
-
-  startWelcome(botId: BotId): SessionId | null {
-    try {
-      const model = this.#botModel(botId);
-
-      return model === undefined
-        ? null
-        : this.enqueue(botId, { kind: "welcome" }, { model }).sessionId;
-    } catch (error) {
-      console.error(`could not start the welcome session for bot ${botId}`, error);
-
-      return null;
-    }
   }
 
   isRunning(sessionId: SessionId): boolean {

@@ -107,3 +107,31 @@ test("migrates a profiles database to bots", async () => {
     await rm(dataDir, { recursive: true, force: true });
   }
 });
+
+test("migrates legacy welcome sessions to user", async () => {
+  const dataDir = await mkdtemp(join(tmpdir(), "tetherbox-schema-"));
+
+  try {
+    const legacy = new DatabaseSync(join(dataDir, "tetherbox.db"));
+
+    legacy.exec(PROFILES_SCHEMA_V6);
+    legacy.exec(`
+      INSERT INTO sessions (id, profile_id, title, trigger_kind, status, created_at, updated_at)
+        VALUES ('3c6d4d9f-701f-4b9c-8b62-1d4e7f8a9b01', 'work', 'Getting started', 'welcome', 'idle', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z');
+    `);
+    legacy.close();
+
+    const db = openDaemonDb(dataDir);
+    const sessions = db.sessions.list(botIdSchema.parse("work"));
+    const migrated = sessions.find(
+      (session) => session.id === "3c6d4d9f-701f-4b9c-8b62-1d4e7f8a9b01",
+    );
+
+    assert.ok(migrated !== undefined);
+    assert.equal(migrated.triggerKind, "user");
+
+    db.close();
+  } finally {
+    await rm(dataDir, { recursive: true, force: true });
+  }
+});
