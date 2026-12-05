@@ -223,6 +223,7 @@ export function SessionComposer({
                 models={models}
                 value={model}
                 error={modelError}
+                defaultEffort={null}
                 disabled={running || disabled}
                 onChange={onModelChange}
                 onConfigureProviders={onConfigureProviders}

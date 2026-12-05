@@ -140,6 +140,7 @@ export function ModelPicker({
   onConfigureProviders,
   disabled = false,
   error = null,
+  defaultEffort = PI_DEFAULT_EFFORT,
   variant = "outline",
   side = "bottom",
   align = "start",
@@ -151,6 +152,7 @@ export function ModelPicker({
   onConfigureProviders?: (() => void) | undefined;
   disabled?: boolean;
   error?: string | null;
+  defaultEffort?: ModelEffort | null;
   variant?: "outline" | "ghost";
   side?: "top" | "bottom";
   align?: "start" | "end";
@@ -236,11 +238,19 @@ export function ModelPicker({
     selectedOption !== undefined && selectedOption.effortOptions.length > 1
       ? selectedOption.effortOptions
       : [];
-  const activeEffort = nearestEffort(
-    effortOptions.map((entry) => entry.level),
-    value?.effort ?? PI_DEFAULT_EFFORT,
-  );
-  const activeEffortLabel = effortOptions.find((entry) => entry.level === activeEffort)?.label;
+  const preferredEffort = value?.effort ?? defaultEffort;
+  const activeEffort =
+    preferredEffort === null
+      ? undefined
+      : nearestEffort(
+          effortOptions.map((entry) => entry.level),
+          preferredEffort,
+        );
+  const inheritsEffort = effortOptions.length > 0 && preferredEffort === null;
+  const activeEffortLabel = inheritsEffort
+    ? "Inherited"
+    : effortOptions.find((entry) => entry.level === activeEffort)?.label;
+  const effortHeading = inheritsEffort ? "Reasoning (inherited)" : "Reasoning";
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -360,7 +370,7 @@ export function ModelPicker({
             {selectionError}
             {effortOptions.length > 0 && (
               <div className="flex flex-col gap-1.5 border-t border-border px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <span className="text-xs text-muted-foreground">Reasoning</span>
+                <span className="text-xs text-muted-foreground">{effortHeading}</span>
                 <ToggleGroup
                   variant="outline"
                   disabled={disabled}
@@ -423,7 +433,9 @@ export function ModelPicker({
           </div>
           {effortOptions.length > 0 && (
             <div className="flex w-32 shrink-0 flex-col gap-0.5 border-l border-border p-1.5">
-              <span className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Reasoning</span>
+              <span className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                {effortHeading}
+              </span>
               {effortOptions.map((entry) => {
                 const checked = entry.level === activeEffort;
 
