@@ -7,7 +7,6 @@ import type {
   ModelSelection,
   OnboardingState,
   BotId,
-  SessionId,
 } from "@tetherbox/core/app";
 import { ArrowLeftIcon } from "lucide-react";
 import { StatusBadge } from "@tetherbox/ui/components/status-badge";
@@ -47,7 +46,7 @@ function connectionLabel(provider: LlmProviderStatus): string {
 }
 
 type OnboardingCompletion =
-  | { kind: "bot-saved"; botId: BotId; welcomeSessionId: SessionId | null }
+  | { kind: "bot-saved"; botId: BotId }
   | { kind: "skip"; botId: BotId | null };
 
 function OnboardingPage({
@@ -163,16 +162,6 @@ export function OnboardingScreen() {
     onSuccess: (data, completion) => {
       queryClient.setQueryData(queryKeys.settings, data);
 
-      if (completion.kind === "bot-saved" && completion.welcomeSessionId !== null) {
-        void navigate({
-          to: "/sessions/$sessionId",
-          params: { sessionId: completion.welcomeSessionId },
-          replace: true,
-        });
-
-        return;
-      }
-
       void navigate({
         to: "/",
         search: completion.botId !== null ? { bot: completion.botId } : {},
@@ -263,12 +252,11 @@ export function OnboardingScreen() {
               renderFooter={(actions) => (
                 <CardFooter className="-mx-4 flex-wrap justify-end gap-2">{actions}</CardFooter>
               )}
-              onSaved={(savedBotId, welcomeSessionId) => {
+              onSaved={(savedBotId) => {
                 setCachedOnboarding({ step: "bot", botId: savedBotId });
                 completeMutation.mutate({
                   kind: "bot-saved",
                   botId: savedBotId,
-                  welcomeSessionId,
                 });
               }}
             />

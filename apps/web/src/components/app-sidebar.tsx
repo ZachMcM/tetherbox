@@ -65,7 +65,6 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
     case "agent":
       return <BotIcon className={iconClass} />;
     case "user":
-    case "welcome":
       return null;
     default: {
       const exhaustive: never = session.triggerKind;
@@ -279,6 +278,9 @@ export function AppSidebar() {
       </SidebarHeader>
 
       <SidebarContent>
+        {sessionsQuery.isSuccess && sessions.length === 0 && (
+          <div className="px-4 py-2 text-xs text-muted-foreground">No conversations yet.</div>
+        )}
         {sessions.length > 0 && dayGroups.length === 0 && (
           <div className="px-4 py-2 text-xs text-muted-foreground">
             No conversations match these filters.

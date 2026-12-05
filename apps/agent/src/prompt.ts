@@ -45,9 +45,6 @@ Don't put the user's personal details in URLs, search queries, or requests to ou
 const BACKGROUND_RUN_RULE =
   "This is a background run and nobody is watching. Don't ask questions. Make reasonable choices, say what you assumed, and finish. Skip outward actions that need approval and offer them in your reply instead.";
 
-const WELCOME_PROMPT =
-  "Write a brief welcome in plain prose. Say what you can help with and invite the user to type whatever they'd like to work on in their own words. End the turn after the greeting.";
-
 function formatToolsSection(options: NormalizedBuildSystemPromptOptions, tools: string[]): string {
   const lines = tools.flatMap((name) => {
     const snippet = options.toolSnippets[name];
@@ -238,7 +235,7 @@ export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
   const currentTime = formatCurrentTime(new Date(), timezone);
   const body = formatTriggerBody(trigger);
 
-  return trigger.kind === "user" || trigger.kind === "welcome"
+  return trigger.kind === "user"
     ? `${currentTime}\n\n${body}`
     : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
 }
@@ -254,8 +251,6 @@ function formatTriggerBody(trigger: TurnTrigger): string {
 
       return trigger.text === "" ? filesSection : `${trigger.text}\n\n${filesSection}`;
     }
-    case "welcome":
-      return WELCOME_PROMPT;
     case "cron":
       return `Scheduled job "${trigger.job}" fired.\n\n${trigger.prompt}`;
     case "webhook":

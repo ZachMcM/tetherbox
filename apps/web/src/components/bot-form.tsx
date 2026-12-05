@@ -6,7 +6,6 @@ import {
   type Buddy as BuddyValue,
   type BotDetail,
   type BotId,
-  type SessionId,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
@@ -33,7 +32,7 @@ export function BotForm({
   secondaryAction: ReactNode;
   renderHeader: (heading: { title: string; description: string }) => ReactNode;
   renderFooter: (actions: ReactNode) => ReactNode;
-  onSaved: (botId: BotId, welcomeSessionId: SessionId | null) => void;
+  onSaved: (botId: BotId) => void;
 }) {
   const applyUpdate = useApplyBotUpdate();
   const editing = mode.kind === "edit" ? mode.bot : undefined;
@@ -56,18 +55,16 @@ export function BotForm({
         );
       }
 
-      const { bot } = await unwrapJson(
+      return unwrapJson(
         await appClient.bots[":botId"].$patch({
           param: { botId: editing.id },
           json: { name: displayName, description, buddy },
         }),
       );
-
-      return { bot, welcomeSessionId: null };
     },
-    onSuccess: ({ bot, welcomeSessionId }) => {
+    onSuccess: ({ bot }) => {
       applyUpdate({ bot });
-      onSaved(bot.id, welcomeSessionId);
+      onSaved(bot.id);
     },
   });
 
