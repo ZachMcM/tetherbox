@@ -18,6 +18,7 @@ import {
 } from "@tetherbox/ui/components/resizable";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
+import { toast } from "@tetherbox/ui/components/toast";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
@@ -34,6 +35,7 @@ import {
   SessionTranscript,
   type UserMessageTarget,
 } from "../../../components/session-transcript.tsx";
+import { useOpenSettings } from "../../../components/settings/use-open-settings.ts";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../../lib/api.ts";
 import { extractPanelArtifacts } from "../../../lib/artifacts.ts";
 import { usePendingElicitations } from "../../../lib/live/elicitation-store.ts";
@@ -77,6 +79,7 @@ function resolveComposerQuestion(
 
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
+  const openSettings = useOpenSettings();
   const liveTurn = useLiveTurn(sessionId);
   const pendingElicitations = usePendingElicitations(sessionId);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
@@ -103,6 +106,34 @@ function SessionView({ sessionId }: { sessionId: string }) {
           json: { markRead: true },
         }),
       ),
+  });
+
+  const updateModelMutation = useMutation({
+    mutationFn: async (model: ModelSelection) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].$patch({
+          param: { sessionId },
+          json: { model },
+        }),
+      ),
+    onSuccess: async ({ session: updated }) => {
+      const queryKey = queryKeys.session(sessionId);
+
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, (previous: typeof sessionQuery.data) =>
+        previous === undefined
+          ? previous
+          : { ...previous, session: { ...previous.session, model: updated.model } },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.sessions, exact: true });
+    },
+    onError: (error) => {
+      toast.add({
+        type: "error",
+        title: "Could not update the session model",
+        description: error.message,
+      });
+    },
   });
 
   const sendMutation = useMutation({
@@ -252,6 +283,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
   ]);
 
   const canEditMessages = !running;
+  const busy = sendMutation.isPending || rewindMutation.isPending || updateModelMutation.isPending;
   const composerError =
     sendMutation.error?.message ??
     rewindMutation.error?.message ??
@@ -273,7 +305,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         }
         canEditMessages={canEditMessages}
         canSubmitCardReply={activeModel !== null}
-        busy={sendMutation.isPending || rewindMutation.isPending}
+        busy={busy}
         onCardSubmit={async (message, options) => {
           if (activeModel === null) {
             throw new Error("Select a model before replying.");
@@ -327,10 +359,13 @@ function SessionView({ sessionId }: { sessionId: string }) {
         onValueChange={setDraft}
         editorRef={composerRef}
         running={running}
-        disabled={sendMutation.isPending || rewindMutation.isPending}
+        disabled={busy}
         aborting={abortMutation.isPending}
         error={composerError}
+        models={models}
         model={activeModel}
+        onModelChange={(model) => updateModelMutation.mutate(model)}
+        onConfigureProviders={() => openSettings("providers")}
         editing={
           editingMessage === null
             ? null

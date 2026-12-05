@@ -187,6 +187,7 @@ export function ModelPicker({
         <Button
           type="button"
           variant={variant}
+          disabled={disabled}
           onClick={onConfigureProviders}
           className="gap-1.5 text-muted-foreground"
         >
@@ -245,6 +246,10 @@ export function ModelPicker({
   };
 
   const selectModel = (option: LlmModelOption) => {
+    if (disabled) {
+      return;
+    }
+
     onChange(selectionFor(option, value?.effort));
     handleOpenChange(false);
   };
@@ -304,7 +309,7 @@ export function ModelPicker({
   };
 
   const selectEffort = (effort: ModelEffort) => {
-    if (value !== null) {
+    if (!disabled && value !== null) {
       onChange({ ...value, effort });
     }
   };
@@ -344,6 +349,7 @@ export function ModelPicker({
                 <span className="text-xs text-muted-foreground">Reasoning</span>
                 <ToggleGroup
                   variant="outline"
+                  disabled={disabled}
                   spacing={1}
                   className="grid w-full grid-cols-3"
                   value={activeEffort === undefined ? [] : [activeEffort]}
@@ -412,6 +418,7 @@ export function ModelPicker({
                     type="button"
                     variant="ghost"
                     aria-pressed={checked}
+                    disabled={disabled}
                     onClick={() => selectEffort(entry.level)}
                     className="justify-between font-normal"
                   >
