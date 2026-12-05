@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { botIdSchema, type BotId, type SessionId } from "@tetherbox/core/app";
+import { botIdSchema, type BotId } from "@tetherbox/core/app";
 
 export function validateBotSearch(search: Record<string, unknown>) {
   const bot = botIdSchema.safeParse(search.manage);
@@ -21,13 +21,6 @@ export function useBotNavigation() {
     openCreate: () => show({ newBot: true }, false),
     closeCreate: () => show({}, true),
     openManager: (bot: BotId) => show({ manage: bot }, false),
-    showCreatedBot: (bot: BotId, welcomeSessionId: SessionId | null) =>
-      welcomeSessionId === null
-        ? show({ manage: bot }, true)
-        : void navigate({
-            to: "/sessions/$sessionId",
-            params: { sessionId: welcomeSessionId },
-            replace: true,
-          }),
+    showCreatedBot: (bot: BotId) => show({ manage: bot }, true),
   };
 }

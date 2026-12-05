@@ -307,38 +307,9 @@ export async function runTurn(
       await session.bindExtensions({});
       migrateToolsToCodemodeOn(session);
       const prompt = formatTrigger(input.trigger, input.timezone);
+      const images = await loadPromptImages(input.trigger);
 
-      if (input.trigger.kind === "welcome") {
-        const prepareRequest = session.agent.prepareRequest;
-
-        // Pi restores tools from the transcript. Hide them only in the welcome request.
-        session.agent.prepareRequest = async (request, signal) => {
-          const update = await prepareRequest?.(request, signal);
-          const context = update?.context ?? request.context;
-
-          return {
-            ...update,
-            context: {
-              ...context,
-              tools: [],
-              messages: context.messages.map((message) =>
-                message.role === "system"
-                  ? { ...message, toolsAdded: [], toolsRemoved: [] }
-                  : message,
-              ),
-            },
-          };
-        };
-
-        await session.sendCustomMessage(
-          { customType: "welcome", content: prompt, display: false },
-          { triggerTurn: true },
-        );
-      } else {
-        const images = await loadPromptImages(input.trigger);
-
-        await session.prompt(prompt, images.length > 0 ? { images } : undefined);
-      }
+      await session.prompt(prompt, images.length > 0 ? { images } : undefined);
 
       const lastAssistant = session.messages.findLast((message) => message.role === "assistant");
 

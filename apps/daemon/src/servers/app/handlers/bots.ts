@@ -105,9 +105,8 @@ export function createBotHandlers({
       const bot = await reloadOrThrow(input.id);
 
       await integrations.reload();
-      const welcomeSessionId = turns.startWelcome(input.id);
 
-      return { bot: await toDetail(bot), welcomeSessionId };
+      return toDetail(bot);
     },
     async update(id, { name, description, model, buddy }) {
       const bot = requireBot(registry, id);
