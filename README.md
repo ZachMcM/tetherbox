@@ -62,6 +62,7 @@ The command updates the workstation CLI to the latest stable release and applies
 - [Design](docs/design.md): the constraints Tetherbox holds to and what they cost.
 - [Connect to your VM over SSH](docs/ssh.md)
 - [Connect Tetherbox to your tailnet](docs/tailscale.md)
+- [Connect Google Workspace](docs/google-workspace.md): Gmail, Google Calendar, and Google Drive MCP setup and troubleshooting.
 - [Troubleshoot VM setup](docs/troubleshooting.md)
 
 ## Development
