@@ -5,6 +5,9 @@ import { httpsUrlSchema } from "./oauth.ts";
 export const mcpExposureSchema = z.enum(["codemode", "deferred", "direct", "hidden"]);
 export type McpExposure = z.infer<typeof mcpExposureSchema>;
 
+export const mcpProtocolModeSchema = z.enum(["auto", "2026-07-28"]);
+export type McpProtocolMode = z.infer<typeof mcpProtocolModeSchema>;
+
 const RESERVED_AUTHORIZATION_PARAMS = new Set([
   "client_id",
   "code_challenge",
@@ -53,6 +56,7 @@ export const mcpServerSchema = z.strictObject({
   url: mcpServerUrlSchema,
   description: z.string().trim().min(1).max(300).optional(),
   auth: mcpAuthSchema.default({ kind: "oauth" }),
+  protocol: mcpProtocolModeSchema.optional(),
   exposure: mcpExposureSchema.default("codemode"),
   toolExposure: z.record(z.string().min(1), mcpExposureSchema).optional(),
 });

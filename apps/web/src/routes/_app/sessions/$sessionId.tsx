@@ -36,6 +36,7 @@ import {
 } from "../../../components/session-transcript.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../../lib/api.ts";
 import { extractPanelArtifacts } from "../../../lib/artifacts.ts";
+import { usePendingElicitations } from "../../../lib/live/elicitation-store.ts";
 import { useLiveTurn } from "../../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -77,6 +78,7 @@ function resolveComposerQuestion(
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
+  const pendingElicitations = usePendingElicitations(sessionId);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
@@ -341,6 +343,15 @@ function SessionView({ sessionId }: { sessionId: string }) {
               }
         }
         pendingQuestion={pendingQuestion}
+        pendingElicitation={
+          pendingElicitations[0] !== undefined
+            ? {
+                sessionId,
+                elicitation: pendingElicitations[0],
+                pendingCount: pendingElicitations.length,
+              }
+            : null
+        }
         onSend={async ({ text, files }) => {
           if (activeModel === null) {
             return;

@@ -2,8 +2,12 @@ import { zValidator } from "@hono/zod-validator";
 import { Hono } from "hono";
 import { z } from "zod";
 import { botIdSchema, type BotId, type SessionId } from "../../../ids.ts";
+import {
+  mcpElicitationResponseSchema,
+  type McpElicitationResponse,
+} from "../../../mcp-elicitation.ts";
 import type { SessionRecord, TranscriptEntry } from "../../../session.ts";
-import { botIdParam, sessionIdParam } from "../../params.ts";
+import { botIdParam, sessionElicitationParam, sessionIdParam } from "../../params.ts";
 import {
   createSessionInputSchema,
   rewindSessionInputSchema,
@@ -25,6 +29,11 @@ export interface SessionHandlers {
   ): Promise<{ accepted: true; sessionId: SessionId }>;
   rewind(sessionId: SessionId, input: RewindSessionInput): Promise<SessionRecord>;
   abort(sessionId: SessionId): { aborted: boolean };
+  respondToElicitation(
+    sessionId: SessionId,
+    elicitationId: string,
+    response: McpElicitationResponse,
+  ): { resolved: true };
   update(sessionId: SessionId, input: UpdateSessionInput): SessionRecord;
   delete(sessionId: SessionId): Promise<void>;
 }
@@ -66,6 +75,19 @@ export function createSessionRoutes(handlers: SessionHandlers) {
     )
     .post("/sessions/:sessionId/abort", zValidator("param", sessionIdParam), (c) =>
       c.json(handlers.abort(c.req.valid("param").sessionId), 200),
+    )
+    .post(
+      "/sessions/:sessionId/elicitations/:elicitationId",
+      zValidator("param", sessionElicitationParam),
+      zValidator("json", mcpElicitationResponseSchema),
+      (c) => {
+        const { sessionId, elicitationId } = c.req.valid("param");
+
+        return c.json(
+          handlers.respondToElicitation(sessionId, elicitationId, c.req.valid("json")),
+          200,
+        );
+      },
     )
     .patch(
       "/sessions/:sessionId",

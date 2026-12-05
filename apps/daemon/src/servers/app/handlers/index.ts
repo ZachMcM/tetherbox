@@ -15,6 +15,7 @@ import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { Scheduler } from "../../../jobs/scheduler.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { CliCatalog } from "../../../clis/cli-catalog.ts";
+import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 import { createIntegrationHandlers } from "./integrations.ts";
@@ -35,6 +36,7 @@ export interface AppHandlerDeps {
   scheduler: Scheduler;
   poller: Poller;
   reminders: ReminderStore;
+  elicitations: McpElicitationStore;
   turns: TurnRunner;
   secrets: SecretStore;
   llmOAuth: LlmOAuth;

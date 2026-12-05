@@ -23,6 +23,7 @@ import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
 import { CliCatalog } from "./clis/cli-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
+import { McpElicitationStore } from "./sessions/elicitations.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 import { Telemetry } from "./telemetry.ts";
 
@@ -47,6 +48,7 @@ export async function serveDaemon(
   db.runs.failUnfinished();
 
   const events = new DaemonEventBus();
+  const elicitations = new McpElicitationStore({ events });
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new BotRegistry(config.botsDir);
   const agentRunner = new AgentProcessRunner(config.agent.user);
@@ -115,6 +117,7 @@ export async function serveDaemon(
     bots: db.bots,
     settings: db.settings,
     events,
+    elicitations,
     telemetry,
     async onBotReloaded(bot) {
       return scheduler.sync(bot);
@@ -168,6 +171,7 @@ export async function serveDaemon(
     secrets,
     llmOAuth,
     oauth,
+    elicitations,
     turns,
     poller,
     reminders,
@@ -188,6 +192,7 @@ export async function serveDaemon(
     scheduler,
     poller,
     reminders,
+    elicitations,
     turns,
     secrets,
     llmOAuth,
@@ -217,6 +222,7 @@ export async function serveDaemon(
       llmWebAuth.stopAll();
       cliInstalls.stop();
       cliAuthFlows.stop();
+      elicitations.stopAll();
       shutdownController.abort();
       internal.close();
       publicServer.close();

@@ -15,6 +15,12 @@ import {
   upsertCliAuthFlow,
   upsertCliInstallJob,
 } from "./cli-store.ts";
+import {
+  clearAllElicitations,
+  clearSessionElicitations,
+  removePendingElicitation,
+  upsertPendingElicitation,
+} from "./elicitation-store.ts";
 import { applyTurnEvent, clearAllTurns, clearTurn, startTurn } from "./turn-store.ts";
 
 function upsertSessionInCache(queryClient: QueryClient, updated: SessionRecord): void {
@@ -46,6 +52,7 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
       break;
     case "session_deleted":
       clearTurn(event.sessionId);
+      clearSessionElicitations(event.sessionId);
       queryClient.setQueryData<{ sessions: SessionRecord[] }>(queryKeys.sessions, (prev) =>
         prev === undefined
           ? prev
@@ -85,6 +92,12 @@ function handleDaemonEvent(queryClient: QueryClient, event: DaemonEvent): void {
     case "cli_auth_updated":
       upsertCliAuthFlow(event.flow, queryClient);
       break;
+    case "mcp_elicitation_requested":
+      upsertPendingElicitation(event.elicitation);
+      break;
+    case "mcp_elicitation_resolved":
+      removePendingElicitation(event.sessionId, event.elicitationId);
+      break;
     default: {
       const exhaustive: never = event;
 
@@ -101,6 +114,8 @@ const SSE_EVENT_NAMES: readonly DaemonEvent["kind"][] = [
   "turn_finished",
   "cli_install_updated",
   "cli_auth_updated",
+  "mcp_elicitation_requested",
+  "mcp_elicitation_resolved",
 ];
 
 export function useDaemonEvents(enabled: boolean): void {
@@ -109,6 +124,7 @@ export function useDaemonEvents(enabled: boolean): void {
   useEffect(() => {
     if (!enabled) {
       clearAllTurns();
+      clearAllElicitations();
       clearCliState();
 
       return;
@@ -120,6 +136,7 @@ export function useDaemonEvents(enabled: boolean): void {
 
     const onConnected = () => {
       clearAllTurns();
+      clearAllElicitations();
 
       if (hasConnectedOnce) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.sessions });

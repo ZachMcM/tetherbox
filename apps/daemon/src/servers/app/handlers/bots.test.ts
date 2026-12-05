@@ -14,6 +14,7 @@ import { DaemonEventBus } from "../../../events.ts";
 import { Poller } from "../../../jobs/poller.ts";
 import { ReminderStore } from "../../../jobs/reminders.ts";
 import { Scheduler } from "../../../jobs/scheduler.ts";
+import { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import { TurnRunner } from "../../../sessions/turns.ts";
 import { Telemetry } from "../../../telemetry.ts";
 import { createOrchestrationHandlers } from "../../internal/handlers/orchestration.ts";
@@ -51,6 +52,7 @@ async function createBotHandlerHarness() {
   });
 
   const events = new DaemonEventBus();
+  const elicitations = new McpElicitationStore({ events });
   const registry = new BotRegistry(botsDir);
   const runner = new AgentProcessRunner(undefined);
   const integrations = await IntegrationRegistry.open({
@@ -87,6 +89,7 @@ async function createBotHandlerHarness() {
     bots: db.bots,
     settings: db.settings,
     events,
+    elicitations,
     integrations,
     telemetry,
     onIntegrationsReloaded: async () => undefined,

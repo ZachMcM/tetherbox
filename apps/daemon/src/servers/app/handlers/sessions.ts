@@ -18,6 +18,7 @@ import {
   resolveSessionAttachments,
 } from "../../../sessions/attachments.ts";
 import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
+import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import { DEFAULT_SESSION_TITLE, type TurnRunner } from "../../../sessions/turns.ts";
 import { requireBot } from "./require-bot.ts";
 import { requireSession } from "./require-session.ts";
@@ -29,6 +30,7 @@ export function createSessionHandlers({
   registry,
   poller,
   reminders,
+  elicitations,
   turns,
 }: {
   config: DaemonConfig;
@@ -37,6 +39,7 @@ export function createSessionHandlers({
   registry: BotRegistry;
   poller: Poller;
   reminders: ReminderStore;
+  elicitations: McpElicitationStore;
   turns: TurnRunner;
 }): SessionHandlers {
   const seenDedupeKeys = new Map<SessionId, Set<string>>();
@@ -166,6 +169,11 @@ export function createSessionHandlers({
       requireSession(sessions, sessionId);
 
       return { aborted: turns.abort(sessionId) };
+    },
+    respondToElicitation(sessionId, elicitationId, response) {
+      requireSession(sessions, sessionId);
+
+      return elicitations.respond(sessionId, elicitationId, response);
     },
     update(sessionId, input) {
       let session = requireSession(sessions, sessionId);
