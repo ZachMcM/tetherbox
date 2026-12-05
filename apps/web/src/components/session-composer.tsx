@@ -1,6 +1,6 @@
 import type { Ref } from "react";
 import { PencilIcon, XIcon } from "lucide-react";
-import type { ModelSelection, PendingMcpElicitation } from "@tetherbox/core/app";
+import type { LlmModelOption, ModelSelection, PendingMcpElicitation } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import {
   PromptInput,
@@ -19,6 +19,7 @@ import {
 import { ComposerEditor, type ComposerEditorHandle } from "./composer-editor.tsx";
 import { DictationButton, useComposerDictation } from "./composer-dictation.tsx";
 import { McpElicitationTray } from "./mcp-elicitation-tray.tsx";
+import { ModelPicker } from "./model-picker.tsx";
 import { QuestionTray, useQuestionDraft, type PendingQuestionnaire } from "./question-tray.tsx";
 
 export type ComposerQuestionState =
@@ -33,7 +34,11 @@ export function SessionComposer({
   disabled,
   aborting = false,
   error = null,
+  models,
   model,
+  modelError,
+  onModelChange,
+  onConfigureProviders,
   editing = null,
   pendingQuestion = null,
   pendingElicitation = null,
@@ -47,7 +52,11 @@ export function SessionComposer({
   disabled: boolean;
   aborting?: boolean;
   error?: string | null;
+  models: readonly LlmModelOption[];
   model: ModelSelection | null;
+  modelError: string | null;
+  onModelChange: (model: ModelSelection) => void;
+  onConfigureProviders: () => void;
   editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
   pendingQuestion?: ComposerQuestionState | null;
   pendingElicitation?: {
@@ -80,7 +89,8 @@ export function SessionComposer({
         (text !== "" ||
           attachments.attachments.length > 0 ||
           (editing?.keptAttachmentCount ?? 0) > 0);
-  const displayedError = questionDraft.error ?? error ?? attachments.error ?? dictation.error;
+  const displayedError =
+    questionDraft.error ?? error ?? modelError ?? attachments.error ?? dictation.error;
 
   const submit = async () => {
     let outgoingText = text;
@@ -206,6 +216,18 @@ export function SessionComposer({
               <AttachmentButton onFiles={attachments.add} />
             </PromptInputTools>
             <PromptInputActions>
+              <ModelPicker
+                variant="ghost"
+                side="top"
+                align="end"
+                models={models}
+                value={model}
+                error={modelError}
+                defaultEffort={null}
+                disabled={running || disabled}
+                onChange={onModelChange}
+                onConfigureProviders={onConfigureProviders}
+              />
               <DictationButton
                 supported={dictation.supported}
                 listening={dictation.listening}

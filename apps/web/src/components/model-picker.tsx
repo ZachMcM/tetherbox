@@ -139,6 +139,8 @@ export function ModelPicker({
   onChange,
   onConfigureProviders,
   disabled = false,
+  error = null,
+  defaultEffort = PI_DEFAULT_EFFORT,
   variant = "outline",
   side = "bottom",
   align = "start",
@@ -149,6 +151,8 @@ export function ModelPicker({
   onChange: (model: ModelSelection) => void;
   onConfigureProviders?: (() => void) | undefined;
   disabled?: boolean;
+  error?: string | null;
+  defaultEffort?: ModelEffort | null;
   variant?: "outline" | "ghost";
   side?: "top" | "bottom";
   align?: "start" | "end";
@@ -176,8 +180,12 @@ export function ModelPicker({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.llmModels });
     },
-    onError: (error) => {
-      toast.add({ type: "error", title: "Could not update favorites", description: error.message });
+    onError: (favoriteError) => {
+      toast.add({
+        type: "error",
+        title: "Could not update favorites",
+        description: favoriteError.message,
+      });
     },
   });
 
@@ -187,6 +195,7 @@ export function ModelPicker({
         <Button
           type="button"
           variant={variant}
+          disabled={disabled}
           onClick={onConfigureProviders}
           className="gap-1.5 text-muted-foreground"
         >
@@ -229,11 +238,19 @@ export function ModelPicker({
     selectedOption !== undefined && selectedOption.effortOptions.length > 1
       ? selectedOption.effortOptions
       : [];
-  const activeEffort = nearestEffort(
-    effortOptions.map((entry) => entry.level),
-    value?.effort ?? PI_DEFAULT_EFFORT,
-  );
-  const activeEffortLabel = effortOptions.find((entry) => entry.level === activeEffort)?.label;
+  const preferredEffort = value?.effort ?? defaultEffort;
+  const activeEffort =
+    preferredEffort === null
+      ? undefined
+      : nearestEffort(
+          effortOptions.map((entry) => entry.level),
+          preferredEffort,
+        );
+  const inheritsEffort = effortOptions.length > 0 && preferredEffort === null;
+  const activeEffortLabel = inheritsEffort
+    ? "Inherited"
+    : effortOptions.find((entry) => entry.level === activeEffort)?.label;
+  const effortHeading = inheritsEffort ? "Reasoning (inherited)" : "Reasoning";
 
   const handleOpenChange = (nextOpen: boolean) => {
     setOpen(nextOpen);
@@ -245,6 +262,10 @@ export function ModelPicker({
   };
 
   const selectModel = (option: LlmModelOption) => {
+    if (disabled) {
+      return;
+    }
+
     onChange(selectionFor(option, value?.effort));
     handleOpenChange(false);
   };
@@ -304,10 +325,17 @@ export function ModelPicker({
   };
 
   const selectEffort = (effort: ModelEffort) => {
-    if (value !== null) {
+    if (!disabled && value !== null) {
       onChange({ ...value, effort });
     }
   };
+
+  const selectionError =
+    error === null ? null : (
+      <p role="alert" className="px-3 pb-2 text-xs text-destructive">
+        {error}
+      </p>
+    );
 
   const modelList = (
     <ModelList
@@ -339,11 +367,13 @@ export function ModelPicker({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-2 pb-1.5">
               {modelList}
             </div>
+            {selectionError}
             {effortOptions.length > 0 && (
               <div className="flex flex-col gap-1.5 border-t border-border px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-                <span className="text-xs text-muted-foreground">Reasoning</span>
+                <span className="text-xs text-muted-foreground">{effortHeading}</span>
                 <ToggleGroup
                   variant="outline"
+                  disabled={disabled}
                   spacing={1}
                   className="grid w-full grid-cols-3"
                   value={activeEffort === undefined ? [] : [activeEffort]}
@@ -399,10 +429,13 @@ export function ModelPicker({
               <ModelSearch value={search} onChange={setSearch} autoFocus />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{modelList}</div>
+            {selectionError}
           </div>
           {effortOptions.length > 0 && (
             <div className="flex w-32 shrink-0 flex-col gap-0.5 border-l border-border p-1.5">
-              <span className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Reasoning</span>
+              <span className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+                {effortHeading}
+              </span>
               {effortOptions.map((entry) => {
                 const checked = entry.level === activeEffort;
 
@@ -412,6 +445,7 @@ export function ModelPicker({
                     type="button"
                     variant="ghost"
                     aria-pressed={checked}
+                    disabled={disabled}
                     onClick={() => selectEffort(entry.level)}
                     className="justify-between font-normal"
                   >

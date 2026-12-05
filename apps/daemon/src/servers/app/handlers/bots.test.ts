@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { botIdSchema, type DaemonEvent } from "@tetherbox/core";
+import { botIdSchema, updateSessionInputSchema, type DaemonEvent } from "@tetherbox/core";
 import { IntegrationRegistry } from "../../../bots/integrations.ts";
 import { BotRegistry } from "../../../bots/registry.ts";
 import { AgentProcessRunner } from "../../../clis/agent-process.ts";
@@ -19,6 +19,7 @@ import { TurnRunner } from "../../../sessions/turns.ts";
 import { Telemetry } from "../../../telemetry.ts";
 import { createOrchestrationHandlers } from "../../internal/handlers/orchestration.ts";
 import { createBotHandlers } from "./bots.ts";
+import { createSessionHandlers } from "./sessions.ts";
 
 async function createBotHandlerHarness() {
   const root = await mkdtemp(join(tmpdir(), "tetherbox-bots-handler-"));
@@ -107,6 +108,16 @@ async function createBotHandlerHarness() {
     reminders,
     turns,
   });
+  const sessions = createSessionHandlers({
+    config,
+    sessions: db.sessions,
+    events,
+    registry,
+    poller,
+    reminders,
+    elicitations,
+    turns,
+  });
   const orchestration = createOrchestrationHandlers({
     config,
     sessions: db.sessions,
@@ -126,6 +137,7 @@ async function createBotHandlerHarness() {
     events,
     bots,
     orchestration,
+    sessions,
     cleanup: async () => {
       scheduler.stopAll();
       poller.stopAll();
@@ -176,6 +188,38 @@ test("orchestration.createBot creates a bot without creating a session", async (
     assert.equal(created.id, researchId);
     assert.equal(harness.db.sessions.list().length, 0);
   } finally {
+    await harness.cleanup();
+  }
+});
+
+test("changing a session model and effort persists them and emits the updated session", async () => {
+  const harness = await createBotHandlerHarness();
+  const receivedEvents: DaemonEvent[] = [];
+  const unsubscribe = harness.events.subscribe((event) => receivedEvents.push(event));
+
+  try {
+    const bot = await harness.bots.create({ id: botIdSchema.parse("work"), name: "Work" });
+    const session = harness.sessions.create(bot.id, {
+      title: "Existing conversation",
+      model: { provider: "anthropic", auth: "api-key", id: "claude-sonnet-4-6", effort: "low" },
+    });
+    const model = { provider: "openai", auth: "api-key", id: "gpt-5.2", effort: "high" };
+    const updated = harness.sessions.update(session.id, updateSessionInputSchema.parse({ model }));
+
+    assert.deepEqual(updated, { ...session, model });
+    assert.deepEqual((await harness.sessions.get(session.id)).session, updated);
+    assert.deepEqual(receivedEvents.at(-1), { kind: "session_updated", session: updated });
+
+    const effortOnly = { ...model, effort: "medium" };
+
+    harness.sessions.update(session.id, updateSessionInputSchema.parse({ model: effortOnly }));
+    harness.sessions.update(session.id, { markRead: true });
+    assert.deepEqual(harness.db.sessions.get(session.id)?.model, effortOnly);
+
+    harness.sessions.update(session.id, updateSessionInputSchema.parse({ model: null }));
+    assert.equal(harness.db.sessions.get(session.id)?.model, null);
+  } finally {
+    unsubscribe();
     await harness.cleanup();
   }
 });
