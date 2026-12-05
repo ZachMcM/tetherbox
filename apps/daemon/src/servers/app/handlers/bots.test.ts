@@ -211,6 +211,7 @@ test("changing a session model and effort persists them and emits the updated se
     assert.deepEqual(receivedEvents.at(-1), { kind: "session_updated", session: updated });
 
     const effortOnly = { ...model, effort: "medium" };
+
     harness.sessions.update(session.id, updateSessionInputSchema.parse({ model: effortOnly }));
     harness.sessions.update(session.id, { markRead: true });
     assert.deepEqual(harness.db.sessions.get(session.id)?.model, effortOnly);

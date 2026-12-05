@@ -178,8 +178,12 @@ export function ModelPicker({
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.llmModels });
     },
-    onError: (error) => {
-      toast.add({ type: "error", title: "Could not update favorites", description: error.message });
+    onError: (favoriteError) => {
+      toast.add({
+        type: "error",
+        title: "Could not update favorites",
+        description: favoriteError.message,
+      });
     },
   });
 
