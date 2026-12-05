@@ -175,6 +175,57 @@ describe("releases helpers", () => {
       await stopServer(server);
     }
   });
+
+  it("resolves prerelease builds when no stable release exists yet", async () => {
+    const { server, baseUrl } = await startServer((req, res) => {
+      if (req.url === "/releases/latest") {
+        res.statusCode = 302;
+        res.setHeader("location", `${baseUrl}/releases`);
+        res.end();
+
+        return;
+      }
+
+      if (req.url?.startsWith("/api/releases")) {
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify([
+            { tag_name: "v0.1.0-rc.2", draft: false },
+            { tag_name: "v0.1.0-rc.1", draft: false },
+          ]),
+        );
+
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end();
+    });
+
+    try {
+      const releasesBaseUrl = `${baseUrl}/releases`;
+      const releasesApiUrl = `${baseUrl}/api/releases`;
+
+      assert.equal(
+        await resolveTargetVersion({
+          runningVersion: "0.1.0-rc.1",
+          releasesBaseUrl,
+          releasesApiUrl,
+        }),
+        "0.1.0-rc.2",
+      );
+
+      await assert.rejects(
+        resolveTargetVersion({
+          runningVersion: "0.1.0",
+          releasesBaseUrl,
+          releasesApiUrl,
+        }),
+      );
+    } finally {
+      await stopServer(server);
+    }
+  });
 });
 
 describe("install.sh", () => {

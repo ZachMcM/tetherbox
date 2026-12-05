@@ -180,19 +180,32 @@ export async function resolveTargetVersion({
     return releaseVersionSchema.parse(requestedVersion.replace(/^v/, ""));
   }
 
-  const latestStable = await fetchLatestStableVersion({ releasesBaseUrl, signal });
-
   if (!runningVersion.includes("-")) {
-    return latestStable;
+    return fetchLatestStableVersion({ releasesBaseUrl, signal });
   }
 
-  const latestAny = await fetchLatestPrereleaseVersion({ releasesApiUrl, signal }).catch(
-    () => undefined,
-  );
+  const [stableResult, prereleaseResult] = await Promise.allSettled([
+    fetchLatestStableVersion({ releasesBaseUrl, signal }),
+    fetchLatestPrereleaseVersion({ releasesApiUrl, signal }),
+  ]);
+  const latestStable = stableResult.status === "fulfilled" ? stableResult.value : undefined;
+  const latestAny = prereleaseResult.status === "fulfilled" ? prereleaseResult.value : undefined;
 
-  if (latestAny !== undefined && compareVersions(latestAny, latestStable) > 0) {
+  if (latestStable !== undefined && latestAny !== undefined) {
+    return compareVersions(latestAny, latestStable) > 0 ? latestAny : latestStable;
+  }
+
+  if (latestAny !== undefined) {
     return latestAny;
   }
 
-  return latestStable;
+  if (latestStable !== undefined) {
+    return latestStable;
+  }
+
+  if (stableResult.status === "rejected") {
+    throw stableResult.reason;
+  }
+
+  throw new Error(`Could not resolve a release version from ${releasesBaseUrl}.`);
 }

@@ -31,23 +31,33 @@ import { releaseVersionSchema, runVmInstaller } from "../vm-installer.ts";
 const execFileAsync = promisify(execFile);
 const manifestSchema = z.object({ version: releaseVersionSchema });
 
+function nonEmptyEnv(value: string | undefined): string | undefined {
+  return value !== undefined && value !== "" ? value : undefined;
+}
+
 function resolveInstallDir(): string {
   return (
-    process.env.TETHERBOX_INSTALL_DIR ??
-    join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local", "share"), "tetherbox")
+    nonEmptyEnv(process.env.TETHERBOX_INSTALL_DIR) ??
+    join(nonEmptyEnv(process.env.XDG_DATA_HOME) ?? join(homedir(), ".local", "share"), "tetherbox")
   );
 }
 
 function resolveBinDir(): string {
-  return process.env.TETHERBOX_BIN_DIR ?? join(homedir(), ".local", "bin");
+  return nonEmptyEnv(process.env.TETHERBOX_BIN_DIR) ?? join(homedir(), ".local", "bin");
 }
 
 function resolveReleasesBaseUrl(): string {
-  return (process.env.TETHERBOX_RELEASE_BASE_URL ?? defaultReleasesBaseUrl).replace(/\/+$/, "");
+  return (nonEmptyEnv(process.env.TETHERBOX_RELEASE_BASE_URL) ?? defaultReleasesBaseUrl).replace(
+    /\/+$/,
+    "",
+  );
 }
 
 function resolveReleasesApiUrl(): string {
-  return (process.env.TETHERBOX_RELEASE_API_URL ?? defaultReleasesApiUrl).replace(/\/+$/, "");
+  return (nonEmptyEnv(process.env.TETHERBOX_RELEASE_API_URL) ?? defaultReleasesApiUrl).replace(
+    /\/+$/,
+    "",
+  );
 }
 
 async function readInstalledVersion(currentDir: string): Promise<string | undefined> {
