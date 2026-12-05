@@ -17,7 +17,11 @@ export interface InternalClientOptions {
 }
 
 function createSocketFetch({ socketPath, runToken }: InternalClientOptions): typeof fetch {
-  const dispatcher = new Agent({ connect: { socketPath } });
+  const dispatcher = new Agent({
+    connect: { socketPath },
+    headersTimeout: 0,
+    bodyTimeout: 0,
+  });
 
   return (input, init) => {
     const headers = new Headers(init?.headers);

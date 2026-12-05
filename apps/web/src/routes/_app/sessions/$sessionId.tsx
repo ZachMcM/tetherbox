@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import {
   isQuestionnaireResponse,
   type AttachmentId,
+  type McpElicitationResponse,
   type ModelSelection,
   type SessionLeaf,
 } from "@tetherbox/core/app";
@@ -20,6 +21,7 @@ import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
+import { McpElicitationTray } from "../../../components/mcp-elicitation-tray.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
 import type { ComposerEditorHandle } from "../../../components/composer-editor.tsx";
 import {
@@ -36,6 +38,7 @@ import {
 } from "../../../components/session-transcript.tsx";
 import { appClient, queryKeys, unwrapJson, uploadSessionAttachments } from "../../../lib/api.ts";
 import { extractPanelArtifacts } from "../../../lib/artifacts.ts";
+import { usePendingElicitations } from "../../../lib/live/elicitation-store.ts";
 import { useLiveTurn } from "../../../lib/live/turn-store.ts";
 import {
   appSettingsQueryOptions,
@@ -77,6 +80,7 @@ function resolveComposerQuestion(
 function SessionView({ sessionId }: { sessionId: string }) {
   const queryClient = useQueryClient();
   const liveTurn = useLiveTurn(sessionId);
+  const pendingElicitations = usePendingElicitations(sessionId);
   const [openArtifactId, setOpenArtifactId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [editingMessage, setEditingMessage] = useState<UserMessageTarget | null>(null);
@@ -149,6 +153,22 @@ function SessionView({ sessionId }: { sessionId: string }) {
   const abortMutation = useMutation({
     mutationFn: async () =>
       unwrapJson(await appClient.sessions[":sessionId"].abort.$post({ param: { sessionId } })),
+  });
+
+  const respondElicitationMutation = useMutation({
+    mutationFn: async ({
+      elicitationId,
+      response,
+    }: {
+      elicitationId: string;
+      response: McpElicitationResponse;
+    }) =>
+      unwrapJson(
+        await appClient.sessions[":sessionId"].elicitations[":elicitationId"].$post({
+          param: { sessionId, elicitationId },
+          json: response,
+        }),
+      ),
   });
 
   const session = sessionQuery.data?.session;
@@ -319,6 +339,28 @@ function SessionView({ sessionId }: { sessionId: string }) {
           requestAnimationFrame(() => composerRef.current?.focus());
         }}
       />
+
+      {pendingElicitations[0] !== undefined && (
+        <McpElicitationTray
+          key={pendingElicitations[0].id}
+          elicitation={pendingElicitations[0]}
+          pendingCount={pendingElicitations.length}
+          submitting={respondElicitationMutation.isPending}
+          error={respondElicitationMutation.error?.message ?? null}
+          onRespond={(response) => {
+            const active = pendingElicitations[0];
+
+            if (active === undefined) {
+              return;
+            }
+
+            respondElicitationMutation.mutate({
+              elicitationId: active.id,
+              response,
+            });
+          }}
+        />
+      )}
 
       <SessionComposer
         value={draft}

@@ -28,6 +28,7 @@ import type { SessionTable } from "../db/sessions.ts";
 import type { AppSettingsTable } from "../db/settings.ts";
 import type { BotTable } from "../db/bots.ts";
 import type { DaemonEvent, DaemonEventBus } from "../events.ts";
+import type { McpElicitationStore } from "./elicitations.ts";
 import type { LlmOAuth } from "../credentials/llm-oauth.ts";
 import type { IntegrationRegistry, LoadedIntegrations } from "../bots/integrations.ts";
 import type { LoadedBot, BotRegistry } from "../bots/registry.ts";
@@ -64,7 +65,10 @@ function sessionTitleFromUserMessage(text: string, attachments: readonly TurnAtt
   );
 }
 
-type LiveRunEvent = Extract<DaemonEvent, { kind: "turn_started" | "turn_event" }>;
+type LiveRunEvent = Extract<
+  DaemonEvent,
+  { kind: "turn_started" | "turn_event" | "mcp_elicitation_requested" }
+>;
 type TurnEventMessage = Extract<DaemonEvent, { kind: "turn_event" }>;
 
 function mergeDeltas(
@@ -98,6 +102,7 @@ export interface TurnRunnerDeps {
   bots: BotTable;
   settings: AppSettingsTable;
   events: DaemonEventBus;
+  elicitations: McpElicitationStore;
   integrations: IntegrationRegistry;
   telemetry: Telemetry;
   onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
@@ -145,9 +150,18 @@ export class TurnRunner {
   }
 
   liveRunEvents(): LiveRunEvent[] {
-    return [...this.#liveEvents.values()]
+    const turnEvents = [...this.#liveEvents.values()]
       .flat()
-      .filter((event) => !this.#deletedSessions.has(event.sessionId));
+      .filter((event) =>
+        event.kind === "mcp_elicitation_requested"
+          ? !this.#deletedSessions.has(event.elicitation.sessionId)
+          : !this.#deletedSessions.has(event.sessionId),
+      );
+    const elicitationEvents = this.#deps.elicitations
+      .pendingEvents()
+      .filter((event) => !this.#deletedSessions.has(event.elicitation.sessionId));
+
+    return [...turnEvents, ...elicitationEvents];
   }
 
   enqueue(
@@ -283,6 +297,7 @@ export class TurnRunner {
 
   async cancelSession(sessionId: SessionId): Promise<void> {
     this.#deletedSessions.add(sessionId);
+    this.#deps.elicitations.cancelSession(sessionId);
     this.abort(sessionId);
 
     const pending = this.#queues.get(sessionId);
@@ -570,6 +585,7 @@ export class TurnRunner {
         finishError = "This run failed before it finished. Check the daemon logs.";
       }
     } finally {
+      this.#deps.elicitations.cancelRun(runId);
       this.#liveEvents.delete(runId);
       this.#revokeRun(run);
 

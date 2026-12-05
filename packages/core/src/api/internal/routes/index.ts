@@ -2,6 +2,7 @@ import { Hono, type Context } from "hono";
 import { RpcError } from "../../errors.ts";
 import { bearerToken, RUN_TOKEN_HEADER } from "../../headers.ts";
 import type { InternalEnv, RunContext } from "../run-context.ts";
+import { createElicitationRoutes, type ElicitationHandlers } from "./elicitations.ts";
 import { createAgentIntegrationRoutes, type AgentIntegrationHandlers } from "./integrations.ts";
 import { createOrchestrationRoutes, type OrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobRoutes, type PollJobHandlers } from "./poll-jobs.ts";
@@ -26,6 +27,7 @@ export {
 export type { OrchestrationBot, SessionDigestMessage } from "./orchestration.ts";
 export type {
   AgentIntegrationHandlers,
+  ElicitationHandlers,
   OrchestrationHandlers,
   PollJobHandlers,
   BotValidationHandlers,
@@ -38,6 +40,7 @@ export interface InternalApiHandlers {
   resolveRun(runToken: string): RunContext | undefined;
   secrets: SecretCheckHandlers;
   bot: BotValidationHandlers;
+  elicitations: ElicitationHandlers;
   integrations: AgentIntegrationHandlers;
   pollJobs: PollJobHandlers;
   reminders: ReminderHandlers;
@@ -99,6 +102,7 @@ export function createInternalApi(handlers: InternalApiHandlers) {
     })
     .route("/", createSecretCheckRoutes(handlers.secrets))
     .route("/", createBotValidationRoutes(handlers.bot))
+    .route("/", createElicitationRoutes(handlers.elicitations))
     .route("/", createAgentIntegrationRoutes(handlers.integrations))
     .route("/", createPollJobRoutes(handlers.pollJobs))
     .route("/", createReminderRoutes(handlers.reminders))

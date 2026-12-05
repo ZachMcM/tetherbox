@@ -219,7 +219,7 @@ export async function runTurn(
       extensionFactories: [
         createCodemodeExtension({ mode: "on" }),
         createSystemPromptExtension(),
-        ...(await createMcpExtensions(input, fetchWithSecret)),
+        ...(await createMcpExtensions(input, fetchWithSecret, client)),
       ],
       noSkills: true,
       additionalSkillPaths: [

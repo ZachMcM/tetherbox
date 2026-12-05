@@ -9,7 +9,9 @@ import type { Poller } from "../../../jobs/poller.ts";
 import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 import type { BotRegistry } from "../../../bots/registry.ts";
+import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
+import { createElicitationHandlers } from "./elicitations.ts";
 import { createOrchestrationHandlers } from "./orchestration.ts";
 import { createPollJobHandlers } from "./poll-jobs.ts";
 import { createAgentIntegrationHandlers } from "./integrations.ts";
@@ -27,6 +29,7 @@ export interface InternalHandlerDeps {
   secrets: SecretStore;
   llmOAuth: LlmOAuth;
   oauth: OAuthStore;
+  elicitations: McpElicitationStore;
   turns: TurnRunner;
   poller: Poller;
   reminders: ReminderStore;
@@ -38,6 +41,7 @@ export function createInternalHandlers(deps: InternalHandlerDeps): InternalApiHa
     resolveRun: (token) => deps.turns.resolveRun(token),
     secrets: createSecretCheckHandlers(deps),
     bot: createBotValidationHandlers(deps),
+    elicitations: createElicitationHandlers(deps),
     integrations: createAgentIntegrationHandlers(deps),
     pollJobs: createPollJobHandlers(deps),
     reminders: createReminderHandlers(deps),

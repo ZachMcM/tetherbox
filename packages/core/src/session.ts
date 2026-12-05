@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
 import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
+import { pendingMcpElicitationSchema } from "./mcp-elicitation.ts";
 import { modelSelectionSchema } from "./bot.ts";
 import {
   sessionLeafSchema,
@@ -123,6 +124,17 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("cli_auth_updated"),
     flow: cliAuthFlowStateSchema,
+  }),
+  z.object({
+    kind: z.literal("mcp_elicitation_requested"),
+    elicitation: pendingMcpElicitationSchema,
+  }),
+  z.object({
+    kind: z.literal("mcp_elicitation_resolved"),
+    botId: botIdSchema,
+    sessionId: sessionIdSchema,
+    runId: runIdSchema,
+    elicitationId: z.string().min(1),
   }),
 ]);
 export type DaemonEvent = z.infer<typeof daemonEventSchema>;

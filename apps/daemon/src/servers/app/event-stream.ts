@@ -26,6 +26,18 @@ function matchesEventFilter(
     return true;
   }
 
+  if (event.kind === "mcp_elicitation_requested") {
+    if (botId !== undefined && event.elicitation.botId !== botId) {
+      return false;
+    }
+
+    if (sessionId !== undefined && event.elicitation.sessionId !== sessionId) {
+      return false;
+    }
+
+    return true;
+  }
+
   if (botId !== undefined && event.botId !== botId) {
     return false;
   }
