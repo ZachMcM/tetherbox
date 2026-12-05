@@ -24,6 +24,7 @@ import {
   mcpNamespace,
   mcpServerSummary,
   normalizeMcpInputSchema,
+  STATELESS_PROTOCOL_VERSION,
   StreamableHttpTransport,
   toMcpModelContent,
   type CallToolResult,
@@ -50,6 +51,11 @@ import {
 const DEFAULT_STARTUP_WAIT_MS = 10_000;
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
 const CALL_TOOL_TIMEOUT_MS = 11 * 60_000;
+const GOOGLE_WORKSPACE_MCP_HOSTS = new Set([
+  "gmailmcp.googleapis.com",
+  "calendarmcp.googleapis.com",
+  "drivemcp.googleapis.com",
+]);
 const CONNECT_RETRY_DELAYS_MS = [250, 1_000] as const;
 const MCP_SERVERS_SECTION = "mcp_servers";
 const MAX_SERVER_DESCRIPTION_CHARS = 250;
@@ -330,6 +336,20 @@ function abortElicitationSet(controllers: Set<AbortController>): void {
   controllers.clear();
 }
 
+function defaultMcpProtocol(url: string): "auto" | typeof STATELESS_PROTOCOL_VERSION {
+  const { host, pathname } = new URL(url);
+
+  // Google accepts legacy initialize but uses stateless MCP for Workspace approvals.
+  if (
+    GOOGLE_WORKSPACE_MCP_HOSTS.has(host) &&
+    (pathname === "/mcp/v1" || pathname === "/mcp/v1self")
+  ) {
+    return STATELESS_PROTOCOL_VERSION;
+  }
+
+  return "auto";
+}
+
 export function createElicitationClient(
   server: LoadedMcpServer,
   requestElicitation: RequestMcpElicitation,
@@ -338,7 +358,7 @@ export function createElicitationClient(
   const client = new McpClient({
     name: "tetherbox",
     version: "1.0.0",
-    protocol: server.config.protocol ?? "auto",
+    protocol: server.config.protocol ?? defaultMcpProtocol(server.config.url),
     requestTimeoutMs: DEFAULT_REQUEST_TIMEOUT_MS,
     capabilities: {
       elicitation: {
