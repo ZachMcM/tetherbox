@@ -139,6 +139,7 @@ export function ModelPicker({
   onChange,
   onConfigureProviders,
   disabled = false,
+  error = null,
   variant = "outline",
   side = "bottom",
   align = "start",
@@ -149,6 +150,7 @@ export function ModelPicker({
   onChange: (model: ModelSelection) => void;
   onConfigureProviders?: (() => void) | undefined;
   disabled?: boolean;
+  error?: string | null;
   variant?: "outline" | "ghost";
   side?: "top" | "bottom";
   align?: "start" | "end";
@@ -314,6 +316,13 @@ export function ModelPicker({
     }
   };
 
+  const selectionError =
+    error === null ? null : (
+      <p role="alert" className="px-3 pb-2 text-xs text-destructive">
+        {error}
+      </p>
+    );
+
   const modelList = (
     <ModelList
       models={listedModels}
@@ -344,6 +353,7 @@ export function ModelPicker({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pt-2 pb-1.5">
               {modelList}
             </div>
+            {selectionError}
             {effortOptions.length > 0 && (
               <div className="flex flex-col gap-1.5 border-t border-border px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
                 <span className="text-xs text-muted-foreground">Reasoning</span>
@@ -405,6 +415,7 @@ export function ModelPicker({
               <ModelSearch value={search} onChange={setSearch} autoFocus />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{modelList}</div>
+            {selectionError}
           </div>
           {effortOptions.length > 0 && (
             <div className="flex w-32 shrink-0 flex-col gap-0.5 border-l border-border p-1.5">

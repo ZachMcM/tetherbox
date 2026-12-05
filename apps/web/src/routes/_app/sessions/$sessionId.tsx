@@ -18,7 +18,6 @@ import {
 } from "@tetherbox/ui/components/resizable";
 import { Separator } from "@tetherbox/ui/components/separator";
 import { SidebarTrigger } from "@tetherbox/ui/components/sidebar";
-import { toast } from "@tetherbox/ui/components/toast";
 import { Spinner } from "@tetherbox/ui/components/spinner";
 import { ArtifactPanel } from "../../../components/artifact-panel.tsx";
 import { resolveAvailableModel } from "../../../components/model-picker.tsx";
@@ -119,20 +118,14 @@ function SessionView({ sessionId }: { sessionId: string }) {
     onSuccess: async ({ session: updated }) => {
       const queryKey = queryKeys.session(sessionId);
 
-      await queryClient.cancelQueries({ queryKey });
+      await queryClient.cancelQueries({ queryKey, exact: true });
       queryClient.setQueryData(queryKey, (previous: typeof sessionQuery.data) =>
         previous === undefined
           ? previous
           : { ...previous, session: { ...previous.session, model: updated.model } },
       );
+      void queryClient.invalidateQueries({ queryKey, exact: true });
       void queryClient.invalidateQueries({ queryKey: queryKeys.sessions, exact: true });
-    },
-    onError: (error) => {
-      toast.add({
-        type: "error",
-        title: "Could not update the session model",
-        description: error.message,
-      });
     },
   });
 
@@ -364,6 +357,7 @@ function SessionView({ sessionId }: { sessionId: string }) {
         error={composerError}
         models={models}
         model={activeModel}
+        modelError={updateModelMutation.error?.message ?? null}
         onModelChange={(model) => updateModelMutation.mutate(model)}
         onConfigureProviders={() => openSettings("providers")}
         editing={

@@ -36,6 +36,7 @@ export function SessionComposer({
   error = null,
   models,
   model,
+  modelError,
   onModelChange,
   onConfigureProviders,
   editing = null,
@@ -53,6 +54,7 @@ export function SessionComposer({
   error?: string | null;
   models: readonly LlmModelOption[];
   model: ModelSelection | null;
+  modelError: string | null;
   onModelChange: (model: ModelSelection) => void;
   onConfigureProviders: () => void;
   editing?: { keptAttachmentCount: number; onCancel: () => void } | null;
@@ -87,7 +89,8 @@ export function SessionComposer({
         (text !== "" ||
           attachments.attachments.length > 0 ||
           (editing?.keptAttachmentCount ?? 0) > 0);
-  const displayedError = questionDraft.error ?? error ?? attachments.error ?? dictation.error;
+  const displayedError =
+    questionDraft.error ?? error ?? modelError ?? attachments.error ?? dictation.error;
 
   const submit = async () => {
     let outgoingText = text;
@@ -219,6 +222,7 @@ export function SessionComposer({
                 align="end"
                 models={models}
                 value={model}
+                error={modelError}
                 disabled={running || disabled}
                 onChange={onModelChange}
                 onConfigureProviders={onConfigureProviders}
