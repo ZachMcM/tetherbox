@@ -14,7 +14,10 @@ type TerminalLine =
   | { kind: "log"; glyph: string; text: string };
 
 const terminal: TerminalLine[] = [
-  { kind: "command", text: "npx @tetherbox/cli@latest install homebox" },
+  {
+    kind: "command",
+    text: "curl -fsSL https://raw.githubusercontent.com/ZachMcM/tetherbox/main/install.sh | sh -s -- homebox",
+  },
   { kind: "log", glyph: "◇", text: "Checking SSH and VM prerequisites on homebox" },
   { kind: "log", glyph: "●", text: "Install Tetherbox 0.1.0 on homebox (debian, x64)." },
   { kind: "log", glyph: "●", text: "Set up private Tailscale access." },

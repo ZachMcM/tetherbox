@@ -23,18 +23,18 @@ OpenClaw and Hermes Agent are also open source and self-hosted. They do more out
 You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM with at least 1 GB RAM that you can reach by SSH with sudo access. Connect your workstation to the tailnet where you plan to run Tetherbox.
 
 ```sh
-npx @tetherbox/cli@latest install
+curl -fsSL https://raw.githubusercontent.com/ZachMcM/tetherbox/main/install.sh | sh
 ```
 
-Enter your [VM's SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/ssh.md) or pass it as the argument. The wizard checks the VM, shows what it plans to install or update, and asks before applying changes. Follow any SSH, sudo, or [Tailscale sign-in](https://github.com/ZachMcM/tetherbox/blob/main/docs/tailscale.md) prompts. Open the HTTPS URL the wizard prints and sign in with the app token. In the app, connect a model provider, create a bot, and start a session.
+The script installs the `tetherbox` CLI into `~/.local/bin` and starts the VM setup wizard. Pass an [SSH alias](https://github.com/ZachMcM/tetherbox/blob/main/docs/ssh.md) directly with `sh -s -- homebox`, or set `TETHERBOX_NO_SETUP=1` to install only the CLI. The wizard checks the VM, shows what it plans to install or update, and asks before applying changes. Follow any SSH, sudo, or [Tailscale sign-in](https://github.com/ZachMcM/tetherbox/blob/main/docs/tailscale.md) prompts. Open the HTTPS URL the wizard prints and sign in with the app token. In the app, connect a model provider, create a bot, and start a session.
 
 Use `install --yes <alias>` to skip the plan confirmation. SSH and sudo prompts, and any Tailscale sign-in, still apply.
 
-The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git` automatically. On other eligible distros, provide `curl`, `git`, and Tailscale before setup. Setup provisions a pinned Node 24 release and npm on the VM as needed.
+The native installer targets x86-64 and ARM64 VMs with glibc and systemd. Debian and Ubuntu setup installs `ca-certificates`, `curl`, and `git` automatically. On other eligible distros, provide `curl`, `git`, and Tailscale before setup. Setup downloads the pinned Node 24 release and VM runtime tarball from GitHub Releases and verifies their SHA-256 checksums.
 
 The app uses private Tailscale Serve on HTTPS port 443. To receive webhooks from the public internet, run `tetherbox funnel on`, or pass `--funnel` to the installer. It sets up Funnel on port 8443 for the webhook server, subject to your tailnet policy. Run `tetherbox funnel off` to turn it off. Both commands use the saved VM unless you pass an SSH alias.
 
-If setup is interrupted, rerun `npx @tetherbox/cli@latest install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, bots, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
+If setup is interrupted, rerun `tetherbox install`. The installer remembers the last successfully configured SSH alias. The app token, SQLite database, credentials, bots, integrations, sessions, and CLI logins stay on the VM. Credential files are readable by the daemon account and stored in plaintext at rest.
 
 See [Troubleshoot VM setup](https://github.com/ZachMcM/tetherbox/blob/main/docs/troubleshooting.md) for failed installs, daemon logs, and app token recovery.
 
@@ -50,9 +50,9 @@ Run:
 tetherbox update
 ```
 
-If you used `npx` for setup and the command is unavailable in your shell, run `npx @tetherbox/cli@latest update` once. The updater installs the CLI globally so you can use `tetherbox update` thereafter. It needs write access to your npm global prefix.
+Use `tetherbox update --version <version>` (or `TETHERBOX_VERSION=<version>` with `install.sh`) to install a specific release or release candidate.
 
-The command updates the workstation CLI to the latest stable release and applies the matching daemon, agent, web app, and dependencies on the saved VM. It uses the existing SSH alias and Tailscale configuration. If the new service fails its health check, the VM attempts to restore the last healthy release. The CLI stays updated, and you can rerun the same command after fixing the error.
+The command updates the workstation CLI from GitHub Releases and applies the matching daemon, agent, web app, and dependencies on the saved VM. It uses the existing SSH alias and Tailscale configuration. If the new service fails its health check, the VM attempts to restore the last healthy release. The CLI stays updated, and you can rerun the same command after fixing the error.
 
 ## Docs
 

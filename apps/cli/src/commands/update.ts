@@ -1,95 +1,68 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, rmdir } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  rmdir,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import * as p from "@clack/prompts";
 import type { Command } from "commander";
 import { z } from "zod";
 import { readConfig } from "../config.ts";
+import {
+  cliArchiveName,
+  compareVersions,
+  defaultReleasesApiUrl,
+  defaultReleasesBaseUrl,
+  parseSha256Sum,
+  resolveTargetVersion,
+  verifySha256,
+} from "../releases.ts";
 import { releaseVersionSchema, runVmInstaller } from "../vm-installer.ts";
 
-const npm = promisify(execFile);
-const packageName = "@tetherbox/cli";
+const execFileAsync = promisify(execFile);
 const manifestSchema = z.object({ version: releaseVersionSchema });
-const distTagsSchema = z.object({
-  latest: releaseVersionSchema,
-  next: releaseVersionSchema.optional(),
-});
 
-function compareIdentifiers(a: string, b: string): number {
-  const aNumeric = /^\d+$/.test(a);
-  const bNumeric = /^\d+$/.test(b);
-
-  if (aNumeric && bNumeric) {
-    return Number(a) - Number(b);
-  }
-
-  if (aNumeric !== bNumeric) {
-    return aNumeric ? -1 : 1;
-  }
-
-  return a < b ? -1 : a > b ? 1 : 0;
+function nonEmptyEnv(value: string | undefined): string | undefined {
+  return value !== undefined && value !== "" ? value : undefined;
 }
 
-function compareVersions(a: string, b: string): number {
-  const [aCore = "", aPre] = a.split(/-(.*)/s);
-  const [bCore = "", bPre] = b.split(/-(.*)/s);
-  const aParts = aCore.split(".").map(Number);
-  const bParts = bCore.split(".").map(Number);
-
-  for (let i = 0; i < 3; i++) {
-    const diff = (aParts[i] ?? 0) - (bParts[i] ?? 0);
-
-    if (diff !== 0) {
-      return diff;
-    }
-  }
-
-  if (aPre === undefined || bPre === undefined) {
-    return aPre === bPre ? 0 : aPre === undefined ? 1 : -1;
-  }
-
-  const aIds = aPre.split(".");
-  const bIds = bPre.split(".");
-
-  for (let i = 0; i < Math.min(aIds.length, bIds.length); i++) {
-    const diff = compareIdentifiers(aIds[i] ?? "", bIds[i] ?? "");
-
-    if (diff !== 0) {
-      return diff;
-    }
-  }
-
-  return aIds.length - bIds.length;
-}
-
-async function readTargetVersion(runningVersion: string): Promise<string> {
-  const distTags = distTagsSchema.parse(
-    JSON.parse(await runNpm(["view", packageName, "dist-tags", "--json", "--prefer-online"])),
+function resolveInstallDir(): string {
+  return (
+    nonEmptyEnv(process.env.TETHERBOX_INSTALL_DIR) ??
+    join(nonEmptyEnv(process.env.XDG_DATA_HOME) ?? join(homedir(), ".local", "share"), "tetherbox")
   );
-
-  if (!runningVersion.includes("-") || distTags.next === undefined) {
-    return distTags.latest;
-  }
-
-  return compareVersions(distTags.next, distTags.latest) > 0 ? distTags.next : distTags.latest;
 }
 
-async function runNpm(args: readonly string[]): Promise<string> {
-  const windows = process.platform === "win32";
-  const { stdout } = await npm(windows ? `npm ${args.join(" ")}` : "npm", windows ? [] : args, {
-    shell: windows,
-    env: windows ? { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" } : process.env,
-  });
-
-  return stdout.trim();
+function resolveBinDir(): string {
+  return nonEmptyEnv(process.env.TETHERBOX_BIN_DIR) ?? join(homedir(), ".local", "bin");
 }
 
-async function readInstalledVersion(globalPackage: string): Promise<string | undefined> {
+function resolveReleasesBaseUrl(): string {
+  return (nonEmptyEnv(process.env.TETHERBOX_RELEASE_BASE_URL) ?? defaultReleasesBaseUrl).replace(
+    /\/+$/,
+    "",
+  );
+}
+
+function resolveReleasesApiUrl(): string {
+  return (nonEmptyEnv(process.env.TETHERBOX_RELEASE_API_URL) ?? defaultReleasesApiUrl).replace(
+    /\/+$/,
+    "",
+  );
+}
+
+async function readInstalledVersion(currentDir: string): Promise<string | undefined> {
   try {
-    const manifest: unknown = JSON.parse(
-      await readFile(join(globalPackage, "package.json"), "utf8"),
-    );
+    const manifest: unknown = JSON.parse(await readFile(join(currentDir, "package.json"), "utf8"));
 
     return manifestSchema.parse(manifest).version;
   } catch (error) {
@@ -101,48 +74,158 @@ async function readInstalledVersion(globalPackage: string): Promise<string | und
   }
 }
 
+async function replaceSymlink(target: string, linkPath: string): Promise<void> {
+  const tempLink = join(
+    dirname(linkPath),
+    `.${Date.now()}-${Math.random().toString(16).slice(2)}.tmp`,
+  );
+
+  await symlink(target, tempLink);
+  try {
+    await rename(tempLink, linkPath);
+  } catch (error) {
+    await rm(tempLink, { force: true });
+    throw error;
+  }
+}
+
+async function downloadText(url: string, signal: AbortSignal): Promise<string> {
+  const response = await fetch(url, { signal });
+
+  if (!response.ok) {
+    throw new Error(`Failed to download ${url} (HTTP ${response.status}).`);
+  }
+
+  return response.text();
+}
+
+async function downloadBytes(url: string, signal: AbortSignal): Promise<Uint8Array> {
+  const response = await fetch(url, { signal });
+
+  if (!response.ok) {
+    throw new Error(`Failed to download ${url} (HTTP ${response.status}).`);
+  }
+
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function installCliRelease({
+  version,
+  installDir,
+  binDir,
+  releasesBaseUrl,
+  signal,
+}: {
+  version: string;
+  installDir: string;
+  binDir: string;
+  releasesBaseUrl: string;
+  signal: AbortSignal;
+}): Promise<void> {
+  const downloadBase = `${releasesBaseUrl}/download/v${version}`;
+  const [archiveBytes, checksumsText] = await Promise.all([
+    downloadBytes(`${downloadBase}/${cliArchiveName}`, signal),
+    downloadText(`${downloadBase}/SHA256SUMS`, signal),
+  ]);
+
+  const expectedHash = parseSha256Sum(checksumsText, cliArchiveName);
+
+  verifySha256(archiveBytes, expectedHash, cliArchiveName);
+
+  await mkdir(installDir, { recursive: true });
+  const stage = await mkdtemp(join(installDir, ".update-stage-"));
+
+  try {
+    const archivePath = join(stage, cliArchiveName);
+    const extractDir = join(stage, "cli");
+
+    await writeFile(archivePath, archiveBytes);
+    await mkdir(extractDir, { recursive: true });
+    await execFileAsync("tar", ["-xzf", archivePath, "--no-same-owner", "-C", extractDir]);
+    await chmod(join(extractDir, "dist", "main.mjs"), 0o755);
+
+    const extractedVersion = await readInstalledVersion(extractDir);
+
+    if (extractedVersion !== version) {
+      throw new Error(
+        `Downloaded CLI reported version ${extractedVersion ?? "unknown"} instead of ${version}.`,
+      );
+    }
+
+    const releasesDir = join(installDir, "releases");
+    const releaseDir = join(releasesDir, version);
+    const currentLink = join(installDir, "current");
+
+    await mkdir(releasesDir, { recursive: true });
+    await mkdir(binDir, { recursive: true });
+    await rm(releaseDir, { recursive: true, force: true });
+    await rename(extractDir, releaseDir);
+    await replaceSymlink(releaseDir, currentLink);
+    await replaceSymlink(join(currentLink, "dist", "main.mjs"), join(binDir, "tetherbox"));
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
 async function updateInstallation({
   alias,
   runningVersion,
-  globalPackage,
+  requestedVersion,
+  installDir,
+  binDir,
+  releasesBaseUrl,
+  releasesApiUrl,
   signal,
 }: {
   alias: string;
   runningVersion: string;
-  globalPackage: string;
+  requestedVersion: string | undefined;
+  installDir: string;
+  binDir: string;
+  releasesBaseUrl: string;
+  releasesApiUrl: string;
   signal: AbortSignal;
 }): Promise<void> {
   p.intro("Update Tetherbox");
-  p.log.step("Checking the latest Tetherbox release");
-  const version = await readTargetVersion(runningVersion);
-  const installedVersion = await readInstalledVersion(globalPackage);
+  p.log.step(
+    requestedVersion === undefined
+      ? "Checking the latest Tetherbox release"
+      : `Preparing Tetherbox ${requestedVersion}`,
+  );
+  const version = await resolveTargetVersion({
+    runningVersion,
+    requestedVersion,
+    releasesBaseUrl,
+    releasesApiUrl,
+    signal,
+  });
+  const currentLink = join(installDir, "current");
+  const installedVersion = await readInstalledVersion(currentLink);
 
   for (const currentVersion of [runningVersion, installedVersion]) {
     if (currentVersion !== undefined && compareVersions(currentVersion, version) > 0) {
-      throw new Error(`CLI ${currentVersion} is newer than the latest release (${version}).`);
+      throw new Error(`CLI ${currentVersion} is newer than the target release (${version}).`);
     }
   }
 
   signal.throwIfAborted();
 
   if (installedVersion !== version) {
-    p.log.step(
-      `${installedVersion === undefined ? "Installing" : "Updating"} the global CLI to ${version}`,
-    );
-    await runNpm([
-      "install",
-      "--global",
-      "--engine-strict",
-      "--ignore-scripts",
-      `${packageName}@${version}`,
-    ]);
+    p.log.step(`${installedVersion === undefined ? "Installing" : "Updating"} CLI to ${version}`);
+    await installCliRelease({
+      version,
+      installDir,
+      binDir,
+      releasesBaseUrl,
+      signal,
+    });
 
-    if ((await readInstalledVersion(globalPackage)) !== version) {
-      throw new Error(`npm did not install CLI ${version} in ${globalPackage}.`);
+    if ((await readInstalledVersion(currentLink)) !== version) {
+      throw new Error(`CLI ${version} was not installed in ${currentLink}.`);
     }
   }
 
-  const script = await readFile(join(globalPackage, "install-vm.sh"), "utf8");
+  const script = await readFile(join(currentLink, "install-vm.sh"), "utf8");
 
   signal.throwIfAborted();
   p.log.step(`Applying Tetherbox ${version} on ${alias}`);
@@ -163,23 +246,20 @@ async function updateInstallation({
 export function registerUpdate(program: Command): void {
   program
     .command("update")
-    .description("Update the global CLI and the configured VM to the latest release")
-    .action(async () => {
+    .description("Update the CLI and the configured VM to the latest release")
+    .option("--version <version>", "Install a specific release version (for example, 0.1.0-rc.1)")
+    .action(async (options: { version?: string }) => {
       const config = await readConfig();
 
       if (config === undefined) {
         throw new Error("No Tetherbox VM configured. Run tetherbox install first.");
       }
 
-      const root = await runNpm(["root", "--global"]);
+      const installDir = resolveInstallDir();
+      const binDir = resolveBinDir();
+      const lock = join(installDir, ".update.lock");
 
-      if (!isAbsolute(root)) {
-        throw new Error("npm did not return an absolute global package directory.");
-      }
-
-      const lock = join(root, ".tetherbox-update.lock");
-
-      await mkdir(root, { recursive: true });
+      await mkdir(installDir, { recursive: true });
 
       const cancellation = new AbortController();
       let locked = false;
@@ -201,7 +281,11 @@ export function registerUpdate(program: Command): void {
         await updateInstallation({
           alias: config.sshAlias,
           runningVersion: releaseVersionSchema.parse(program.version()),
-          globalPackage: join(root, packageName),
+          requestedVersion: options.version,
+          installDir,
+          binDir,
+          releasesBaseUrl: resolveReleasesBaseUrl(),
+          releasesApiUrl: resolveReleasesApiUrl(),
           signal: cancellation.signal,
         });
       } catch (error) {

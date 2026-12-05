@@ -1,6 +1,7 @@
 export const repoUrl = "https://github.com/ZachMcM/tetherbox";
 export const docsUrl = `${repoUrl}/blob/main/docs`;
-export const installCommand = "npx @tetherbox/cli@latest install";
+export const installCommand =
+  "curl -fsSL https://raw.githubusercontent.com/ZachMcM/tetherbox/main/install.sh | sh";
 
 const productionHost = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 

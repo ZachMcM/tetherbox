@@ -27,9 +27,7 @@ install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
 install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
 install -d -o tetherbox -g tetherbox -m 0750 /run/tetherbox
 install -d /opt/tetherbox/current
-package=$(npm pack --ignore-scripts --pack-destination /tmp "/release/$1")
-tar -xOf "/tmp/$package" "package/tetherbox-linux-$2.tar.gz" > /tmp/vm.tar.gz
-tar -xzf /tmp/vm.tar.gz -C /opt/tetherbox/current
+tar -xzf "/release/$1" -C /opt/tetherbox/current
 ln -s /usr/local /opt/tetherbox/current/node
 echo 'tetherbox ALL=(tetherbox-agent) NOPASSWD: ALL' > /etc/sudoers.d/tetherbox
 chmod 0440 /etc/sudoers.d/tetherbox

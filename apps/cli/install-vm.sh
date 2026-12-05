@@ -108,16 +108,14 @@ install_node() {
 
 download_runtime() {
   install_node
-  printf 'Fetching @tetherbox/runtime@%s for Linux %s.\n' "$version" "$arch"
-  (
-    cd "$temp"
-    PATH="$node_dir/bin:$PATH" "$node_dir/bin/npm" pack \
-      --registry=https://registry.npmjs.org --ignore-scripts \
-      --userconfig="$temp/npm-user.conf" --globalconfig="$temp/npm-global.conf" --cache "$temp/npm-cache" \
-      "@tetherbox/runtime@$version"
-  )
   archive="tetherbox-linux-$arch.tar.gz"
-  tar -xOf "$temp/tetherbox-runtime-$version.tgz" "package/$archive" > "$temp/$archive"
+  release_url="https://github.com/ZachMcM/tetherbox/releases/download/v$version"
+  printf 'Fetching Tetherbox %s for Linux %s.\n' "$version" "$arch"
+  curl -fsSL --retry 3 "$release_url/$archive" -o "$temp/$archive"
+  curl -fsSL --retry 3 "$release_url/SHA256SUMS" -o "$temp/SHA256SUMS"
+  awk -v archive="$archive" '$2 == archive' "$temp/SHA256SUMS" > "$temp/runtime.sha256"
+  [ -s "$temp/runtime.sha256" ] || fail "Checksum for $archive was not found in SHA256SUMS."
+  (cd "$temp" && sha256sum --check --strict runtime.sha256)
   mkdir "$temp/runtime"
   tar -xzf "$temp/$archive" --no-same-owner -C "$temp/runtime"
   ln -s "$node_dir" "$temp/runtime/node"
