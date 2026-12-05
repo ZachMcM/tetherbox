@@ -52,11 +52,11 @@ All scope URLs are under `https://www.googleapis.com/auth/`.
 
 ## User approvals
 
-Google Workspace MCP servers enforce server-side approvals at tool execution time using [MCP form elicitation](https://developers.google.com/workspace/guides/mcp-elicitation) (the MCP `2026-07-28` Stateless HTTP flow).
+Google Workspace MCP servers request user approval at tool execution time using [MCP form elicitation](https://developers.google.com/workspace/guides/mcp-elicitation) over stateless MCP `2026-07-28`. Gmail, Calendar, and Drive also answer legacy `initialize` requests. Tetherbox uses stateless discovery by default on their `/mcp/v1` and `/mcp/v1self` endpoints so it can handle the approval flow. On rc.11, or if your configuration explicitly sets `"protocol": "auto"`, set `"protocol": "2026-07-28"` in the integration file (for example `mcp/gmail.json`).
 
 **Granting every permission during OAuth sign-in does not disable these approvals.** Checking all scope boxes on Google's OAuth consent screen only grants OAuth 2.0 scopes to your token. Google evaluates user-review policies on each `tools/call` request separately from OAuth scopes.
 
-In interactive chat, Tetherbox pauses the tool call and opens an approval tray above the session composer. Choose **Approve**, **Decline**, or **Cancel** to resume the turn. Unanswered prompts cancel after 10 minutes.
+When Google returns an `input_required` result with an `elicitation/create` request, Tetherbox pauses the tool call and opens an approval tray above the session composer. The client echoes Google's opaque `requestState` with the answer when it resumes the call. Unanswered prompts cancel after 10 minutes. See the [MCP multi round-trip request specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr).
 
 Under Google's default [User review for external agents](https://developers.google.com/workspace/guides/mcp-elicitation#administrator-user-review-policies) policies:
 
@@ -74,6 +74,12 @@ To run Google Workspace tools in background turns without waiting on prompts:
 - **Adjust Workspace Admin policies (Google Workspace accounts only).** A Google Workspace Security administrator can change **Agents > Agent access management > Settings > User review for external agents** in the Google Admin console (for example setting **External data access** to **Allow** for an organizational unit or group). Even with relaxed admin policies, trashing still requires per-call approval and permanent deletion stays blocked.
 
 ## Troubleshooting
+
+### Gmail search returns `DATA_PROTECTION_POLICY` in `omittedContent`
+
+`omittedContent` is part of the completed `search_threads` result. Google uses `DATA_PROTECTION_POLICY` for items filtered by data loss prevention or an administrator data-access policy. The response reports counts and supplies no approval form or continuation state for those items. Form elicitation only handles approval requests that Google issues for the call. Google also tracks [reports of this omission on personal accounts](https://issuetracker.google.com/issues/590238273), so the reason alone does not identify the specific rule or cause. See the [Gmail search tool reference](https://developers.google.com/workspace/gmail/api/reference/mcp/tools_list/search_threads).
+
+If the response includes a `nextPageToken`, there may be more permitted results on a later page, even if the current page is empty. Report the omission counts alongside the results. Google documents that retrying, broadening the query, or fetching individual messages cannot recover the omitted items.
 
 ### Generic invalid token error or rejected requests
 
