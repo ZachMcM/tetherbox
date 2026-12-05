@@ -320,6 +320,13 @@ export async function runTurn(
       emit({ kind: "turn_end", finalText: session.getLastAssistantText() ?? null });
     } finally {
       unsubscribe();
+
+      if (session.extensionRunner?.hasHandlers("session_shutdown")) {
+        await session.extensionRunner
+          .emit({ type: "session_shutdown", reason: "quit" })
+          .catch(() => undefined);
+      }
+
       session.dispose();
     }
   } finally {
