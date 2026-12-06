@@ -4,13 +4,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   createAgentSession,
-  createCodemodeExtension,
   DefaultResourceLoader,
   ModelRuntime,
   SessionManager,
   SettingsManager,
   type AgentSession,
   type AgentSessionEvent,
+  type ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import {
   ASK_QUESTIONS_TOOL_NAME,
@@ -39,6 +39,7 @@ import { createWebSearchTool } from "./web-search.ts";
 
 const builtinSkillsDir = fileURLToPath(new URL("../skills", import.meta.url));
 const CODEMODE_ON_ENTRY_TYPE = "tetherbox-codemode-on";
+const CODEMODE_REMOVED_ENTRY_TYPE = "tetherbox-codemode-removed";
 const PLACEHOLDER_OAUTH_LIFETIME_MS = 365 * 24 * 60 * 60 * 1000;
 const USER_HANDOFF_TOOL_NAMES = new Set<string>([
   ASK_QUESTIONS_TOOL_NAME,
@@ -136,28 +137,30 @@ async function loadPromptImages(
 }
 
 /**
- * Pi restores the active tools a transcript recorded. Branches recorded before code mode ran in `on`
- * mode lack the codemode tool and have every Tetherbox tool active. Branches past the marker entry
- * keep their restored tools, including ones `tool_search` loaded.
+ * Branches that ran while Code Mode was enabled deactivated custom tools that had `codemode`
+ * exposure, so Pi's transcript restoration keeps them inactive unless we re-activate them once.
  */
-function migrateToolsToCodemodeOn(session: AgentSession): void {
+export function restoreToolsFromCodemode(
+  session: AgentSession,
+  customTools: readonly ToolDefinition[],
+): void {
   const { sessionManager } = session;
-  const migrated = sessionManager
-    .getBranch()
-    .some((entry) => entry.type === "custom" && entry.customType === CODEMODE_ON_ENTRY_TYPE);
+  const branch = sessionManager.getBranch();
+  const hadCodemodeOn = branch.some(
+    (entry) => entry.type === "custom" && entry.customType === CODEMODE_ON_ENTRY_TYPE,
+  );
+  const alreadyRestored = branch.some(
+    (entry) => entry.type === "custom" && entry.customType === CODEMODE_REMOVED_ENTRY_TYPE,
+  );
 
-  if (migrated) {
+  if (!hadCodemodeOn || alreadyRestored) {
     return;
   }
 
-  const direct = session
-    .getActiveToolNames()
-    .filter(
-      (name) => name !== "codemode" && session.getToolDefinition(name)?.exposure !== "codemode",
-    );
+  const active = session.getActiveToolNames().filter((name) => name !== "codemode");
 
-  session.setActiveToolsByName([...direct, "codemode"]);
-  sessionManager.appendCustomEntry(CODEMODE_ON_ENTRY_TYPE);
+  session.setActiveToolsByName([...new Set([...active, ...customTools.map((tool) => tool.name)])]);
+  sessionManager.appendCustomEntry(CODEMODE_REMOVED_ENTRY_TYPE);
 }
 
 export async function runTurn(
@@ -206,7 +209,6 @@ export async function runTurn(
 
     // The daemon's LLM proxy relays HTTP only, so Pi must not open WebSocket streams.
     const settingsManager = SettingsManager.inMemory({
-      defaultTools: ["+codemode"],
       transport: "sse",
     });
 
@@ -217,7 +219,6 @@ export async function runTurn(
       agentDir,
       settingsManager,
       extensionFactories: [
-        createCodemodeExtension({ mode: "on" }),
         createSystemPromptExtension(),
         ...(await createMcpExtensions(input, fetchWithSecret, client)),
       ],
@@ -260,6 +261,12 @@ export async function runTurn(
       sessionManager.branch(input.leaf.entryId);
     }
 
+    const customTools = [
+      ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir, input.integrationsDir),
+      createWebSearchTool(webSearchMode),
+      ...moduleTools,
+    ];
+
     const { session } = await createAgentSession({
       cwd: botDir,
       agentDir,
@@ -269,11 +276,7 @@ export async function runTurn(
       settingsManager,
       resourceLoader,
       sessionManager,
-      customTools: [
-        ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir, input.integrationsDir),
-        createWebSearchTool(webSearchMode),
-        ...moduleTools,
-      ],
+      customTools,
     });
     const previousFinishTurn = session.agent.finishTurn;
 
@@ -305,7 +308,7 @@ export async function runTurn(
 
     try {
       await session.bindExtensions({});
-      migrateToolsToCodemodeOn(session);
+      restoreToolsFromCodemode(session, customTools);
       const prompt = formatTrigger(input.trigger, input.timezone);
       const images = await loadPromptImages(input.trigger);
 

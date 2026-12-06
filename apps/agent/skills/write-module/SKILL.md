@@ -14,7 +14,7 @@ For an undocumented API, learn the hostname and auth scheme from vendor docs, Op
 - Path: `modules/<name>/index.ts` in the integrations directory (`<name>` is a lowercase slug).
 - Loaded with Node's built-in type stripping outside any npm package.
 - Only `import type` from `@tetherbox/core`. No runtime npm imports; use Node built-ins and `ModuleContext`.
-- Tools register as `<module.name>_<tool.name>` and run in codemode as `tools.<module.name>_<tool.name>(args)`.
+- Tools register as `<module.name>_<tool.name>`.
 - New or edited modules take effect on the next turn.
 
 ## Module shape

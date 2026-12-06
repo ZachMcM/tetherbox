@@ -30,17 +30,11 @@ The daemon spawns a fresh process as `tetherbox-agent` for each turn. That user 
 
 A crash or a runaway turn takes down one run, not the service. Memory use drops back to the daemon's baseline between turns. Integration changes made during a turn load cleanly in the next one. The cost is process startup on every turn.
 
-## Code Mode by default
-
-With Code Mode, the model writes one script per step that calls tools as functions, loops, and filters results before they reach the context. A task that would take ten tool calls with ten round trips through the model takes one. Turns use fewer tokens and finish sooner.
-
-File, shell, and web tools stay in the model's tool list, so file contents travel as JSON arguments instead of string literals inside a script. Tetherbox's other tools and module tools are reachable only from scripts, which keeps the tool list short.
-
-Remote MCP servers default to `"exposure": "codemode"` for the same reason. Their tools become functions the script can call and search, instead of entries in the model's tool list.
-
 ## Remote MCP servers only
 
 A stdio MCP server is a process that stays running on the VM for every session that uses it. Several of them would exhaust 1 GB. Remote HTTP MCP servers cost nothing on the VM, and the vendor keeps them current.
+
+Remote MCP servers default to `"exposure": "deferred"`, so their tools load on demand through `tool_search` instead of filling the model's tool list up front.
 
 When a service offers only a local MCP server, the agent writes a module against its HTTP API or wraps its CLI.
 

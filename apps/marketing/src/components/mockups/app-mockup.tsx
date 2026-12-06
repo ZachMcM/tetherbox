@@ -9,12 +9,12 @@ import {
   CheckCircle2Icon,
   ClockIcon,
   CogIcon,
-  Code2Icon,
   ListFilterIcon,
   MicIcon,
   PlusIcon,
   SearchIcon,
   WebhookIcon,
+  WrenchIcon,
 } from "lucide-react";
 import { Bubble, BubbleContent } from "@tetherbox/ui/components/bubble";
 import { Buddy } from "@tetherbox/ui/components/buddy";
@@ -247,9 +247,27 @@ function Transcript() {
         <MessageContent className="gap-3">
           <MockTrace icon={<BrainIcon className="size-3.5" />} title="Thought process" />
           <MockTrace
-            icon={<Code2Icon className="size-3.5" />}
-            title="Ran script: sentry_get_issue, github_list_commits, t3code_start_thread, register_poll_job"
-            description="2.8s"
+            icon={<WrenchIcon className="size-3.5" />}
+            title="sentry_get_issue"
+            description="0.6s"
+            done
+          />
+          <MockTrace
+            icon={<WrenchIcon className="size-3.5" />}
+            title="github_list_commits"
+            description="0.5s"
+            done
+          />
+          <MockTrace
+            icon={<WrenchIcon className="size-3.5" />}
+            title="t3code_start_thread"
+            description="1.2s"
+            done
+          />
+          <MockTrace
+            icon={<WrenchIcon className="size-3.5" />}
+            title="register_poll_job"
+            description="0.1s"
             done
           />
           <div className="min-w-0 space-y-2.5 text-base leading-relaxed">
