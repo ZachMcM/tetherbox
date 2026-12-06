@@ -20,6 +20,8 @@ const LOGIN_WALL_TEXT = /See what['’]s happening|Continue with phone|JavaScrip
 const LOGIN_WALL_TEXT_WINDOW = 1_000;
 const BLOCKED_HINT =
   "A plain HTTP request cannot read this page. Search the web for it instead: results often summarize the page, and related public pages they link to may load with web_fetch (for example a person's LinkedIn posts when their profile needs a login).";
+const PDF_TRUNCATED_HINT =
+  "Continue reading with read on path at nextOffset; this temporary file lasts until the turn ends.";
 
 export interface WebFetchInput {
   readonly url: string;
@@ -46,6 +48,7 @@ export const webFetchResultSchema = Type.Union([
     title: Type.Optional(Type.String()),
     body: Type.String(),
     nextOffset: Type.Optional(Type.Integer()),
+    hint: Type.Optional(Type.String()),
   }),
   Type.Object({
     kind: Type.Literal("image"),
@@ -167,6 +170,7 @@ async function fetchedPdf(
   const bytes = await readCappedBytes(response);
   const path = await saveDownload(downloadsDir, response.url, bytes);
   const pdf = await extractPdf(bytes);
+  const leading = leadingLines(formatPdfText(pdf), MAX_FETCH_CHARS);
 
   return {
     kind: "pdf",
@@ -175,7 +179,8 @@ async function fetchedPdf(
     path,
     pages: pdf.pages.length,
     ...(pdf.title !== undefined ? { title: pdf.title } : {}),
-    ...leadingLines(formatPdfText(pdf), MAX_FETCH_CHARS),
+    ...leading,
+    ...(leading.nextOffset !== undefined ? { hint: PDF_TRUNCATED_HINT } : {}),
   };
 }
 
