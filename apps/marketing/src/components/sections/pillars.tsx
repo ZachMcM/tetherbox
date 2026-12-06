@@ -1,13 +1,13 @@
 import type { ReactNode } from "react";
-import { AlwaysOnFigure, CodeModeFigure, BotsFigure } from "../figures";
+import { AlwaysOnFigure, BotsFigure, SecretProxyFigure } from "../figures";
 import { Container } from "../section";
 
 const pillars: { fig: string; title: string; body: string; figure: ReactNode }[] = [
   {
     fig: "Fig 0.1",
-    title: "Fewer tokens per turn",
-    body: "Code Mode is on by default. The model writes one script that calls your tools instead of a long chain of single calls, so each turn makes fewer round trips and carries less context.",
-    figure: <CodeModeFigure />,
+    title: "Keys stay in the daemon",
+    body: "Each turn runs in a separate unprivileged process with no credentials. The daemon adds a token only when a request goes to the host it belongs to.",
+    figure: <SecretProxyFigure />,
   },
   {
     fig: "Fig 0.2",

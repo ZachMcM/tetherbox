@@ -112,7 +112,7 @@ test("web_fetch returns a blocked object as structuredContent", async () => {
   assert.partialDeepStrictEqual(result.structuredContent, { kind: "blocked", status: 403 });
 });
 
-test("web_fetch keeps the image attachment for the model and an image object for scripts", async () => {
+test("web_fetch keeps the image attachment for the model and an image object in structuredContent", async () => {
   const tool = builtinTool("web_fetch");
   const result = await execute(tool, { url: `${origin}/pixel.png` });
 

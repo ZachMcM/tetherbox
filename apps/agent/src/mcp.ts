@@ -60,7 +60,6 @@ const CONNECT_RETRY_DELAYS_MS = [250, 1_000] as const;
 const MCP_SERVERS_SECTION = "mcp_servers";
 const MAX_SERVER_DESCRIPTION_CHARS = 250;
 const MAX_SERVERS_SECTION_CHARS = 4096;
-const CODEMODE_TOOL_NAME = "codemode";
 const TOOL_SEARCH_TOOL_NAME = "tool_search";
 const LIST_MCP_RESOURCES_TOOL = "list_mcp_resources";
 const LIST_MCP_RESOURCE_TEMPLATES_TOOL = "list_mcp_resource_templates";
@@ -127,10 +126,6 @@ async function loadMcpServers({
   return servers;
 }
 
-function toToolExposure(exposure: McpExposure): ToolExposure {
-  return exposure === "codemode" ? "deferred" : exposure;
-}
-
 function getToolExposure(config: McpServer, toolName: string): McpExposure {
   return config.toolExposure?.[toolName] ?? config.exposure;
 }
@@ -143,10 +138,8 @@ function hasDirectTools(config: McpServer): boolean {
   return configuredExposures(config).has("direct");
 }
 
-function hasIndirectTools(config: McpServer): boolean {
-  const exposures = configuredExposures(config);
-
-  return exposures.has("codemode") || exposures.has("deferred");
+function hasDeferredTools(config: McpServer): boolean {
+  return configuredExposures(config).has("deferred");
 }
 
 function isTransientHttpError(error: unknown): boolean {
@@ -187,36 +180,22 @@ function truncate(text: string, max: number): string {
 
 function omittedServersLine(count: number): string[] {
   return count > 0
-    ? [`- … ${count} more server${count === 1 ? "" : "s"}; find their tools with searchTools()`]
+    ? [`- … ${count} more server${count === 1 ? "" : "s"}; find their tools with tool_search`]
     : [];
 }
 
 function renderServersSection(servers: readonly ConnectedServer[]): string | undefined {
   const listed = servers
-    .filter((server) => hasIndirectTools(server.entry.config))
+    .filter((server) => hasDeferredTools(server.entry.config))
     .toSorted((a, b) => a.entry.name.localeCompare(b.entry.name));
 
   if (listed.length === 0) {
     return undefined;
   }
 
-  const reaches = listed.map((server) =>
-    configuredExposures(server.entry.config).has("codemode") ? "codemode" : "tool_search",
-  );
-  const reachSet = new Set(reaches);
-  let intro = "MCP servers whose tools are not declared to you.";
-
-  if (reachSet.has("codemode")) {
-    intro += " Call the tools of `codemode` servers from codemode scripts.";
-  }
-
-  if (reachSet.has("tool_search")) {
-    intro += " Load the tools of `tool_search` servers with `tool_search`.";
-  }
-
-  const heads = listed.map(
-    (server, index) => `- ${mcpNamespace(server.entry.name)} (${reaches[index]})`,
-  );
+  const intro =
+    "MCP servers whose tools are not declared to you. Load their tools with `tool_search`.";
+  const heads = listed.map((server) => `- ${mcpNamespace(server.entry.name)}`);
   const size = (kept: number) =>
     [intro, ...heads.slice(0, kept), ...omittedServersLine(listed.length - kept)].join("\n").length;
 
@@ -588,9 +567,7 @@ export function createTetherboxMcpExtension({
     const syncResourceTools = () => {
       const exposures = new Set(resourceServers().map((server) => server.entry.config.exposure));
       const next: McpExposure =
-        (["direct", "codemode", "deferred"] as const).find((candidate) =>
-          exposures.has(candidate),
-        ) ?? "hidden";
+        (["direct", "deferred"] as const).find((candidate) => exposures.has(candidate)) ?? "hidden";
 
       if (
         next === resourceToolsExposure ||
@@ -602,7 +579,7 @@ export function createTetherboxMcpExtension({
       const wasDirect = resourceToolsExposure === "direct";
 
       resourceToolsExposure = next;
-      const exposure = toToolExposure(next);
+      const exposure: ToolExposure = next;
 
       const listResourcesTool: ToolDefinition<TSchema> = {
         name: LIST_MCP_RESOURCES_TOOL,
@@ -854,7 +831,7 @@ export function createTetherboxMcpExtension({
             tool.description?.trim() || title || `MCP tool ${tool.name} from server ${serverName}`,
           parameters: normalizeMcpInputSchema(tool.inputSchema) as unknown as TSchema,
           outputSchema: createMcpResultSchema(tool.outputSchema) as unknown as TSchema,
-          exposure: toToolExposure(getToolExposure(server.entry.config, tool.name)),
+          exposure: getToolExposure(server.entry.config, tool.name),
           namespace,
           ...(annotations !== undefined ? { annotations } : {}),
           async execute(_toolCallId, params, signal, onUpdate) {
@@ -915,38 +892,20 @@ export function createTetherboxMcpExtension({
     };
 
     const ensureDiscoveryActive = () => {
-      const exposures = new Set<McpExposure>();
+      const hasDeferred = connected.some((server) => hasDeferredTools(server.entry.config));
 
-      for (const server of connected) {
-        for (const exposure of configuredExposures(server.entry.config)) {
-          exposures.add(exposure);
-        }
+      if (!hasDeferred) {
+        return;
       }
 
       const tools = pi.getAllTools();
-      const hasReachingTool = (name: string) =>
-        tools.some((tool) => tool.name === name && tool.reachesTools);
+      const hasToolSearch = tools.some(
+        (tool) => tool.name === TOOL_SEARCH_TOOL_NAME && tool.reachesTools,
+      );
       const active = pi.getActiveTools();
-      const activate: string[] = [];
 
-      if (
-        exposures.has("codemode") &&
-        hasReachingTool(CODEMODE_TOOL_NAME) &&
-        !active.includes(CODEMODE_TOOL_NAME)
-      ) {
-        activate.push(CODEMODE_TOOL_NAME);
-      }
-
-      if (
-        exposures.has("deferred") &&
-        hasReachingTool(TOOL_SEARCH_TOOL_NAME) &&
-        !active.includes(TOOL_SEARCH_TOOL_NAME)
-      ) {
-        activate.push(TOOL_SEARCH_TOOL_NAME);
-      }
-
-      if (activate.length > 0) {
-        pi.setActiveTools([...active, ...activate]);
+      if (hasToolSearch && !active.includes(TOOL_SEARCH_TOOL_NAME)) {
+        pi.setActiveTools([...active, TOOL_SEARCH_TOOL_NAME]);
       }
     };
 

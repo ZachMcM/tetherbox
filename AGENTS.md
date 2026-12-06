@@ -1,6 +1,6 @@
 # Tetherbox
 
-Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's Linux VM and runs each turn in a Pi SDK session with Code Mode enabled.
+Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's Linux VM and runs each turn in a Pi SDK session.
 
 ## Layout
 

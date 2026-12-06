@@ -2,7 +2,12 @@ import { z } from "zod";
 import { secretKeySchema, type EntryName, type SecretKey } from "./ids.ts";
 import { httpsUrlSchema } from "./oauth.ts";
 
-export const mcpExposureSchema = z.enum(["codemode", "deferred", "direct", "hidden"]);
+// Legacy configs written before Code Mode was removed still parse as deferred.
+export const mcpExposureSchema = z
+  .enum(["deferred", "direct", "hidden", "codemode"])
+  .transform((exposure): "deferred" | "direct" | "hidden" =>
+    exposure === "codemode" ? "deferred" : exposure,
+  );
 export type McpExposure = z.infer<typeof mcpExposureSchema>;
 
 export const mcpProtocolModeSchema = z.enum(["auto", "2026-07-28"]);
@@ -57,7 +62,7 @@ export const mcpServerSchema = z.strictObject({
   description: z.string().trim().min(1).max(300).optional(),
   auth: mcpAuthSchema.default({ kind: "oauth" }),
   protocol: mcpProtocolModeSchema.optional(),
-  exposure: mcpExposureSchema.default("codemode"),
+  exposure: mcpExposureSchema.default("deferred"),
   toolExposure: z.record(z.string().min(1), mcpExposureSchema).optional(),
 });
 export type McpServer = z.infer<typeof mcpServerSchema>;

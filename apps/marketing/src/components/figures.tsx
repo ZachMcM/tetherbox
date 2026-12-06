@@ -23,50 +23,59 @@ function Svg({ viewBox, children }: { viewBox: string; children: ReactNode }) {
   );
 }
 
-const tools = [
+const hosts = [
   { label: "calendar", y: 34 },
   { label: "gmail", y: 78 },
   { label: "github", y: 122 },
-  { label: "web_fetch", y: 166 },
+  { label: "linear", y: 166 },
 ];
 
-function toolCurve(toY: number) {
-  return `M118 100 C170 100 170 ${toY} 222 ${toY}`;
+function hostCurve(toY: number) {
+  return `M176 100 C206 100 206 ${toY} 230 ${toY}`;
 }
 
-export function CodeModeFigure() {
+export function SecretProxyFigure() {
+  const ingressPath = "M76 100 L114 100";
+
   return (
     <Svg viewBox="0 0 320 200">
-      <rect x="26" y="40" width="92" height="120" rx="10" className={panel} />
-      {[62, 76, 90, 104, 118, 132].map((y, index) => (
-        <rect
-          key={y}
-          x={index % 3 === 0 ? 38 : 46}
-          y={y}
-          width={[54, 40, 62, 30, 48, 36][index]}
-          height="4"
-          rx="2"
-          className={index === 3 ? "fill-foreground/60" : "fill-foreground/20"}
-        />
+      <rect x="16" y="76" width="60" height="48" rx="10" className={panel} />
+      <text x="46" y="103" textAnchor="middle" className={label}>
+        agent
+      </text>
+      <path d={ingressPath} className={line} />
+      <Dot path={ingressPath} delay={0} />
+      <rect
+        x="114"
+        y="60"
+        width="62"
+        height="80"
+        rx="10"
+        className="fill-card stroke-foreground/45"
+      />
+      <text x="145" y="92" textAnchor="middle" className={label}>
+        proxy
+      </text>
+      <circle cx="137" cy="114" r="4" className={strong} />
+      <path d="M141 114 L155 114 M150 114 L150 118 M154 114 L154 117" className={strong} />
+      {hosts.map((host) => (
+        <path key={host.label} d={hostCurve(host.y)} className={line} />
       ))}
-      {tools.map((tool) => (
-        <path key={tool.label} d={toolCurve(tool.y)} className={line} />
+      {hosts.map((host, index) => (
+        <Dot key={`dot-${host.label}`} path={hostCurve(host.y)} delay={index * 0.45} />
       ))}
-      {tools.map((tool, index) => (
-        <Dot key={`dot-${tool.label}`} path={toolCurve(tool.y)} delay={index * 0.45} />
-      ))}
-      {tools.map((tool) => (
-        <g key={`node-${tool.label}`}>
+      {hosts.map((host) => (
+        <g key={`node-${host.label}`}>
           <rect
-            x="222"
-            y={tool.y - 11}
-            width="78"
+            x="230"
+            y={host.y - 11}
+            width="74"
             height="22"
             rx="11"
             className="fill-background stroke-foreground/25"
           />
-          <text x="261" y={tool.y + 3.5} textAnchor="middle" className={label}>
-            {tool.label}
+          <text x="267" y={host.y + 3.5} textAnchor="middle" className={label}>
+            {host.label}
           </text>
         </g>
       ))}
