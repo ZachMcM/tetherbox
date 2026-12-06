@@ -6,6 +6,11 @@ export const defaultReleasesBaseUrl = "https://github.com/ZachMcM/tetherbox/rele
 export const defaultReleasesApiUrl = "https://api.github.com/repos/ZachMcM/tetherbox/releases";
 export const cliArchiveName = "tetherbox-cli.tar.gz";
 
+export type ReleaseTarget =
+  | { kind: "stable" }
+  | { kind: "prerelease" }
+  | { kind: "version"; version: string };
+
 const githubReleasesSchema = z.array(
   z.object({
     tag_name: z.string(),
@@ -90,6 +95,14 @@ export function verifySha256(bytes: Uint8Array, expectedHex: string, fileName: s
   }
 }
 
+function assertStableVersion(version: string): string {
+  if (version.includes("-")) {
+    throw new Error(`Latest release ${version} is a prerelease. Pass --prerelease to install it.`);
+  }
+
+  return version;
+}
+
 export async function fetchLatestStableVersion({
   releasesBaseUrl,
   signal,
@@ -107,12 +120,12 @@ export async function fetchLatestStableVersion({
     const location = response.headers.get("location");
 
     if (location !== null) {
-      return parseReleaseTagFromUrl(new URL(location, latestUrl).toString());
+      return assertStableVersion(parseReleaseTagFromUrl(new URL(location, latestUrl).toString()));
     }
   }
 
   if (response.ok) {
-    return parseReleaseTagFromUrl(response.url);
+    return assertStableVersion(parseReleaseTagFromUrl(response.url));
   }
 
   throw new Error(`Could not check the latest Tetherbox release (HTTP ${response.status}).`);
@@ -138,7 +151,7 @@ export async function fetchLatestPrereleaseVersion({
   });
 
   if (!response.ok) {
-    return undefined;
+    throw new Error(`Could not check Tetherbox prereleases (HTTP ${response.status}).`);
   }
 
   const releases = githubReleasesSchema.parse(await response.json());
@@ -164,48 +177,59 @@ export async function fetchLatestPrereleaseVersion({
 }
 
 export async function resolveTargetVersion({
-  runningVersion,
-  requestedVersion,
+  target,
   releasesBaseUrl,
   releasesApiUrl,
   signal,
 }: {
-  runningVersion: string;
-  requestedVersion?: string | undefined;
+  target: ReleaseTarget;
   releasesBaseUrl: string;
   releasesApiUrl: string;
   signal?: AbortSignal | undefined;
 }): Promise<string> {
-  if (requestedVersion !== undefined) {
-    return releaseVersionSchema.parse(requestedVersion.replace(/^v/, ""));
+  switch (target.kind) {
+    case "version":
+      return releaseVersionSchema.parse(target.version.replace(/^v/, ""));
+
+    case "stable":
+      return fetchLatestStableVersion({ releasesBaseUrl, signal });
+
+    case "prerelease": {
+      const [stableResult, prereleaseResult] = await Promise.allSettled([
+        fetchLatestStableVersion({ releasesBaseUrl, signal }),
+        fetchLatestPrereleaseVersion({ releasesApiUrl, signal }),
+      ]);
+
+      if (prereleaseResult.status === "rejected") {
+        throw prereleaseResult.reason;
+      }
+
+      const latestStable = stableResult.status === "fulfilled" ? stableResult.value : undefined;
+      const latestAny = prereleaseResult.value;
+
+      if (latestStable !== undefined && latestAny !== undefined) {
+        return compareVersions(latestAny, latestStable) > 0 ? latestAny : latestStable;
+      }
+
+      if (latestAny !== undefined) {
+        return latestAny;
+      }
+
+      if (latestStable !== undefined) {
+        return latestStable;
+      }
+
+      if (stableResult.status === "rejected") {
+        throw stableResult.reason;
+      }
+
+      throw new Error(`Could not resolve a release version from ${releasesBaseUrl}.`);
+    }
+
+    default: {
+      const exhaustive: never = target;
+
+      return exhaustive;
+    }
   }
-
-  if (!runningVersion.includes("-")) {
-    return fetchLatestStableVersion({ releasesBaseUrl, signal });
-  }
-
-  const [stableResult, prereleaseResult] = await Promise.allSettled([
-    fetchLatestStableVersion({ releasesBaseUrl, signal }),
-    fetchLatestPrereleaseVersion({ releasesApiUrl, signal }),
-  ]);
-  const latestStable = stableResult.status === "fulfilled" ? stableResult.value : undefined;
-  const latestAny = prereleaseResult.status === "fulfilled" ? prereleaseResult.value : undefined;
-
-  if (latestStable !== undefined && latestAny !== undefined) {
-    return compareVersions(latestAny, latestStable) > 0 ? latestAny : latestStable;
-  }
-
-  if (latestAny !== undefined) {
-    return latestAny;
-  }
-
-  if (latestStable !== undefined) {
-    return latestStable;
-  }
-
-  if (stableResult.status === "rejected") {
-    throw stableResult.reason;
-  }
-
-  throw new Error(`Could not resolve a release version from ${releasesBaseUrl}.`);
 }

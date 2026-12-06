@@ -49,7 +49,7 @@ Run:
 tetherbox update
 ```
 
-Use `tetherbox update --version <version>` (or `TETHERBOX_VERSION=<version>` with `install.sh`) to install a specific release or release candidate.
+Use `tetherbox update --prerelease` to include release candidates, or `tetherbox update --version <version>` (or `TETHERBOX_VERSION=<version>` with `install.sh`) to install a specific release or release candidate.
 
 The command updates the workstation CLI from GitHub Releases and applies the matching daemon, agent, web app, and dependencies on the saved VM. It uses the existing SSH alias and Tailscale configuration. If the new service fails its health check, the VM attempts to restore the last healthy release. The CLI stays updated, and you can rerun the same command after fixing the error.
 

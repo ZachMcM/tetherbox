@@ -14,7 +14,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import * as p from "@clack/prompts";
-import type { Command } from "commander";
+import { Option, type Command } from "commander";
 import { z } from "zod";
 import { readConfig } from "../config.ts";
 import {
@@ -25,6 +25,7 @@ import {
   parseSha256Sum,
   resolveTargetVersion,
   verifySha256,
+  type ReleaseTarget,
 } from "../releases.ts";
 import { releaseVersionSchema, runVmInstaller } from "../vm-installer.ts";
 
@@ -167,10 +168,54 @@ async function installCliRelease({
   }
 }
 
+function resolveReleaseTarget(options: { version?: string; prerelease?: boolean }): ReleaseTarget {
+  if (options.version !== undefined) {
+    return { kind: "version", version: options.version };
+  }
+
+  if (options.prerelease === true) {
+    return { kind: "prerelease" };
+  }
+
+  return { kind: "stable" };
+}
+
+function targetStepMessage(target: ReleaseTarget): string {
+  switch (target.kind) {
+    case "stable":
+      return "Checking the latest Tetherbox release";
+    case "prerelease":
+      return "Checking the latest Tetherbox release (including prereleases)";
+    case "version":
+      return `Preparing Tetherbox ${target.version}`;
+    default: {
+      const exhaustive: never = target;
+
+      return exhaustive;
+    }
+  }
+}
+
+function retryCommand(target: ReleaseTarget): string {
+  switch (target.kind) {
+    case "stable":
+      return "tetherbox update";
+    case "prerelease":
+      return "tetherbox update --prerelease";
+    case "version":
+      return `tetherbox update --version ${target.version}`;
+    default: {
+      const exhaustive: never = target;
+
+      return exhaustive;
+    }
+  }
+}
+
 async function updateInstallation({
   alias,
   runningVersion,
-  requestedVersion,
+  target,
   installDir,
   binDir,
   releasesBaseUrl,
@@ -179,7 +224,7 @@ async function updateInstallation({
 }: {
   alias: string;
   runningVersion: string;
-  requestedVersion: string | undefined;
+  target: ReleaseTarget;
   installDir: string;
   binDir: string;
   releasesBaseUrl: string;
@@ -187,14 +232,9 @@ async function updateInstallation({
   signal: AbortSignal;
 }): Promise<void> {
   p.intro("Update Tetherbox");
-  p.log.step(
-    requestedVersion === undefined
-      ? "Checking the latest Tetherbox release"
-      : `Preparing Tetherbox ${requestedVersion}`,
-  );
+  p.log.step(targetStepMessage(target));
   const version = await resolveTargetVersion({
-    runningVersion,
-    requestedVersion,
+    target,
     releasesBaseUrl,
     releasesApiUrl,
     signal,
@@ -204,7 +244,14 @@ async function updateInstallation({
 
   for (const currentVersion of [runningVersion, installedVersion]) {
     if (currentVersion !== undefined && compareVersions(currentVersion, version) > 0) {
-      throw new Error(`CLI ${currentVersion} is newer than the target release (${version}).`);
+      const hint =
+        target.kind === "stable" && currentVersion.includes("-")
+          ? " Pass --prerelease to check release candidates."
+          : "";
+
+      throw new Error(
+        `CLI ${currentVersion} is newer than the target release (${version}).${hint}`,
+      );
     }
   }
 
@@ -235,7 +282,9 @@ async function updateInstallation({
 
   if (code !== 0) {
     process.exitCode = code;
-    p.outro(`CLI ${version} is installed. The VM update failed. Rerun tetherbox update to retry.`);
+    p.outro(
+      `CLI ${version} is installed. The VM update failed. Rerun ${retryCommand(target)} to retry.`,
+    );
 
     return;
   }
@@ -247,14 +296,26 @@ export function registerUpdate(program: Command): void {
   program
     .command("update")
     .description("Update the CLI and the configured VM to the latest release")
-    .option("--version <version>", "Install a specific release version (for example, 0.1.0-rc.1)")
-    .action(async (options: { version?: string }) => {
+    .addOption(
+      new Option(
+        "--version <version>",
+        "Install a specific release version (for example, 0.1.0-rc.1)",
+      ).conflicts("prerelease"),
+    )
+    .addOption(
+      new Option(
+        "--prerelease",
+        "Include prerelease versions such as release candidates",
+      ).conflicts("version"),
+    )
+    .action(async (options: { version?: string; prerelease?: boolean }) => {
       const config = await readConfig();
 
       if (config === undefined) {
         throw new Error("No Tetherbox VM configured. Run tetherbox install first.");
       }
 
+      const target = resolveReleaseTarget(options);
       const installDir = resolveInstallDir();
       const binDir = resolveBinDir();
       const lock = join(installDir, ".update.lock");
@@ -281,7 +342,7 @@ export function registerUpdate(program: Command): void {
         await updateInstallation({
           alias: config.sshAlias,
           runningVersion: releaseVersionSchema.parse(program.version()),
-          requestedVersion: options.version,
+          target,
           installDir,
           binDir,
           releasesBaseUrl: resolveReleasesBaseUrl(),
@@ -290,7 +351,7 @@ export function registerUpdate(program: Command): void {
         });
       } catch (error) {
         if (cancellation.signal.aborted) {
-          p.cancel("Update interrupted. Rerun tetherbox update to check both versions.");
+          p.cancel(`Update interrupted. Rerun ${retryCommand(target)} to check both versions.`);
         } else if (
           !locked &&
           error instanceof Error &&

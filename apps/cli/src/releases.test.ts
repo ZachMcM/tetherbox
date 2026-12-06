@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
+import { Command } from "commander";
+import { registerUpdate } from "./commands/update.ts";
 import {
   cliArchiveName,
   compareVersions,
@@ -114,6 +116,7 @@ describe("releases helpers", () => {
   });
 
   it("resolves stable, prerelease, and explicit versions", async () => {
+    let apiRequests = 0;
     const { server, baseUrl } = await startServer((req, res) => {
       if (req.url === "/releases/latest") {
         res.statusCode = 302;
@@ -124,6 +127,7 @@ describe("releases helpers", () => {
       }
 
       if (req.url?.startsWith("/api/releases")) {
+        apiRequests += 1;
         res.setHeader("content-type", "application/json");
         res.end(
           JSON.stringify([
@@ -146,30 +150,99 @@ describe("releases helpers", () => {
 
       assert.equal(
         await resolveTargetVersion({
-          runningVersion: "0.0.9",
+          target: { kind: "stable" },
           releasesBaseUrl,
           releasesApiUrl,
         }),
         "0.1.0",
       );
+      assert.equal(apiRequests, 0);
 
       assert.equal(
         await resolveTargetVersion({
-          runningVersion: "0.2.0-rc.1",
+          target: { kind: "prerelease" },
           releasesBaseUrl,
           releasesApiUrl,
         }),
         "0.2.0-rc.2",
       );
+      assert.equal(apiRequests, 1);
 
       assert.equal(
         await resolveTargetVersion({
-          runningVersion: "0.1.0",
-          requestedVersion: "v0.2.0-rc.2",
+          target: { kind: "version", version: "v0.2.0-rc.2" },
           releasesBaseUrl,
           releasesApiUrl,
         }),
         "0.2.0-rc.2",
+      );
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  it("prefers a newer stable release even when prereleases are enabled", async () => {
+    const { server, baseUrl } = await startServer((req, res) => {
+      if (req.url === "/releases/latest") {
+        res.statusCode = 302;
+        res.setHeader("location", `${baseUrl}/releases/tag/v0.2.0`);
+        res.end();
+
+        return;
+      }
+
+      if (req.url?.startsWith("/api/releases")) {
+        res.setHeader("content-type", "application/json");
+        res.end(
+          JSON.stringify([
+            { tag_name: "v0.2.0-rc.2", draft: false },
+            { tag_name: "v0.1.0", draft: false },
+          ]),
+        );
+
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end();
+    });
+
+    try {
+      assert.equal(
+        await resolveTargetVersion({
+          target: { kind: "prerelease" },
+          releasesBaseUrl: `${baseUrl}/releases`,
+          releasesApiUrl: `${baseUrl}/api/releases`,
+        }),
+        "0.2.0",
+      );
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  it("rejects prerelease tags when resolving stable releases", async () => {
+    const { server, baseUrl } = await startServer((req, res) => {
+      if (req.url === "/releases/latest") {
+        res.statusCode = 302;
+        res.setHeader("location", `${baseUrl}/releases/tag/v0.2.0-rc.1`);
+        res.end();
+
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end();
+    });
+
+    try {
+      await assert.rejects(
+        resolveTargetVersion({
+          target: { kind: "stable" },
+          releasesBaseUrl: `${baseUrl}/releases`,
+          releasesApiUrl: `${baseUrl}/api/releases`,
+        }),
+        /Pass --prerelease/,
       );
     } finally {
       await stopServer(server);
@@ -208,7 +281,7 @@ describe("releases helpers", () => {
 
       assert.equal(
         await resolveTargetVersion({
-          runningVersion: "0.1.0-rc.1",
+          target: { kind: "prerelease" },
           releasesBaseUrl,
           releasesApiUrl,
         }),
@@ -217,7 +290,7 @@ describe("releases helpers", () => {
 
       await assert.rejects(
         resolveTargetVersion({
-          runningVersion: "0.1.0",
+          target: { kind: "stable" },
           releasesBaseUrl,
           releasesApiUrl,
         }),
@@ -225,6 +298,56 @@ describe("releases helpers", () => {
     } finally {
       await stopServer(server);
     }
+  });
+
+  it("surfaces errors when the prerelease API fails", async () => {
+    const { server, baseUrl } = await startServer((req, res) => {
+      if (req.url === "/releases/latest") {
+        res.statusCode = 302;
+        res.setHeader("location", `${baseUrl}/releases/tag/v0.1.0`);
+        res.end();
+
+        return;
+      }
+
+      if (req.url?.startsWith("/api/releases")) {
+        res.statusCode = 403;
+        res.end("rate limited");
+
+        return;
+      }
+
+      res.statusCode = 404;
+      res.end();
+    });
+
+    try {
+      await assert.rejects(
+        resolveTargetVersion({
+          target: { kind: "prerelease" },
+          releasesBaseUrl: `${baseUrl}/releases`,
+          releasesApiUrl: `${baseUrl}/api/releases`,
+        }),
+        /HTTP 403/,
+      );
+    } finally {
+      await stopServer(server);
+    }
+  });
+
+  it("rejects combining --version and --prerelease on the update command", async () => {
+    const program = new Command("tetherbox")
+      .version("0.1.0")
+      .enablePositionalOptions()
+      .exitOverride();
+
+    program.configureOutput({ writeErr: () => {}, writeOut: () => {} });
+    registerUpdate(program);
+
+    await assert.rejects(
+      program.parseAsync(["update", "--version", "0.2.0-rc.1", "--prerelease"], { from: "user" }),
+      /cannot be used with option '--prerelease'/,
+    );
   });
 });
 
