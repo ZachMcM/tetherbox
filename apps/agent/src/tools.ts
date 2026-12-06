@@ -37,7 +37,6 @@ import {
   setIntegrationEnabledArgsSchema,
   SHOW_FILE_TOOL_NAME,
   SHOWABLE_FILE_EXTENSIONS,
-  TETHERBOX_UI_COMPONENT_NAMES,
   type InternalClient,
   type IntegrationRef,
   type ModuleContext,
@@ -307,7 +306,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: REQUEST_SETUP_TOOL_NAME,
     label: "Request setup",
     description:
-      "Show an inline card where the user can set up an integration. Give a one-sentence reason. This hands off to the user and ends the turn.",
+      "Show an inline card where the user can set up an integration. Give a one-sentence reason. Ends the turn for user input.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -331,7 +330,7 @@ function createIntegrationTools(client: InternalClient): ToolDefinition[] {
     name: REMOVE_INTEGRATION_TOOL_NAME,
     label: "Remove integration",
     description:
-      "Ask the user to confirm removing an integration from every bot. This hands off to the user and ends the turn.",
+      "Ask the user to confirm removing an integration from every bot. Ends the turn for user input.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -377,7 +376,7 @@ function createQuestionnaireTools(): ToolDefinition[] {
     name: ASK_QUESTIONS_TOOL_NAME,
     label: "Ask questions",
     description:
-      "Ask the user one or more structured questions (single choice, multiple choice, or freeform text). This hands off to the user and ends the turn so they can answer in the next turn.",
+      "Ask the user structured questions (single choice, multiple choice, or freeform text). Ends the turn for user input.",
     exposure: "model-only",
     parameters: Type.Object(
       {
@@ -512,7 +511,7 @@ function createWebTools(
     name: "web_fetch",
     label: "Fetch web page",
     description:
-      'Fetch an http or https URL and return clean markdown for HTML pages or raw text for plain text, markdown, and JSON responses (capped at 32 KB). Prefer this over curl for reading docs and articles. Images come back as an image attachment. PDFs (up to 20 MB) are saved to a temporary path and return kind "pdf" with the page count, that path, and the first 32 KB of text with "--- Page N ---" markers; when nextOffset is set, continue with read on the path at that offset. Saved images and PDFs last until this turn ends. Returns kind "blocked" when the site refuses automated requests, redirects to a login page, or needs JavaScript to render. Do not retry a blocked URL; follow the hint.',
+      "Fetch an http or https URL as clean markdown/text (32 KB cap), image, or extracted PDF. Prefer this over curl for reading pages.",
     parameters: Type.Object({
       url: Type.String({ minLength: 1 }),
       timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 60000 })),
@@ -852,27 +851,8 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
   ];
 }
 
-const RENDER_UI_DESCRIPTION = `Render structured content inline in your chat response, built from the fixed component catalog below. Use it for tables, metrics, charts, tabs, and status cards that belong in the answer itself. This is the default for visual answers. When the user asks for a standalone page or app, write an artifact instead and follow the artifacts skill.
-
-Spec shape: { "root": "<rootKey>", "elements": { "<key>": { "type": "<Component>", "props": { ... }, "children": ["<childKey>", ...] } }, "state"?: { ... } }.
-Every element must include a "children" array (use [] for leaf components), and every child key must exist in "elements".
-
-Available components (${TETHERBOX_UI_COMPONENT_NAMES.join(", ")}):
-- Stack: { direction?: "vertical"|"horizontal", gap?: "sm"|"md"|"lg", align?: "start"|"center"|"end"|"stretch", wrap?: boolean } (children)
-- Grid: { columns?: 1|2|3|4, gap?: "sm"|"md"|"lg" } (children)
-- Heading: { text, level?: 1|2|3|4 }
-- Text: { text, tone?: "default"|"muted"|"destructive", size?: "xs"|"sm"|"base" }
-- Separator: { orientation?: "horizontal"|"vertical" }
-- Metric: { label, value, description?, trend?: "up"|"down"|"neutral" }
-- Card: { title?, description?, size?: "default"|"sm" } (children)
-- Table: { caption?, columns: [{ key, label, align?: "left"|"center"|"right" }], rows: [Record<string, string|number|boolean|null>] }
-- Chart: { kind: "bar"|"line"|"area"|"pie", title?, description?, xKey, series: [{ key, label, color? }], data: [Record<string, string|number>], height?: 140..600, showLegend?: boolean }
-- Tabs: { defaultValue?, variant?: "default"|"line", items: [{ value, label }] } (children: TabPanel)
-- TabPanel: { value } (children)
-- Badge: { label, variant?: "default"|"secondary"|"success"|"destructive"|"outline" }
-- Alert: { title, description?, variant?: "default"|"destructive" } (optional children)
-- Accordion: { multiple?: boolean, items: [{ value, title, content }] }
-- Progress: { label?, value, max?, showValue?: boolean }`;
+const RENDER_UI_DESCRIPTION =
+  "Render structured interactive UI inline in your reply (tables, metrics, charts, tabs, status cards). Default for visual answers; use present_artifact for standalone pages or apps. Read the render-ui skill for the spec shape and component catalog before calling.";
 
 async function resolveBotFilePath(botDir: string, rawPath: string): Promise<string> {
   const botRoot = await realpath(botDir);

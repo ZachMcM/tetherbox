@@ -1,6 +1,6 @@
 ---
 name: orchestration
-description: Create and configure bots, and start, read, or message sessions for any bot. Use when the user wants you to hand work to another bot, set up a new bot, or check on work running elsewhere.
+description: Create or configure bots, and start, read, or message sessions for any bot.
 ---
 
 # Orchestration
