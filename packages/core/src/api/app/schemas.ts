@@ -98,11 +98,16 @@ export const initialOnboardingState: OnboardingState = { step: "providers", botI
 export const telemetryDisabledReasonSchema = z.enum(["env", "unconfigured"]);
 export type TelemetryDisabledReason = z.infer<typeof telemetryDisabledReasonSchema>;
 
+export const DEFAULT_MAX_CONCURRENT_TURNS = 3;
+export const MAX_CONCURRENT_TURNS_LIMIT = 10;
+export const maxConcurrentTurnsSchema = z.number().int().min(1).max(MAX_CONCURRENT_TURNS_LIMIT);
+
 export const appSettingsSchema = z.object({
   defaultModel: modelSelectionSchema.nullable(),
   onboarding: onboardingStateSchema,
   timezone: timezoneSchema.nullable(),
   telemetryEnabled: z.boolean(),
+  maxConcurrentTurns: maxConcurrentTurnsSchema,
   telemetryDisabledReason: telemetryDisabledReasonSchema.nullable(),
 });
 export type AppSettings = z.infer<typeof appSettingsSchema>;
@@ -112,6 +117,7 @@ export const updateAppSettingsInputSchema = z.object({
   onboarding: onboardingStateSchema.optional(),
   timezone: timezoneSchema.optional(),
   telemetryEnabled: z.boolean().optional(),
+  maxConcurrentTurns: maxConcurrentTurnsSchema.optional(),
 });
 export type UpdateAppSettingsInput = z.infer<typeof updateAppSettingsInputSchema>;
 

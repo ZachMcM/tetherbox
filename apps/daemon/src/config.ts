@@ -37,7 +37,6 @@ const envSchema = z.object({
   TETHERBOX_AGENT_USER: z.string().min(1).optional(),
   TETHERBOX_AGENT_ENTRY: z.string().default("/opt/tetherbox/apps/agent/dist/main.mjs"),
   TETHERBOX_TURN_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(900),
-  TETHERBOX_MAX_CONCURRENT_TURNS: z.coerce.number().int().positive().default(5),
   TETHERBOX_TELEMETRY: z.preprocess(emptyToUndefined, z.stringbool().default(true)),
   TETHERBOX_TELEMETRY_ENDPOINT: z.preprocess(
     emptyToUndefined,
@@ -63,7 +62,6 @@ export interface DaemonConfig {
   llmOAuthLoopback: boolean;
   webDir: string | undefined;
   agent: { user: string | undefined; entry: string; timeoutMs: number };
-  maxConcurrentTurns: number;
   telemetry: TelemetryConfig;
 }
 
@@ -99,7 +97,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
       entry: parsed.TETHERBOX_AGENT_ENTRY,
       timeoutMs: parsed.TETHERBOX_TURN_TIMEOUT_SECONDS * 1000,
     },
-    maxConcurrentTurns: parsed.TETHERBOX_MAX_CONCURRENT_TURNS,
     telemetry: resolveTelemetryConfig(parsed),
   };
 }

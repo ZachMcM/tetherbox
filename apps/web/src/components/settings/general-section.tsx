@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { initialOnboardingState } from "@tetherbox/core/app";
+import {
+  DEFAULT_MAX_CONCURRENT_TURNS,
+  initialOnboardingState,
+  MAX_CONCURRENT_TURNS_LIMIT,
+} from "@tetherbox/core/app";
 import { LogOutIcon, RotateCcwIcon } from "lucide-react";
 import { Button } from "@tetherbox/ui/components/button";
 import { FieldError } from "@tetherbox/ui/components/field";
@@ -73,6 +77,49 @@ function TimezoneSelect() {
       </NativeSelect>
       {updateTimezone.error !== null && <FieldError>{updateTimezone.error.message}</FieldError>}
     </div>
+  );
+}
+
+const CONCURRENT_TURN_OPTIONS = Array.from(
+  { length: MAX_CONCURRENT_TURNS_LIMIT },
+  (_, index) => index + 1,
+);
+
+function ConcurrentTurnsSettingRow() {
+  const queryClient = useQueryClient();
+  const settingsQuery = useQuery(appSettingsQueryOptions);
+  const updateConcurrentTurns = useMutation({
+    mutationFn: async (maxConcurrentTurns: number) =>
+      unwrapJson(await appClient.settings.$patch({ json: { maxConcurrentTurns } })),
+    onSuccess: (data) => queryClient.setQueryData(queryKeys.settings, data),
+  });
+  const value = settingsQuery.data?.maxConcurrentTurns ?? DEFAULT_MAX_CONCURRENT_TURNS;
+
+  return (
+    <SettingRow
+      title="Concurrent turns"
+      description="How many turns can run at once across all bots. Extra turns wait in a queue."
+      control={
+        <div className="flex flex-col items-end gap-1">
+          <NativeSelect
+            aria-label="Concurrent turns"
+            className="w-20"
+            value={String(value)}
+            disabled={settingsQuery.data === undefined || updateConcurrentTurns.isPending}
+            onChange={(event) => updateConcurrentTurns.mutate(Number(event.target.value))}
+          >
+            {CONCURRENT_TURN_OPTIONS.map((option) => (
+              <NativeSelectOption key={option} value={String(option)}>
+                {option}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          {updateConcurrentTurns.error !== null && (
+            <FieldError>{updateConcurrentTurns.error.message}</FieldError>
+          )}
+        </div>
+      }
+    />
   );
 }
 
@@ -193,6 +240,7 @@ export function GeneralSection() {
             />
           }
         />
+        <ConcurrentTurnsSettingRow />
       </SettingGroup>
 
       <SettingGroup title="Setup">
