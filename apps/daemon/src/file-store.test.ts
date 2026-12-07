@@ -8,6 +8,7 @@ import {
   assertContainedDirectory,
   ContainedFileError,
   isMissing,
+  readContainedDirectory,
   readContainedFile,
   readContainedJson,
 } from "./file-store.ts";
@@ -164,14 +165,25 @@ test("readContainedFile rejects path traversal and preserves ENOENT for missing 
   });
 });
 
-test("assertContainedDirectory rejects symlinked subdirectories", async () => {
+test("assertContainedDirectory and readContainedDirectory reject symlinked subdirectories", async () => {
   await withTempDirs(async ({ root, outside }) => {
     const linked = join(root, "cron");
 
+    await writeFile(join(outside, "secret.json"), "{}");
     await symlink(outside, linked);
 
     await assert.rejects(
       () => assertContainedDirectory(root, linked),
+      (error: unknown) => {
+        assert.ok(error instanceof ContainedFileError);
+        assert.equal(error.kind, "symlink");
+
+        return true;
+      },
+    );
+
+    await assert.rejects(
+      () => readContainedDirectory(root, linked),
       (error: unknown) => {
         assert.ok(error instanceof ContainedFileError);
         assert.equal(error.kind, "symlink");

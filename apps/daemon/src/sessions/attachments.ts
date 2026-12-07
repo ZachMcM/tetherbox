@@ -14,8 +14,8 @@ import {
   type UploadedAttachment,
 } from "@tetherbox/core";
 import {
-  assertContainedDirectory,
   assertContainedFile,
+  assertContainedPath,
   ContainedFileError,
   isMissing,
   readContainedFile,
@@ -111,8 +111,8 @@ export async function readSessionAttachment(
       return undefined;
     }
 
-    await assertContainedDirectory(sessionsDir, attachmentsDir);
-    await assertContainedFile(attachmentsDir, record.data.path, {
+    assertContainedPath(attachmentsDir, record.data.path);
+    await assertContainedFile(sessionsDir, record.data.path, {
       maxBytes: MAX_ATTACHMENT_BYTES,
     });
 
@@ -134,9 +134,9 @@ export async function readSessionAttachmentBytes(
 ): Promise<Buffer> {
   const attachmentsDir = sessionAttachmentsDir(sessionsDir, botId, sessionId);
 
-  await assertContainedDirectory(sessionsDir, attachmentsDir);
+  assertContainedPath(attachmentsDir, attachment.path);
 
-  return readContainedFile(attachmentsDir, attachment.path, {
+  return readContainedFile(sessionsDir, attachment.path, {
     maxBytes: MAX_ATTACHMENT_BYTES,
   });
 }

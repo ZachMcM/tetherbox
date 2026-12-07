@@ -291,6 +291,23 @@ test("artifact handler rejects symlinks to outside files and FIFOs", async () =>
       );
 
       assert.equal(directPipeRes.status, 400);
+
+      // Replace the bot directory itself with a symlink to an outside directory
+      await mkdir(join(outsideDir, "artifacts"), { recursive: true });
+      await writeFile(join(outsideDir, "artifacts", "swapped.html"), "swapped-bot-secret");
+      await rm(botDir, { recursive: true, force: true });
+      await symlink(outsideDir, botDir);
+
+      const swappedRes = await app.request(
+        `/api/sessions/${session.id}/artifact?path=artifacts/swapped.html`,
+      );
+
+      assert.equal(swappedRes.status, 403);
+      assert.doesNotMatch(await swappedRes.text(), /swapped-bot-secret/);
+
+      const swappedLoad = await loadBot(botId, botDir);
+
+      assert.equal(swappedLoad.kind, "invalid");
     } finally {
       db.close();
     }

@@ -54,7 +54,7 @@ export function createSessionArtifactHandler({
     let bytes: Buffer;
 
     try {
-      bytes = await readContainedFile(bot.dir, join(bot.dir, relativePath), {
+      bytes = await readContainedFile(registry.botsDir, join(bot.dir, relativePath), {
         maxBytes: MAX_ARTIFACT_BYTES,
       });
     } catch (error) {
