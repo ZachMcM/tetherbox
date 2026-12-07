@@ -20,7 +20,7 @@ This keeps the VM small and keeps code where you can review it. It means coding 
 
 An agent reads web pages, emails, and API responses that it did not write. Any of them can contain instructions. If the agent process held your API keys, a prompt injection could send them anywhere.
 
-The daemon keeps every key and token. It adds one to an outgoing request only when an enabled integration declares that key and the request goes to a domain the integration pinned it to. A compromised turn can misuse an API you connected, against the host it belongs to. It cannot read the key or send it to another host.
+The daemon keeps every key and token. It adds one to an outgoing request only when an enabled integration declares that key and the request goes to a domain the secret is pinned to. A compromised turn can misuse an API you connected, against the host it belongs to. It cannot read the key or send it to another host.
 
 The cost is that every integration declares its secrets and domains up front, and an SDK that insists on reading a key from the environment cannot be used directly. CLI logins are the one place a credential sits where the agent can reach it.
 
@@ -54,7 +54,7 @@ The cost is that there is no structured database of facts to query. The agent fi
 
 A bot has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written with one bot can be enabled for another without copying it.
 
-A turn loads only its own bot's memory into the prompt and starts with only that bot's enabled integrations, which keeps contexts apart in normal use. Bots are not a security boundary against a prompt-injected turn. Every turn runs as `tetherbox-agent` with access to all bot and session directories on disk, and a turn can enable any installed integration or message sessions in another bot. The boundary is the secret proxy's host pinning, which keeps every key out of the agent and sends it only to the hosts its integration pinned it to.
+A turn loads only its own bot's memory into the prompt by default and starts with only that bot's enabled integrations and declared secret keys. That keeps contexts separate in normal use, not as an OS-level or security boundary. Every turn runs as `tetherbox-agent` with access to all bot and session directories on disk. Through the internal API, a turn can also enable or disable installed integrations for itself or another bot, and list, read, create, or message any bot's sessions. A prompt-injected turn can read other bots' files and change other bots' integrations. The security boundary is the daemon's secret proxy, which keeps secret values out of agent runs and injects a secret only for a declared key and only to the hosts that secret is pinned to.
 
 ## Private by default
 
