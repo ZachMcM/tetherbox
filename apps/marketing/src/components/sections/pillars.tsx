@@ -12,7 +12,7 @@ const pillars: { fig: string; title: string; body: string; figure: ReactNode }[]
   {
     fig: "Fig 0.2",
     title: "Bots, not one big context",
-    body: "Each bot has its own memory, integrations, and jobs. Your work sessions never see your personal notes.",
+    body: "Each bot has its own memory, enabled integrations, and jobs. Each turn loads only that bot's context by default.",
     figure: <BotsFigure />,
   },
   {
