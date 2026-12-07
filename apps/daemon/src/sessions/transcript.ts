@@ -96,6 +96,13 @@ export function recentBranchMessages(
   leaf: SessionLeaf | null,
   limit: number,
 ): SessionDigestMessage[] {
+  return branchMessages(entries, leaf).slice(-limit);
+}
+
+export function branchMessages(
+  entries: readonly TranscriptEntry[],
+  leaf: SessionLeaf | null,
+): SessionDigestMessage[] {
   const messages: SessionDigestMessage[] = [];
 
   for (const { entry } of resolveActiveBranch(entries, leaf)) {
@@ -118,5 +125,5 @@ export function recentBranchMessages(
     }
   }
 
-  return messages.slice(-limit);
+  return messages;
 }

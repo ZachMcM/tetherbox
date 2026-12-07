@@ -16,11 +16,13 @@ import {
   type CreateSessionInput,
   type RewindSessionInput,
   type SendSessionMessageInput,
+  type SessionSearchMatch,
   type UpdateSessionInput,
 } from "../schemas.ts";
 
 export interface SessionHandlers {
   list(botId?: BotId): SessionRecord[];
+  search(query: string): Promise<SessionSearchMatch[]>;
   create(botId: BotId, input: CreateSessionInput): SessionRecord;
   get(sessionId: SessionId): Promise<{ session: SessionRecord; entries: TranscriptEntry[] }>;
   sendMessage(
@@ -42,6 +44,11 @@ export function createSessionRoutes(handlers: SessionHandlers) {
   return new Hono()
     .get("/sessions", zValidator("query", z.object({ botId: botIdSchema.optional() })), (c) =>
       c.json({ sessions: handlers.list(c.req.valid("query").botId) }, 200),
+    )
+    .get(
+      "/sessions/search",
+      zValidator("query", z.object({ q: z.string().trim().min(1).max(200) })),
+      async (c) => c.json({ matches: await handlers.search(c.req.valid("query").q) }, 200),
     )
     .post(
       "/bots/:botId/sessions",
