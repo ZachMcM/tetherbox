@@ -63,11 +63,17 @@ export async function serveDaemon(
   const cliAuthFlows = new CliAuthFlows({ runner: agentRunner, clis, events });
   const scheduler = new Scheduler(
     (bot, name, job) => {
-      turns.enqueue(
-        bot.id,
-        { kind: "cron", job: name, prompt: job.prompt },
-        { sessionId: job.sessionId },
-      );
+      try {
+        return turns.enqueue(
+          bot.id,
+          { kind: "cron", job: name, prompt: job.prompt },
+          { sessionId: job.sessionId },
+        ).done;
+      } catch (error) {
+        console.error(`cron job ${bot.id}/${name} could not enqueue turn`, error);
+
+        return undefined;
+      }
     },
     () => db.settings.userTimezone(),
   );

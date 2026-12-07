@@ -150,7 +150,7 @@ function createHarness(
           status: "queued",
         };
 
-        return { sessionId, run };
+        return { sessionId, run, done: Promise.resolve() };
       },
     },
     options,
