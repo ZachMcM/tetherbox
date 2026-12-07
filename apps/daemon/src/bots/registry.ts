@@ -1,5 +1,4 @@
-import { lstat, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   cronJobSchema,
   entryNameSchema,
@@ -19,7 +18,16 @@ import {
   type Webhook,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing, readJson } from "../file-store.ts";
+import {
+  assertContainedDirectory,
+  assertContainedFile,
+  ContainedFileError,
+  isMissing,
+  MAX_CONFIG_JSON_BYTES,
+  readContainedDirectory,
+  readContainedDirectoryEntries,
+  readContainedJson,
+} from "../file-store.ts";
 
 export interface LoadedBot {
   id: BotId;
@@ -37,18 +45,25 @@ export function describe(error: unknown): string {
 }
 
 export async function loadEntries<T>(
+  root: string,
   dir: string,
   schema: z.ZodType<T>,
   issues: BotIssue[],
-  read: (path: string) => Promise<unknown> = readJson,
+  read: (path: string) => Promise<unknown> = (path) => readContainedJson(root, path),
 ): Promise<Map<EntryName, T>> {
   const entries = new Map<EntryName, T>();
   let files: string[];
 
   try {
-    files = await readdir(dir);
+    files = await readContainedDirectory(root, dir);
   } catch (error) {
     if (isMissing(error)) {
+      return entries;
+    }
+
+    if (error instanceof ContainedFileError) {
+      issues.push({ file: dir, message: describe(error) });
+
       return entries;
     }
 
@@ -60,7 +75,15 @@ export async function loadEntries<T>(
     const name = entryNameSchema.safeParse(file.slice(0, -".json".length));
 
     if (!name.success) {
-      issues.push({ file: path, message: "file name must be a lowercase slug" });
+      try {
+        await assertContainedFile(root, path, { maxBytes: MAX_CONFIG_JSON_BYTES });
+        issues.push({ file: path, message: "file name must be a lowercase slug" });
+      } catch (error) {
+        if (!isMissing(error) && !(error instanceof ContainedFileError)) {
+          throw error;
+        }
+      }
+
       continue;
     }
 
@@ -73,6 +96,24 @@ export async function loadEntries<T>(
         issues.push({ file: path, message: z.prettifyError(parsed.error) });
       }
     } catch (error) {
+      if (isMissing(error)) {
+        continue;
+      }
+
+      if (error instanceof ContainedFileError) {
+        try {
+          await assertContainedDirectory(root, dir);
+        } catch (dirError) {
+          if (isMissing(dirError) || dirError instanceof ContainedFileError) {
+            issues.push({ file: dir, message: describe(dirError) });
+
+            return entries;
+          }
+
+          throw dirError;
+        }
+      }
+
       issues.push({ file: path, message: describe(error) });
     }
   }
@@ -92,12 +133,18 @@ export async function loadIntegrationDirs({
   const loaded: Integration[] = [];
 
   for (const kind of integrationKindSchema.options) {
+    const kindDir = join(root, integrationKindDirs[kind]);
     let entries;
 
     try {
-      entries = await readdir(join(root, integrationKindDirs[kind]), { withFileTypes: true });
+      entries = await readContainedDirectoryEntries(root, kindDir);
     } catch (error) {
       if (isMissing(error)) {
+        continue;
+      }
+
+      if (error instanceof ContainedFileError) {
+        issues.push({ file: kindDir, message: describe(error) });
         continue;
       }
 
@@ -109,11 +156,8 @@ export async function loadIntegrationDirs({
         continue;
       }
 
-      const manifestPath = join(
-        root,
-        integrationPath({ id: entry.name, kind }),
-        integrationsLayout.integrationManifest,
-      );
+      const entryDir = join(root, integrationPath({ id: entry.name, kind }));
+      const manifestPath = join(entryDir, integrationsLayout.integrationManifest);
       const missingMessage = `missing ${integrationsLayout.integrationManifest}; describe this ${kind}`;
 
       try {
@@ -127,10 +171,22 @@ export async function loadIntegrationDirs({
           issues.push({ file: manifestPath, message: z.prettifyError(parsed.error) });
         }
       } catch (error) {
-        issues.push({
-          file: manifestPath,
-          message: isMissing(error) ? missingMessage : describe(error),
-        });
+        if (isMissing(error)) {
+          try {
+            await assertContainedDirectory(root, entryDir);
+          } catch (dirError) {
+            if (isMissing(dirError) || dirError instanceof ContainedFileError) {
+              continue;
+            }
+
+            throw dirError;
+          }
+
+          issues.push({ file: manifestPath, message: missingMessage });
+          continue;
+        }
+
+        issues.push({ file: manifestPath, message: describe(error) });
       }
     }
   }
@@ -139,21 +195,23 @@ export async function loadIntegrationDirs({
 }
 
 export async function loadBot(id: BotId, dir: string): Promise<BotLoad> {
-  const stats = await lstat(dir).catch((error: unknown) => {
-    if (!isMissing(error)) {
-      throw error;
-    }
-  });
+  const botsDir = dirname(resolve(dir));
 
-  if (!stats?.isDirectory()) {
-    return { kind: "invalid", issues: [{ file: dir, message: "bot must be a directory" }] };
+  try {
+    await assertContainedDirectory(botsDir, dir);
+  } catch (error) {
+    if (isMissing(error) || error instanceof ContainedFileError) {
+      return { kind: "invalid", issues: [{ file: dir, message: "bot must be a directory" }] };
+    }
+
+    throw error;
   }
 
   const issues: BotIssue[] = [];
   const cronDir = join(dir, botLayout.cronDir);
   const webhooksDir = join(dir, botLayout.webhooksDir);
-  const cron = await loadEntries(cronDir, cronJobSchema, issues);
-  const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
+  const cron = await loadEntries(botsDir, cronDir, cronJobSchema, issues);
+  const webhooks = await loadEntries(botsDir, webhooksDir, webhookSchema, issues);
 
   const bot: LoadedBot = {
     id,
@@ -170,12 +228,12 @@ export async function loadBot(id: BotId, dir: string): Promise<BotLoad> {
  * of each one; the files stay the source of truth.
  */
 export class BotRegistry {
-  readonly #botsDir: string;
+  readonly botsDir: string;
   #bots = new Map<BotId, LoadedBot>();
   #queue: Promise<void> = Promise.resolve();
 
   constructor(botsDir: string) {
-    this.#botsDir = botsDir;
+    this.botsDir = botsDir;
   }
 
   #serialize<T>(task: () => Promise<T>): Promise<T> {
@@ -202,7 +260,7 @@ export class BotRegistry {
     let dirs;
 
     try {
-      dirs = await readdir(this.#botsDir, { withFileTypes: true });
+      dirs = await readContainedDirectoryEntries(this.botsDir, this.botsDir);
     } catch (error) {
       if (isMissing(error)) {
         this.#bots = new Map();
@@ -221,11 +279,11 @@ export class BotRegistry {
       const id = botIdSchema.safeParse(entry.name);
 
       if (!id.success) {
-        issues.push({ file: join(this.#botsDir, entry.name), message: "invalid bot id" });
+        issues.push({ file: join(this.botsDir, entry.name), message: "invalid bot id" });
         continue;
       }
 
-      const load = await loadBot(id.data, join(this.#botsDir, id.data));
+      const load = await loadBot(id.data, join(this.botsDir, id.data));
 
       if (load.kind === "invalid") {
         issues.push(...load.issues);
@@ -249,7 +307,7 @@ export class BotRegistry {
   }
 
   async #reload(id: BotId): Promise<BotLoad> {
-    const load = await loadBot(id, join(this.#botsDir, id));
+    const load = await loadBot(id, join(this.botsDir, id));
 
     if (load.kind === "invalid") {
       return load;

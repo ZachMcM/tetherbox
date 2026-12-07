@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import {
   attachmentIdSchema,
   isPromptImageMimeType,
@@ -12,7 +11,12 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { DaemonConfig } from "../../config.ts";
 import type { SessionTable } from "../../db/sessions.ts";
-import { readSessionAttachment, saveSessionAttachments } from "../../sessions/attachments.ts";
+import { ContainedFileError, isMissing } from "../../file-store.ts";
+import {
+  readSessionAttachment,
+  readSessionAttachmentBytes,
+  saveSessionAttachments,
+} from "../../sessions/attachments.ts";
 
 const MAX_UPLOAD_REQUEST_BYTES =
   MAX_ATTACHMENT_BYTES * MAX_ATTACHMENTS_PER_MESSAGE + 2 * 1024 * 1024;
@@ -88,7 +92,32 @@ export function createAttachmentRoutes({
         throw new RpcError(404, "Attachment not found.");
       }
 
-      return new Response(new Uint8Array(await readFile(attachment.path)), {
+      let bytes: Buffer;
+
+      try {
+        bytes = await readSessionAttachmentBytes(
+          config.sessionsDir,
+          session.botId,
+          session.id,
+          attachment,
+        );
+      } catch (error) {
+        if (isMissing(error)) {
+          throw new RpcError(404, "Attachment not found.");
+        }
+
+        if (error instanceof ContainedFileError) {
+          if (error.kind === "too-large") {
+            throw new RpcError(413, "Attachment exceeds the maximum allowed size.");
+          }
+
+          throw new RpcError(404, "Attachment not found.");
+        }
+
+        throw error;
+      }
+
+      return new Response(new Uint8Array(bytes), {
         headers: {
           "Content-Type": attachment.mimeType,
           "Content-Disposition": contentDisposition(attachment.mimeType, attachment.name),

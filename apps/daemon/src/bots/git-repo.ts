@@ -44,9 +44,14 @@ export async function commitAll(
   dir: string,
   message: string,
   runner?: AgentProcessRunner,
-  { allowEmpty = false } = {},
+  { allowEmpty = false, paths }: { allowEmpty?: boolean; paths?: readonly string[] } = {},
 ): Promise<void> {
-  await git(dir, ["add", "-A", "--", ".", ":(exclude,glob)**/node_modules/**"], runner);
+  const addArgs =
+    paths !== undefined
+      ? ["add", "--", ...paths]
+      : ["add", "-A", "--", ".", ":(exclude,glob)**/node_modules/**"];
+
+  await git(dir, addArgs, runner);
 
   if (allowEmpty || (await git(dir, ["diff", "--cached", "--name-only"], runner)).trim() !== "") {
     await git(
