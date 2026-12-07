@@ -20,6 +20,7 @@ import { z } from "zod";
 
 const MEMORY_PROMPT_BYTES = 8 * 1024;
 const MAX_MEMORY_FILES_LISTED = 100;
+export const WEBHOOK_PAYLOAD_PROMPT_BYTES = 32 * 1024;
 
 const memoryFrontmatterSchema = z.object({ description: z.string().trim().min(1) });
 
@@ -232,6 +233,25 @@ export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
     : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
 }
 
+function formatWebhookPayload(payload: unknown): string {
+  const serialized = JSON.stringify(payload, null, 2) ?? "null";
+  const bytes = Buffer.from(serialized, "utf8");
+
+  if (bytes.length <= WEBHOOK_PAYLOAD_PROMPT_BYTES) {
+    return `\`\`\`json\n${serialized}\n\`\`\``;
+  }
+
+  let end = WEBHOOK_PAYLOAD_PROMPT_BYTES;
+
+  while (end > 0 && ((bytes[end] ?? 0) & 0xc0) === 0x80) {
+    end -= 1;
+  }
+
+  const kept = bytes.subarray(0, end).toString("utf8");
+
+  return `\`\`\`json\n${kept}\n\`\`\`\n\n[Webhook payload was ${bytes.length} bytes and was truncated at ${WEBHOOK_PAYLOAD_PROMPT_BYTES} bytes.]`;
+}
+
 function formatTriggerBody(trigger: TurnTrigger): string {
   switch (trigger.kind) {
     case "user": {
@@ -246,7 +266,7 @@ function formatTriggerBody(trigger: TurnTrigger): string {
     case "cron":
       return `Scheduled job "${trigger.job}" fired.\n\n${trigger.prompt}`;
     case "webhook":
-      return `Webhook "${trigger.hook}" received a payload.\n\n${trigger.prompt}\n\n\`\`\`json\n${JSON.stringify(trigger.payload, null, 2)}\n\`\`\``;
+      return `Webhook "${trigger.hook}" received a payload.\n\n${trigger.prompt}\n\n${formatWebhookPayload(trigger.payload)}`;
     case "poll":
       return `Poll job "${trigger.job}" status: ${trigger.status}.\n\n${trigger.prompt}\n\n${trigger.output}`;
     case "reminder":
