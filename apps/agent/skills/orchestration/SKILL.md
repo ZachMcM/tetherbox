@@ -19,7 +19,7 @@ Deleting bots and sessions stays with the user in the web app.
 
 `create_session` and `send_to_session` return a run. Keep its `id`, since that's how you check the result.
 
-Write each message so the recipient can act on it alone. They see only their own session, plus a note naming your session. Say what you need back and when the task counts as done.
+Write each message so the recipient can act on it alone. Their turn starts with only their own session transcript and a note naming your session. Say what you need back and when the task counts as done.
 
 Tell the user what you started and where, with the session ID.
 
