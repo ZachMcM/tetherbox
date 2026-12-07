@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS_PER_MESSAGE, turnAttachmentSchema } from "./attachments.ts";
-import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
+import { botIdSchema, runIdSchema, secretKeySchema, sessionIdSchema } from "./ids.ts";
 import { integrationRefSchema } from "./integration.ts";
-import { turnModelAuthSchema } from "./llm-auth.ts";
+import { llmProviderSchema, turnModelAuthSchema } from "./llm-auth.ts";
 import { pollOutcomeStatusSchema } from "./poll.ts";
 import { modelSelectionSchema, timezoneSchema } from "./bot.ts";
 
@@ -86,6 +86,20 @@ export const turnInputSchema = z.object({
 });
 export type TurnInput = z.infer<typeof turnInputSchema>;
 
+export const moduleIssueSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("load_error"),
+    moduleId: z.string().min(1),
+    error: z.string().min(1),
+  }),
+  z.object({
+    kind: z.literal("missing_secrets"),
+    moduleId: z.string().min(1),
+    missingSecrets: z.array(secretKeySchema).min(1),
+  }),
+]);
+export type ModuleIssue = z.infer<typeof moduleIssueSchema>;
+
 export const turnStreamEventSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("text_delta"),
@@ -122,6 +136,16 @@ export const turnStreamEventSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("turn_end"),
     finalText: z.string().nullable(),
+  }),
+  z.object({
+    kind: z.literal("turn_error"),
+    message: z.string(),
+    provider: llmProviderSchema.optional(),
+    modelId: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal("module_issues"),
+    issues: z.array(moduleIssueSchema),
   }),
 ]);
 export type TurnStreamEvent = z.infer<typeof turnStreamEventSchema>;

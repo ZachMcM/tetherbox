@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { text } from "node:stream/consumers";
-import { turnInputSchema, type TurnStreamEvent } from "@tetherbox/core";
+import { sanitizeErrorText, turnInputSchema, type TurnStreamEvent } from "@tetherbox/core";
 import { runTurn } from "./session.ts";
 
 const writeStdout = process.stdout.write.bind(process.stdout);
@@ -15,4 +15,17 @@ function emit(event: TurnStreamEvent): void {
 
 const input = turnInputSchema.parse(JSON.parse(await text(process.stdin)));
 
-await runTurn(input, emit);
+try {
+  await runTurn(input, emit);
+} catch (error) {
+  console.error(error);
+  const rawMessage = error instanceof Error ? error.message : String(error);
+
+  emit({
+    kind: "turn_error",
+    message: sanitizeErrorText(rawMessage),
+    provider: input.model.provider,
+    modelId: input.model.id,
+  });
+  process.exitCode = 1;
+}

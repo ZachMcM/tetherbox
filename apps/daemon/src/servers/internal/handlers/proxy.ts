@@ -29,9 +29,23 @@ export function createProxyHandlers({
       ),
     llm(run, provider, request) {
       const model = turns.resolveRunModel(run.runId);
-      const authKind = model?.provider === provider ? model.auth : "api-key";
+      const isRunProvider = model?.provider === provider;
+      const authKind = isRunProvider ? model.auth : "api-key";
 
-      return proxyLlm({ secrets, oauth: llmOAuth }, { provider, authKind, request });
+      return proxyLlm(
+        { secrets, oauth: llmOAuth },
+        {
+          provider,
+          authKind,
+          request,
+          ...(isRunProvider
+            ? {
+                onFailure: (failure) => turns.recordLlmProxyFailure(run.runId, failure),
+                onSuccess: () => turns.clearLlmProxyFailure(run.runId),
+              }
+            : {}),
+        },
+      );
     },
   };
 }

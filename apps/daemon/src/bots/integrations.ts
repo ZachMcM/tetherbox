@@ -12,6 +12,7 @@ import {
   type IntegrationConfig,
   type IntegrationRef,
   type McpServer,
+  type ModuleIssue,
   type BotId,
   type BotIssue,
   type IntegrationKey,
@@ -61,6 +62,7 @@ export class IntegrationRegistry {
   readonly #lock = createKeyedLock<string>();
   readonly #activeTurns = new Map<RunId, BotId>();
   readonly #pending = new Map<IntegrationKey, BotId | undefined>();
+  readonly #moduleIssues = new Map<string, ModuleIssue[]>();
   #loaded: LoadedIntegrations = { integrations: [], mcpServers: new Map(), config: {}, issues: [] };
 
   private constructor({ dir, runner, table }: IntegrationRegistryOptions) {
@@ -81,6 +83,37 @@ export class IntegrationRegistry {
 
   current(): LoadedIntegrations {
     return this.#loaded;
+  }
+
+  recordModuleIssues(checkedModuleIds: readonly string[], issues: readonly ModuleIssue[]): void {
+    for (const id of checkedModuleIds) {
+      this.#moduleIssues.delete(id);
+    }
+
+    for (const issue of issues) {
+      const existing = this.#moduleIssues.get(issue.moduleId);
+
+      if (existing === undefined) {
+        this.#moduleIssues.set(issue.moduleId, [issue]);
+      } else {
+        existing.push(issue);
+      }
+    }
+  }
+
+  moduleIssues(): ModuleIssue[] {
+    const installedModules = new Set(
+      this.#loaded.integrations.flatMap((entry) => (entry.kind === "module" ? [entry.id] : [])),
+    );
+    const result: ModuleIssue[] = [];
+
+    for (const [moduleId, issues] of this.#moduleIssues) {
+      if (installedModules.has(moduleId)) {
+        result.push(...issues);
+      }
+    }
+
+    return result;
   }
 
   async #requireDirectory(): Promise<void> {

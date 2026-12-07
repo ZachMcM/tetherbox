@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { validateModules } from "./modules.ts";
+import { botIdSchema, secretKeySchema, sessionIdSchema } from "@tetherbox/core";
+import { loadModules, validateModules } from "./modules.ts";
+import { loadSystemPromptAppendix } from "./prompt.ts";
 
 const MANIFEST = {
   name: "Example",
@@ -142,5 +144,109 @@ test("validateModules skips the secrets check when the manifest is invalid", asy
 
     assert.equal(result?.status, "loaded");
     assert.deepEqual(result.secretIssues, []);
+  });
+});
+
+const baseModuleCtx = (presentSecrets: ReadonlySet<string>) => ({
+  botId: botIdSchema.parse("work"),
+  fetchWithSecret: () => Promise.reject(new Error("unused")),
+  hasSecret: async (key: string) => presentSecrets.has(key),
+});
+
+test("loadModules reports missing requiredSecrets and still registers tools", async () => {
+  await withIntegrationsDir(async (dir) => {
+    await writeModule(
+      dir,
+      "example",
+      moduleSource({ requiredSecrets: ["EXAMPLE_API_KEY", "EXTRA_SECRET"] }),
+    );
+
+    const missing = await loadModules(
+      { integrationsDir: dir, enabledIntegrations: [{ kind: "module", id: "example" }] },
+      baseModuleCtx(new Set(["EXAMPLE_API_KEY"])),
+      {},
+    );
+
+    assert.equal(missing.tools.length, 1);
+    assert.deepEqual(missing.issues, [
+      { kind: "missing_secrets", moduleId: "example", missingSecrets: ["EXTRA_SECRET"] },
+    ]);
+
+    const complete = await loadModules(
+      { integrationsDir: dir, enabledIntegrations: [{ kind: "module", id: "example" }] },
+      baseModuleCtx(new Set(["EXAMPLE_API_KEY", "EXTRA_SECRET"])),
+      {},
+    );
+
+    assert.equal(complete.tools.length, 1);
+    assert.deepEqual(complete.issues, []);
+  });
+});
+
+test("loadModules surfaces module load errors without blocking other modules", async () => {
+  await withIntegrationsDir(async (dir) => {
+    await writeModule(dir, "broken", "export default {");
+    await writeModule(dir, "example", moduleSource());
+
+    const loaded = await loadModules(
+      {
+        integrationsDir: dir,
+        enabledIntegrations: [
+          { kind: "module", id: "broken" },
+          { kind: "module", id: "example" },
+        ],
+      },
+      baseModuleCtx(new Set(["EXAMPLE_API_KEY"])),
+      {},
+    );
+
+    assert.deepEqual(
+      loaded.tools.map((tool) => tool.name),
+      ["example_list_items"],
+    );
+    assert.equal(loaded.issues.length, 1);
+    assert.equal(loaded.issues[0]?.kind, "load_error");
+    assert.equal(loaded.issues[0]?.moduleId, "broken");
+    assert.ok(loaded.issues[0]?.error.length > 0);
+  });
+});
+
+test("loadSystemPromptAppendix includes module load errors and missing secrets", async () => {
+  await withIntegrationsDir(async (dir) => {
+    const sections = await loadSystemPromptAppendix(
+      {
+        botName: "Work",
+        botDescription: "",
+        botDir: dir,
+        integrationsDir: dir,
+        enabledIntegrations: [
+          { kind: "module", id: "broken" },
+          { kind: "module", id: "example" },
+        ],
+        sessionId: sessionIdSchema.parse("11111111-1111-4111-8111-111111111111"),
+        sessionFile: join(dir, "session.jsonl"),
+        timezone: "UTC",
+      },
+      {},
+      [
+        { kind: "load_error", moduleId: "broken", error: "SyntaxError: Unexpected end of input" },
+        {
+          kind: "missing_secrets",
+          moduleId: "example",
+          missingSecrets: [secretKeySchema.parse("EXAMPLE_API_KEY")],
+        },
+      ],
+    );
+
+    const integrationsSection = sections.find((section) => section.startsWith("# Integrations"));
+
+    assert.ok(integrationsSection !== undefined);
+    assert.match(integrationsSection, /## Module issues/);
+    assert.match(integrationsSection, /module\/broken failed to load: SyntaxError/);
+    assert.match(
+      integrationsSection,
+      /module\/example is missing required secrets: EXAMPLE_API_KEY/,
+    );
+    assert.match(integrationsSection, /request_setup/);
   });
 });

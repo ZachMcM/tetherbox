@@ -22,6 +22,7 @@ import {
   REQUEST_SETUP_TOOL_NAME,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
+  sanitizeErrorText,
   type TurnInput,
   type TurnStreamEvent,
 } from "@tetherbox/core";
@@ -88,8 +89,23 @@ function mapSessionEvent(event: AgentSessionEvent): TurnStreamEvent | undefined 
         isError: event.isError,
         ...(event.durationMs !== undefined ? { durationMs: event.durationMs } : {}),
       };
-    case "message_end":
-      return { kind: "message_end", message: event.message };
+    case "message_end": {
+      const message = event.message;
+
+      if (
+        typeof message === "object" &&
+        message !== null &&
+        "errorMessage" in message &&
+        typeof message.errorMessage === "string"
+      ) {
+        return {
+          kind: "message_end",
+          message: { ...message, errorMessage: sanitizeErrorText(message.errorMessage) },
+        };
+      }
+
+      return { kind: "message_end", message };
+    }
     default:
       return undefined;
   }
@@ -214,6 +230,24 @@ export async function runTurn(
 
     const fetchWithSecret = createSecretProxyFetch({ socketPath, runToken });
     const integrationConfig = await readIntegrationConfig(input.integrationsDir);
+    const { tools: moduleTools, issues: moduleIssues } = await loadModules(
+      input,
+      {
+        botId: input.botId,
+        fetchWithSecret,
+        async hasSecret(secretKey) {
+          const response = await client.rpc.secrets[":key"].$get({ param: { key: secretKey } });
+
+          return response.ok && (await response.json()).status === "set";
+        },
+      },
+      integrationConfig,
+    );
+
+    if (input.enabledIntegrations.some((ref) => ref.kind === "module")) {
+      emit({ kind: "module_issues", issues: moduleIssues });
+    }
+
     const resourceLoader = new DefaultResourceLoader({
       cwd: botDir,
       agentDir,
@@ -231,24 +265,10 @@ export async function runTurn(
             : [],
         ),
       ],
-      appendSystemPrompt: await loadSystemPromptAppendix(input, integrationConfig),
+      appendSystemPrompt: await loadSystemPromptAppendix(input, integrationConfig, moduleIssues),
     });
 
     await resourceLoader.reload();
-
-    const moduleTools = await loadModules(
-      input,
-      {
-        botId: input.botId,
-        fetchWithSecret,
-        async hasSecret(secretKey) {
-          const response = await client.rpc.secrets[":key"].$get({ param: { key: secretKey } });
-
-          return response.ok && (await response.json()).status === "set";
-        },
-      },
-      integrationConfig,
-    );
     const sessionManager = SessionManager.open(
       input.sessionFile,
       dirname(input.sessionFile),

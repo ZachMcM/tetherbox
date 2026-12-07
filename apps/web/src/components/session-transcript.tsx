@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import {
   AlertCircleIcon,
   CheckIcon,
@@ -11,6 +12,7 @@ import {
 import {
   ASK_QUESTIONS_TOOL_NAME,
   askQuestionsArgsSchema,
+  formatRunError,
   parseRenderUiArgs,
   REMOVE_INTEGRATION_TOOL_NAME,
   removeIntegrationArgsSchema,
@@ -21,6 +23,7 @@ import {
   type RemoveIntegrationArgs,
   type RenderUiArgs,
   type RequestSetupArgs,
+  type RunError,
   type SessionRecord,
 } from "@tetherbox/core/app";
 import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
@@ -54,6 +57,7 @@ import { Spinner } from "@tetherbox/ui/components/spinner";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { Trace, TraceIcon, TraceLine, TraceTitle } from "@tetherbox/ui/components/trace";
 import { isPanelArtifact, parseArtifactTool, type SessionArtifact } from "../lib/artifacts.ts";
+import type { SettingsTab } from "./settings/types.ts";
 import { TEXT_SIZE_CLASS, usePreferences, type ToolCallDisplayMode } from "../lib/preferences.ts";
 import {
   extractAssistantMarkdown,
@@ -550,8 +554,10 @@ export function SessionTranscript({
   const { preferences } = usePreferences();
   const textSizeClass = TEXT_SIZE_CLASS[preferences.textSize];
   const toolCallDisplay = preferences.toolCallDisplay;
+  const hasSessionError =
+    session.status === "error" && (session.error !== null || session.errorMessage !== null);
 
-  if (items.length === 0 && session.status !== "running") {
+  if (items.length === 0 && session.status !== "running" && !hasSessionError) {
     return (
       <div className="flex flex-1 items-center justify-center p-6">
         <Empty className="max-w-md">
@@ -695,19 +701,75 @@ export function SessionTranscript({
               );
             })}
 
-            {session.status === "error" && session.errorMessage !== null && (
-              <MessageScrollerItem>
-                <Alert variant="destructive">
-                  <AlertCircleIcon className="size-4" />
-                  <AlertTitle>Turn failed</AlertTitle>
-                  <AlertDescription>{session.errorMessage}</AlertDescription>
-                </Alert>
-              </MessageScrollerItem>
+            {hasSessionError && (
+              <RunErrorAlert error={session.error} errorMessage={session.errorMessage} />
             )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
         <MessageScrollerButton />
       </MessageScroller>
     </MessageScrollerProvider>
+  );
+}
+
+function runErrorAction(error: RunError): { label: string; tab: SettingsTab } | undefined {
+  switch (error.kind) {
+    case "provider_auth_expired":
+      return { label: "Reconnect in Models & Providers", tab: "providers" };
+    case "provider_auth_missing":
+    case "provider_auth_rejected":
+    case "model_not_configured":
+    case "model_unavailable":
+      return { label: "Open Models & Providers", tab: "providers" };
+    case "bot_not_loaded":
+      return { label: "Open Bots", tab: "bots" };
+    case "provider_billing":
+    case "rate_limited":
+    case "context_length_exceeded":
+    case "provider_unavailable":
+    case "provider_unreachable":
+    case "turn_timed_out":
+    case "agent_crashed":
+    case "daemon_restarted":
+    case "unknown":
+      return undefined;
+    default: {
+      const exhaustive: never = error;
+
+      return exhaustive;
+    }
+  }
+}
+
+function RunErrorAlert({
+  error,
+  errorMessage,
+}: {
+  error: RunError | null;
+  errorMessage: string | null;
+}) {
+  const description = error !== null ? formatRunError(error) : errorMessage;
+  const action = error !== null ? runErrorAction(error) : undefined;
+
+  return (
+    <MessageScrollerItem>
+      <Alert variant="destructive">
+        <AlertCircleIcon className="size-4" />
+        <AlertTitle>Turn failed</AlertTitle>
+        <AlertDescription className="space-y-2">
+          <p>{description}</p>
+          {action !== undefined && (
+            <Button
+              size="sm"
+              variant="outline"
+              nativeButton={false}
+              render={<Link to="/settings/$tab" params={{ tab: action.tab }} />}
+            >
+              {action.label}
+            </Button>
+          )}
+        </AlertDescription>
+      </Alert>
+    </MessageScrollerItem>
   );
 }

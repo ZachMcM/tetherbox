@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
+  formatRunError,
   RpcError,
   runIdSchema,
   sessionIdSchema,
@@ -10,6 +11,7 @@ import {
   type BotId,
   type BotIssue,
   type RunContext,
+  type RunError,
   type RunId,
   type RunOutcome,
   type RunRecord,
@@ -21,7 +23,9 @@ import {
   type TurnStreamEvent,
   type TurnTrigger,
 } from "@tetherbox/core";
+import type { LlmProxyFailure } from "../proxy/llm-proxy.ts";
 import { runAgent, TurnTimeoutError } from "./agent-spawner.ts";
+import { classifyRunFailure } from "./run-error-classifier.ts";
 import type { DaemonConfig } from "../config.ts";
 import type { RunTable } from "../db/runs.ts";
 import type { SessionTable } from "../db/sessions.ts";
@@ -91,6 +95,7 @@ interface ActiveRun {
   runToken: string;
   controller: AbortController;
   model: ModelSelection;
+  lastProxyFailure?: LlmProxyFailure;
 }
 
 export interface TurnRunnerDeps {
@@ -244,10 +249,15 @@ export class TurnRunner {
       })
       .catch((error: unknown) => {
         console.error(`turn for bot ${botId} session ${sessionId} failed`, error);
+        const runError: RunError = { kind: "unknown" };
+        const errorMessage = formatRunError(runError);
+
         this.#deps.runs.finish(run.id, {
           status: "failed",
-          errorMessage: "This run failed before it finished. Check the daemon logs.",
+          errorMessage,
+          error: runError,
         });
+        this.#setSessionStatus(sessionId, "error", errorMessage, runError);
       })
       .finally(() => {
         if (this.#queues.get(sessionId) === next) {
@@ -334,6 +344,22 @@ export class TurnRunner {
     return this.#runsById.get(runId)?.model;
   }
 
+  recordLlmProxyFailure(runId: RunId, failure: LlmProxyFailure): void {
+    const run = this.#runsById.get(runId);
+
+    if (run !== undefined) {
+      run.lastProxyFailure = failure;
+    }
+  }
+
+  clearLlmProxyFailure(runId: RunId): void {
+    const run = this.#runsById.get(runId);
+
+    if (run !== undefined) {
+      delete run.lastProxyFailure;
+    }
+  }
+
   #isCancelled(botId: BotId, sessionId: SessionId): boolean {
     return this.#closing || this.#deletedSessions.has(sessionId) || this.#deletingBots.has(botId);
   }
@@ -357,21 +383,24 @@ export class TurnRunner {
     }
   }
 
-  #failBeforeStart(sessionId: SessionId, runId: RunId, errorMessage: string): void {
-    this.#deps.runs.finish(runId, { status: "failed", errorMessage });
-    this.#setSessionStatus(sessionId, "error", errorMessage);
+  #failBeforeStart(sessionId: SessionId, runId: RunId, error: RunError): void {
+    const errorMessage = formatRunError(error);
+
+    this.#deps.runs.finish(runId, { status: "failed", errorMessage, error });
+    this.#setSessionStatus(sessionId, "error", errorMessage, error);
   }
 
   #setSessionStatus(
     sessionId: SessionId,
     status: "idle" | "running" | "error",
     errorMessage: string | null,
+    error: RunError | null,
   ): void {
     if (this.#deletedSessions.has(sessionId)) {
       return;
     }
 
-    const updated = this.#deps.sessions.updateStatus(sessionId, { status, errorMessage });
+    const updated = this.#deps.sessions.updateStatus(sessionId, { status, errorMessage, error });
 
     if (updated !== undefined) {
       this.#deps.events.emit({ kind: "session_updated", session: updated });
@@ -409,7 +438,7 @@ export class TurnRunner {
     const bot = registry.get(botId);
 
     if (bot === undefined) {
-      this.#failBeforeStart(sessionId, runId, `Bot "${botId}" is not loaded.`);
+      this.#failBeforeStart(sessionId, runId, { kind: "bot_not_loaded", botId });
 
       return;
     }
@@ -420,21 +449,13 @@ export class TurnRunner {
       model = requestedModel ?? this.#resolveModel(sessionId, botId);
     } catch (error) {
       console.error(`could not resolve the model for session ${sessionId}`, error);
-      this.#failBeforeStart(
-        sessionId,
-        runId,
-        "Could not read this session's model settings. Check the daemon logs.",
-      );
+      this.#failBeforeStart(sessionId, runId, { kind: "unknown" });
 
       return;
     }
 
     if (model === undefined) {
-      this.#failBeforeStart(
-        sessionId,
-        runId,
-        "No model selected and no default model configured. Configure a provider and default model in Settings.",
-      );
+      this.#failBeforeStart(sessionId, runId, { kind: "model_not_configured" });
 
       return;
     }
@@ -457,7 +478,8 @@ export class TurnRunner {
     let enabledIntegrations: IntegrationRef[] = [];
     let producedText = false;
     let finishStatus: "idle" | "error" = "idle";
-    let finishError: string | null = null;
+    let finishError: RunError | null = null;
+    let turnErrorMessage: string | undefined;
     let finalText: string | null = null;
     let baselineEntryCount = 0;
     let leaf: SessionLeaf | null = null;
@@ -470,7 +492,7 @@ export class TurnRunner {
       } catch (error) {
         console.error(`could not resolve model auth for bot ${botId}`, error);
         finishStatus = "error";
-        finishError = `Could not load the ${model.provider} login for this bot. Check the daemon logs.`;
+        finishError = { kind: "provider_auth_expired", provider: model.provider };
 
         return;
       }
@@ -481,7 +503,11 @@ export class TurnRunner {
 
       if (modelAuth === undefined) {
         finishStatus = "error";
-        finishError = `This bot signs in to ${model.provider} with OAuth, but the daemon has no login for it.`;
+        finishError = {
+          kind: "provider_auth_missing",
+          provider: model.provider,
+          auth: "oauth",
+        };
 
         return;
       }
@@ -509,7 +535,7 @@ export class TurnRunner {
       this.#runsById.set(runId, run);
       started = true;
       this.#deps.runs.markRunning(runId);
-      this.#setSessionStatus(sessionId, "running", null);
+      this.#setSessionStatus(sessionId, "running", null, null);
       const turnStarted: LiveRunEvent = {
         kind: "turn_started",
         botId,
@@ -548,6 +574,22 @@ export class TurnRunner {
         {
           signal: controller.signal,
           onEvent: (event) => {
+            if (event.kind === "turn_error") {
+              turnErrorMessage = event.message;
+
+              return;
+            }
+
+            if (event.kind === "module_issues") {
+              const enabledModuleIds = enabledIntegrations.flatMap((ref) =>
+                ref.kind === "module" ? [ref.id] : [],
+              );
+
+              this.#deps.integrations.recordModuleIssues(enabledModuleIds, event.issues);
+
+              return;
+            }
+
             if (event.kind === "turn_end") {
               finalText = event.finalText;
             }
@@ -567,7 +609,12 @@ export class TurnRunner {
         console.error(`run ${runId} for bot ${botId} session ${sessionId} failed`, error);
         timedOut = error instanceof TurnTimeoutError;
         finishStatus = "error";
-        finishError = "This run failed before it finished. Check the daemon logs.";
+        finishError = classifyRunFailure({
+          error,
+          model,
+          proxyFailure: run.lastProxyFailure,
+          turnErrorMessage,
+        });
       }
     } finally {
       this.#deps.elicitations.cancelRun(runId);
@@ -608,9 +655,10 @@ export class TurnRunner {
         }
       }
 
+      const finishErrorMessage = finishError === null ? null : formatRunError(finishError);
       const outcome: RunOutcome =
-        finishError !== null
-          ? { status: "failed", errorMessage: finishError }
+        finishError !== null && finishErrorMessage !== null
+          ? { status: "failed", errorMessage: finishErrorMessage, error: finishError }
           : started && !controller.signal.aborted
             ? { status: "completed", finalText }
             : { status: "aborted" };
@@ -618,7 +666,7 @@ export class TurnRunner {
       this.#deps.runs.finish(runId, outcome);
 
       if (started || finishStatus === "error") {
-        this.#setSessionStatus(sessionId, finishStatus, finishError);
+        this.#setSessionStatus(sessionId, finishStatus, finishErrorMessage, finishError);
       }
 
       if (producedText && trigger.kind !== "user" && !controller.signal.aborted) {
@@ -650,7 +698,8 @@ export class TurnRunner {
           sessionId,
           runId,
           status: finishStatus,
-          errorMessage: finishError,
+          errorMessage: finishErrorMessage,
+          error: finishError,
         });
       }
     }

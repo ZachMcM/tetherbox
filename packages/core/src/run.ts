@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { runIdSchema, sessionIdSchema } from "./ids.ts";
+import { runErrorSchema, type RunError } from "./run-error.ts";
 
 const runBase = {
   id: runIdSchema,
@@ -23,6 +24,7 @@ export const runRecordSchema = z.discriminatedUnion("status", [
     startedAt: z.iso.datetime().nullable(),
     completedAt: z.iso.datetime(),
     errorMessage: z.string(),
+    error: runErrorSchema.nullable(),
   }),
   z.object({
     ...runBase,
@@ -35,5 +37,5 @@ export type RunRecord = z.infer<typeof runRecordSchema>;
 
 export type RunOutcome =
   | { status: "completed"; finalText: string | null }
-  | { status: "failed"; errorMessage: string }
+  | { status: "failed"; errorMessage: string; error: RunError | null }
   | { status: "aborted" };

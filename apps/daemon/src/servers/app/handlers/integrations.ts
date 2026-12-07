@@ -3,12 +3,14 @@ import { join } from "node:path";
 import {
   integrationKey,
   integrationKindDirs,
+  integrationPath,
   integrationsLayout,
   mcpClientSecretKeys,
   mcpSecretKey,
   mcpServerPath,
   parseIntegrationConfig,
   RpcError,
+  type BotIssue,
   type IntegrationHandlers,
   type IntegrationsResponse,
   type IntegrationRef,
@@ -66,7 +68,58 @@ export function createIntegrationHandlers({
   const dir = integrations.dir;
   const enabledBots = (ref: IntegrationRef) => botIntegrations.enabledBots(integrationKey(ref));
 
-  function response(loaded: LoadedIntegrations): IntegrationsResponse {
+  async function runtimeModuleIssues(loaded: LoadedIntegrations): Promise<BotIssue[]> {
+    const result: BotIssue[] = [];
+
+    for (const issue of integrations.moduleIssues()) {
+      const file = join(
+        dir,
+        integrationPath({ kind: "module", id: issue.moduleId }),
+        integrationsLayout.moduleEntry,
+      );
+
+      switch (issue.kind) {
+        case "load_error":
+          result.push({ file, message: issue.error });
+          break;
+        case "missing_secrets": {
+          const moduleIntegration = loaded.integrations.find(
+            (entry) => entry.kind === "module" && entry.id === issue.moduleId,
+          );
+          const declaredKeys = new Set(moduleIntegration?.secrets.map((secret) => secret.key));
+          const checks = await Promise.all(
+            issue.missingSecrets.map(async (key) => ({
+              key,
+              present:
+                declaredKeys.has(key) &&
+                ((await secrets.get(key)) !== undefined || (await oauth.has(key))),
+            })),
+          );
+          const stillMissing = checks.filter((check) => !check.present).map((check) => check.key);
+
+          if (stillMissing.length > 0) {
+            result.push({
+              file,
+              message: `missing required secrets: ${stillMissing.join(", ")}`,
+            });
+          }
+
+          break;
+        }
+        default: {
+          const exhaustive: never = issue;
+
+          return exhaustive;
+        }
+      }
+    }
+
+    return result;
+  }
+
+  async function response(loaded: LoadedIntegrations): Promise<IntegrationsResponse> {
+    const moduleIssues = await runtimeModuleIssues(loaded);
+
     return {
       integrations: [
         ...loaded.integrations.map((entry) => ({
@@ -82,7 +135,7 @@ export function createIntegrationHandlers({
         })),
       ],
       config: loaded.config,
-      issues: loaded.issues,
+      issues: [...loaded.issues, ...moduleIssues],
     };
   }
 

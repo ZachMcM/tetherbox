@@ -2,12 +2,16 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, redirect, useNavigate } from "@tanstack/react-router";
 import {
+  integrationEntryPath,
   integrationKey,
   integrationRefSchema,
   starterRef,
+  type BotIssue,
   type IntegrationConfig,
   type InstalledIntegration,
 } from "@tetherbox/core/app";
+import { AlertCircleIcon } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@tetherbox/ui/components/alert";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -72,7 +76,19 @@ function IntegrationPage() {
   }
 
   if (entry !== undefined) {
-    return <InstalledPage key={integrationKey(ref)} entry={entry} config={query.data.config} />;
+    const entryPath = integrationEntryPath(ref);
+    const matchingIssues = query.data.issues.filter(
+      (issue) => issue.file.endsWith(`/${entryPath}`) || issue.file.includes(`/${entryPath}/`),
+    );
+
+    return (
+      <InstalledPage
+        key={integrationKey(ref)}
+        entry={entry}
+        config={query.data.config}
+        issues={matchingIssues}
+      />
+    );
   }
 
   if (starters.isPending) {
@@ -106,9 +122,11 @@ function IntegrationPage() {
 function InstalledPage({
   entry,
   config,
+  issues,
 }: {
   entry: InstalledIntegration;
   config: IntegrationConfig;
+  issues: readonly BotIssue[];
 }) {
   const starters = useMcpStarters();
   const name = installedName(entry, starters);
@@ -137,6 +155,21 @@ function InstalledPage({
         }
         description={description}
       />
+      {issues.length > 0 && (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertTitle>Integration issues</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc break-all pl-4">
+              {issues.map((issue) => (
+                <li key={`${issue.file}:${issue.message}`}>
+                  <code>{issue.file}</code>: {issue.message}
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
       <IntegrationSetupPanel setup={setup} config={config} installRunner={runner} />
       <EnabledBots entry={entry} name={name} />
       <RemoveIntegration entry={entry} name={name} />

@@ -1,5 +1,7 @@
 import {
+  redactErrorSecrets,
   RUN_TOKEN_HEADER,
+  sanitizeErrorText,
   SECRET_KEY_HEADER,
   type LlmAuthKind,
   type LlmProvider,
@@ -38,6 +40,12 @@ const STRIPPED_REQUEST_HEADERS = [
 
 const STRIPPED_RESPONSE_HEADERS = [
   ...HOP_BY_HOP_HEADERS,
+  "authorization",
+  "proxy-authorization",
+  "x-api-key",
+  "x-goog-api-key",
+  "set-cookie",
+  "www-authenticate",
   "content-encoding",
   "content-length",
 ] as const;
@@ -144,34 +152,59 @@ export interface LlmCredentialSources {
   oauth: LlmOAuth;
 }
 
+export type LlmProxyFailure =
+  | { kind: "missing_api_key"; provider: LlmProvider }
+  | { kind: "missing_oauth"; provider: LlmProvider }
+  | { kind: "oauth_refresh_failed"; provider: LlmProvider }
+  | { kind: "upstream_network_error"; provider: LlmProvider }
+  | { kind: "upstream_http_error"; provider: LlmProvider; authKind: LlmAuthKind; status: number };
+
 export interface ProxyLlmInput {
   provider: LlmProvider;
   authKind: LlmAuthKind;
   request: Request;
+  onFailure?: (failure: LlmProxyFailure) => void;
+  onSuccess?: () => void;
 }
 
 async function resolveAccess(
   sources: LlmCredentialSources,
   provider: LlmProvider,
   authKind: LlmAuthKind,
+  onFailure?: (failure: LlmProxyFailure) => void,
 ): Promise<LlmAccess | Response> {
   switch (authKind) {
     case "api-key": {
       const secret = await sources.secrets.getLlm(provider);
 
-      return secret === undefined
-        ? fail(404, `no LLM secret configured for provider "${provider}"`)
-        : { token: secret.value, baseUrl: undefined };
+      if (secret === undefined) {
+        onFailure?.({ kind: "missing_api_key", provider });
+
+        return fail(404, `no LLM secret configured for provider "${provider}"`);
+      }
+
+      return { token: secret.value, baseUrl: undefined };
     }
     case "oauth": {
       try {
         const access = await sources.oauth.access(provider);
 
-        return access ?? fail(404, `no OAuth login for provider "${provider}"`);
+        if (access === undefined) {
+          onFailure?.({ kind: "missing_oauth", provider });
+
+          return fail(404, `no OAuth login for provider "${provider}"`);
+        }
+
+        return access;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
 
-        return fail(502, `could not refresh the ${provider} OAuth login: ${message}`);
+        console.error(
+          `could not refresh the ${provider} OAuth login: ${sanitizeErrorText(message)}`,
+        );
+        onFailure?.({ kind: "oauth_refresh_failed", provider });
+
+        return fail(502, `could not refresh the ${provider} OAuth login`);
       }
     }
     default: {
@@ -208,7 +241,7 @@ function withCredentialOrigin(
  */
 export async function proxyLlm(
   sources: LlmCredentialSources,
-  { provider, authKind, request }: ProxyLlmInput,
+  { provider, authKind, request, onFailure, onSuccess }: ProxyLlmInput,
 ): Promise<Response> {
   const catalogUpstream = LLM_UPSTREAMS[provider];
   const pathError = buildTargetUrl(request.url, provider, catalogUpstream);
@@ -217,7 +250,7 @@ export async function proxyLlm(
     return pathError;
   }
 
-  const access = await resolveAccess(sources, provider, authKind);
+  const access = await resolveAccess(sources, provider, authKind, onFailure);
 
   if (access instanceof Response) {
     return access;
@@ -265,8 +298,12 @@ export async function proxyLlm(
     }
 
     const message = error instanceof Error ? error.message : String(error);
+    const safeMessage = sanitizeErrorText(message, [access.token]);
 
-    return fail(502, `upstream request to ${provider} failed: ${message}`);
+    console.error(`upstream request to ${provider} failed: ${safeMessage}`);
+    onFailure?.({ kind: "upstream_network_error", provider });
+
+    return fail(502, `upstream request to ${provider} failed: ${safeMessage}`);
   }
 
   const responseHeaders = new Headers(response.headers);
@@ -274,6 +311,22 @@ export async function proxyLlm(
   for (const name of STRIPPED_RESPONSE_HEADERS) {
     responseHeaders.delete(name);
   }
+
+  if (response.status >= 400) {
+    onFailure?.({
+      kind: "upstream_http_error",
+      provider,
+      authKind,
+      status: response.status,
+    });
+
+    const rawBody = await response.text();
+    const safeBody = redactErrorSecrets(rawBody, [access.token]);
+
+    return new Response(safeBody, { status: response.status, headers: responseHeaders });
+  }
+
+  onSuccess?.();
 
   return new Response(response.body, { status: response.status, headers: responseHeaders });
 }

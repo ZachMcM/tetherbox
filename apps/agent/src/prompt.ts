@@ -14,6 +14,7 @@ import {
   type TurnInput,
   botLayout,
   type IntegrationConfig,
+  type ModuleIssue,
   type TurnTrigger,
 } from "@tetherbox/core";
 import { z } from "zod";
@@ -165,6 +166,20 @@ export async function readIntegrationConfig(integrationsDir: string): Promise<In
   }
 }
 
+function formatModuleIssue(issue: ModuleIssue): string {
+  switch (issue.kind) {
+    case "load_error":
+      return `- module/${issue.moduleId} failed to load: ${issue.error}. Its tools are unavailable. Fix modules/${issue.moduleId}/${integrationsLayout.moduleEntry} and run validate_bot.`;
+    case "missing_secrets":
+      return `- module/${issue.moduleId} is missing required secrets: ${issue.missingSecrets.join(", ")}. Call request_setup with {"kind":"module","id":"${issue.moduleId}"} so the user can configure them.`;
+    default: {
+      const exhaustive: never = issue;
+
+      return exhaustive;
+    }
+  }
+}
+
 export async function loadSystemPromptAppendix(
   {
     botName,
@@ -187,6 +202,7 @@ export async function loadSystemPromptAppendix(
     | "timezone"
   >,
   config: IntegrationConfig,
+  moduleIssues: readonly ModuleIssue[] = [],
 ): Promise<string[]> {
   const enabledKeys = enabledIntegrations.map(integrationKey);
   const enabledIds = new Set(
@@ -197,6 +213,8 @@ export async function loadSystemPromptAppendix(
       ? Object.entries(fields).map(([key, value]) => `- ${id}.${key}: ${value}`)
       : [],
   );
+  const issueLines =
+    moduleIssues.length > 0 ? ["", "## Module issues", ...moduleIssues.map(formatModuleIssue)] : [];
   const sections = [
     `# Active session\n\n- sessionId: ${sessionId}\n- Timezone: ${timezone}\n- Transcripts: ${dirname(sessionFile)}/<sessionId>.jsonl`,
     [
@@ -205,6 +223,7 @@ export async function loadSystemPromptAppendix(
       `Directory: ${integrationsDir}`,
       `Enabled in this bot: ${enabledKeys.join(", ") || "none"}`,
       ...configLines,
+      ...issueLines,
     ].join("\n"),
   ];
 

@@ -3,6 +3,7 @@ import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
 import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
 import { pendingMcpElicitationSchema } from "./mcp-elicitation.ts";
 import { modelSelectionSchema } from "./bot.ts";
+import { runErrorSchema } from "./run-error.ts";
 import {
   sessionLeafSchema,
   turnStreamEventSchema,
@@ -29,6 +30,7 @@ export const sessionRecordSchema = z.object({
   lastReadAt: z.iso.datetime().nullable(),
   unreadAlert: z.boolean(),
   errorMessage: z.string().nullable(),
+  error: runErrorSchema.nullable(),
   archivedAt: z.iso.datetime().nullable(),
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
@@ -116,6 +118,7 @@ export const daemonEventSchema = z.discriminatedUnion("kind", [
     runId: runIdSchema,
     status: z.enum(["idle", "error"]),
     errorMessage: z.string().nullable(),
+    error: runErrorSchema.nullable(),
   }),
   z.object({
     kind: z.literal("cli_install_updated"),
