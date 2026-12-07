@@ -66,6 +66,12 @@ export function CliAuthFlowPanel({
             entry.installDescription !== undefined && (
               <div className="mt-0.5 text-xs text-muted-foreground">{entry.installDescription}</div>
             )}
+          {canSignIn && entry.status.kind !== "error" && (
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              The login is saved in the agent user&apos;s home directory, where any turn can read
+              it.
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2">

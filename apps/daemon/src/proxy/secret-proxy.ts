@@ -11,6 +11,7 @@ import type { SecretStore } from "../credentials/secret-store.ts";
 
 const HOP_BY_HOP_HEADERS = ["connection", "host", "keep-alive", "transfer-encoding", "upgrade"];
 const PROXY_PATH = /^\/proxy\/([^/]+)(\/.*)?$/;
+const BARE_HTTPS_TARGET_ERROR = "target must be a bare https host";
 
 export interface SecretStores {
   readonly secrets: Pick<SecretStore, "get">;
@@ -37,6 +38,15 @@ function stripProxyHeaders(headers: Headers): Headers {
   }
 
   return cleaned;
+}
+
+function isBareHttpsTarget(target: URL): boolean {
+  return (
+    target.protocol === "https:" &&
+    target.username === "" &&
+    target.password === "" &&
+    target.port === ""
+  );
 }
 
 function wrapUpstream(upstream: Response): Response {
@@ -71,8 +81,8 @@ export async function proxyWithSecret(
 
   const target = URL.parse(`https://${match[1]}${match[2] ?? "/"}${url.search}`);
 
-  if (target === null || target.username !== "" || target.password !== "" || target.port !== "") {
-    return fail(400, "target must be a bare https host");
+  if (target === null || !isBareHttpsTarget(target)) {
+    return fail(400, BARE_HTTPS_TARGET_ERROR);
   }
 
   if (!declaredKeys.has(key.data)) {
@@ -97,6 +107,10 @@ export async function sendWithSecret(
     signal = null,
   }: { key: SecretKey; target: URL; request: Request; signal?: AbortSignal | null },
 ): Promise<SecretRequestResult> {
+  if (!isBareHttpsTarget(target)) {
+    return { ok: false, status: 400, error: BARE_HTTPS_TARGET_ERROR };
+  }
+
   const secret = await secrets.get(key);
 
   if (secret !== undefined) {

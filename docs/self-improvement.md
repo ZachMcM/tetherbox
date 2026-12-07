@@ -76,6 +76,6 @@ The agent runs `validate_bot` after editing cron or webhook files, and the daemo
 ## Guardrails
 
 - **Everything is in git.** Run `git log` in the bot directory or `/srv/tetherbox/integrations` to see what the agent changed. Revert any change with `git revert`, or ask the agent to.
-- **Secrets stay with the daemon.** A new module declares the secrets it needs and the domains they may go to. You enter the values in the web app. The agent never sees them.
-- **The VM's limits hold.** The skills for writing integrations tell the agent to stop and ask before installing anything that runs a persistent daemon, pulls a large runtime, or needs more than the VM's 1 GB of RAM.
+- **Secrets stay with the daemon.** A new module declares the secrets it needs and the domains they may go to. You enter the values in the web app. The agent never sees them. A CLI wrapped as a skill is different: its login lives in the agent user's `HOME`, where any turn can read it.
+- **The VM stays lean.** The agent's system prompt tells it to ask before installing heavy packages, local runtimes, or background daemons.
 - **Background runs don't take outward actions that need approval.** A cron, webhook, reminder, or poll turn offers them in its reply instead.

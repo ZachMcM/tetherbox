@@ -2,24 +2,31 @@
 
 # tetherbox
 
-A lean, open-source personal agent that runs on a 1 GB RAM Linux VM. Bring your own model and keys. The agent calls your APIs through Tetherbox and never sees the keys.
+An open-source, always-on agent for engineers, on a Linux VM you own. It watches GitHub, CI, and your tickets, hands coding work to the agents you already use, and texts you when something needs you. Bring your own model. API keys and OAuth tokens you store in Tetherbox stay in a separate daemon that the agent can't read.
 
-- **Bots** separate work, personal, and side project contexts, each with its own memory, enabled integrations, and jobs.
+- **Bots** separate work, side project, and personal contexts, each with its own memory, enabled integrations, and jobs.
 - **Cron jobs, webhooks, reminders, and poll jobs** start turns on their own while you're away.
+- **Telegram and iMessage channels** let you text a bot from your phone and get its replies there. iMessage and SMS go through Sendblue.
 - **Skills, TypeScript modules, and remote MCP servers** are plain files on the VM. The agent can write new ones when you ask.
 - **Coding work** runs off the VM, dispatched to tools like Cursor, OpenCode, Orca, or Rex on your workstation or in the cloud.
 
+The core is small enough for a 1 GB RAM VPS. Move to a bigger VM when you add heavier tools.
+
 ## How it works
 
-Each turn runs as its own unprivileged process on the VM. The daemon holds every API key and OAuth token and adds one to an outgoing request only for the host it belongs to. Memory, skills, modules, cron jobs, and webhooks are plain files in git, so you can read and revert anything the agent changes. See [Architecture](docs/architecture.md) and [Design](docs/design.md).
+Each turn runs as its own unprivileged process on the VM. The daemon holds every API key and OAuth token you store in Tetherbox and adds one to an outgoing request only for the hosts it's pinned to. Memory, skills, modules, cron jobs, and webhooks are plain files in git, so you can read and revert anything the agent changes. See [Architecture](docs/architecture.md) and [Design](docs/design.md).
+
+The proxy limits where stored keys go, not what the agent does with what it reads. Turns have a shell and open network access, so a prompt-injected turn can misuse an API you connected or send out data it has read. CLI logins sit in the agent user's home directory, where any turn can read them. See [SECURITY.md](SECURITY.md) for the full list of limits.
 
 ## How it compares
 
-OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both chat from messaging apps like Telegram and Slack, and both have large skill catalogs. Tetherbox keeps a smaller core, runs on a 1 GB RAM VPS with no local browser or coding tools on the box, and keeps credentials out of the agent's reach.
+OpenClaw and Hermes Agent are also open source and self-hosted. They do more out of the box. Both connect to more messaging apps, such as WhatsApp, Discord, Slack, and Signal, and both have large skill catalogs. Both keep API keys in files under the user's home directory and run agent tools on the same host by default, so a shell command the agent runs can read those keys unless you set up sandboxing. Grok Bot is hosted by xAI, and its bots share a cloud computer that xAI runs.
+
+Tetherbox keeps a smaller core, sends coding work to your workstation instead of running it on the VM, and keeps the API keys and OAuth tokens you store out of the agent's reach.
 
 ## Install on a VM
 
-You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM with at least 1 GB RAM that you can reach by SSH with sudo access. Connect your workstation to the tailnet where you plan to run Tetherbox.
+You need Node.js 22.12 or later and OpenSSH on your workstation, a Tailscale account, and a Linux VM with at least 1 GB RAM that you can reach by SSH with sudo access. 1 GB covers the core. Size up if you plan to install heavier CLIs or run many turns at once. Connect your workstation to the tailnet where you plan to run Tetherbox.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ZachMcM/tetherbox/main/install.sh | sh
@@ -91,7 +98,7 @@ sudo systemctl restart tetherbox.service
 
 ## Docs
 
-- [Using Tetherbox](docs/usage.md): bots, skills, background jobs, and coding handoff.
+- [Using Tetherbox](docs/usage.md): bots, skills, background jobs, channels, and coding handoff.
 - [How Tetherbox improves itself](docs/self-improvement.md): memory, upkeep, and integrations the agent writes.
 - [Architecture](docs/architecture.md): processes, the life of a turn, where state lives, and the trust model.
 - [Design](docs/design.md): the constraints Tetherbox holds to and what they cost.
@@ -99,6 +106,7 @@ sudo systemctl restart tetherbox.service
 - [Connect Tetherbox to your tailnet](docs/tailscale.md)
 - [Connect Google Workspace](docs/google-workspace.md): Gmail, Google Calendar, and Google Drive MCP setup and troubleshooting.
 - [Troubleshoot VM setup](docs/troubleshooting.md)
+- [Security policy](SECURITY.md): how to report a vulnerability, the threat model, and known limits.
 
 ## Development
 

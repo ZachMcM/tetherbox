@@ -23,17 +23,11 @@ interface Bot {
 
 const bots: Bot[] = [
   {
-    name: "Personal",
-    look: { shape: "circle", color: "sky", gaze: "up-right" },
-    description: "Trips, bills, and the apartment. My calendar is the source of truth.",
-    integrations: ["Gmail", "Google Calendar", "Notion"],
-    jobs: "1 cron job · 3 reminders",
-  },
-  {
     name: "Work",
     look: { shape: "triangle", color: "coral", gaze: "right" },
-    description: "Platform team at Acme. Keep my week planned and my inbox short.",
-    integrations: ["Slack", "Linear", "Google Calendar"],
+    description:
+      "Platform team at Acme. Watch CI on main, keep my review queue short, and flag new Sentry issues.",
+    integrations: ["GitHub", "Linear", "Sentry"],
     jobs: "2 cron jobs · 1 webhook",
   },
   {
@@ -42,6 +36,13 @@ const bots: Bot[] = [
     description: "Hand coding tasks to Cursor or OpenCode, and tell me when the PR is up.",
     integrations: ["GitHub", "Cursor"],
     jobs: "2 poll jobs",
+  },
+  {
+    name: "Personal",
+    look: { shape: "circle", color: "sky", gaze: "up-right" },
+    description: "Inbox and calendar. Flag anything that needs an answer from me today.",
+    integrations: ["Gmail", "Google Calendar"],
+    jobs: "1 cron job · 3 reminders",
   },
 ];
 
@@ -89,11 +90,12 @@ export function Bots() {
       <Container>
         <SectionHeading
           eyebrow="Bots"
-          title="Separate contexts for personal, work, and side projects."
+          title="Separate contexts for work, side projects, and personal."
         >
           Each bot pairs its own memory and jobs with the integrations you enable for it. Pick one
           per conversation. Its buddy sits next to every conversation, so you always know which one
-          you&apos;re talking to.
+          you&apos;re talking to. Bots keep contexts apart in normal use. They aren&apos;t a
+          security boundary, since every turn runs as the same OS user.
         </SectionHeading>
         <div className="mt-16 grid gap-4 md:grid-cols-3">
           {bots.map((bot) => (

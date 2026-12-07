@@ -148,8 +148,8 @@ function buildTargetUrl(
 }
 
 export interface LlmCredentialSources {
-  secrets: SecretStore;
-  oauth: LlmOAuth;
+  secrets: Pick<SecretStore, "getLlm">;
+  oauth: Pick<LlmOAuth, "access">;
 }
 
 export type LlmProxyFailure =

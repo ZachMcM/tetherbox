@@ -10,14 +10,14 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: siteUrl,
   title: {
-    default: "Tetherbox · A personal agent on your own VM",
+    default: "Tetherbox · An always-on agent for engineers",
     template: "%s · Tetherbox",
   },
   description: siteDescription,
   openGraph: {
     type: "website",
     siteName: "Tetherbox",
-    title: "Tetherbox · A personal agent on your own VM",
+    title: "Tetherbox · An always-on agent for engineers",
     description: siteDescription,
   },
   twitter: {

@@ -6,13 +6,13 @@ export function Extend() {
     <section className="border-b border-border py-24 sm:py-32">
       <Container>
         <SectionHeading eyebrow="Grows with you" title="Small core, plain files, room to grow.">
-          The runtime stays small enough for a 1 GB RAM VPS. Integrations are plain files that call
+          The core stays small enough for a 1 GB RAM VPS. Integrations are plain files that call
           remote APIs or your workstation, and the agent can write new ones when you ask.
         </SectionHeading>
         <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FeatureCard
             title="Skills and CLIs"
-            description="Wrap a small headless CLI in a Markdown skill. Starters cover Orca and Rex."
+            description="Wrap a small headless CLI in a Markdown skill. Its login sits where turns can read it. Starters cover Orca and Rex."
             figure={<SkillFigure />}
           />
           <FeatureCard
@@ -22,7 +22,7 @@ export function Extend() {
           />
           <FeatureCard
             title="Remote MCP servers"
-            description="Point a bot at a hosted MCP server. The daemon handles the OAuth sign-in."
+            description="Point a bot at a hosted MCP server. The daemon handles the OAuth sign-in and keeps the token."
             figure={<McpFigure />}
           />
           <FeatureCard
