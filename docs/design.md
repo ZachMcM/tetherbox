@@ -54,7 +54,7 @@ The cost is that there is no structured database of facts to query. The agent fi
 
 A bot has its own memory, jobs, webhooks, sessions, and set of enabled integrations. Integrations themselves are shared across the VM, so a skill written with one bot can be enabled for another without copying it.
 
-Work memory never leaks into a personal turn, and a personal integration's credentials are never declared in a work turn.
+A turn loads only its own bot's memory into the prompt and starts with only that bot's enabled integrations, which keeps contexts apart in normal use. Bots are not a security boundary against a prompt-injected turn. Every turn runs as `tetherbox-agent` with access to all bot and session directories on disk, and a turn can enable any installed integration or message sessions in another bot. The boundary is the secret proxy's host pinning, which keeps every key out of the agent and sends it only to the hosts its integration pinned it to.
 
 ## Private by default
 

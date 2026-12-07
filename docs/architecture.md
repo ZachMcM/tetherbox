@@ -64,6 +64,7 @@ The daemon is the only process that can read stored API keys, OAuth tokens, and 
 - **Model providers.** The agent sends model requests to the daemon's LLM proxy, which strips any auth headers and adds the real credential. For an OAuth login, the agent holds only a placeholder token shaped like the real one.
 - **Remote MCP servers.** The daemon runs the OAuth flow and injects the token through the same proxy.
 - **Integration code.** The daemon never imports or runs files from the integrations directory. Modules load only inside agent runs, under Node's type stripping, and get network access to credentials only through `ModuleContext`.
+- **Bots.** A bot controls which memory loads into a turn's prompt and which integrations the turn starts with. It is not a security boundary against a prompt-injected turn. Every turn runs as `tetherbox-agent` with access to all bot and session directories, and a turn can enable any installed integration or message sessions in another bot. The boundary is the secret proxy's host pinning.
 - **CLI logins** are the exception. A CLI wrapped as a skill reads its own login from the agent user's `HOME`, so any run can use it. Prefer a module behind the proxy when a credential must stay hidden from the agent.
 
 Credential files on disk are plaintext, readable by the daemon account only.

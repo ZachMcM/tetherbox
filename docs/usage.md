@@ -4,7 +4,7 @@ Tetherbox works best as an assistant that runs your recurring engineering chores
 
 ## Set up bots
 
-Create one bot for each area you want kept apart, such as work, personal, and a side project. Each bot has its own memory, sessions, cron jobs, webhooks, and set of enabled integrations. A work turn never sees personal memory or credentials.
+Create one bot for each area you want kept apart, such as work, personal, and a side project. Each bot has its own memory, sessions, cron jobs, webhooks, and set of enabled integrations. A turn loads only its own bot's memory and starts with only that bot's enabled integrations, which keeps contexts apart in normal use. Bots are not a security boundary against a prompt-injected turn. See [Trust model](architecture.md#trust-model) for what the daemon enforces.
 
 When you create a bot, start by telling it who you are and how you work: your role, your repos, the tools your team uses, and when you want to be interrupted. It saves this to `MEMORY.md` and `memory/`, and every later turn starts with it.
 
