@@ -51,7 +51,6 @@ async function createTurnHarness(maxConcurrentTurns: number) {
     TETHERBOX_INTEGRATIONS_DIR: integrationsDir,
     TETHERBOX_SESSIONS_DIR: sessionsDir,
     TETHERBOX_SOCKET: join(root, "internal.sock"),
-    TETHERBOX_MAX_CONCURRENT_TURNS: String(maxConcurrentTurns),
     TETHERBOX_TELEMETRY: "false",
   });
 
@@ -63,6 +62,7 @@ async function createTurnHarness(maxConcurrentTurns: number) {
       auth: "api-key",
       id: "claude-sonnet-4-6",
     },
+    maxConcurrentTurns,
   });
 
   const events = new DaemonEventBus();
@@ -197,6 +197,7 @@ async function createTurnHarness(maxConcurrentTurns: number) {
   const bots = createBotHandlers({
     integrations,
     config,
+    runner,
     sessions: db.sessions,
     records: db.bots,
     events,
@@ -250,14 +251,17 @@ async function flushMicrotasks(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 25));
 }
 
-describe("config maxConcurrentTurns", () => {
-  it("defaults to 5 and validates positive integers", () => {
-    assert.equal(loadConfig({}).maxConcurrentTurns, 5);
-    assert.equal(loadConfig({ TETHERBOX_MAX_CONCURRENT_TURNS: "3" }).maxConcurrentTurns, 3);
-    assert.throws(() => loadConfig({ TETHERBOX_MAX_CONCURRENT_TURNS: "0" }));
-    assert.throws(() => loadConfig({ TETHERBOX_MAX_CONCURRENT_TURNS: "-2" }));
-    assert.throws(() => loadConfig({ TETHERBOX_MAX_CONCURRENT_TURNS: "1.5" }));
-    assert.throws(() => loadConfig({ TETHERBOX_MAX_CONCURRENT_TURNS: "nope" }));
+describe("maxConcurrentTurns setting", () => {
+  it("defaults to 3", async () => {
+    const dataDir = await mkdtemp(join(tmpdir(), "tetherbox-settings-"));
+    const db = openDaemonDb(dataDir);
+
+    try {
+      assert.equal(db.settings.get().maxConcurrentTurns, 3);
+    } finally {
+      db.close();
+      await rm(dataDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -311,6 +315,30 @@ describe("TurnRunner concurrency and scheduling", () => {
         r4.run.id,
         r5.run.id,
       ]);
+    } finally {
+      await harness.cleanup();
+    }
+  });
+
+  it("starts queued turns when the concurrency limit is raised", async () => {
+    const harness = await createTurnHarness(1);
+
+    try {
+      const r1 = harness.turns.enqueue(harness.botA, webhookTrigger("w1"));
+      const r2 = harness.turns.enqueue(harness.botB, webhookTrigger("w2"));
+
+      await harness.waitForActiveCount(1);
+      await flushMicrotasks();
+      assert.equal(harness.db.runs.get(r2.run.id)?.status, "queued");
+
+      harness.db.settings.update({ maxConcurrentTurns: 2 });
+      harness.turns.drainQueue();
+      await harness.waitForStarted(r2.run.id);
+      assert.equal(harness.active.size, 2);
+
+      harness.active.get(r1.run.id)?.resolve();
+      harness.active.get(r2.run.id)?.resolve();
+      await Promise.all([r1.done, r2.done]);
     } finally {
       await harness.cleanup();
     }

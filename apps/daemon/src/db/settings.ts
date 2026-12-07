@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  DEFAULT_MAX_CONCURRENT_TURNS,
   initialOnboardingState,
+  maxConcurrentTurnsSchema,
   modelSelectionSchema,
   onboardingStateSchema,
   timezoneSchema,
@@ -69,7 +71,14 @@ export class AppSettingsTable {
       fallback: true,
     });
 
-    return { defaultModel, onboarding, timezone, telemetryEnabled };
+    const maxConcurrentTurns = parseJsonColumn({
+      column: "app_settings.max_concurrent_turns",
+      schema: maxConcurrentTurnsSchema,
+      raw: map.get("max_concurrent_turns"),
+      fallback: DEFAULT_MAX_CONCURRENT_TURNS,
+    });
+
+    return { defaultModel, onboarding, timezone, telemetryEnabled, maxConcurrentTurns };
   }
 
   userTimezone(): string {
@@ -107,6 +116,10 @@ export class AppSettingsTable {
 
     if (input.telemetryEnabled !== undefined) {
       upsert.run("telemetry_enabled", JSON.stringify(input.telemetryEnabled), now);
+    }
+
+    if (input.maxConcurrentTurns !== undefined) {
+      upsert.run("max_concurrent_turns", JSON.stringify(input.maxConcurrentTurns), now);
     }
 
     return this.get();

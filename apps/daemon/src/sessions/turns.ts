@@ -179,7 +179,6 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
 export class TurnRunner {
   readonly #deps: TurnRunnerDeps;
   readonly #runAgent: typeof runAgent;
-  readonly #maxConcurrentTurns: number;
   readonly #runsByToken = new Map<string, ActiveRun>();
   readonly #runsById = new Map<RunId, ActiveRun>();
   readonly #activeBySession = new Map<SessionId, ActiveRun>();
@@ -195,7 +194,6 @@ export class TurnRunner {
   constructor(deps: TurnRunnerDeps) {
     this.#deps = deps;
     this.#runAgent = deps.runAgent ?? runAgent;
-    this.#maxConcurrentTurns = deps.config.maxConcurrentTurns;
   }
 
   liveRunEvents(): LiveRunEvent[] {
@@ -455,8 +453,14 @@ export class TurnRunner {
     }
   }
 
+  drainQueue(): void {
+    this.#drain();
+  }
+
   #drain(): void {
-    while (this.#runningCount < this.#maxConcurrentTurns) {
+    const maxConcurrentTurns = this.#deps.settings.get().maxConcurrentTurns;
+
+    while (this.#runningCount < maxConcurrentTurns) {
       const next = this.#pickNextTurn();
 
       if (next === undefined) {
