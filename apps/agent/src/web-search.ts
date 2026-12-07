@@ -176,10 +176,14 @@ const responsesEventSchema = z.object({
       incomplete_details: z.object({ reason: z.string() }).nullish(),
     })
     .optional(),
+  item: z.unknown().optional(),
   message: z.string().optional(),
 });
 
-type ResponsesEvent = z.infer<typeof responsesEventSchema>;
+interface FinalResponse {
+  output: unknown[];
+  incompleteReason: string | undefined;
+}
 
 async function* readSseData(response: Response): AsyncGenerator<string> {
   if (response.body === null) {
@@ -212,15 +216,26 @@ async function* readSseData(response: Response): AsyncGenerator<string> {
   }
 }
 
-async function readFinalResponse(response: Response): Promise<ResponsesEvent["response"]> {
+async function readFinalResponse(response: Response): Promise<FinalResponse> {
+  const streamedItems: unknown[] = [];
+
   for await (const data of readSseData(response)) {
     const event = responsesEventSchema.parse(JSON.parse(data));
 
     switch (event.type) {
+      case "response.output_item.done":
+        streamedItems.push(event.item);
+        break;
       case "response.completed":
       case "response.done":
-      case "response.incomplete":
-        return event.response;
+      case "response.incomplete": {
+        const output = event.response?.output ?? [];
+
+        return {
+          output: output.length > 0 ? output : streamedItems,
+          incompleteReason: event.response?.incomplete_details?.reason,
+        };
+      }
       case "response.failed":
       case "error":
         throw new Error(
@@ -309,8 +324,7 @@ async function searchOpenAiResponses(request: SearchRequest): Promise<WebSearchA
       store: false,
     },
   );
-  const final = await readFinalResponse(response);
-  const output = final?.output ?? [];
+  const { output, incompleteReason } = await readFinalResponse(response);
   const parts = parseEach(responsesMessageSchema, output).flatMap((message) => message.content);
   const text = parts.map((part) => part.text ?? "").join("");
   const cited = parts.flatMap((part) =>
@@ -320,8 +334,8 @@ async function searchOpenAiResponses(request: SearchRequest): Promise<WebSearchA
     parseEach(sourceSchema, call.action?.sources ?? []).map(toSource),
   );
 
-  if (final?.incomplete_details != null && text === "") {
-    throw new Error(`web search stopped early: ${final.incomplete_details.reason}`);
+  if (incompleteReason !== undefined && text === "") {
+    throw new Error(`web search stopped early: ${incompleteReason}`);
   }
 
   return { text, sources: pickSources(cited, found) };
