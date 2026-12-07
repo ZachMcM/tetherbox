@@ -18,11 +18,14 @@ import {
   DEFAULT_PER_HOOK_RATE_LIMIT,
   DeliveryDedupeCache,
   WebhookRateLimiter,
-  computeDeliveryDedupeKey,
+  computeDeliveryDedupeKeys,
+  hasOversizedContentLength,
   readRawBody,
   type RateLimitRule,
 } from "./limits.ts";
-import { verifyWebhook } from "./webhook-verify.ts";
+import { parseHmacSha256Signature, verifyWebhook } from "./webhook-verify.ts";
+
+const utf8Decoder = new TextDecoder("utf-8");
 
 export interface PublicServerOptions {
   maxBodyBytes?: number;
@@ -72,9 +75,9 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
   return new Hono()
     .get("/health", (c) => c.json({ ok: true }))
     .post(webhookPath(":botId", ":name"), async (c) => {
-      const readResult = await readRawBody(c.req.raw, maxBodyBytes);
+      if (hasOversizedContentLength(c.req.raw, maxBodyBytes)) {
+        await c.req.raw.body?.cancel().catch(() => undefined);
 
-      if (readResult.kind === "too_large") {
         return c.json({ error: "payload too large" }, 413);
       }
 
@@ -84,7 +87,15 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
       const hook = name.success ? bot?.webhooks.get(name.data) : undefined;
 
       if (bot === undefined || hook === undefined || !name.success) {
+        await c.req.raw.body?.cancel().catch(() => undefined);
+
         return c.json({ error: "not found" }, 404);
+      }
+
+      const readResult = await readRawBody(c.req.raw, maxBodyBytes);
+
+      if (readResult.kind === "too_large") {
+        return c.json({ error: "payload too large" }, 413);
       }
 
       const rawBody = readResult.body;
@@ -94,15 +105,20 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
       }
 
       const timestamp = now();
-      const dedupeKey = computeDeliveryDedupeKey({
+      const canonicalSignature =
+        hook.verify.kind === "hmac-sha256"
+          ? (parseHmacSha256Signature(c.req.raw.headers.get(hook.verify.header))?.toString("hex") ??
+            "")
+          : "";
+      const dedupeKeys = computeDeliveryDedupeKeys({
         botId: bot.id,
         hookName: name.data,
-        verify: hook.verify,
+        canonicalSignature,
         headers: c.req.raw.headers,
         body: rawBody,
       });
 
-      if (dedupeCache.has(dedupeKey, timestamp)) {
+      if (dedupeKeys.some((key) => dedupeCache.has(key, timestamp))) {
         return c.json({ accepted: true, duplicate: true }, 202);
       }
 
@@ -122,7 +138,7 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
           kind: "webhook",
           hook: name.data,
           prompt: hook.prompt,
-          payload: parseBody(rawBody.toString("utf8")),
+          payload: parseBody(utf8Decoder.decode(rawBody)),
         }));
       } catch (error) {
         if (error instanceof RpcError && error.status === 409) {
@@ -132,7 +148,10 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
         throw error;
       }
 
-      dedupeCache.add(dedupeKey, timestamp);
+      for (const key of dedupeKeys) {
+        dedupeCache.add(key, timestamp);
+      }
+
       rateLimiter.record(hookKey, timestamp);
 
       return c.json({ accepted: true, sessionId }, 202);

@@ -4,7 +4,7 @@ import type { SecretStore } from "../../credentials/secret-store.ts";
 
 const SHA256_HEX_RE = /^[0-9a-fA-F]{64}$/;
 
-function parseHmacSha256Signature(rawHeader: string | null): Buffer | undefined {
+export function parseHmacSha256Signature(rawHeader: string | null): Buffer | undefined {
   if (rawHeader === null) {
     return undefined;
   }

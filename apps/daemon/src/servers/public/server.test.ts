@@ -273,7 +273,7 @@ describe("public webhook server", () => {
       assert.equal(enqueued.length, 0);
     });
 
-    it("accepts a body at exact maxBodyBytes and rejects maxBodyBytes + 1 uniformly even on unknown hooks", async () => {
+    it("accepts a body at exact maxBodyBytes, rejects maxBodyBytes + 1, and skips buffering unknown hooks", async () => {
       const { app } = createHarness({ maxBodyBytes: 32 });
       const exactBody = "a".repeat(32);
 
@@ -285,12 +285,43 @@ describe("public webhook server", () => {
 
       assert.equal(okRes.status, 202);
 
-      const tooBigUnknown = await app.request("/hooks/no-such-bot/no-such-hook", {
+      const tooBigKnown = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
         method: "POST",
         body: "a".repeat(33),
       });
 
-      assert.equal(tooBigUnknown.status, 413);
+      assert.equal(tooBigKnown.status, 413);
+
+      const tooBigContentLengthUnknown = await app.request("/hooks/no-such-bot/no-such-hook", {
+        method: "POST",
+        headers: { "Content-Length": "33" },
+        body: "a".repeat(33),
+      });
+
+      assert.equal(tooBigContentLengthUnknown.status, 413);
+
+      let pulled = false;
+      const stream = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            pulled = true;
+            controller.enqueue(new Uint8Array(16));
+            controller.close();
+          },
+        },
+        { highWaterMark: 0 },
+      );
+
+      const unknownHookRes = await app.request(
+        new Request("http://localhost/hooks/no-such-bot/no-such-hook", {
+          method: "POST",
+          body: stream,
+          duplex: "half",
+        } as RequestInit),
+      );
+
+      assert.equal(unknownHookRes.status, 404);
+      assert.equal(pulled, false);
     });
   });
 
@@ -456,6 +487,28 @@ describe("public webhook server", () => {
       assert.equal(enqueued.length, 1);
     });
 
+    it("strips a leading UTF-8 BOM when parsing JSON after verifying raw bytes", async () => {
+      const { app, enqueued } = createHarness();
+      const rawBytes = Buffer.concat([
+        Buffer.from([0xef, 0xbb, 0xbf]),
+        Buffer.from(JSON.stringify({ ok: true }), "utf8"),
+      ]);
+
+      const res = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": sign("gh-secret", rawBytes, "sha256=") },
+        body: rawBytes,
+      });
+
+      assert.equal(res.status, 202);
+      assert.equal(enqueued.length, 1);
+      assert.equal(enqueued[0]?.trigger.kind, "webhook");
+
+      if (enqueued[0]?.trigger.kind === "webhook") {
+        assert.deepEqual(enqueued[0].trigger.payload, { ok: true });
+      }
+    });
+
     it("falls back to signature plus body hash when no delivery ID header is present", async () => {
       const { app, enqueued } = createHarness();
       const body = JSON.stringify({ issue: 42 });
@@ -480,11 +533,83 @@ describe("public webhook server", () => {
       assert.equal(enqueued.length, 1);
     });
 
+    it("blocks replays even when unsigned delivery ID headers or signature spelling are mutated", async () => {
+      const { app, enqueued } = createHarness();
+      const body = JSON.stringify({ action: "synchronize" });
+      const rawHex = createHmac("sha256", "gh-secret").update(body).digest("hex");
+
+      const first = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
+        method: "POST",
+        headers: {
+          "X-Hub-Signature-256": `sha256=${rawHex}`,
+          "X-GitHub-Delivery": "orig-id",
+        },
+        body,
+      });
+
+      assert.equal(first.status, 202);
+
+      // Mutated unsigned delivery ID must still be caught by canonical signature + body key.
+      const mutatedDeliveryId = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
+        method: "POST",
+        headers: {
+          "X-Hub-Signature-256": `sha256=${rawHex}`,
+          "X-GitHub-Delivery": "attacker-forged-id",
+        },
+        body,
+      });
+
+      assert.equal(mutatedDeliveryId.status, 202);
+      assert.deepEqual(await mutatedDeliveryId.json(), { accepted: true, duplicate: true });
+
+      // Uppercase hex without sha256= prefix and no delivery ID must also be caught.
+      const mutatedSigSpelling = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
+        method: "POST",
+        headers: { "X-Hub-Signature-256": rawHex.toUpperCase() },
+        body,
+      });
+
+      assert.equal(mutatedSigSpelling.status, 202);
+      assert.deepEqual(await mutatedSigSpelling.json(), { accepted: true, duplicate: true });
+      assert.equal(enqueued.length, 1);
+    });
+
+    it("deduplicates Sentry deliveries using Request-ID", async () => {
+      const { app, enqueued } = createHarness();
+      const body1 = JSON.stringify({ event: "a" });
+      const body2 = JSON.stringify({ event: "b" });
+
+      const first = await app.request(`/hooks/${BOT_ID}/${SENTRY_HOOK}`, {
+        method: "POST",
+        headers: {
+          "Sentry-Hook-Signature": sign("sentry-secret", body1),
+          "Request-ID": "sentry-req-1",
+        },
+        body: body1,
+      });
+
+      assert.equal(first.status, 202);
+
+      const retry = await app.request(`/hooks/${BOT_ID}/${SENTRY_HOOK}`, {
+        method: "POST",
+        headers: {
+          "Sentry-Hook-Signature": sign("sentry-secret", body2),
+          "Request-ID": "sentry-req-1",
+        },
+        body: body2,
+      });
+
+      assert.equal(retry.status, 202);
+      assert.deepEqual(await retry.json(), { accepted: true, duplicate: true });
+      assert.equal(enqueued.length, 1);
+    });
+
     it("expires dedupe entries after TTL and enforces maxEntries bound", async () => {
       let currentTime = 1_000;
+      // Each delivery with a delivery ID stores two keys (id + body).
       const { app, enqueued } = createHarness({
         dedupeTtlMs: 5_000,
-        dedupeMaxEntries: 2,
+        dedupeMaxEntries: 4,
         now: () => currentTime,
       });
 

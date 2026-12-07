@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import type { WebhookVerification } from "@tetherbox/core";
 
 export const DEFAULT_MAX_WEBHOOK_BODY_BYTES = 1024 * 1024;
 export const DEFAULT_DEDUPE_TTL_MS = 10 * 60 * 1000;
@@ -17,25 +16,32 @@ export const DEFAULT_MAX_TRACKED_HOOKS = 1_000;
 const DELIVERY_ID_HEADERS = [
   "x-github-delivery",
   "linear-delivery",
+  "request-id",
   "webhook-id",
   "svix-id",
   "x-delivery-id",
   "x-webhook-id",
 ] as const;
 
+export function hasOversizedContentLength(request: Request, maxBytes: number): boolean {
+  const contentLength = request.headers.get("content-length");
+
+  if (contentLength === null) {
+    return false;
+  }
+
+  const trimmed = contentLength.trim();
+
+  return /^\d+$/.test(trimmed) && Number(trimmed) > maxBytes;
+}
+
 export type ReadRawBodyResult = { kind: "ok"; body: Buffer } | { kind: "too_large" };
 
 export async function readRawBody(request: Request, maxBytes: number): Promise<ReadRawBodyResult> {
-  const contentLength = request.headers.get("content-length");
+  if (hasOversizedContentLength(request, maxBytes)) {
+    await request.body?.cancel().catch(() => undefined);
 
-  if (contentLength !== null) {
-    const trimmed = contentLength.trim();
-
-    if (/^\d+$/.test(trimmed) && Number(trimmed) > maxBytes) {
-      await request.body?.cancel().catch(() => undefined);
-
-      return { kind: "too_large" };
-    }
+    return { kind: "too_large" };
   }
 
   if (request.body === null) {
@@ -71,47 +77,51 @@ export async function readRawBody(request: Request, maxBytes: number): Promise<R
   return { kind: "ok", body: Buffer.concat(chunks, totalBytes) };
 }
 
-export function computeDeliveryDedupeKey({
+export function computeDeliveryDedupeKeys({
   botId,
   hookName,
-  verify,
+  canonicalSignature,
   headers,
   body,
 }: {
   botId: string;
   hookName: string;
-  verify: WebhookVerification;
+  canonicalSignature: string;
   headers: Headers;
   body: Uint8Array;
-}): string {
-  const hash = createHash("sha256");
-
-  hash.update(botId);
-  hash.update("\0");
-  hash.update(hookName);
-  hash.update("\0");
+}): string[] {
+  const keys: string[] = [];
 
   for (const headerName of DELIVERY_ID_HEADERS) {
     const value = headers.get(headerName)?.trim();
 
     if (value !== undefined && value !== "") {
-      hash.update("id\0");
-      hash.update(headerName);
-      hash.update("\0");
-      hash.update(value);
+      const idHash = createHash("sha256");
 
-      return hash.digest("hex");
+      idHash.update(botId);
+      idHash.update("\0");
+      idHash.update(hookName);
+      idHash.update("\0id\0");
+      idHash.update(headerName);
+      idHash.update("\0");
+      idHash.update(value);
+      keys.push(idHash.digest("hex"));
+      break;
     }
   }
 
-  const signature = verify.kind === "hmac-sha256" ? (headers.get(verify.header) ?? "") : "";
+  const bodyHash = createHash("sha256");
 
-  hash.update("body\0");
-  hash.update(signature);
-  hash.update("\0");
-  hash.update(body);
+  bodyHash.update(botId);
+  bodyHash.update("\0");
+  bodyHash.update(hookName);
+  bodyHash.update("\0body\0");
+  bodyHash.update(canonicalSignature);
+  bodyHash.update("\0");
+  bodyHash.update(body);
+  keys.push(bodyHash.digest("hex"));
 
-  return hash.digest("hex");
+  return keys;
 }
 
 export interface DeliveryDedupeOptions {
