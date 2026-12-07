@@ -37,7 +37,7 @@ export function Closing() {
         <p className="mt-5 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
           Free and open source under MIT. Your VM, your models, your files.
         </p>
-        <div className="mt-9 flex flex-wrap items-center justify-center gap-2">
+        <div className="mt-9 flex max-w-full flex-wrap items-center justify-center gap-2">
           <InstallCommand location="footer-cta" />
           <Button
             variant="outline"

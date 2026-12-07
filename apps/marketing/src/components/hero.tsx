@@ -11,7 +11,7 @@ export function Hero() {
     <section id="top" className="relative">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[720px] dot-grid fade-b opacity-60" />
       <Container className="relative pt-20 sm:pt-28">
-        <div className="grid items-center gap-10 lg:grid-cols-[1fr_auto]">
+        <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[1fr_auto]">
           <div className="animate-rise">
             <h1 className="max-w-[13ch] text-[2.9rem] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[4.4rem]">
               An <span className="whitespace-nowrap">always-on</span> agent for engineers.
