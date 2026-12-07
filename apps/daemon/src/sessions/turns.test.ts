@@ -96,6 +96,7 @@ async function createTurnHarness(maxConcurrentTurns: number) {
   });
 
   const active = new Map<RunId, DeferredTurn>();
+  const settled: { runId: RunId; status: string }[] = [];
   const startedOrder: RunId[] = [];
   let inFlight = 0;
   let peakInFlight = 0;
@@ -143,6 +144,9 @@ async function createTurnHarness(maxConcurrentTurns: number) {
     telemetry,
     onIntegrationsReloaded: async () => undefined,
     onBotReloaded: async () => [],
+    onTurnSettled: ({ run }) => {
+      settled.push({ runId: run.id, status: run.status });
+    },
     runAgent: (_agent, input, options?: RunAgentOptions) => {
       inFlight += 1;
       peakInFlight = Math.max(peakInFlight, inFlight);
@@ -220,6 +224,7 @@ async function createTurnHarness(maxConcurrentTurns: number) {
     botA: botA.id,
     botB: botB.id,
     active,
+    settled,
     startedOrder,
     getPeakInFlight: () => peakInFlight,
     waitForActiveCount,
@@ -462,6 +467,7 @@ describe("TurnRunner concurrency and scheduling", () => {
       await flushMicrotasks();
 
       assert.equal(harness.db.runs.get(waitingToAbort.run.id)?.status, "aborted");
+      assert.deepEqual(harness.settled, [{ runId: waitingToAbort.run.id, status: "aborted" }]);
       assert.equal(harness.active.size, 1);
       assert.ok(harness.active.has(running.run.id));
       assert.equal(harness.db.runs.get(waitingAfter.run.id)?.status, "queued");

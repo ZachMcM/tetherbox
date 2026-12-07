@@ -194,4 +194,37 @@ describe("TelegramConnector", () => {
     });
     await connector.stop();
   });
+
+  it("runs one polling loop when syncs overlap, and stop() ends it", async () => {
+    let polling = 0;
+
+    globalThis.fetch = async (input, init) => {
+      const method = String(input).split("/").at(-1);
+
+      if (method === "getMe") {
+        return Response.json({ ok: true, result: { id: 1, username: "tether_bot" } });
+      }
+
+      if (method === "getUpdates") {
+        polling += 1;
+        await new Promise((resolve) => init?.signal?.addEventListener("abort", resolve));
+        polling -= 1;
+        throw new Error("aborted");
+      }
+
+      await new Promise((resolve) => setTimeout(resolve, 20));
+
+      return Response.json({ ok: true, result: true });
+    };
+
+    const connector = await TelegramConnector.connect(credentials);
+
+    await Promise.all([connector.sync(context(undefined)), connector.sync(context(undefined))]);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(polling, 1);
+
+    await connector.stop();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(polling, 0);
+  });
 });

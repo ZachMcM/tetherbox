@@ -423,8 +423,7 @@ export class TurnRunner {
     this.#sessionQueues.delete(sessionId);
 
     for (const turn of queued) {
-      this.#deps.runs.finish(turn.runId, { status: "aborted" });
-      turn.resolveDone();
+      this.#abortUnstarted(turn);
     }
 
     return true;
@@ -491,8 +490,7 @@ export class TurnRunner {
       this.#shiftSessionQueue(next.sessionId);
 
       if (this.#isCancelled(next.botId, next.sessionId)) {
-        this.#deps.runs.finish(next.runId, { status: "aborted" });
-        next.resolveDone();
+        this.#abortUnstarted(next);
         continue;
       }
 
@@ -556,6 +554,12 @@ export class TurnRunner {
 
     execution.done = done;
     this.#activeExecutions.set(turn.sessionId, execution);
+  }
+
+  #abortUnstarted(turn: QueuedTurn): void {
+    this.#deps.runs.finish(turn.runId, { status: "aborted" });
+    turn.resolveDone();
+    this.#notifySettled(turn);
   }
 
   #notifySettled(turn: QueuedTurn): void {

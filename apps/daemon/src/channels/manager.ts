@@ -64,6 +64,8 @@ interface PendingMessage {
 }
 
 interface InFlightRun {
+  channelId: ChannelId;
+  peerId: string;
   inboxKey: string;
   stopTyping: () => void;
 }
@@ -158,6 +160,7 @@ export class ChannelManager {
   readonly #credentials;
   readonly #runtimes = new Map<ChannelId, ChannelRuntime>();
   readonly #inFlight = new Map<RunId, InFlightRun>();
+  readonly #activations = new Map<ChannelId, Promise<void>>();
   readonly #buffer: InboxBuffer<PendingMessage>;
   #resyncTimer: NodeJS.Timeout | undefined;
 
@@ -178,7 +181,7 @@ export class ChannelManager {
   }
 
   async start(): Promise<void> {
-    await Promise.all(this.#deps.table.list().map((channel) => this.#activate(channel)));
+    await Promise.all(this.#deps.table.list().map((channel) => this.#activate(channel.id)));
     this.#resyncTimer = setInterval(() => void this.#resyncAll(), RESYNC_MS);
     this.#resyncTimer.unref();
   }
@@ -252,16 +255,22 @@ export class ChannelManager {
       inFlight.stopTyping();
     }
 
-    const inbox = this.#deps.table.findInboxBySession(sessionId);
     const text = replyText(run);
+    const recipient = inFlight ?? this.#recipientFor(sessionId);
 
-    if (inbox !== undefined && trigger.kind !== "user" && text !== undefined) {
-      void this.#reply(inbox.channelId, inbox.peer.id, text);
+    if (recipient !== undefined && trigger.kind !== "user" && text !== undefined) {
+      void this.#reply(recipient.channelId, recipient.peerId, text);
     }
 
     if (inFlight !== undefined) {
       this.#buffer.setBusy(inFlight.inboxKey, false);
     }
+  }
+
+  #recipientFor(sessionId: SessionId): { channelId: ChannelId; peerId: string } | undefined {
+    const inbox = this.#deps.table.findInboxBySession(sessionId);
+
+    return inbox === undefined ? undefined : { channelId: inbox.channelId, peerId: inbox.peer.id };
   }
 
   #receive(channelId: ChannelId, message: InboundMessage): void {
@@ -383,7 +392,7 @@ export class ChannelManager {
       const stopTyping =
         this.#runtimes.get(channelId)?.connector?.startTyping(peer.id) ?? (() => undefined);
 
-      this.#inFlight.set(run.id, { inboxKey: key, stopTyping });
+      this.#inFlight.set(run.id, { channelId, peerId: peer.id, inboxKey: key, stopTyping });
       this.#deps.table.upsertInbox({
         channelId,
         peer,
@@ -490,7 +499,27 @@ export class ChannelManager {
     }
   }
 
-  async #activate(channel: ChannelRecord): Promise<void> {
+  #activate(channelId: ChannelId): Promise<void> {
+    const previous = this.#activations.get(channelId) ?? Promise.resolve();
+    const next = previous.then(() => this.#sync(channelId));
+
+    this.#activations.set(channelId, next);
+    void next.finally(() => {
+      if (this.#activations.get(channelId) === next) {
+        this.#activations.delete(channelId);
+      }
+    });
+
+    return next;
+  }
+
+  async #sync(channelId: ChannelId): Promise<void> {
+    const channel = this.#deps.table.get(channelId);
+
+    if (channel === undefined) {
+      return;
+    }
+
     const runtime: ChannelRuntime = this.#runtimes.get(channel.id) ?? {
       connector: undefined,
       status: { kind: "starting" },
@@ -501,9 +530,16 @@ export class ChannelManager {
     this.#runtimes.set(channel.id, runtime);
 
     if (!channel.enabled) {
-      await runtime.connector?.stop();
+      const { connector } = runtime;
+
       runtime.connector = undefined;
       runtime.status = { kind: "disabled" };
+
+      try {
+        await connector?.unregister((await this.#webhookTarget(channel.id)).webhookUrl);
+      } catch (error) {
+        console.warn(`channel ${channel.id} could not remove its provider webhook`, error);
+      }
 
       return;
     }
@@ -544,7 +580,7 @@ export class ChannelManager {
   }
 
   async #resyncAll(): Promise<void> {
-    await Promise.all(this.#deps.table.list().map((channel) => this.#activate(channel)));
+    await Promise.all(this.#deps.table.list().map((channel) => this.#activate(channel.id)));
   }
 
   #detail(channel: ChannelRecord, publicUrl: string | undefined): ChannelDetail {
@@ -630,7 +666,7 @@ export class ChannelManager {
       blocked: new Map(),
       seen: new Set(),
     });
-    await this.#activate(channel);
+    await this.#activate(id);
 
     return this.#detailWithUrl(channel);
   }
@@ -692,26 +728,26 @@ export class ChannelManager {
       }
     }
 
-    await this.#activate(updated);
+    await this.#activate(id);
 
     return this.#detailWithUrl(updated);
   }
 
   async #delete(id: ChannelId): Promise<void> {
     this.#requireChannel(id);
+    await this.#activations.get(id);
 
     const runtime = this.#runtimes.get(id);
-    const { webhookUrl } = await this.#webhookTarget(id);
 
     this.#runtimes.delete(id);
+    this.#deps.table.delete(id);
 
     try {
-      await runtime?.connector?.unregister(webhookUrl);
+      await runtime?.connector?.unregister((await this.#webhookTarget(id)).webhookUrl);
     } catch (error) {
       console.warn(`channel ${id} could not remove its provider webhook`, error);
     }
 
-    this.#deps.table.delete(id);
     await this.#credentials.delete(id);
   }
 

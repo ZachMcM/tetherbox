@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ChannelApiError,
   parseJsonBody,
+  PROVIDER_REQUEST_TIMEOUT_MS,
   safeEqual,
   type ChannelConnector,
   type ConnectorContext,
@@ -95,24 +96,47 @@ export class TelegramConnector implements ChannelConnector {
     if (context.webhookUrl !== undefined) {
       if (this.#transport?.kind !== "webhook" || this.#transport.url !== context.webhookUrl) {
         this.#stopPolling();
-        await this.#call("setWebhook", {
-          url: context.webhookUrl,
-          secret_token: this.#credentials.webhookSecret,
-          allowed_updates: ["message"],
-          drop_pending_updates: false,
-        });
-        this.#transport = { kind: "webhook", url: context.webhookUrl };
+        const transport: Transport = { kind: "webhook", url: context.webhookUrl };
+
+        this.#transport = transport;
+
+        try {
+          await this.#call("setWebhook", {
+            url: context.webhookUrl,
+            secret_token: this.#credentials.webhookSecret,
+            allowed_updates: ["message"],
+            drop_pending_updates: false,
+          });
+        } catch (error) {
+          if (this.#transport === transport) {
+            this.#transport = undefined;
+          }
+
+          throw error;
+        }
       }
 
       return { kind: "connected", transport: "webhook" };
     }
 
     if (this.#transport?.kind !== "polling") {
-      await this.#call("deleteWebhook", { drop_pending_updates: false });
-      const stop = new AbortController();
+      const transport: Transport = { kind: "polling", stop: new AbortController() };
 
-      this.#transport = { kind: "polling", stop };
-      void this.#poll(stop.signal);
+      this.#transport = transport;
+
+      try {
+        await this.#call("deleteWebhook", { drop_pending_updates: false });
+      } catch (error) {
+        if (this.#transport === transport) {
+          this.#transport = undefined;
+        }
+
+        throw error;
+      }
+
+      if (!transport.stop.signal.aborted) {
+        void this.#poll(transport.stop.signal);
+      }
     }
 
     return { kind: "connected", transport: "polling" };
@@ -292,7 +316,7 @@ async function callApi(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-    ...(signal === undefined ? {} : { signal }),
+    signal: signal ?? AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
   });
   const parsed = apiResponseSchema.safeParse(await response.json().catch(() => undefined));
 

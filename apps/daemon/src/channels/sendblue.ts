@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   ChannelApiError,
   parseJsonBody,
+  PROVIDER_REQUEST_TIMEOUT_MS,
   safeEqual,
   type ChannelConnector,
   type ConnectorContext,
@@ -193,6 +194,7 @@ export class SendblueConnector implements ChannelConnector {
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS),
     });
     const json: unknown = await response.json().catch(() => undefined);
 

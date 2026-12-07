@@ -30,6 +30,7 @@ class FakeConnector implements ChannelConnector {
   readonly maxMessageChars = 4096;
   readonly sent: { peerId: string; text: string }[] = [];
   typing = 0;
+  unregistered = 0;
   context: ConnectorContext | undefined;
 
   async sync(context: ConnectorContext): Promise<ChannelStatus> {
@@ -40,7 +41,9 @@ class FakeConnector implements ChannelConnector {
 
   async stop(): Promise<void> {}
 
-  async unregister(): Promise<void> {}
+  async unregister(): Promise<void> {
+    this.unregistered += 1;
+  }
 
   handleWebhook(headers: Headers) {
     return headers.get("x-secret") === SECRET
@@ -269,6 +272,29 @@ describe("ChannelManager", () => {
       peerId: OWNER.id,
       text: "Started a new conversation.",
     });
+  });
+
+  it("still texts the reply of a turn that was running when /new arrived", async () => {
+    connector.receive({ peer: OWNER, text: "check the build" });
+    await sleep(40);
+    connector.receive({ peer: OWNER, text: "/new" });
+    await sleep(10);
+    settle(0, "Build is green.");
+    await sleep(10);
+
+    assert.deepEqual(connector.sent.at(-1), { peerId: OWNER.id, text: "Build is green." });
+    assert.equal(connector.typing, 0);
+  });
+
+  it("removes the provider webhook when disabled and reconnects when enabled", async () => {
+    const disabled = await manager.handlers().update(channel.id, { enabled: false });
+
+    assert.deepEqual(disabled.status, { kind: "disabled" });
+    assert.equal(connector.unregistered, 1);
+
+    const enabled = await manager.handlers().update(channel.id, { enabled: true });
+
+    assert.deepEqual(enabled.status, { kind: "connected", transport: "polling" });
   });
 
   it("rejects webhooks that fail provider verification", () => {

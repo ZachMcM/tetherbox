@@ -42,6 +42,8 @@ export interface ChannelConnector {
   startTyping(peerId: string): () => void;
 }
 
+export const PROVIDER_REQUEST_TIMEOUT_MS = 30_000;
+
 export class ChannelApiError extends Error {}
 
 export function safeEqual(a: string, b: string): boolean {
