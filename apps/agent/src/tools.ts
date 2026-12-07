@@ -749,23 +749,29 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
       return structured(await response.json());
     },
   });
+  const notifyOnCompleteParameter = Type.Optional(
+    Type.Boolean({
+      description: "Wake this session with the run's result when it finishes. Defaults to false.",
+    }),
+  );
   const createSession = defineTool({
     name: "create_session",
     label: "Create session",
     description:
-      "Start a new session for a bot with a first message. Returns the session and the queued run right away. Check the run later with read_run.",
+      "Start a new session for a bot with a first message. Returns the session and the queued run right away. Pass notifyOnComplete to get the result in a later turn, or check it with read_run.",
     parameters: Type.Object(
       {
         botId: botIdParameter,
         prompt: Type.String({ minLength: 1 }),
+        notifyOnComplete: notifyOnCompleteParameter,
       },
       strictToolObject,
     ),
     outputSchema: zodOutputSchema(z.object({ session: sessionRecordSchema, run: runRecordSchema })),
-    async execute(_id, { botId, prompt }) {
+    async execute(_id, { botId, ...message }) {
       const response = await client.rpc.bots[":botId"].sessions.$post({
         param: { botId },
-        json: { prompt },
+        json: message,
       });
 
       if (!response.ok) {
@@ -779,9 +785,13 @@ function createOrchestrationTools(client: InternalClient): ToolDefinition[] {
     name: "send_to_session",
     label: "Send to session",
     description:
-      "Send a message to another session. It queues behind any running turn and returns the queued run right away. Check the run later with read_run.",
+      "Send a message to another session. It queues behind any running turn and returns the queued run right away. Pass notifyOnComplete to get the result in a later turn, or check it with read_run.",
     parameters: Type.Object(
-      { sessionId: uuidParameter, text: Type.String({ minLength: 1 }) },
+      {
+        sessionId: uuidParameter,
+        text: Type.String({ minLength: 1 }),
+        notifyOnComplete: notifyOnCompleteParameter,
+      },
       strictToolObject,
     ),
     outputSchema: zodOutputSchema(runRecordSchema),

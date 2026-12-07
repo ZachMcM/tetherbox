@@ -30,6 +30,7 @@ const envSchema = z.object({
   TETHERBOX_SOCKET: z.string().default("/run/tetherbox/internal.sock"),
   TETHERBOX_PUBLIC_HOST: z.string().default("127.0.0.1"),
   TETHERBOX_PUBLIC_PORT: z.coerce.number().int().positive().default(8787),
+  TETHERBOX_PUBLIC_URL: z.preprocess(emptyToUndefined, z.url({ protocol: /^https$/ }).optional()),
   TETHERBOX_APP_HOST: z.string().default("127.0.0.1"),
   TETHERBOX_APP_PORT: z.coerce.number().int().positive().default(8788),
   TETHERBOX_LLM_OAUTH_LOOPBACK: z.stringbool().default(true),
@@ -57,6 +58,8 @@ export interface DaemonConfig {
   socketPath: string;
   publicHost: string;
   publicPort: number;
+  /** Fixed public base URL. When unset, the daemon reads `public-url` in the data dir, which the VM installer writes while Funnel is on. */
+  publicUrl: string | undefined;
   appHost: string;
   appPort: number;
   llmOAuthLoopback: boolean;
@@ -88,6 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): DaemonConfig {
     socketPath: parsed.TETHERBOX_SOCKET,
     publicHost: parsed.TETHERBOX_PUBLIC_HOST,
     publicPort: parsed.TETHERBOX_PUBLIC_PORT,
+    publicUrl: parsed.TETHERBOX_PUBLIC_URL,
     appHost: parsed.TETHERBOX_APP_HOST,
     appPort: parsed.TETHERBOX_APP_PORT,
     llmOAuthLoopback: parsed.TETHERBOX_LLM_OAUTH_LOOPBACK,

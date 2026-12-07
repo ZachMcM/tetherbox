@@ -16,6 +16,7 @@ import type { Scheduler } from "../../../jobs/scheduler.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { CliCatalog } from "../../../clis/cli-catalog.ts";
 import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
+import type { ChannelManager } from "../../../channels/manager.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 import { createIntegrationHandlers } from "./integrations.ts";
@@ -48,6 +49,7 @@ export interface AppHandlerDeps {
   agentRunner: AgentProcessRunner;
   clis: CliCatalog;
   bots: BotHandlers;
+  channels: ChannelManager;
 }
 
 export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
@@ -66,5 +68,6 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     secrets: createSecretHandlers(deps),
     llm: createLlmHandlers({ ...deps, favoriteModels: db.favoriteModels }),
     oauth: createOAuthHandlers(deps),
+    channels: deps.channels.handlers(),
   };
 }

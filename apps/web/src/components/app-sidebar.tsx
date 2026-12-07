@@ -5,6 +5,7 @@ import {
   ArchiveIcon,
   BlocksIcon,
   BotIcon,
+  MessageCircleIcon,
   ClockIcon,
   PlusIcon,
   SearchIcon,
@@ -64,6 +65,8 @@ function SessionStatusMark({ session }: { session: SessionRecord }) {
       return <WebhookIcon className={iconClass} />;
     case "agent":
       return <BotIcon className={iconClass} />;
+    case "channel":
+      return <MessageCircleIcon className={iconClass} />;
     case "user":
       return null;
     default: {

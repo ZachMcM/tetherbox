@@ -19,6 +19,7 @@ import {
   isPromptImageMimeType,
   integrationPath,
   REMOVE_INTEGRATION_TOOL_NAME,
+  RENDER_UI_TOOL_NAME,
   REQUEST_SETUP_TOOL_NAME,
   resolveWebSearchMode,
   RUN_TOKEN_HEADER,
@@ -47,6 +48,8 @@ const USER_HANDOFF_TOOL_NAMES = new Set<string>([
   REQUEST_SETUP_TOOL_NAME,
   REMOVE_INTEGRATION_TOOL_NAME,
 ]);
+
+const WEB_ONLY_TOOL_NAMES = new Set<string>([ASK_QUESTIONS_TOOL_NAME, RENDER_UI_TOOL_NAME]);
 
 function mapSessionEvent(event: AgentSessionEvent): TurnStreamEvent | undefined {
   if ("parentToolCallId" in event && event.parentToolCallId !== undefined) {
@@ -135,7 +138,7 @@ async function seedModelAuth(input: TurnInput, authPath: string): Promise<void> 
 async function loadPromptImages(
   trigger: TurnInput["trigger"],
 ): Promise<{ type: "image"; data: string; mimeType: string }[]> {
-  if (trigger.kind !== "user") {
+  if (trigger.kind !== "user" && trigger.kind !== "channel") {
     return [];
   }
 
@@ -285,7 +288,7 @@ export async function runTurn(
       ...createBuiltinTools(client, fetchWithSecret, botDir, agentDir, input.integrationsDir),
       createWebSearchTool(webSearchMode),
       ...moduleTools,
-    ];
+    ].filter((tool) => input.surface.kind === "app" || !WEB_ONLY_TOOL_NAMES.has(tool.name));
 
     const { session } = await createAgentSession({
       cwd: botDir,
@@ -329,7 +332,7 @@ export async function runTurn(
     try {
       await session.bindExtensions({});
       restoreToolsFromCodemode(session, customTools);
-      const prompt = formatTrigger(input.trigger, input.timezone);
+      const prompt = formatTrigger(input);
       const images = await loadPromptImages(input.trigger);
 
       await session.prompt(prompt, images.length > 0 ? { images } : undefined);

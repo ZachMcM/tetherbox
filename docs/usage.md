@@ -31,6 +31,21 @@ Background turns are where Tetherbox earns its keep. Ask the agent to set them u
 
 Nobody is watching a background turn, so it makes reasonable choices and finishes instead of asking questions. Outward actions that need your approval, such as sending a message on your behalf, come back as offers in its reply. Install `ntfy` so it can push the result to your phone.
 
+## Text your bots
+
+Connect a messaging app under **Settings → Channels** to text a bot from your phone. Tetherbox supports two providers:
+
+- **Telegram.** Create a bot with [@BotFather](https://t.me/BotFather) and paste its token. Then message your bot and approve yourself under **Waiting for approval**. Telegram works without Funnel. With Funnel on, it receives messages by webhook instead of long polling.
+- **Sendblue.** iMessage and SMS through a [Sendblue](https://sendblue.com) line. The free plan allows up to 10 verified contacts. Paste your API keys and Sendblue number, and add the numbers allowed to text the bot. Sendblue needs Funnel, and Tetherbox registers the webhook for you.
+
+Each allowed sender gets one conversation per channel. Messages sent within a couple of seconds become one turn, and messages that arrive while the bot is working wait for the next one. The bot's final reply is texted back, so it never needs a tool to answer. After a quiet period, 12 hours by default, the next message starts a fresh conversation and archives the old one. Text `/new` to start one sooner.
+
+Channel conversations are hidden from the sidebar. Open one from its channel's settings, or filter the sidebar by **Channel inboxes**, to see tool calls and errors. Replies you type there in the web app aren't texted back.
+
+From a channel you can ask the bot to check on other sessions, such as "tell the auth refactor session to run the tests and text me when they pass." The bot hands the work off with `notifyOnComplete` and texts you the result when the run finishes.
+
+Messages from allowed senders count as messages from you, so allow only people you trust with the bot's tools.
+
 ## Hand coding work to your workstation
 
 The VM has 1 GB of RAM and does not run coding agents. Install a starter for the coding tool you use: Rex, Orca, Cursor, or OpenCode. Then ask for the change in chat: "Fix the flaky retry test in billing-v2."
@@ -53,6 +68,6 @@ To see what changed, run `git log` in the bot directory, or ask "what did you ch
 
 ## What Tetherbox is not for
 
-- Chatting from Telegram, Slack, or other messaging apps. You talk to it in the web app over your tailnet. It can send you notifications through `ntfy`.
+- Group chats or apps other than Telegram and Sendblue. Use `ntfy` for one-way notifications.
 - Running builds, browsers, or local AI models on the VM.
 - Coding directly on the VM. Dispatch it instead.

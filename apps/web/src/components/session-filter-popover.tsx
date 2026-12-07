@@ -32,6 +32,7 @@ export const TRIGGER_KIND_FILTER_LABELS: Record<SessionTriggerKind, string> = {
   cron: "Scheduled",
   webhook: "Webhooks",
   agent: "From bots",
+  channel: "Channel inboxes",
 };
 
 export const STATUS_FILTER_LABELS: Record<SessionStatusFilter, string> = {

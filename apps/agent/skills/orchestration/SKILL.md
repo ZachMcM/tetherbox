@@ -25,7 +25,9 @@ Tell the user what you started and where, with the session ID.
 
 ## Following up
 
-Nothing wakes you when a run finishes. If the user wants you to follow up, call `schedule_reminder` for when the work should be done, and put the run ID in its prompt. When it fires, call `read_run`. If the run is still `queued` or `running`, schedule another reminder with a longer delay. Otherwise act on its `finalText` or `errorMessage`.
+Pass `notifyOnComplete: true` to `create_session` or `send_to_session` when the user wants the result. The daemon starts a new turn in your session once the run finishes, with its final reply or error. Act on it then, and tell the user what happened.
+
+Without `notifyOnComplete`, nothing wakes you. Call `read_run` with the run ID when the user asks. A run that is still `queued` or `running` hasn't finished.
 
 Don't poll in a loop inside one turn.
 

@@ -14,6 +14,9 @@ export type SessionId = z.infer<typeof sessionIdSchema>;
 export const runIdSchema = z.uuid().brand<"RunId">();
 export type RunId = z.infer<typeof runIdSchema>;
 
+export const channelIdSchema = z.uuid().brand<"ChannelId">();
+export type ChannelId = z.infer<typeof channelIdSchema>;
+
 export const attachmentIdSchema = z.uuid().brand<"AttachmentId">();
 export type AttachmentId = z.infer<typeof attachmentIdSchema>;
 

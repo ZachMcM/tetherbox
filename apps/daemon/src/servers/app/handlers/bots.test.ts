@@ -17,6 +17,7 @@ import { Scheduler } from "../../../jobs/scheduler.ts";
 import { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import { TurnRunner } from "../../../sessions/turns.ts";
 import { Telemetry } from "../../../telemetry.ts";
+import { RunNotifications } from "../../../sessions/run-notifications.ts";
 import { createOrchestrationHandlers } from "../../internal/handlers/orchestration.ts";
 import { createBotHandlers } from "./bots.ts";
 import { createSessionHandlers } from "./sessions.ts";
@@ -127,6 +128,7 @@ async function createBotHandlerHarness() {
     registry,
     integrations,
     turns,
+    notifications: new RunNotifications({ sessions: db.sessions, turns: () => turns }),
     bots,
   });
 

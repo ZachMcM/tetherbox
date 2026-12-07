@@ -10,6 +10,7 @@ import type { ReminderStore } from "../../../jobs/reminders.ts";
 import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 import type { BotRegistry } from "../../../bots/registry.ts";
 import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
+import type { RunNotifications } from "../../../sessions/run-notifications.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { createElicitationHandlers } from "./elicitations.ts";
 import { createOrchestrationHandlers } from "./orchestration.ts";
@@ -31,6 +32,7 @@ export interface InternalHandlerDeps {
   oauth: OAuthStore;
   elicitations: McpElicitationStore;
   turns: TurnRunner;
+  notifications: RunNotifications;
   poller: Poller;
   reminders: ReminderStore;
   bots: BotHandlers;

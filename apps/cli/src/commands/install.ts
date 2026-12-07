@@ -156,10 +156,28 @@ export function registerInstall(program: Command, scriptPath: URL): void {
         p.log.info("Install Tailscale on the VM.");
       }
 
+      let funnel = options.funnel === true;
+
+      if (!funnel && !options.yes) {
+        const enable = await p.confirm({
+          message:
+            "Turn on public webhooks with Tailscale Funnel? Webhooks, Sendblue, and faster Telegram delivery need it.",
+          initialValue: false,
+        });
+
+        if (p.isCancel(enable)) {
+          p.cancel("Setup stopped before changing the VM.");
+
+          return;
+        }
+
+        funnel = enable;
+      }
+
       p.log.info(
-        options.funnel
+        funnel
           ? "Set up private Tailscale access and public webhooks."
-          : "Set up private Tailscale access. Use --funnel to enable public webhooks.",
+          : "Set up private Tailscale access. Run tetherbox funnel on later to enable public webhooks.",
       );
 
       if (!options.yes) {
@@ -194,7 +212,7 @@ export function registerInstall(program: Command, scriptPath: URL): void {
       const networkCode = await runVmInstaller({
         alias: target,
         script,
-        step: ["network", version, options.funnel ? "funnel" : "private"],
+        step: ["network", version, funnel ? "funnel" : "private"],
       });
 
       if (networkCode !== 0) {
