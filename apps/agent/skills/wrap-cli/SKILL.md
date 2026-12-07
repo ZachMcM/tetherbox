@@ -7,6 +7,8 @@ description: Wrap a mature CLI as a markdown skill in the integrations directory
 
 Call `list_integrations` first and check for a starter. Write `skills/<name>/SKILL.md` in the integrations directory for a small, one-shot headless CLI when no starter, hosted MCP server, or simple HTTP API module fits. If credentials must stay behind the daemon's domain-pinned proxy, write a module instead (`write-module`).
 
+When both a module starter and a CLI starter cover a service, install the module. For GitHub, use the `github` module rather than the `gh` skill: a CLI's login sits in the shared `HOME`, where every agent run can read it.
+
 ## Authentication and layout
 
 - CLI logins live in the agent user's shared `HOME`. Keep credentials out of chat, skill files, config, and memory.

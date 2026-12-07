@@ -1,15 +1,17 @@
 ---
 name: gh
-description: Use the GitHub CLI for issues, pull requests, and checks.
+description: Use the GitHub CLI for issues, pull requests, and checks when the GitHub module is not enabled.
 ---
 
 # gh
 
 Use `gh` through bash for GitHub repositories, issues, pull requests, and CI checks.
 
+When the `github` module's tools (`github_*`) are available, use them instead. They reach GitHub through the daemon's secret proxy, so the token stays out of agent runs.
+
 ## Auth
 
-`gh` stores its credentials in the agent user's shared `HOME`.
+`gh` stores its token in the agent user's shared `HOME`, where any agent run can read it with bash. If the user wants the GitHub token kept out of agent runs, recommend installing the `github` module starter instead.
 
 - Check auth with `gh auth status`.
 - If `gh` is missing, signed out, or needs more scopes, call `request_setup` with `ref: { kind: "skill", id: "gh" }` and a one-sentence `reason`, then end your turn.

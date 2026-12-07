@@ -39,12 +39,30 @@ const GH_USER_INSTALL_SCRIPT = [
 
 export const templatesDir = fileURLToPath(new URL("../templates", import.meta.url));
 
+const GITHUB_SETUP_NOTE =
+  "Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new. Under Repository access, pick only the repositories the agent should reach. Under Repository permissions, grant Read and write for Issues and Pull requests, and Read-only for Actions, Checks, Commit statuses, and Contents (Metadata is added automatically). Organization repositories may need an owner to approve the token. Tetherbox sends it only to api.github.com, so agent runs never see it.";
+
 const integrationStarterInputs = [
+  {
+    kind: "module",
+    id: "github",
+    name: "GitHub",
+    description:
+      "Recommended. Issues, pull requests, checks, and CI logs with a token agent runs never see",
+    secrets: [proxySecret("GITHUB_TOKEN", ["api.github.com"])],
+    connectionCheck: {
+      kind: "http-secret",
+      url: "https://api.github.com/user",
+      secretKey: "GITHUB_TOKEN",
+    },
+    setupNote: GITHUB_SETUP_NOTE,
+  },
   {
     kind: "skill",
     id: "gh",
     name: "GitHub CLI",
-    description: "Issues, pull requests, and checks through the GitHub CLI",
+    description:
+      "GitHub through the gh CLI. Its login is readable by agent runs; use the GitHub module to keep the token hidden",
     cli: {
       binary: "gh",
       install: {
