@@ -36,6 +36,47 @@ export function hasOversizedContentLength(request: Request, maxBytes: number): b
 }
 
 export type ReadRawBodyResult = { kind: "ok"; body: Buffer } | { kind: "too_large" };
+export type CheckBodySizeResult = { kind: "ok" } | { kind: "too_large" };
+
+export async function checkRawBodySize(
+  request: Request,
+  maxBytes: number,
+): Promise<CheckBodySizeResult> {
+  if (hasOversizedContentLength(request, maxBytes)) {
+    await request.body?.cancel().catch(() => undefined);
+
+    return { kind: "too_large" };
+  }
+
+  if (request.body === null) {
+    return { kind: "ok" };
+  }
+
+  const reader = request.body.getReader();
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        break;
+      }
+
+      totalBytes += value.byteLength;
+
+      if (totalBytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+
+        return { kind: "too_large" };
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  return { kind: "ok" };
+}
 
 export async function readRawBody(request: Request, maxBytes: number): Promise<ReadRawBodyResult> {
   if (hasOversizedContentLength(request, maxBytes)) {

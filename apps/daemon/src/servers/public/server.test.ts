@@ -273,7 +273,7 @@ describe("public webhook server", () => {
       assert.equal(enqueued.length, 0);
     });
 
-    it("accepts a body at exact maxBodyBytes, rejects maxBodyBytes + 1, and skips buffering unknown hooks", async () => {
+    it("accepts a body at exact maxBodyBytes and rejects maxBodyBytes + 1 uniformly on known and unknown hooks", async () => {
       const { app } = createHarness({ maxBodyBytes: 32 });
       const exactBody = "a".repeat(32);
 
@@ -285,6 +285,7 @@ describe("public webhook server", () => {
 
       assert.equal(okRes.status, 202);
 
+      // Oversized chunked/no-Content-Length body returns 413 identically on known and unknown hooks.
       const tooBigKnown = await app.request(`/hooks/${BOT_ID}/${GITHUB_HOOK}`, {
         method: "POST",
         body: "a".repeat(33),
@@ -292,36 +293,51 @@ describe("public webhook server", () => {
 
       assert.equal(tooBigKnown.status, 413);
 
-      const tooBigContentLengthUnknown = await app.request("/hooks/no-such-bot/no-such-hook", {
+      const tooBigUnknown = await app.request("/hooks/no-such-bot/no-such-hook", {
         method: "POST",
-        headers: { "Content-Length": "33" },
         body: "a".repeat(33),
       });
 
-      assert.equal(tooBigContentLengthUnknown.status, 413);
+      assert.equal(tooBigUnknown.status, 413);
 
-      let pulled = false;
-      const stream = new ReadableStream<Uint8Array>(
+      // Oversized streamed body on an unknown hook aborts early while counting in O(1) memory.
+      let chunksSent = 0;
+      let cancelled = false;
+      const oversizedStream = new ReadableStream<Uint8Array>(
         {
           pull(controller) {
-            pulled = true;
-            controller.enqueue(new Uint8Array(16));
-            controller.close();
+            chunksSent += 1;
+            controller.enqueue(new Uint8Array(20));
+
+            if (chunksSent >= 10) {
+              controller.close();
+            }
+          },
+          cancel() {
+            cancelled = true;
           },
         },
         { highWaterMark: 0 },
       );
 
-      const unknownHookRes = await app.request(
+      const oversizedStreamRes = await app.request(
         new Request("http://localhost/hooks/no-such-bot/no-such-hook", {
           method: "POST",
-          body: stream,
+          body: oversizedStream,
           duplex: "half",
         } as RequestInit),
       );
 
-      assert.equal(unknownHookRes.status, 404);
-      assert.equal(pulled, false);
+      assert.equal(oversizedStreamRes.status, 413);
+      assert.equal(cancelled, true);
+      assert.ok(chunksSent <= 3, `expected early abort, sent ${chunksSent} chunks`);
+
+      const smallUnknown = await app.request("/hooks/no-such-bot/no-such-hook", {
+        method: "POST",
+        body: "a".repeat(16),
+      });
+
+      assert.equal(smallUnknown.status, 404);
     });
   });
 

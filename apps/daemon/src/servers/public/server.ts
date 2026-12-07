@@ -18,6 +18,7 @@ import {
   DEFAULT_PER_HOOK_RATE_LIMIT,
   DeliveryDedupeCache,
   WebhookRateLimiter,
+  checkRawBodySize,
   computeDeliveryDedupeKeys,
   hasOversizedContentLength,
   readRawBody,
@@ -85,9 +86,22 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
       const name = entryNameSchema.safeParse(c.req.param("name"));
       const bot = botId.success ? registry.get(botId.data) : undefined;
       const hook = name.success ? bot?.webhooks.get(name.data) : undefined;
+      const parsedSignature =
+        hook?.verify.kind === "hmac-sha256"
+          ? parseHmacSha256Signature(c.req.raw.headers.get(hook.verify.header))
+          : undefined;
 
-      if (bot === undefined || hook === undefined || !name.success) {
-        await c.req.raw.body?.cancel().catch(() => undefined);
+      if (
+        bot === undefined ||
+        hook === undefined ||
+        !name.success ||
+        (hook.verify.kind === "hmac-sha256" && parsedSignature === undefined)
+      ) {
+        const sizeCheck = await checkRawBodySize(c.req.raw, maxBodyBytes);
+
+        if (sizeCheck.kind === "too_large") {
+          return c.json({ error: "payload too large" }, 413);
+        }
 
         return c.json({ error: "not found" }, 404);
       }
@@ -105,11 +119,7 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
       }
 
       const timestamp = now();
-      const canonicalSignature =
-        hook.verify.kind === "hmac-sha256"
-          ? (parseHmacSha256Signature(c.req.raw.headers.get(hook.verify.header))?.toString("hex") ??
-            "")
-          : "";
+      const canonicalSignature = parsedSignature?.toString("hex") ?? "";
       const dedupeKeys = computeDeliveryDedupeKeys({
         botId: bot.id,
         hookName: name.data,
