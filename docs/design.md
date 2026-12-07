@@ -16,13 +16,13 @@ Coding agents need a checkout, a toolchain, and room to build. Your workstation 
 
 This keeps the VM small and keeps code where you can review it. It means coding tasks need your workstation online or a cloud runner configured.
 
-## The agent never holds a secret
+## The agent never holds a stored secret
 
 An agent reads web pages, emails, and API responses that it did not write. Any of them can contain instructions. If the agent process held your API keys, a prompt injection could send them anywhere.
 
-The daemon keeps every key and token. It adds one to an outgoing request only when an enabled integration declares that key and the request goes to one of the secret's pinned domains or a subdomain of one. A compromised turn can misuse an API you connected, against the host it belongs to. It cannot read the stored key or send it to another host.
+The daemon keeps every API key and OAuth token you store in Tetherbox. It adds one to an outgoing request only when an enabled integration declares that key and the request goes to one of the secret's pinned domains or a subdomain of one. A compromised turn can misuse an API you connected, against the host it belongs to. It cannot read the stored key or send it to another host.
 
-The cost is that every integration declares its secrets and domains up front, and an SDK that insists on reading a key from the environment cannot be used directly. CLI logins are the one place a credential sits where the agent can reach it.
+The cost is that every integration declares its secrets and domains up front, and an SDK that insists on reading a key from the environment cannot be used directly. CLI logins are the exception. A CLI such as `gh` keeps its login in the agent user's `HOME`, and turns can run shell commands with open network access, so a prompt-injected turn can read that login and send it anywhere.
 
 ## One process per turn
 
@@ -62,6 +62,6 @@ The app listens on localhost and reaches your devices only through Tailscale Ser
 
 ## A small core
 
-The daemon handles sessions and live streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Services, coding harnesses, and notification channels are integrations: starters you install, or files the agent writes.
+The daemon handles sessions and live streaming, the secret proxy, OAuth, webhooks, cron, reminders, the poller, and messaging channels (Telegram and Sendblue). Services, coding harnesses, and one-way notifiers such as `ntfy` are integrations: starters you install, or files the agent writes.
 
 Tetherbox ships fewer integrations than other self-hosted agents. In return, the code that holds your credentials stays small enough to read.

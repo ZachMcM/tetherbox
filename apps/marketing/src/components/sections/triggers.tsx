@@ -11,21 +11,22 @@ const runs: Run[] = [
   {
     time: "07:00",
     trigger: "Cron",
-    bot: "Personal",
-    result: "Three meetings, rent due Friday, and rain after 4. I moved your run to 6:30.",
+    bot: "Work",
+    result:
+      "Two PRs wait on your review, and the nightly build on main failed at the migration step.",
   },
   {
     time: "10:12",
     trigger: "Webhook",
     bot: "Work",
     result:
-      "You were asked to review #482. It's a small diff. Summary and two questions are below.",
+      "The check run on main failed. The retry test timed out again, not #482. I filed an issue.",
   },
   {
     time: "13:30",
     trigger: "Reminder",
     bot: "Personal",
-    result: "Call the landlord about the heater. Their office closes at 2.",
+    result: "Reply to the vendor about the contract. You said you'd answer by today.",
   },
   {
     time: "16:45",
@@ -41,7 +42,8 @@ export function Triggers() {
       <Container>
         <SectionHeading eyebrow="Always on" title="It keeps working after you close the tab.">
           Cron jobs, webhooks, reminders, and poll jobs each start a turn on their own. Ask in plain
-          words and the agent writes the job for you. What it finds waits in a conversation.
+          words and the agent writes the job for you. What it finds waits in a conversation, or
+          reaches your phone through Telegram, iMessage, or ntfy.
         </SectionHeading>
         <ol className="mt-16 grid md:grid-cols-4">
           {runs.map((run) => (

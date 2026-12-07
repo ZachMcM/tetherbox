@@ -1,6 +1,7 @@
 import { CheckIcon } from "lucide-react";
 import { InstallCommand } from "../install-command";
 import { Container, Eyebrow, WindowCard } from "../section";
+import { repoUrl } from "@/lib/site";
 
 const points = [
   "Runs on a 1 GB RAM VPS",
@@ -71,6 +72,17 @@ export function Vm() {
               </li>
             ))}
           </ul>
+          <p className="mt-6 text-[13px] leading-relaxed text-muted-foreground">
+            The daemon sends anonymous usage events by default, with no prompts, messages, or
+            secrets.{" "}
+            <a
+              href={`${repoUrl}#telemetry`}
+              className="underline underline-offset-2 transition-colors hover:text-foreground"
+            >
+              See what it sends and how to turn it off
+            </a>
+            .
+          </p>
         </div>
         <WindowCard>
           <div className="p-5 font-mono text-[12px] leading-7 break-words text-muted-foreground sm:text-[13px]">

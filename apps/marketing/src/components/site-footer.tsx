@@ -38,7 +38,7 @@ export function SiteFooter() {
         <div className="col-span-3 sm:col-span-1">
           <Wordmark className="text-[15px]" />
           <p className="mt-3 max-w-[30ch] text-[13px] leading-relaxed text-muted-foreground">
-            An open-source personal agent on your own VM.
+            An always-on agent for engineers, on a VPS you own.
           </p>
         </div>
         {columns.map((column) => (
