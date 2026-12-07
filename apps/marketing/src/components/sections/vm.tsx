@@ -53,7 +53,7 @@ function TerminalRow({ line }: { line: TerminalLine }) {
 export function Vm() {
   return (
     <section id="vm" className="border-b border-border py-24 sm:py-32">
-      <Container className="grid items-center gap-12 lg:grid-cols-2 lg:gap-16">
+      <Container className="grid grid-cols-1 items-center gap-12 lg:grid-cols-2 lg:gap-16">
         <div>
           <Eyebrow className="mb-5">Your VM</Eyebrow>
           <h2 className="text-[2rem] leading-[1.08] font-medium tracking-[-0.03em] text-balance sm:text-[2.6rem]">
