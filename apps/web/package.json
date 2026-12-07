@@ -8,6 +8,7 @@
     "build": "pnpm build:runtime && vite build",
     "build:runtime": "vite build -c vite.runtime.config.ts",
     "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'src/**/*.test.ts'",
     "preview": "vite preview"
   },
   "dependencies": {
