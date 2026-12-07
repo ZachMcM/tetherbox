@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { cliAuthFlowStateSchema, cliInstallJobStateSchema } from "./cli.ts";
-import { botIdSchema, runIdSchema, sessionIdSchema } from "./ids.ts";
+import { botIdSchema, runIdSchema, sessionIdSchema, type SessionId } from "./ids.ts";
 import { pendingMcpElicitationSchema } from "./mcp-elicitation.ts";
 import { modelSelectionSchema } from "./bot.ts";
 import { runErrorSchema } from "./run-error.ts";
@@ -34,6 +34,13 @@ export const sessionRecordSchema = z.object({
   archivedAt: z.iso.datetime().nullable(),
 });
 export type SessionRecord = z.infer<typeof sessionRecordSchema>;
+
+export const SESSION_SEARCH_QUERY_MAX_LENGTH = 200;
+
+export interface SessionSearchMatch {
+  sessionId: SessionId;
+  snippet: string;
+}
 
 export const transcriptEntrySchema = z.looseObject({
   type: z.string(),

@@ -24,6 +24,7 @@ export const queryKeys = {
   cliStatus: ["clis", "status"] as const,
   sessions: ["sessions"] as const,
   session: (sessionId: string) => ["sessions", sessionId] as const,
+  sessionSearch: (query: string) => ["sessions", "search", query] as const,
   sessionArtifact: (sessionId: string, path: string) =>
     ["sessions", sessionId, "artifact", path] as const,
   secrets: ["secrets"] as const,

@@ -1,5 +1,5 @@
 import { createContext, use, useEffect, useState, type ReactNode } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { BotSummary, SessionRecord } from "@tetherbox/core/app";
 import { MessageSquarePlusIcon, PlusIcon, SunMoonIcon } from "lucide-react";
@@ -14,13 +14,20 @@ import {
   CommandList,
   CommandSeparator,
 } from "@tetherbox/ui/components/command";
-import { activeSessionsQueryOptions, botsQueryOptions } from "../lib/queries.ts";
+import {
+  activeSessionsQueryOptions,
+  botsQueryOptions,
+  sessionSearchQueryOptions,
+} from "../lib/queries.ts";
+import { useDebouncedValue } from "../lib/use-debounced-value.ts";
 import { useBotNavigation } from "./bot-manager/use-bot-navigation.ts";
 import { SETTINGS_NAV } from "./settings/types.ts";
 import { useOpenSettings } from "./settings/use-open-settings.ts";
 import { useTheme } from "./theme-provider.tsx";
 
 const RECENT_LIMIT = 5;
+const MESSAGE_SEARCH_MIN_LENGTH = 2;
+const MESSAGE_SEARCH_DEBOUNCE_MS = 250;
 
 const OpenCommandPaletteContext = createContext<() => void>(() => undefined);
 
@@ -75,7 +82,22 @@ function CommandPalette({
   const openSettings = useOpenSettings();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
+  const messageQuery = useDebouncedValue(query.trim(), MESSAGE_SEARCH_DEBOUNCE_MS);
+  const messageSearch = useQuery({
+    ...sessionSearchQueryOptions(messageQuery),
+    enabled: open && messageQuery.length >= MESSAGE_SEARCH_MIN_LENGTH,
+    placeholderData: keepPreviousData,
+  });
   const botById = new Map(bots.map((bot) => [bot.id, bot]));
+  const sessionById = new Map(sessions.map((session) => [session.id, session]));
+  const messageMatches =
+    query.trim().length >= MESSAGE_SEARCH_MIN_LENGTH
+      ? (messageSearch.data?.matches ?? []).flatMap((match) => {
+          const session = sessionById.get(match.sessionId);
+
+          return session === undefined ? [] : [{ session, snippet: match.snippet }];
+        })
+      : [];
   const listedSessions = (
     query === ""
       ? sessions.toSorted((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
@@ -88,6 +110,9 @@ function CommandPalette({
     action();
   };
 
+  const openSession = (sessionId: SessionRecord["id"]) =>
+    run(() => void navigate({ to: "/sessions/$sessionId", params: { sessionId } }));
+
   return (
     <CommandDialog
       open={open}
@@ -99,7 +124,7 @@ function CommandPalette({
         }
       }}
       title="Search"
-      description="Search conversations, bots, and settings"
+      description="Search conversations, messages, bots, and settings"
       className="sm:max-w-xl"
     >
       <Command>
@@ -121,15 +146,7 @@ function CommandPalette({
                     <CommandItem
                       key={session.id}
                       value={`session ${session.id} ${session.title} ${bot?.name ?? ""}`}
-                      onSelect={() =>
-                        run(
-                          () =>
-                            void navigate({
-                              to: "/sessions/$sessionId",
-                              params: { sessionId: session.id },
-                            }),
-                        )
-                      }
+                      onSelect={() => openSession(session.id)}
                     >
                       {bot !== undefined && <Buddy {...bot.buddy} size={20} />}
                       <span className="truncate">{session.title}</span>
@@ -138,6 +155,32 @@ function CommandPalette({
                           {bot.name}
                         </span>
                       )}
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+              <CommandSeparator />
+            </>
+          )}
+
+          {messageMatches.length > 0 && (
+            <>
+              <CommandGroup heading="Messages">
+                {messageMatches.map(({ session, snippet }) => {
+                  const bot = botById.get(session.botId);
+
+                  return (
+                    <CommandItem
+                      key={session.id}
+                      value={`${session.id}-message`}
+                      keywords={[snippet]}
+                      onSelect={() => openSession(session.id)}
+                    >
+                      {bot !== undefined && <Buddy {...bot.buddy} size={20} />}
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate">{session.title}</span>
+                        <span className="truncate text-xs text-muted-foreground">{snippet}</span>
+                      </div>
                     </CommandItem>
                   );
                 })}

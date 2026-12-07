@@ -6,6 +6,7 @@ import {
   type SessionId,
   type SessionLeaf,
   type SessionRecord,
+  type SessionSearchMatch,
 } from "@tetherbox/core";
 import type { DaemonConfig } from "../../../config.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
@@ -17,11 +18,18 @@ import {
   removeSessionAttachments,
   resolveSessionAttachments,
 } from "../../../sessions/attachments.ts";
-import { readSessionTranscript, removeSessionTranscript } from "../../../sessions/transcript.ts";
+import { findMessageSnippet } from "../../../sessions/search.ts";
+import {
+  branchMessages,
+  readSessionTranscript,
+  removeSessionTranscript,
+} from "../../../sessions/transcript.ts";
 import type { McpElicitationStore } from "../../../sessions/elicitations.ts";
 import { DEFAULT_SESSION_TITLE, type TurnRunner } from "../../../sessions/turns.ts";
 import { requireBot } from "./require-bot.ts";
 import { requireSession } from "./require-session.ts";
+
+const SEARCH_MATCH_LIMIT = 20;
 
 export function createSessionHandlers({
   config,
@@ -67,6 +75,28 @@ export function createSessionHandlers({
   return {
     list(botId) {
       return sessions.list(botId);
+    },
+    async search(query) {
+      const matches: SessionSearchMatch[] = [];
+
+      for (const session of sessions.list()) {
+        if (session.archivedAt !== null) {
+          continue;
+        }
+
+        const entries = await readSessionTranscript(config.sessionsDir, session.botId, session.id);
+        const snippet = findMessageSnippet(branchMessages(entries, session.leaf), query);
+
+        if (snippet !== undefined) {
+          matches.push({ sessionId: session.id, snippet });
+        }
+
+        if (matches.length >= SEARCH_MATCH_LIMIT) {
+          break;
+        }
+      }
+
+      return matches;
     },
     create(botId, input) {
       requireBot(registry, botId);
