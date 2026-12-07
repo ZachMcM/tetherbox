@@ -214,16 +214,18 @@ function credentialsFrom(provider: ChannelProvider, values: FormValues): Channel
   }
 }
 
-function ChannelForm({
+export function ChannelForm({
   provider,
   onBack,
   backLabel,
   onConnected,
+  notice,
 }: {
   provider: ChannelProvider;
   onBack: () => void;
   backLabel: string;
   onConnected: (channel: ChannelDetail) => void;
+  notice?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const botsQuery = useQuery(botsQueryOptions);
@@ -285,6 +287,8 @@ function ChannelForm({
             : "Paste your Sendblue API keys and line. Tetherbox registers the webhook for you."}
         </ResponsiveDialogDescription>
       </ResponsiveDialogHeader>
+
+      {notice}
 
       <FieldGroup className="-m-1 min-h-0 flex-1 gap-4 overflow-y-auto p-1">
         <Field>

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { createFileRoute, Outlet, useRouterState } from "@tanstack/react-router";
 import { SidebarInset } from "@tetherbox/ui/components/sidebar";
 import { AppSidebar } from "../components/app-sidebar.tsx";
+import { ChannelsIntroDialog } from "../components/channels-intro-dialog.tsx";
 import { IntegrationsIntroDialog } from "../components/integrations-intro-dialog.tsx";
 import { rememberAppHref } from "../lib/last-app-location.ts";
 
@@ -19,6 +20,7 @@ function AppLayout() {
         <Outlet />
       </SidebarInset>
       <IntegrationsIntroDialog />
+      <ChannelsIntroDialog />
     </>
   );
 }
