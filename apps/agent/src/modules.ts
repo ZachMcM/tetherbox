@@ -7,11 +7,15 @@ import {
   integrationFromManifestSchema,
   integrationsLayout,
   integrationPath,
+  sanitizeErrorText,
+  secretKeySchema,
   type TurnInput,
   tetherboxModuleSchema,
   type ModuleContext,
+  type ModuleIssue,
   type ModuleToolResult,
   type IntegrationConfig,
+  type SecretKey,
   type TetherboxModule,
 } from "@tetherbox/core";
 import type { TSchema } from "typebox";
@@ -59,6 +63,29 @@ async function importModule(dir: string): Promise<TetherboxModule> {
 
 export type BaseModuleContext = Omit<ModuleContext, "config">;
 
+export interface LoadedModules {
+  tools: ToolDefinition[];
+  issues: ModuleIssue[];
+}
+
+async function findMissingSecrets(
+  requiredSecrets: readonly string[],
+  hasSecret: BaseModuleContext["hasSecret"],
+): Promise<SecretKey[]> {
+  const uniqueKeys = [...new Set(requiredSecrets)];
+  const checks = await Promise.all(
+    uniqueKeys.map(async (key) => {
+      try {
+        return { key, present: await hasSecret(key) };
+      } catch {
+        return { key, present: false };
+      }
+    }),
+  );
+
+  return checks.filter((check) => !check.present).map((check) => secretKeySchema.parse(check.key));
+}
+
 export async function loadModules(
   {
     integrationsDir,
@@ -66,8 +93,9 @@ export async function loadModules(
   }: Pick<TurnInput, "integrationsDir" | "enabledIntegrations">,
   baseCtx: BaseModuleContext,
   integrationConfig: IntegrationConfig,
-): Promise<ToolDefinition[]> {
+): Promise<LoadedModules> {
   const tools: ToolDefinition[] = [];
+  const issues: ModuleIssue[] = [];
 
   for (const ref of enabledIntegrations) {
     if (ref.kind !== "module") {
@@ -80,16 +108,24 @@ export async function loadModules(
         ...baseCtx,
         config: Object.hasOwn(integrationConfig, ref.id) ? (integrationConfig[ref.id] ?? {}) : {},
       };
+      const missingSecrets = await findMissingSecrets(loaded.requiredSecrets, baseCtx.hasSecret);
 
-      // TODO: Report requiredSecrets that are missing.
+      if (missingSecrets.length > 0) {
+        issues.push({ kind: "missing_secrets", moduleId: ref.id, missingSecrets });
+      }
+
       tools.push(...adaptModule(loaded, ctx));
     } catch (error) {
-      // TODO: Surface module load errors to the agent so it can fix modules it wrote.
       console.error(`failed to load module ${ref.id}`, error);
+      issues.push({
+        kind: "load_error",
+        moduleId: ref.id,
+        error: sanitizeErrorText(describeError(error)) || "Failed to load module.",
+      });
     }
   }
 
-  return tools;
+  return { tools, issues };
 }
 
 export const moduleValidationSchema = z.discriminatedUnion("status", [
@@ -190,7 +226,11 @@ export async function validateModules(integrationsDir: string): Promise<ModuleVa
         secretIssues: secretIssues(module.requiredSecrets, await readManifestSecretKeys(dir, id)),
       });
     } catch (error) {
-      results.push({ id, status: "failed", error: describeError(error) });
+      results.push({
+        id,
+        status: "failed",
+        error: sanitizeErrorText(describeError(error)) || "Failed to load module.",
+      });
     }
   }
 

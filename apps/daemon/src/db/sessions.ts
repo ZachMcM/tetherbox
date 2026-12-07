@@ -1,10 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  formatRunError,
   modelSelectionSchema,
+  runErrorSchema,
   sessionLeafSchema,
   sessionRecordSchema,
   type ModelSelection,
   type BotId,
+  type RunError,
   type SessionId,
   type SessionLeaf,
   type SessionRecord,
@@ -13,6 +16,8 @@ import {
 } from "@tetherbox/core";
 import { z } from "zod";
 import { parseJsonColumn } from "./json-column.ts";
+
+const DAEMON_RESTARTED_ERROR: RunError = { kind: "daemon_restarted" };
 
 const sessionRowSchema = z.object({
   id: z.string(),
@@ -27,6 +32,7 @@ const sessionRowSchema = z.object({
   last_read_at: z.string().nullable(),
   unread_alert: z.number().int(),
   error_message: z.string().nullable(),
+  error_json: z.string().nullable(),
   archived_at: z.string().nullable(),
 });
 
@@ -56,6 +62,12 @@ function mapSessionRow(raw: unknown): SessionRecord {
     lastReadAt: row.last_read_at,
     unreadAlert: row.unread_alert !== 0,
     errorMessage: row.error_message,
+    error: parseJsonColumn({
+      column: "sessions.error_json",
+      schema: runErrorSchema.nullable(),
+      raw: row.error_json,
+      fallback: null,
+    }),
     archivedAt: row.archived_at,
   });
 }
@@ -75,10 +87,14 @@ export class SessionTable {
     const result = this.#db
       .prepare(
         `UPDATE sessions
-         SET status = 'error', error_message = 'Daemon restarted while run was in progress.', updated_at = ?
+         SET status = 'error', error_message = ?, error_json = ?, updated_at = ?
          WHERE status = 'running'`,
       )
-      .run(new Date().toISOString());
+      .run(
+        formatRunError(DAEMON_RESTARTED_ERROR),
+        JSON.stringify(DAEMON_RESTARTED_ERROR),
+        new Date().toISOString(),
+      );
 
     return Number(result.changes);
   }
@@ -120,6 +136,7 @@ export class SessionTable {
       lastReadAt: null,
       unreadAlert: false,
       errorMessage: null,
+      error: null,
       archivedAt: null,
     };
   }
@@ -141,14 +158,20 @@ export class SessionTable {
 
   updateStatus(
     id: SessionId,
-    update: { status: SessionStatus; errorMessage: string | null },
+    update: { status: SessionStatus; errorMessage: string | null; error: RunError | null },
   ): SessionRecord | undefined {
     return mapOptionalRow(
       this.#db
         .prepare(
-          "UPDATE sessions SET status = ?, error_message = ?, updated_at = ? WHERE id = ? RETURNING *",
+          "UPDATE sessions SET status = ?, error_message = ?, error_json = ?, updated_at = ? WHERE id = ? RETURNING *",
         )
-        .get(update.status, update.errorMessage, new Date().toISOString(), id),
+        .get(
+          update.status,
+          update.errorMessage,
+          update.error === null ? null : JSON.stringify(update.error),
+          new Date().toISOString(),
+          id,
+        ),
     );
   }
 

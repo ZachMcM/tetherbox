@@ -15,6 +15,18 @@ export class TurnTimeoutError extends Error {
   }
 }
 
+export class AgentExitError extends Error {
+  readonly exitCode: number | null;
+  readonly signal: NodeJS.Signals | null;
+
+  constructor(runId: TurnInput["runId"], exitCode: number | null, signal: NodeJS.Signals | null) {
+    super(`agent run ${runId} exited with ${signal ?? `code ${exitCode}`}`);
+    this.name = "AgentExitError";
+    this.exitCode = exitCode;
+    this.signal = signal;
+  }
+}
+
 export interface RunAgentOptions {
   onEvent?(event: TurnStreamEvent): void;
   signal?: AbortSignal;
@@ -131,7 +143,7 @@ export function runAgent(
         reject(
           timedOut
             ? new TurnTimeoutError(input.runId)
-            : new Error(`agent run ${input.runId} exited with ${signal ?? `code ${code}`}`),
+            : new AgentExitError(input.runId, code, signal),
         );
 
         return;

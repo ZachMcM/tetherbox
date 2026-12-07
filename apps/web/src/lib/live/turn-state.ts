@@ -220,6 +220,8 @@ export function applyTurnEventToState(
       return { ...current, steps: nextSteps };
     }
     case "turn_end":
+    case "turn_error":
+    case "module_issues":
       return current;
     default: {
       const exhaustive: never = event;

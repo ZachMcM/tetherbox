@@ -9,15 +9,19 @@ import {
   botIdSchema,
   RpcError,
   runIdSchema,
+  secretKeySchema,
   sessionIdSchema,
   type RunContext,
 } from "@tetherbox/core";
 import { AgentProcessRunner } from "../clis/agent-process.ts";
 import { CliCatalog } from "../clis/cli-catalog.ts";
+import { CliInstallJobs } from "../clis/install-jobs.ts";
 import { CliStatusProbe } from "../clis/status.ts";
 import { createOAuthStore } from "../credentials/oauth-store.ts";
 import { createFileSecretStore } from "../credentials/secret-store.ts";
 import { openDaemonDb } from "../db/database.ts";
+import { DaemonEventBus } from "../events.ts";
+import { createIntegrationHandlers } from "../servers/app/handlers/integrations.ts";
 import { createAgentIntegrationHandlers } from "../servers/internal/handlers/integrations.ts";
 import { IntegrationRegistry } from "./integrations.ts";
 import { BotRegistry } from "./registry.ts";
@@ -89,6 +93,20 @@ async function createTestHarness() {
   const secrets = createFileSecretStore(join(dataDir, "secrets"));
   const oauth = createOAuthStore(dataDir, secrets);
   const cliStatus = new CliStatusProbe({ runner, clis: new CliCatalog(integrations) });
+  const cliInstalls = new CliInstallJobs({
+    runner,
+    events: new DaemonEventBus(),
+    clis: new CliCatalog(integrations),
+  });
+  const appIntegrationHandlers = createIntegrationHandlers({
+    integrations,
+    registry,
+    botIntegrations: db.botIntegrations,
+    agentRunner: runner,
+    cliInstalls,
+    secrets,
+    oauth,
+  });
   const integrationHandlers = createAgentIntegrationHandlers({
     integrations,
     registry,
@@ -114,6 +132,8 @@ async function createTestHarness() {
     integrationsDir,
     db,
     integrations,
+    secrets,
+    appIntegrationHandlers,
     integrationHandlers,
     run,
     otherRun,
@@ -360,6 +380,97 @@ test("prepareSetup reports manifest errors, uninstalled starters, and missing in
         return true;
       },
     );
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("recordModuleIssues tracks, clears, and scopes runtime module issues", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    await writeJevModule(harness.integrationsDir);
+    await harness.integrations.reload();
+
+    harness.integrations.recordModuleIssues(
+      ["jev", "uninstalled"],
+      [
+        { kind: "load_error", moduleId: "jev", error: "SyntaxError: Unexpected token" },
+        { kind: "load_error", moduleId: "uninstalled", error: "Should be ignored" },
+      ],
+    );
+
+    assert.deepEqual(harness.integrations.moduleIssues(), [
+      { kind: "load_error", moduleId: "jev", error: "SyntaxError: Unexpected token" },
+    ]);
+
+    harness.integrations.recordModuleIssues(["jev"], []);
+    assert.deepEqual(harness.integrations.moduleIssues(), []);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("app integrations handler includes runtime module issues and drops resolved missing secrets", async () => {
+  const harness = await createTestHarness();
+
+  try {
+    await writeJevModule(harness.integrationsDir);
+    await harness.integrations.reload();
+
+    const secretKey = secretKeySchema.parse("TYPESAFE_API_KEY");
+
+    harness.integrations.recordModuleIssues(
+      ["jev"],
+      [
+        { kind: "load_error", moduleId: "jev", error: "SyntaxError: Unexpected token" },
+        { kind: "missing_secrets", moduleId: "jev", missingSecrets: [secretKey] },
+      ],
+    );
+
+    const beforeSecret = await harness.appIntegrationHandlers.list();
+    const expectedFile = join(harness.integrationsDir, "modules", "jev", "index.ts");
+
+    assert.deepEqual(beforeSecret.issues, [
+      { file: expectedFile, message: "SyntaxError: Unexpected token" },
+      { file: expectedFile, message: "missing required secrets: TYPESAFE_API_KEY" },
+    ]);
+
+    await harness.secrets.set(secretKey, {
+      value: "real-value",
+      binding: {
+        kind: "proxy",
+        domains: ["api.typesafe.example"],
+        inject: { kind: "bearer" },
+      },
+    });
+
+    const afterSecret = await harness.appIntegrationHandlers.list();
+
+    assert.deepEqual(afterSecret.issues, [
+      { file: expectedFile, message: "SyntaxError: Unexpected token" },
+    ]);
+
+    const undeclaredKey = secretKeySchema.parse("OTHER_BOT_SECRET");
+
+    await harness.secrets.set(undeclaredKey, {
+      value: "other-value",
+      binding: {
+        kind: "proxy",
+        domains: ["api.other.example"],
+        inject: { kind: "bearer" },
+      },
+    });
+    harness.integrations.recordModuleIssues(
+      ["jev"],
+      [{ kind: "missing_secrets", moduleId: "jev", missingSecrets: [undeclaredKey] }],
+    );
+
+    const withUndeclared = await harness.appIntegrationHandlers.list();
+
+    assert.deepEqual(withUndeclared.issues, [
+      { file: expectedFile, message: "missing required secrets: OTHER_BOT_SECRET" },
+    ]);
   } finally {
     await harness.cleanup();
   }

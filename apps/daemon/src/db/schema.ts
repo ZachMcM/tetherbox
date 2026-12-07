@@ -34,6 +34,20 @@ const BOT_INTEGRATIONS = `
   );
 `;
 
+const RUNS_V6 = `
+  CREATE TABLE runs (
+    id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    final_text TEXT,
+    error_message TEXT,
+    requested_at TEXT NOT NULL,
+    started_at TEXT,
+    completed_at TEXT
+  );
+  CREATE INDEX idx_runs_session_requested ON runs (session_id, requested_at DESC);
+`;
+
 const RUNS = `
   CREATE TABLE runs (
     id TEXT PRIMARY KEY,
@@ -41,6 +55,7 @@ const RUNS = `
     status TEXT NOT NULL,
     final_text TEXT,
     error_message TEXT,
+    error_json TEXT,
     requested_at TEXT NOT NULL,
     started_at TEXT,
     completed_at TEXT
@@ -60,6 +75,7 @@ const SCHEMA = `
     last_read_at TEXT,
     unread_alert INTEGER NOT NULL DEFAULT 0,
     error_message TEXT,
+    error_json TEXT,
     model_json TEXT,
     leaf_json TEXT,
     archived_at TEXT
@@ -124,9 +140,13 @@ const MIGRATIONS: readonly string[] = [
   PROFILE_INTEGRATIONS,
   "ALTER TABLE profiles ADD COLUMN description TEXT NOT NULL DEFAULT '';",
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind IN ('poll', 'reminder');",
-  RUNS,
+  RUNS_V6,
   RENAME_PROFILES_TO_BOTS,
   "UPDATE sessions SET trigger_kind = 'user' WHERE trigger_kind = 'welcome';",
+  `
+    ALTER TABLE runs ADD COLUMN error_json TEXT;
+    ALTER TABLE sessions ADD COLUMN error_json TEXT;
+  `,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

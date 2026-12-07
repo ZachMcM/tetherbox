@@ -15,6 +15,7 @@ export * from "./poll.ts";
 export * from "./bot.ts";
 export * from "./questionnaire.ts";
 export * from "./reminder.ts";
+export * from "./run-error.ts";
 export * from "./secrets.ts";
 export * from "./session.ts";
 export * from "./integration.ts";

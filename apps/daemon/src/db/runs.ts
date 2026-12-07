@@ -1,12 +1,18 @@
 import type { DatabaseSync } from "node:sqlite";
 import {
+  formatRunError,
+  runErrorSchema,
   runRecordSchema,
+  type RunError,
   type RunId,
   type RunOutcome,
   type RunRecord,
   type SessionId,
 } from "@tetherbox/core";
 import { z } from "zod";
+import { parseJsonColumn } from "./json-column.ts";
+
+const DAEMON_RESTARTED_ERROR: RunError = { kind: "daemon_restarted" };
 
 const runRowSchema = z.object({
   id: z.string(),
@@ -14,6 +20,7 @@ const runRowSchema = z.object({
   status: z.string(),
   final_text: z.string().nullable(),
   error_message: z.string().nullable(),
+  error_json: z.string().nullable(),
   requested_at: z.string(),
   started_at: z.string().nullable(),
   completed_at: z.string().nullable(),
@@ -28,6 +35,12 @@ function mapRunRow(raw: unknown): RunRecord {
     status: row.status,
     finalText: row.final_text,
     errorMessage: row.error_message,
+    error: parseJsonColumn({
+      column: "runs.error_json",
+      schema: runErrorSchema.nullable(),
+      raw: row.error_json,
+      fallback: null,
+    }),
     requestedAt: row.requested_at,
     startedAt: row.started_at,
     completedAt: row.completed_at,
@@ -45,10 +58,14 @@ export class RunTable {
     this.#db
       .prepare(
         `UPDATE runs
-         SET status = 'failed', error_message = 'Daemon restarted before this run finished.', completed_at = ?
+         SET status = 'failed', error_message = ?, error_json = ?, completed_at = ?
          WHERE status IN ('queued', 'running')`,
       )
-      .run(new Date().toISOString());
+      .run(
+        formatRunError(DAEMON_RESTARTED_ERROR),
+        JSON.stringify(DAEMON_RESTARTED_ERROR),
+        new Date().toISOString(),
+      );
   }
 
   create(id: RunId, sessionId: SessionId): RunRecord {
@@ -70,13 +87,16 @@ export class RunTable {
   finish(id: RunId, outcome: RunOutcome): void {
     this.#db
       .prepare(
-        `UPDATE runs SET status = ?, final_text = ?, error_message = ?, completed_at = ?
+        `UPDATE runs SET status = ?, final_text = ?, error_message = ?, error_json = ?, completed_at = ?
          WHERE id = ? AND status IN ('queued', 'running')`,
       )
       .run(
         outcome.status,
         outcome.status === "completed" ? outcome.finalText : null,
         outcome.status === "failed" ? outcome.errorMessage : null,
+        outcome.status === "failed" && outcome.error !== null
+          ? JSON.stringify(outcome.error)
+          : null,
         new Date().toISOString(),
         id,
       );
