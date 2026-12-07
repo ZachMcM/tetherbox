@@ -87,10 +87,13 @@ export function Bots() {
   return (
     <section className="border-b border-border py-24 sm:py-32">
       <Container>
-        <SectionHeading eyebrow="Bots" title="Personal, work, and side projects stay apart.">
-          A bot is a folder of plain files: a standing description, memory, jobs, and the
-          integrations it may load. Pick one per conversation. Its buddy sits next to every
-          conversation, so you always know which one you&apos;re talking to.
+        <SectionHeading
+          eyebrow="Bots"
+          title="Separate contexts for personal, work, and side projects."
+        >
+          Each bot pairs its own memory and jobs with the integrations you enable for it. Pick one
+          per conversation. Its buddy sits next to every conversation, so you always know which one
+          you&apos;re talking to.
         </SectionHeading>
         <div className="mt-16 grid gap-4 md:grid-cols-3">
           {bots.map((bot) => (
