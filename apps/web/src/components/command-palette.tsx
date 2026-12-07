@@ -13,6 +13,7 @@ import {
   CommandItem,
   CommandList,
   CommandSeparator,
+  CommandShortcut,
 } from "@tetherbox/ui/components/command";
 import {
   activeSessionsQueryOptions,
@@ -134,7 +135,7 @@ function CommandPalette({
           value={query}
           onValueChange={setQuery}
         />
-        <CommandList>
+        <CommandList className="max-h-[min(60vh,480px)]">
           <CommandEmpty>No matches.</CommandEmpty>
 
           {listedSessions.length > 0 && (
@@ -152,9 +153,9 @@ function CommandPalette({
                       {bot !== undefined && <Buddy {...bot.buddy} size={20} />}
                       <span className="truncate">{session.title}</span>
                       {bot !== undefined && (
-                        <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                        <CommandShortcut className="shrink-0 tracking-normal">
                           {bot.name}
-                        </span>
+                        </CommandShortcut>
                       )}
                     </CommandItem>
                   );
