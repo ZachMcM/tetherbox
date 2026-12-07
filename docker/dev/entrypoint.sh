@@ -2,7 +2,20 @@
 set -eu
 
 install -d -o tetherbox -g tetherbox -m 0700 /var/lib/tetherbox
-install -d -o tetherbox -g tetherbox -m 2775 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
+install -d -o tetherbox -g tetherbox -m 2775 /srv/tetherbox/bots /srv/tetherbox/sessions
+install -d -o tetherbox-agent -g tetherbox -m 2775 /srv/tetherbox/integrations
+if [ -d /srv/tetherbox/integrations/.git ] && [ ! -L /srv/tetherbox/integrations/.git ]; then
+  chown -R -h tetherbox-agent:tetherbox /srv/tetherbox/integrations/.git
+fi
+for bot_dir in /srv/tetherbox/bots/*; do
+  if [ -d "$bot_dir" ] && [ ! -L "$bot_dir" ]; then
+    chown tetherbox-agent:tetherbox "$bot_dir"
+    chmod g+rwxs "$bot_dir"
+    if [ -d "$bot_dir/.git" ] && [ ! -L "$bot_dir/.git" ]; then
+      chown -R -h tetherbox-agent:tetherbox "$bot_dir/.git"
+    fi
+  fi
+done
 install -d -o tetherbox -g tetherbox -m 0750 /run/tetherbox
 chown tetherbox-agent:tetherbox /home/tetherbox-agent
 

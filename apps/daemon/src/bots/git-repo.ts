@@ -1,35 +1,25 @@
-import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import type { AgentProcessRunner } from "../clis/agent-process.ts";
-
-const execFileAsync = promisify(execFile);
 
 async function git(
   dir: string,
   args: readonly string[],
-  runner?: AgentProcessRunner,
+  runner: AgentProcessRunner,
 ): Promise<string> {
-  if (runner !== undefined) {
-    const result = await runner.capture(["git", "-c", `safe.directory=${dir}`, ...args], {
-      cwd: dir,
-      timeoutMs: 120_000,
-    });
+  const result = await runner.capture(["git", "-c", `safe.directory=${dir}`, ...args], {
+    cwd: dir,
+    timeoutMs: 120_000,
+  });
 
-    if (result.code !== 0) {
-      throw new Error(`Git failed in ${dir}: ${result.stderr.trim()}`);
-    }
-
-    return result.stdout;
+  if (result.code !== 0) {
+    throw new Error(`Git failed in ${dir}: ${result.stderr.trim()}`);
   }
 
-  const { stdout } = await execFileAsync("git", [...args], { cwd: dir });
-
-  return stdout;
+  return result.stdout;
 }
 
-export async function initRepo(dir: string, runner?: AgentProcessRunner): Promise<void> {
+export async function initRepo(dir: string, runner: AgentProcessRunner): Promise<void> {
   if (existsSync(join(dir, ".git"))) {
     return;
   }
@@ -43,7 +33,7 @@ export async function initRepo(dir: string, runner?: AgentProcessRunner): Promis
 export async function commitAll(
   dir: string,
   message: string,
-  runner?: AgentProcessRunner,
+  runner: AgentProcessRunner,
   { allowEmpty = false, paths }: { allowEmpty?: boolean; paths?: readonly string[] } = {},
 ): Promise<void> {
   const addArgs =

@@ -159,7 +159,20 @@ install_runtime() {
     rmdir /srv/tetherbox/bots 2>/dev/null || true
     [ -e /srv/tetherbox/bots ] || mv -T /srv/tetherbox/profiles /srv/tetherbox/bots
   fi
-  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
+  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/sessions
+  install -d -o tetherbox-agent -g tetherbox -m 2770 /srv/tetherbox/integrations
+  if [ -d /srv/tetherbox/integrations/.git ] && [ ! -L /srv/tetherbox/integrations/.git ]; then
+    chown -R -h tetherbox-agent:tetherbox /srv/tetherbox/integrations/.git
+  fi
+  for bot_dir in /srv/tetherbox/bots/*; do
+    if [ -d "$bot_dir" ] && [ ! -L "$bot_dir" ]; then
+      chown tetherbox-agent:tetherbox "$bot_dir"
+      chmod g+rwxs "$bot_dir"
+      if [ -d "$bot_dir/.git" ] && [ ! -L "$bot_dir/.git" ]; then
+        chown -R -h tetherbox-agent:tetherbox "$bot_dir/.git"
+      fi
+    fi
+  done
 
   cat > "$temp/sudoers" <<'SUDOERS'
 Defaults:tetherbox umask=0002

@@ -99,6 +99,7 @@ async function createBotHandlerHarness() {
   const bots = createBotHandlers({
     integrations,
     config,
+    runner,
     sessions: db.sessions,
     records: db.bots,
     events,
