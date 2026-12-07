@@ -18,7 +18,11 @@ export async function createBotOnDisk({
 
   await mkdir(botsDir, { recursive: true });
 
-  const created = await runner.capture(["mkdir", "--", botDir]);
+  if (await pathExists(botDir)) {
+    throw new RpcError(409, `bot "${input.id}" already exists at ${botDir}`);
+  }
+
+  const created = await runner.capture(["/bin/mkdir", "--", botDir]);
 
   if (created.code !== 0) {
     if (await pathExists(botDir)) {
