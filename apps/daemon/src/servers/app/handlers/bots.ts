@@ -9,6 +9,7 @@ import {
   type BotId,
   type BotSummary,
 } from "@tetherbox/core";
+import type { AgentProcessRunner } from "../../../clis/agent-process.ts";
 import type { DaemonConfig } from "../../../config.ts";
 import type { BotTable } from "../../../db/bots.ts";
 import type { SessionTable } from "../../../db/sessions.ts";
@@ -25,6 +26,7 @@ import { requireBot } from "./require-bot.ts";
 export function createBotHandlers({
   integrations,
   config,
+  runner,
   sessions,
   records,
   events,
@@ -36,6 +38,7 @@ export function createBotHandlers({
 }: {
   integrations: IntegrationRegistry;
   config: DaemonConfig;
+  runner: AgentProcessRunner;
   sessions: SessionTable;
   records: BotTable;
   events: DaemonEventBus;
@@ -94,7 +97,7 @@ export function createBotHandlers({
       return toDetail(requireBot(registry, id));
     },
     async create(input) {
-      await createBotOnDisk({ botsDir: config.botsDir, input });
+      await createBotOnDisk({ botsDir: config.botsDir, input, runner });
       records.upsert(input.id, {
         name: input.name,
         description: input.description ?? "",

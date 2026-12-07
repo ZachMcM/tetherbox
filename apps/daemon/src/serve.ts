@@ -152,6 +152,7 @@ export async function serveDaemon(
   const bots = createBotHandlers({
     integrations,
     config,
+    runner: agentRunner,
     sessions: db.sessions,
     records: db.bots,
     events,

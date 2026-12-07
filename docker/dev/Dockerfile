@@ -8,8 +8,7 @@ RUN corepack enable
 
 RUN groupadd --system tetherbox \
   && useradd --system --gid tetherbox --home-dir /var/lib/tetherbox --shell /usr/sbin/nologin tetherbox \
-  && useradd --create-home --gid tetherbox --shell /bin/bash tetherbox-agent \
-  && git config --system safe.directory '*'
+  && useradd --create-home --gid tetherbox --shell /bin/bash tetherbox-agent
 
 COPY docker/dev/sudoers /etc/sudoers.d/tetherbox
 RUN chmod 0440 /etc/sudoers.d/tetherbox

@@ -159,7 +159,31 @@ install_runtime() {
     rmdir /srv/tetherbox/bots 2>/dev/null || true
     [ -e /srv/tetherbox/bots ] || mv -T /srv/tetherbox/profiles /srv/tetherbox/bots
   fi
-  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/integrations /srv/tetherbox/sessions
+  install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/sessions
+  install -d -o tetherbox-agent -g tetherbox -m 2770 /srv/tetherbox/integrations
+
+  fix_repo_ownership() {
+    (
+      LC_ALL=C
+      export LC_ALL
+      if [ -d /srv/tetherbox/integrations/.git ] && [ ! -L /srv/tetherbox/integrations/.git ]; then
+        chown -R -h tetherbox-agent:tetherbox /srv/tetherbox/integrations/.git
+      fi
+      for bot_dir in /srv/tetherbox/bots/*; do
+        bot_name=${bot_dir##*/}
+        case "$bot_name" in
+          ''|[!a-z0-9]*|*[!a-z0-9-]*) continue ;;
+        esac
+        [ "${#bot_name}" -le 63 ] || continue
+        if [ -d "$bot_dir" ] && [ ! -L "$bot_dir" ]; then
+          chown -h tetherbox-agent:tetherbox "$bot_dir"
+          if [ -d "$bot_dir/.git" ] && [ ! -L "$bot_dir/.git" ]; then
+            chown -R -h tetherbox-agent:tetherbox "$bot_dir/.git"
+          fi
+        fi
+      done
+    )
+  }
 
   cat > "$temp/sudoers" <<'SUDOERS'
 Defaults:tetherbox umask=0002
@@ -219,6 +243,7 @@ UNIT
     install -m 0644 "$temp/tetherbox.service" "$unit"
     systemctl daemon-reload
     systemctl stop tetherbox
+    fix_repo_ownership
     point_release current "$release"
 
     if systemctl start tetherbox; then
@@ -249,6 +274,8 @@ UNIT
       fi
       fail 'Tetherbox did not start. Check journalctl -u tetherbox and rerun the installer.'
     fi
+  else
+    fix_repo_ownership
   fi
   install -m 0644 "$temp/tetherbox.service" "$temp/last-good.service"
   mv -f "$temp/last-good.service" "$last_good_unit"
