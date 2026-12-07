@@ -1,4 +1,3 @@
-import { readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import {
   cronJobSchema,
@@ -261,7 +260,7 @@ export class BotRegistry {
     let dirs;
 
     try {
-      dirs = await readdir(this.botsDir, { withFileTypes: true });
+      dirs = await readContainedDirectoryEntries(this.botsDir, this.botsDir);
     } catch (error) {
       if (isMissing(error)) {
         this.#bots = new Map();

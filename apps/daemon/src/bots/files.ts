@@ -28,7 +28,7 @@ export async function createBotOnDisk({
   try {
     await writeFile(join(botDir, botLayout.memory), `# ${input.name}\n`);
     await initRepo(botDir);
-    await commitAll(botDir, "Initialize bot");
+    await commitAll(botDir, "Initialize bot", undefined, { paths: [botLayout.memory] });
   } catch (error) {
     await rm(botDir, { recursive: true, force: true });
     throw error;

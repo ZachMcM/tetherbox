@@ -188,6 +188,129 @@ async function verifyOpenHandleContainment({
   }
 }
 
+async function openSegmentNoFollowOnLinux(
+  realRoot: string,
+  rel: string,
+  target: string,
+  root: string,
+  { directory }: { directory: boolean },
+): Promise<FileHandle> {
+  let current = await open(realRoot, constants.O_RDONLY | constants.O_DIRECTORY);
+
+  if (rel === "") {
+    return current;
+  }
+
+  const segments = rel.split(sep);
+
+  for (let i = 0; i < segments.length; i += 1) {
+    const isLast = i === segments.length - 1;
+    const segment = segments[i]!;
+
+    let next: FileHandle;
+
+    try {
+      next = await open(
+        `/proc/self/fd/${current.fd}/${segment}`,
+        constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+      );
+    } catch (error) {
+      await current.close();
+
+      if (hasErrno(error, "ELOOP")) {
+        throw new ContainedFileError(
+          "symlink",
+          `${target} must be inside ${root} without symlinks`,
+          { cause: error },
+        );
+      }
+
+      if (hasErrno(error, "ENOTDIR")) {
+        throw new ContainedFileError(
+          "not-regular-file",
+          directory ? `${target} must be a directory` : `${target} must be inside ${root}`,
+          { cause: error },
+        );
+      }
+
+      if (hasErrno(error, "EISDIR")) {
+        throw new ContainedFileError("not-regular-file", `${target} must be a regular file`, {
+          cause: error,
+        });
+      }
+
+      throw error;
+    }
+
+    await current.close();
+
+    if (!isLast) {
+      try {
+        const stats = await next.stat();
+
+        if (!stats.isDirectory()) {
+          throw new ContainedFileError("not-regular-file", `${target} must be inside ${root}`);
+        }
+      } catch (error) {
+        await next.close();
+        throw error;
+      }
+    }
+
+    current = next;
+  }
+
+  return current;
+}
+
+async function openTargetNoFollow(
+  realRoot: string,
+  rel: string,
+  resolvedTarget: string,
+  target: string,
+  root: string,
+  { directory }: { directory: boolean },
+): Promise<FileHandle> {
+  if (process.platform === "linux") {
+    return openSegmentNoFollowOnLinux(realRoot, rel, target, root, { directory });
+  }
+
+  await assertNoSymlinkSegments(realRoot, rel, target, root);
+
+  try {
+    return await open(
+      resolvedTarget,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (hasErrno(error, "ELOOP")) {
+      throw new ContainedFileError(
+        "symlink",
+        directory
+          ? `${target} must be a directory without symlinks`
+          : `${target} must be inside ${root} without symlinks`,
+        { cause: error },
+      );
+    }
+
+    if (hasErrno(error, "ENOTDIR")) {
+      throw new ContainedFileError(
+        "not-regular-file",
+        directory ? `${target} must be a directory` : `${target} must be inside ${root}`,
+        { cause: error },
+      );
+    }
+
+    if (hasErrno(error, "EISDIR")) {
+      throw new ContainedFileError("not-regular-file", `${target} must be a regular file`, {
+        cause: error,
+      });
+    }
+
+    throw error;
+  }
+}
+
 async function openContainedDirectory(
   root: string,
   dir: string,
@@ -205,31 +328,9 @@ async function openContainedDirectory(
   const rel = relativeWithin(resolvedRoot, resolvedDir, { allowSame: true });
   const realRoot = await realpath(resolvedRoot);
   const expected = rel === "" ? realRoot : join(realRoot, rel);
-
-  await assertNoSymlinkSegments(realRoot, rel, dir, root);
-
-  let handle: FileHandle;
-
-  try {
-    handle = await open(
-      resolvedDir,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-  } catch (error) {
-    if (hasErrno(error, "ELOOP")) {
-      throw new ContainedFileError("symlink", `${dir} must be a directory without symlinks`, {
-        cause: error,
-      });
-    }
-
-    if (hasErrno(error, "ENOTDIR")) {
-      throw new ContainedFileError("not-regular-file", `${dir} must be a directory`, {
-        cause: error,
-      });
-    }
-
-    throw error;
-  }
+  const handle = await openTargetNoFollow(realRoot, rel, resolvedDir, dir, root, {
+    directory: true,
+  });
 
   try {
     const stats = await handle.stat();
@@ -323,31 +424,9 @@ async function openContainedFile(
   const rel = relativeWithin(resolvedRoot, resolvedPath);
   const realRoot = await realpath(resolvedRoot);
   const expected = join(realRoot, rel);
-
-  await assertNoSymlinkSegments(realRoot, rel, path, root);
-
-  let handle: FileHandle;
-
-  try {
-    handle = await open(
-      resolvedPath,
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-  } catch (error) {
-    if (hasErrno(error, "ELOOP")) {
-      throw new ContainedFileError("symlink", `${path} must be inside ${root} without symlinks`, {
-        cause: error,
-      });
-    }
-
-    if (hasErrno(error, "EISDIR")) {
-      throw new ContainedFileError("not-regular-file", `${path} must be a regular file`, {
-        cause: error,
-      });
-    }
-
-    throw error;
-  }
+  const handle = await openTargetNoFollow(realRoot, rel, resolvedPath, path, root, {
+    directory: false,
+  });
 
   try {
     const stats = await handle.stat();
