@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { Command } from "commander";
 import { z } from "zod";
+import { registerEgress } from "./commands/egress.ts";
 import { registerFunnel } from "./commands/funnel.ts";
 import { registerInstall } from "./commands/install.ts";
 import { registerSsh } from "./commands/ssh.ts";
@@ -20,6 +21,7 @@ const installerScript = new URL("../install-vm.sh", import.meta.url);
 
 registerInstall(program, installerScript);
 registerFunnel(program, installerScript);
+registerEgress(program, installerScript);
 registerSsh(program);
 registerUpdate(program);
 

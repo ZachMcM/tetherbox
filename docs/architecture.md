@@ -80,4 +80,27 @@ The daemon is the only process that can read stored API keys, OAuth tokens, and 
 
 Credential files on disk are plaintext, readable by the daemon account only.
 
+### Network egress
+
+Keeping secrets out of agent runs does not stop a prompt-injected turn from sending what it can read, such as bot memory, session transcripts, or CLI logins in its `HOME`. By default, `tetherbox-agent` has unrestricted outbound network access.
+
+`tetherbox egress on` loads an nftables table, `inet tetherbox_egress`, that matches packets whose socket belongs to `tetherbox-agent`. That covers every turn, bash command, module, poll job, CLI install, and CLI sign-in. It allows:
+
+- loopback, which includes the run's local LLM forwarder,
+- DNS on port 53 to the name servers in `/etc/resolv.conf`,
+- connections that were already established,
+- addresses listed in `/etc/tetherbox/egress-allowlist`, and addresses its hostnames resolve to.
+
+It rejects everything else. The allowlist is owned by root, so neither the daemon nor agent runs can change it. Hostnames resolve when the policy loads and again every 5 minutes from `tetherbox-egress.timer`. While the policy is on, `tetherbox.service` requires `tetherbox-egress.service`, so the daemon does not start if the policy fails to load. `tetherbox egress off` removes the table, the units, and that requirement, and keeps the allowlist. `tetherbox egress status` shows the state, the allowlist, and how many packets were blocked.
+
+With the policy on, these paths still reach hosts that are not in the allowlist:
+
+- **The daemon's proxies.** The daemon runs as `tetherbox` and is not restricted. A turn can still send data to its model provider through the LLM proxy and the provider's web search, and to the pinned domains of any secret an enabled integration declares, including remote MCP servers.
+- **DNS.** Recursive resolvers forward lookups for any domain, so a turn can encode data in DNS names.
+- **Shared addresses.** Rules match IP addresses, not hostnames. Allowing a host allows every site that shares its addresses, such as other tenants of the same CDN.
+- **Allowed services.** Allowing a host lets a turn send data to any account on that service. For example, allowing GitHub lets a turn push to a repository someone else owns.
+- **Local services.** Loopback and Unix sockets are not filtered. That includes any service on the VM that relays traffic, and processes that run as other users.
+
+The policy is off by default because it also limits features that connect as the agent user. `web_fetch`, the opencode module, CLI skills such as `gh`, `ntfy`, `rex`, and `orca`, CLI installs, and package installs or `git` in bash reach only allowlisted hosts. The seeded allowlist lists, commented out, the hosts the bundled skills need.
+
 See [Design](design.md) for why Tetherbox is built this way.

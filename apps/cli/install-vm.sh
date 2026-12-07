@@ -63,7 +63,7 @@ if [ "$phase" = probe ]; then
   exit 0
 fi
 
-if [ "$phase" != funnel ]; then
+if [ "$phase" != funnel ] && [ "$phase" != egress ]; then
   version=$2
   case "$version" in
     ''|*[!0-9A-Za-z.-]*|[!0-9]*) fail 'Invalid release version.' ;;
@@ -71,7 +71,7 @@ if [ "$phase" != funnel ]; then
   release="$base/releases/$version"
 fi
 [ "$(id -u)" = 0 ] || fail 'Run the VM installer as root.'
-if [ "$phase" = update ] || [ "$phase" = funnel ]; then
+if [ "$phase" = update ] || [ "$phase" = funnel ] || [ "$phase" = egress ]; then
   [ -d "$base/last-good" ] || fail 'No healthy Tetherbox install was found on this VM. Run tetherbox install first.'
 fi
 
@@ -161,6 +161,10 @@ install_runtime() {
   fi
   install -d -o tetherbox -g tetherbox -m 2770 /srv/tetherbox/bots /srv/tetherbox/sessions
   install -d -o tetherbox-agent -g tetherbox -m 2770 /srv/tetherbox/integrations
+
+  if [ -f "$egress_dropin" ]; then
+    write_egress_files
+  fi
 
   fix_repo_ownership() {
     (
@@ -281,6 +285,250 @@ UNIT
   mv -f "$temp/last-good.service" "$last_good_unit"
   point_release last-good "$release"
   systemctl enable tetherbox
+}
+
+egress_allowlist=/etc/tetherbox/egress-allowlist
+egress_apply="$base/egress-apply"
+egress_dropin=/etc/systemd/system/tetherbox.service.d/egress.conf
+
+write_egress_files() {
+  cat > "$temp/egress-apply" <<'EGRESS'
+#!/bin/sh
+# Loads the nftables policy that limits tetherbox-agent to /etc/tetherbox/egress-allowlist.
+# With --print ALLOWLIST RESOLV_CONF, prints the ruleset instead of loading it.
+set -eu
+
+if [ "${1:-}" = --print ]; then
+  allowlist=$2
+  resolv=$3
+else
+  allowlist=/etc/tetherbox/egress-allowlist
+  resolv=/etc/resolv.conf
+fi
+
+warn() {
+  printf 'tetherbox-egress: %s\n' "$*" >&2
+}
+
+is_cidr() {
+  case "$1" in
+    */*/*) return 1 ;;
+    */*) bits=${1#*/}; addr=${1%/*} ;;
+    *) bits=; addr=$1 ;;
+  esac
+  case "$bits" in
+    *[!0-9]*) return 1 ;;
+  esac
+  case "$addr" in
+    *:*)
+      case "$addr" in *[!0-9A-Fa-f:.]*) return 1 ;; esac
+      [ -z "$bits" ] || [ "$bits" -le 128 ]
+      ;;
+    *)
+      printf '%s\n' "$addr" | grep -Eq '^([0-9]{1,3}\.){3}[0-9]{1,3}$' || return 1
+      [ -z "$bits" ] || [ "$bits" -le 32 ]
+      ;;
+  esac
+}
+
+is_hostname() {
+  printf '%s\n' "$1" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*\.?$'
+}
+
+addresses=$(mktemp)
+servers=$(mktemp)
+trap 'rm -f "$addresses" "$servers"' EXIT
+
+if [ -f "$allowlist" ]; then
+  sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$allowlist" | while IFS= read -r entry || [ -n "$entry" ]; do
+    [ -n "$entry" ] || continue
+    if is_cidr "$entry"; then
+      printf '%s\n' "$entry"
+    elif is_hostname "$entry"; then
+      resolved=$( { getent ahostsv4 "$entry"; getent ahostsv6 "$entry"; } 2>/dev/null |
+        awk '$1 !~ /^::ffff:/ { print $1 }' | sort -u)
+      if [ -z "$resolved" ]; then
+        warn "could not resolve $entry"
+      else
+        printf '%s\n' "$resolved"
+      fi
+    else
+      warn "skipping invalid entry: $entry"
+    fi
+  done > "$addresses"
+fi
+if [ -f "$resolv" ]; then
+  awk '$1 == "nameserver" { sub(/%.*/, "", $2); print $2 }' "$resolv" > "$servers"
+fi
+
+elements() {
+  family=$1
+  file=$2
+  if [ "$family" = v6 ]; then
+    list=$(grep ':' "$file" | sort -u | paste -sd, - || true)
+  else
+    list=$(grep -v ':' "$file" | sort -u | paste -sd, - || true)
+  fi
+  if [ -n "$list" ]; then
+    printf ' elements = { %s };' "$(printf '%s' "$list" | sed 's/,/, /g')"
+  fi
+}
+
+ruleset() {
+  cat <<NFT
+table inet tetherbox_egress
+delete table inet tetherbox_egress
+table inet tetherbox_egress {
+  counter blocked {}
+  set allow_v4 { type ipv4_addr; flags interval; auto-merge;$(elements v4 "$addresses") }
+  set allow_v6 { type ipv6_addr; flags interval; auto-merge;$(elements v6 "$addresses") }
+  set dns_v4 { type ipv4_addr; flags interval; auto-merge;$(elements v4 "$servers") }
+  set dns_v6 { type ipv6_addr; flags interval; auto-merge;$(elements v6 "$servers") }
+  chain agent {
+    oifname "lo" accept
+    ct state established,related accept
+    ip daddr @dns_v4 meta l4proto { tcp, udp } th dport 53 accept
+    ip6 daddr @dns_v6 meta l4proto { tcp, udp } th dport 53 accept
+    ip daddr @allow_v4 accept
+    ip6 daddr @allow_v6 accept
+    meta l4proto tcp counter name "blocked" reject with tcp reset
+    counter name "blocked" reject with icmpx admin-prohibited
+  }
+  chain output {
+    type filter hook output priority filter; policy accept;
+    meta skuid "tetherbox-agent" jump agent
+  }
+}
+NFT
+}
+
+if [ "${1:-}" = --print ]; then
+  ruleset
+else
+  ruleset | nft -f -
+fi
+EGRESS
+  install -m 0755 "$temp/egress-apply" "$egress_apply"
+
+  cat > "$temp/tetherbox-egress.service" <<'UNIT'
+[Unit]
+Description=Tetherbox agent egress policy
+Wants=network-online.target
+After=network-online.target nftables.service
+Before=tetherbox.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/tetherbox/egress-apply
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  install -m 0644 "$temp/tetherbox-egress.service" /etc/systemd/system/tetherbox-egress.service
+
+  cat > "$temp/tetherbox-egress.timer" <<'UNIT'
+[Unit]
+Description=Refresh the Tetherbox agent egress allowlist
+
+[Timer]
+OnActiveSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target
+UNIT
+  install -m 0644 "$temp/tetherbox-egress.timer" /etc/systemd/system/tetherbox-egress.timer
+
+  install -d -m 0755 "${egress_dropin%/*}"
+  cat > "$temp/egress.conf" <<'UNIT'
+[Unit]
+Requires=tetherbox-egress.service
+After=tetherbox-egress.service
+UNIT
+  install -m 0644 "$temp/egress.conf" "$egress_dropin"
+}
+
+seed_egress_allowlist() {
+  install -d -m 0755 "${egress_allowlist%/*}"
+  [ -e "$egress_allowlist" ] && return
+  cat > "$temp/egress-allowlist" <<'ALLOWLIST'
+# Hosts that tetherbox-agent may connect to while `tetherbox egress on` is active.
+# One entry per line: a hostname, an IPv4 or IPv6 address, or a CIDR range.
+# Hostnames resolve to addresses every 5 minutes. Rules match addresses, so every site that
+# shares an allowed address is reachable too.
+# Apply edits now with `tetherbox egress on`.
+
+# GitHub CLI skill. Any allowed GitHub host also lets a run push data to another GitHub account.
+# github.com
+# api.github.com
+# objects.githubusercontent.com
+# release-assets.githubusercontent.com
+
+# Rex and Orca skills over Tailscale
+# 100.64.0.0/10
+# fd7a:115c:a1e0::/48
+
+# ntfy skill
+# ntfy.sh
+ALLOWLIST
+  install -m 0644 "$temp/egress-allowlist" "$egress_allowlist"
+}
+
+egress_status() {
+  if [ -f "$egress_dropin" ] && nft list table inet tetherbox_egress >/dev/null 2>&1; then
+    blocked=$(nft list counter inet tetherbox_egress blocked | awk '$1 == "packets" { print $2 }')
+    printf 'Agent egress  restricted (%s packets blocked since the last refresh)\n' "${blocked:-0}"
+  elif [ -f "$egress_dropin" ]; then
+    printf 'Agent egress  restricted, but the policy is not loaded. Run tetherbox egress on.\n'
+  else
+    printf 'Agent egress  open\n'
+  fi
+  printf 'Allowlist     %s\n' "$egress_allowlist"
+  entries=
+  if [ -f "$egress_allowlist" ]; then
+    entries=$(sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e '/^$/d' -e 's/^/  /' "$egress_allowlist")
+  fi
+  printf '%s\n' "${entries:-  (empty)}"
+}
+
+toggle_egress() {
+  state=$1
+  id tetherbox-agent >/dev/null 2>&1 || fail 'The tetherbox-agent user is missing. Run tetherbox install first.'
+  case "$state" in
+    on)
+      if ! command -v nft >/dev/null; then
+        case "${ID:-}" in
+          debian|ubuntu)
+            apt-get update
+            DEBIAN_FRONTEND=noninteractive apt-get install -y nftables
+            ;;
+          *) fail 'Install nftables and retry.' ;;
+        esac
+      fi
+      seed_egress_allowlist
+      write_egress_files
+      "$egress_apply" || fail 'The egress policy did not load. Check the allowlist and rerun tetherbox egress on.'
+      systemctl daemon-reload
+      systemctl enable tetherbox-egress.service
+      systemctl enable tetherbox-egress.timer
+      systemctl restart tetherbox-egress.timer
+      egress_status
+      ;;
+    off)
+      rm -f "$egress_dropin"
+      rmdir "${egress_dropin%/*}" 2>/dev/null || true
+      systemctl disable --now tetherbox-egress.timer 2>/dev/null || true
+      systemctl disable tetherbox-egress.service 2>/dev/null || true
+      rm -f /etc/systemd/system/tetherbox-egress.service /etc/systemd/system/tetherbox-egress.timer "$egress_apply"
+      systemctl daemon-reload
+      if command -v nft >/dev/null && nft list table inet tetherbox_egress >/dev/null 2>&1; then
+        nft delete table inet tetherbox_egress
+      fi
+      egress_status
+      ;;
+    status) egress_status ;;
+    *) fail 'Egress state must be on, off, or status.' ;;
+  esac
 }
 
 listener_state() {
@@ -424,5 +672,6 @@ case "$phase" in
     ;;
   network) configure_network "$3" ;;
   funnel) toggle_funnel "$2" ;;
+  egress) toggle_egress "$2" ;;
   *) fail 'Unknown installer step.' ;;
 esac

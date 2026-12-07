@@ -21,6 +21,12 @@ const probeSchema = z.tuple(
   z.string().regex(/^[a-z0-9][a-z0-9+.-]+$/),
 );
 
+interface InstallOptions {
+  yes?: boolean;
+  funnel?: boolean;
+  egress?: boolean;
+}
+
 async function checkVm(
   script: string,
   options: { alias: string | undefined; savedAlias: string | undefined; interactive: boolean },
@@ -112,7 +118,8 @@ export function registerInstall(program: Command, scriptPath: URL): void {
     .argument("[ssh-alias]", "SSH alias for the VM")
     .option("--yes", "Apply the installation plan without confirmation")
     .option("--funnel", "Expose the public webhook server using Tailscale Funnel")
-    .action(async (sshAlias: string | undefined, options: { yes?: boolean; funnel?: boolean }) => {
+    .option("--egress", "Restrict the agent user's outbound network to an allowlist")
+    .action(async (sshAlias: string | undefined, options: InstallOptions) => {
       const version = releaseVersionSchema.parse(program.version());
       const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
       const config = sshAlias === undefined ? await readConfig() : undefined;
@@ -180,6 +187,30 @@ export function registerInstall(program: Command, scriptPath: URL): void {
           : "Set up private Tailscale access. Run tetherbox funnel on later to enable public webhooks.",
       );
 
+      let egress = options.egress === true;
+
+      if (!egress && !options.yes) {
+        const enable = await p.confirm({
+          message:
+            "Restrict the agent's outbound network to an allowlist? web_fetch, CLI skills, and CLI installs then reach only the hosts you list.",
+          initialValue: false,
+        });
+
+        if (p.isCancel(enable)) {
+          p.cancel("Setup stopped before changing the VM.");
+
+          return;
+        }
+
+        egress = enable;
+      }
+
+      p.log.info(
+        egress
+          ? "Restrict agent network egress to /etc/tetherbox/egress-allowlist with nftables."
+          : "Leave agent network egress as it is. Run tetherbox egress on later to restrict it.",
+      );
+
       if (!options.yes) {
         const proceed = await p.confirm({ message: "Apply this plan to the VM?" });
 
@@ -222,6 +253,20 @@ export function registerInstall(program: Command, scriptPath: URL): void {
         );
 
         return;
+      }
+
+      if (egress) {
+        p.log.step("Restricting agent network egress");
+        const egressCode = await runVmInstaller({
+          alias: target,
+          script,
+          step: ["egress", "on"],
+        });
+
+        if (egressCode !== 0) {
+          process.exitCode = egressCode;
+          p.log.warn("Agent egress is not restricted. Run tetherbox egress on to retry.");
+        }
       }
 
       await writeConfig({ sshAlias: target });
