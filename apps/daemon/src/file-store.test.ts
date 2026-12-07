@@ -193,3 +193,21 @@ test("assertContainedDirectory and readContainedDirectory reject symlinked subdi
     );
   });
 });
+
+test("readContainedDirectory enforces maxEntries cap", async () => {
+  await withTempDirs(async ({ root }) => {
+    const sub = join(root, "many");
+
+    await mkdir(sub, { recursive: true });
+    await writeFile(join(sub, "a.json"), "{}");
+    await writeFile(join(sub, "b.json"), "{}");
+    await writeFile(join(sub, "c.json"), "{}");
+
+    assert.equal((await readContainedDirectory(root, sub, { maxEntries: 3 })).length, 3);
+
+    await assert.rejects(
+      () => readContainedDirectory(root, sub, { maxEntries: 2 }),
+      (error: unknown) => error instanceof ContainedFileError && error.kind === "too-large",
+    );
+  });
+});

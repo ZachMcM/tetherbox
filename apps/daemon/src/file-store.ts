@@ -5,8 +5,10 @@ import {
   lstat,
   mkdir,
   open,
+  opendir,
   readdir,
   readFile,
+  readlink,
   realpath,
   rename,
   rm,
@@ -17,6 +19,7 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export const MAX_CONFIG_JSON_BYTES = 1024 * 1024;
 export const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
+export const MAX_DIRECTORY_ENTRIES = 10_000;
 
 export type ContainedFileErrorKind = "escapes-root" | "symlink" | "not-regular-file" | "too-large";
 
@@ -117,11 +120,81 @@ export async function assertContainedDirectory(root: string, dir: string): Promi
   return realDir;
 }
 
+async function assertNoSymlinkSegments(
+  realRoot: string,
+  rel: string,
+  target: string,
+  root: string,
+): Promise<void> {
+  if (rel === "") {
+    return;
+  }
+
+  let current = realRoot;
+  const segments = rel.split(sep);
+
+  for (let i = 0; i < segments.length; i += 1) {
+    current = join(current, segments[i]!);
+
+    const segmentStats = await lstat(current);
+
+    if (segmentStats.isSymbolicLink()) {
+      throw new ContainedFileError("symlink", `${target} must be inside ${root} without symlinks`);
+    }
+
+    if (i < segments.length - 1 && !segmentStats.isDirectory()) {
+      throw new ContainedFileError("not-regular-file", `${target} must be inside ${root}`);
+    }
+  }
+}
+
+async function verifyOpenHandleContainment({
+  handle,
+  dev,
+  ino,
+  realRoot,
+  rel,
+  expected,
+  resolvedTarget,
+  target,
+  root,
+}: {
+  handle: FileHandle;
+  dev: number;
+  ino: number;
+  realRoot: string;
+  rel: string;
+  expected: string;
+  resolvedTarget: string;
+  target: string;
+  root: string;
+}): Promise<void> {
+  if (process.platform === "linux") {
+    const fdPath = await readlink(`/proc/self/fd/${handle.fd}`);
+
+    if (fdPath !== expected) {
+      throw new ContainedFileError("symlink", `${target} must be inside ${root} without symlinks`);
+    }
+
+    return;
+  }
+
+  await assertNoSymlinkSegments(realRoot, rel, target, root);
+
+  const [realTarget, pathStats] = await Promise.all([realpath(resolvedTarget), lstat(expected)]);
+
+  if (realTarget !== expected || pathStats.dev !== dev || pathStats.ino !== ino) {
+    throw new ContainedFileError("symlink", `${target} changed while opening`);
+  }
+}
+
 async function openContainedDirectory(
   root: string,
   dir: string,
 ): Promise<{
   handle: FileHandle;
+  realRoot: string;
+  rel: string;
   resolvedDir: string;
   expected: string;
   dev: number;
@@ -130,6 +203,10 @@ async function openContainedDirectory(
   const resolvedRoot = resolve(root);
   const resolvedDir = resolve(dir);
   const rel = relativeWithin(resolvedRoot, resolvedDir, { allowSame: true });
+  const realRoot = await realpath(resolvedRoot);
+  const expected = rel === "" ? realRoot : join(realRoot, rel);
+
+  await assertNoSymlinkSegments(realRoot, rel, dir, root);
 
   let handle: FileHandle;
 
@@ -161,69 +238,74 @@ async function openContainedDirectory(
       throw new ContainedFileError("not-regular-file", `${dir} must be a directory`);
     }
 
-    const [realRoot, realDir] = await Promise.all([realpath(resolvedRoot), realpath(resolvedDir)]);
-    const expected = rel === "" ? realRoot : join(realRoot, rel);
+    await verifyOpenHandleContainment({
+      handle,
+      dev: stats.dev,
+      ino: stats.ino,
+      realRoot,
+      rel,
+      expected,
+      resolvedTarget: resolvedDir,
+      target: dir,
+      root,
+    });
 
-    if (realDir !== expected) {
-      throw new ContainedFileError("symlink", `${dir} must be inside ${root} without symlinks`);
-    }
-
-    const pathStats = await lstat(realDir);
-
-    if (pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) {
-      throw new ContainedFileError("symlink", `${dir} changed while opening`);
-    }
-
-    return { handle, resolvedDir, expected, dev: stats.dev, ino: stats.ino };
+    return { handle, realRoot, rel, resolvedDir, expected, dev: stats.dev, ino: stats.ino };
   } catch (error) {
     await handle.close();
     throw error;
   }
 }
 
-async function verifyDirectoryUnchanged(
-  resolvedDir: string,
-  expected: string,
-  dev: number,
-  ino: number,
+export async function readContainedDirectory(
+  root: string,
   dir: string,
-): Promise<void> {
-  const [realDir, pathStats] = await Promise.all([realpath(resolvedDir), lstat(resolvedDir)]);
+  { maxEntries = MAX_DIRECTORY_ENTRIES }: { maxEntries?: number } = {},
+): Promise<string[]> {
+  const entries = await readContainedDirectoryEntries(root, dir, { maxEntries });
 
-  if (realDir !== expected || pathStats.dev !== dev || pathStats.ino !== ino) {
-    throw new ContainedFileError("symlink", `${dir} changed while reading`);
-  }
+  return entries.map((entry) => entry.name);
 }
 
-export async function readContainedDirectory(root: string, dir: string): Promise<string[]> {
-  const { handle, resolvedDir, expected, dev, ino } = await openContainedDirectory(root, dir);
+export async function readContainedDirectoryEntries(
+  root: string,
+  dir: string,
+  { maxEntries = MAX_DIRECTORY_ENTRIES }: { maxEntries?: number } = {},
+): Promise<Dirent[]> {
+  const { handle, realRoot, rel, resolvedDir, expected, dev, ino } = await openContainedDirectory(
+    root,
+    dir,
+  );
 
   try {
-    if (process.platform === "linux") {
-      return await readdir(`/proc/self/fd/${handle.fd}`);
+    const listTarget = process.platform === "linux" ? `/proc/self/fd/${handle.fd}` : resolvedDir;
+    const entries: Dirent[] = [];
+    const dirStream = await opendir(listTarget);
+
+    for await (const entry of dirStream) {
+      if (entries.length >= maxEntries) {
+        throw new ContainedFileError(
+          "too-large",
+          `${dir} exceeds maximum allowed entry count of ${maxEntries}`,
+        );
+      }
+
+      entries.push(entry);
     }
 
-    const entries = await readdir(resolvedDir);
-
-    await verifyDirectoryUnchanged(resolvedDir, expected, dev, ino, dir);
-
-    return entries;
-  } finally {
-    await handle.close();
-  }
-}
-
-export async function readContainedDirectoryEntries(root: string, dir: string): Promise<Dirent[]> {
-  const { handle, resolvedDir, expected, dev, ino } = await openContainedDirectory(root, dir);
-
-  try {
-    if (process.platform === "linux") {
-      return await readdir(`/proc/self/fd/${handle.fd}`, { withFileTypes: true });
+    if (process.platform !== "linux") {
+      await verifyOpenHandleContainment({
+        handle,
+        dev,
+        ino,
+        realRoot,
+        rel,
+        expected,
+        resolvedTarget: resolvedDir,
+        target: dir,
+        root,
+      });
     }
-
-    const entries = await readdir(resolvedDir, { withFileTypes: true });
-
-    await verifyDirectoryUnchanged(resolvedDir, expected, dev, ino, dir);
 
     return entries;
   } finally {
@@ -239,6 +321,10 @@ async function openContainedFile(
   const resolvedRoot = resolve(root);
   const resolvedPath = resolve(path);
   const rel = relativeWithin(resolvedRoot, resolvedPath);
+  const realRoot = await realpath(resolvedRoot);
+  const expected = join(realRoot, rel);
+
+  await assertNoSymlinkSegments(realRoot, rel, path, root);
 
   let handle: FileHandle;
 
@@ -270,20 +356,17 @@ async function openContainedFile(
       throw new ContainedFileError("not-regular-file", `${path} must be a regular file`);
     }
 
-    const [realRoot, realPath] = await Promise.all([
-      realpath(resolvedRoot),
-      realpath(resolvedPath),
-    ]);
-
-    if (realPath !== join(realRoot, rel)) {
-      throw new ContainedFileError("symlink", `${path} must be inside ${root} without symlinks`);
-    }
-
-    const pathStats = await lstat(realPath);
-
-    if (pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) {
-      throw new ContainedFileError("symlink", `${path} changed while opening`);
-    }
+    await verifyOpenHandleContainment({
+      handle,
+      dev: stats.dev,
+      ino: stats.ino,
+      realRoot,
+      rel,
+      expected,
+      resolvedTarget: resolvedPath,
+      target: path,
+      root,
+    });
 
     if (stats.size > maxBytes) {
       throw new ContainedFileError(

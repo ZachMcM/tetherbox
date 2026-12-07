@@ -101,6 +101,20 @@ export async function loadEntries<T>(
         continue;
       }
 
+      if (error instanceof ContainedFileError) {
+        try {
+          await assertContainedDirectory(root, dir);
+        } catch (dirError) {
+          if (isMissing(dirError) || dirError instanceof ContainedFileError) {
+            issues.push({ file: dir, message: describe(dirError) });
+
+            return entries;
+          }
+
+          throw dirError;
+        }
+      }
+
       issues.push({ file: path, message: describe(error) });
     }
   }
