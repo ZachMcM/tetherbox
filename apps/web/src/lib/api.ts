@@ -33,6 +33,7 @@ export const queryKeys = {
   llmModels: ["llm", "models"] as const,
   integrations: ["integrations"] as const,
   oauthLogins: ["oauth", "logins"] as const,
+  channels: ["channels"] as const,
 };
 
 let onUnauthorized: (() => void) | undefined;

@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { RpcError } from "../../errors.ts";
+import { createChannelRoutes, type ChannelHandlers } from "./channels.ts";
 import { createCliRoutes, type CliHandlers } from "./clis.ts";
 import { createIntegrationRoutes, type IntegrationHandlers } from "./integrations.ts";
 import { createLlmRoutes, type LlmHandlers } from "./llm.ts";
@@ -11,6 +12,7 @@ import { createSettingsRoutes, type SettingsHandlers } from "./settings.ts";
 import { createStarterRoutes, type StarterHandlers } from "./starters.ts";
 
 export type {
+  ChannelHandlers,
   IntegrationHandlers,
   CliHandlers,
   LlmHandlers,
@@ -32,6 +34,7 @@ export interface AppApiHandlers {
   secrets: SecretHandlers;
   llm: LlmHandlers;
   oauth: OAuthHandlers;
+  channels: ChannelHandlers;
 }
 
 /**
@@ -60,7 +63,8 @@ export function createAppApi(handlers: AppApiHandlers) {
     .route("/", createSessionRoutes(handlers.sessions))
     .route("/", createSecretRoutes(handlers.secrets))
     .route("/", createLlmRoutes(handlers.llm))
-    .route("/", createOAuthRoutes(handlers.oauth));
+    .route("/", createOAuthRoutes(handlers.oauth))
+    .route("/", createChannelRoutes(handlers.channels));
 }
 
 export type AppApi = ReturnType<typeof createAppApi>;

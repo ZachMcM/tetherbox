@@ -330,8 +330,17 @@ read_tailnet_dns() {
   '
 }
 
+public_url_file=/var/lib/tetherbox/public-url
+
+write_public_url() {
+  printf 'https://%s:8443\n' "$dns" > "$public_url_file"
+  chown tetherbox:tetherbox "$public_url_file"
+  chmod 0644 "$public_url_file"
+}
+
 enable_public_webhooks() {
   configure_proxy funnel 8443 8787
+  write_public_url
   printf '\nPublic webhook base URL  https://%s:8443\n' "$dns"
 }
 
@@ -350,6 +359,7 @@ toggle_funnel() {
     enable_public_webhooks
     return
   fi
+  rm -f "$public_url_file"
   listener=$(listener_state funnel 8443 8787)
   if [ "$listener" = free ]; then
     printf 'Public webhooks are already off.\n'
@@ -390,6 +400,8 @@ configure_network() {
   configure_proxy serve 443 8788
   if [ "$exposure" = funnel ]; then
     enable_public_webhooks
+  elif [ "$(listener_state funnel 8443 8787 2>/dev/null || true)" = configured ]; then
+    write_public_url
   fi
 
   printf '\nTetherbox app  https://%s/\n' "$dns"

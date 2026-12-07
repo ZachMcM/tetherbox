@@ -15,6 +15,7 @@ import type { SessionTable } from "../../../db/sessions.ts";
 import type { IntegrationRegistry } from "../../../bots/integrations.ts";
 import type { BotRegistry } from "../../../bots/registry.ts";
 import { readSessionTranscript, recentBranchMessages } from "../../../sessions/transcript.ts";
+import type { RunNotifications } from "../../../sessions/run-notifications.ts";
 import type { TurnRunner } from "../../../sessions/turns.ts";
 import { requireBot } from "../../app/handlers/require-bot.ts";
 import { requireSession } from "../../app/handlers/require-session.ts";
@@ -34,6 +35,7 @@ export function createOrchestrationHandlers({
   registry,
   integrations,
   turns,
+  notifications,
   bots,
 }: {
   config: DaemonConfig;
@@ -43,6 +45,7 @@ export function createOrchestrationHandlers({
   registry: BotRegistry;
   integrations: IntegrationRegistry;
   turns: TurnRunner;
+  notifications: RunNotifications;
   bots: BotHandlers;
 }): OrchestrationHandlers {
   const orchestrationBot = (id: BotId): OrchestrationBot => ({
@@ -92,15 +95,19 @@ export function createOrchestrationHandlers({
 
       return run;
     },
-    createSession(run, botId, prompt) {
+    createSession({ caller, botId, prompt, notifyOnComplete }) {
       requireBot(registry, botId);
 
-      const { sessionId, run: created } = turns.enqueue(botId, agentTrigger(run, prompt));
+      const { sessionId, run: created } = turns.enqueue(botId, agentTrigger(caller, prompt));
+
+      if (notifyOnComplete) {
+        notifications.watch(created.id, caller);
+      }
 
       return { session: requireSession(sessions, sessionId), run: created };
     },
-    sendMessage(run, sessionId, text) {
-      if (sessionId === run.sessionId) {
+    sendMessage({ caller, sessionId, text, notifyOnComplete }) {
+      if (sessionId === caller.sessionId) {
         throw new RpcError(
           400,
           "A session can't message itself. Use schedule_reminder to follow up later.",
@@ -111,7 +118,13 @@ export function createOrchestrationHandlers({
 
       requireBot(registry, session.botId);
 
-      return turns.enqueue(session.botId, agentTrigger(run, text), { sessionId }).run;
+      const { run } = turns.enqueue(session.botId, agentTrigger(caller, text), { sessionId });
+
+      if (notifyOnComplete) {
+        notifications.watch(run.id, caller);
+      }
+
+      return run;
     },
   };
 }

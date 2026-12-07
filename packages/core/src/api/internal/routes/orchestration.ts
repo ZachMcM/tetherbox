@@ -23,8 +23,15 @@ const listAgentSessionsArgsSchema = z.strictObject({ botId: botIdSchema.optional
 const readAgentSessionArgsSchema = z.strictObject({
   messages: z.coerce.number().int().min(1).max(MAX_SESSION_DIGEST_MESSAGES).default(3),
 });
-const createAgentSessionArgsSchema = z.strictObject({ prompt: z.string().trim().min(1) });
-const sendAgentMessageArgsSchema = z.strictObject({ text: z.string().trim().min(1) });
+const notifyOnCompleteSchema = z.boolean().default(false);
+const createAgentSessionArgsSchema = z.strictObject({
+  prompt: z.string().trim().min(1),
+  notifyOnComplete: notifyOnCompleteSchema,
+});
+const sendAgentMessageArgsSchema = z.strictObject({
+  text: z.string().trim().min(1),
+  notifyOnComplete: notifyOnCompleteSchema,
+});
 const runIdParam = z.object({ runId: runIdSchema });
 
 export const orchestrationBotSchema = botRecordSchema.extend({
@@ -57,12 +64,18 @@ export interface OrchestrationHandlers {
   listSessions(botId: BotId | undefined): SessionRecord[];
   readSession(sessionId: SessionId, messages: number): Promise<SessionDigest>;
   readRun(runId: RunId): RunRecord;
-  createSession(
-    run: RunContext,
-    botId: BotId,
-    prompt: string,
-  ): { session: SessionRecord; run: RunRecord };
-  sendMessage(run: RunContext, sessionId: SessionId, text: string): RunRecord;
+  createSession(input: {
+    caller: RunContext;
+    botId: BotId;
+    prompt: string;
+    notifyOnComplete: boolean;
+  }): { session: SessionRecord; run: RunRecord };
+  sendMessage(input: {
+    caller: RunContext;
+    sessionId: SessionId;
+    text: string;
+    notifyOnComplete: boolean;
+  }): RunRecord;
 }
 
 export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
@@ -101,11 +114,11 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       zValidator("json", createAgentSessionArgsSchema),
       (c) =>
         c.json(
-          handlers.createSession(
-            c.get("run"),
-            c.req.valid("param").botId,
-            c.req.valid("json").prompt,
-          ),
+          handlers.createSession({
+            caller: c.get("run"),
+            botId: c.req.valid("param").botId,
+            ...c.req.valid("json"),
+          }),
         ),
     )
     .post(
@@ -114,11 +127,11 @@ export function createOrchestrationRoutes(handlers: OrchestrationHandlers) {
       zValidator("json", sendAgentMessageArgsSchema),
       (c) =>
         c.json({
-          run: handlers.sendMessage(
-            c.get("run"),
-            c.req.valid("param").sessionId,
-            c.req.valid("json").text,
-          ),
+          run: handlers.sendMessage({
+            caller: c.get("run"),
+            sessionId: c.req.valid("param").sessionId,
+            ...c.req.valid("json"),
+          }),
         }),
     );
 }

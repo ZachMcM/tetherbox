@@ -1,6 +1,7 @@
 import { chmodSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { ChannelTable } from "./channels.ts";
 import { FavoriteModelTable } from "./favorite-models.ts";
 import { PollJobTable } from "./poll-jobs.ts";
 import { BotIntegrationTable } from "./bot-integrations.ts";
@@ -20,6 +21,7 @@ export interface DaemonDb {
   readonly favoriteModels: FavoriteModelTable;
   readonly botIntegrations: BotIntegrationTable;
   readonly bots: BotTable;
+  readonly channels: ChannelTable;
   close(): void;
 }
 
@@ -43,6 +45,7 @@ export function openDaemonDb(dataDir: string): DaemonDb {
     favoriteModels: new FavoriteModelTable(db),
     botIntegrations: new BotIntegrationTable(db),
     bots: new BotTable(db),
+    channels: new ChannelTable(db),
     close: () => db.close(),
   };
 }

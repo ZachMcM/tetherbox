@@ -4,7 +4,25 @@ import { botIdSchema, runIdSchema, secretKeySchema, sessionIdSchema } from "./id
 import { integrationRefSchema } from "./integration.ts";
 import { llmProviderSchema, turnModelAuthSchema } from "./llm-auth.ts";
 import { pollOutcomeStatusSchema } from "./poll.ts";
+import { channelProviderSchema } from "./channel.ts";
 import { modelSelectionSchema, timezoneSchema } from "./bot.ts";
+
+const runFinishedOutcomeSchema = z.discriminatedUnion("status", [
+  z.object({ status: z.literal("completed"), finalText: z.string().nullable() }),
+  z.object({ status: z.literal("failed"), errorMessage: z.string() }),
+  z.object({ status: z.literal("aborted") }),
+]);
+export type RunFinishedOutcome = z.infer<typeof runFinishedOutcomeSchema>;
+
+export const turnSurfaceSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("app") }),
+  z.object({
+    kind: z.literal("channel"),
+    provider: channelProviderSchema,
+    peerName: z.string().min(1),
+  }),
+]);
+export type TurnSurface = z.infer<typeof turnSurfaceSchema>;
 
 export const turnTriggerSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -40,6 +58,21 @@ export const turnTriggerSchema = z.discriminatedUnion("kind", [
     fromBotId: botIdSchema,
     fromSessionId: sessionIdSchema,
     text: z.string(),
+  }),
+  z.object({
+    kind: z.literal("channel"),
+    provider: channelProviderSchema,
+    peerName: z.string().min(1),
+    text: z.string(),
+    attachments: z.array(turnAttachmentSchema).max(MAX_ATTACHMENTS_PER_MESSAGE),
+  }),
+  z.object({
+    kind: z.literal("run_finished"),
+    botId: botIdSchema,
+    sessionId: sessionIdSchema,
+    sessionTitle: z.string(),
+    runId: runIdSchema,
+    outcome: runFinishedOutcomeSchema,
   }),
 ]);
 export type TurnTrigger = z.infer<typeof turnTriggerSchema>;
@@ -81,6 +114,7 @@ export const turnInputSchema = z.object({
   model: modelSelectionSchema,
   modelAuth: turnModelAuthSchema,
   trigger: turnTriggerSchema,
+  surface: turnSurfaceSchema,
   leaf: sessionLeafSchema.nullable(),
   timezone: timezoneSchema,
 });

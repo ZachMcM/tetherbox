@@ -11,7 +11,7 @@ import {
   type SessionLeaf,
 } from "./turn.ts";
 
-export const sessionTriggerKindSchema = z.enum(["user", "cron", "webhook", "agent"]);
+export const sessionTriggerKindSchema = z.enum(["user", "cron", "webhook", "agent", "channel"]);
 export type SessionTriggerKind = z.infer<typeof sessionTriggerKindSchema>;
 
 export const sessionStatusSchema = z.enum(["idle", "running", "error"]);

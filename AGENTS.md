@@ -22,6 +22,7 @@ Tetherbox is a self-hosted personal assistant for engineers. It runs on a user's
 - **RPC APIs:** `packages/core/src/api/` defines the internal routes agent runs call and the app routes the web app calls. The daemon's handlers are in `apps/daemon/src/servers/`.
 - **Agent runtime:** `apps/agent/src/session.ts` builds the Pi session, `tools.ts` defines the built-in tools, `mcp.ts` connects the bot's enabled remote MCP servers, and `apps/agent/skills/` holds the built-in skills that explain the bot contract to the agent.
 - **CLIs:** `apps/daemon/src/clis/` (installs and sign-ins).
+- **Channels:** `apps/daemon/src/channels/` connects Telegram and Sendblue to bot inbox sessions and texts each turn's final reply back.
 
 ## Invariants
 
@@ -53,7 +54,7 @@ Internal imports use `.ts` extensions so `node src/main.ts` runs without a build
 
 ## Engineering principles
 
-- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, cron, reminders, and the poller. Service integrations and coding harnesses belong in integrations.
+- Keep the core runtime small: sessions and live event streaming, the secret proxy, OAuth, webhooks, channels, cron, reminders, and the poller. Service integrations and coding harnesses belong in integrations.
 - Validate input once at the boundary with zod, then pass typed values inward.
 - Model variants as discriminated unions instead of objects full of optional fields.
 - Prefer a CLI skill over an SDK dependency when a tool has a clean headless CLI.

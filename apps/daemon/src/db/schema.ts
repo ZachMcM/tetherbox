@@ -63,6 +63,31 @@ const RUNS = `
   CREATE INDEX idx_runs_session_requested ON runs (session_id, requested_at DESC);
 `;
 
+const CHANNELS = `
+  CREATE TABLE channels (
+    id TEXT PRIMARY KEY,
+    provider TEXT NOT NULL,
+    name TEXT NOT NULL,
+    bot_id TEXT NOT NULL,
+    account TEXT,
+    allowed_peers_json TEXT NOT NULL,
+    inbox_reset_hours INTEGER NOT NULL,
+    enabled INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE channel_inboxes (
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    peer_id TEXT NOT NULL,
+    peer_name TEXT,
+    session_id TEXT NOT NULL,
+    last_message_at TEXT NOT NULL,
+    PRIMARY KEY (channel_id, peer_id)
+  );
+  CREATE INDEX idx_channel_inboxes_session ON channel_inboxes (session_id);
+`;
+
 const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
@@ -127,6 +152,7 @@ const SCHEMA = `
   );
   ${BOT_INTEGRATIONS}
   ${RUNS}
+  ${CHANNELS}
 `;
 
 const MIGRATIONS: readonly string[] = [
@@ -147,6 +173,7 @@ const MIGRATIONS: readonly string[] = [
     ALTER TABLE runs ADD COLUMN error_json TEXT;
     ALTER TABLE sessions ADD COLUMN error_json TEXT;
   `,
+  CHANNELS,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

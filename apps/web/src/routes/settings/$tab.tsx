@@ -3,6 +3,7 @@ import { validateBotSearch } from "../../components/bot-manager/use-bot-navigati
 import { AppearanceSection } from "../../components/settings/appearance-section.tsx";
 import { ArchivedSection } from "../../components/settings/archived-section.tsx";
 import { GeneralSection } from "../../components/settings/general-section.tsx";
+import { ChannelsSection } from "../../components/channels/channels-section.tsx";
 import { BotsSection } from "../../components/settings/bots-section.tsx";
 import { ProvidersSection } from "../../components/settings/providers-section.tsx";
 import { parseSettingsTab, type SettingsTab } from "../../components/settings/types.ts";
@@ -19,6 +20,8 @@ function SettingsTabPage() {
       return <ProvidersSection />;
     case "bots":
       return <BotsSection />;
+    case "channels":
+      return <ChannelsSection />;
     case "archived":
       return <ArchivedSection />;
     default: {

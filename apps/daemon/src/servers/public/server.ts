@@ -1,12 +1,15 @@
 import {
   RpcError,
   botIdSchema,
+  channelIdSchema,
+  channelWebhookPath,
   entryNameSchema,
   webhookPath,
   type SessionId,
 } from "@tetherbox/core";
 import { Hono } from "hono";
 import type { BotRegistry } from "../../bots/registry.ts";
+import type { ChannelManager } from "../../channels/manager.ts";
 import type { SecretStore } from "../../credentials/secret-store.ts";
 import type { TurnRunner } from "../../sessions/turns.ts";
 import {
@@ -42,6 +45,7 @@ export interface PublicServerDeps {
   registry: Pick<BotRegistry, "get">;
   secrets: Pick<SecretStore, "get">;
   turns: Pick<TurnRunner, "enqueue">;
+  channels?: Pick<ChannelManager, "handleWebhook">;
   options?: PublicServerOptions;
 }
 
@@ -57,7 +61,13 @@ function parseBody(body: string): unknown {
  * Served on localhost and exposed through Tailscale Funnel. Everything here is reachable from the
  * internet, so routes only accept input that can be verified.
  */
-export function createPublicServer({ registry, secrets, turns, options }: PublicServerDeps) {
+export function createPublicServer({
+  registry,
+  secrets,
+  turns,
+  channels,
+  options,
+}: PublicServerDeps) {
   const now = options?.now ?? Date.now;
   const maxBodyBytes = options?.maxBodyBytes ?? DEFAULT_MAX_WEBHOOK_BODY_BYTES;
   const dedupeCache = new DeliveryDedupeCache({
@@ -75,6 +85,38 @@ export function createPublicServer({ registry, secrets, turns, options }: Public
 
   return new Hono()
     .get("/health", (c) => c.json({ ok: true }))
+    .post(channelWebhookPath(":channelId"), async (c) => {
+      const channelId = channelIdSchema.safeParse(c.req.param("channelId"));
+      const readResult = await readRawBody(c.req.raw, maxBodyBytes);
+
+      if (readResult.kind === "too_large") {
+        return c.json({ error: "payload too large" }, 413);
+      }
+
+      if (!channelId.success || channels === undefined) {
+        return c.json({ error: "not found" }, 404);
+      }
+
+      const timestamp = now();
+      const rateKey = `channel\0${channelId.data}`;
+      const rateLimit = rateLimiter.check(rateKey, timestamp);
+
+      if (!rateLimit.allowed) {
+        return c.json({ error: "too many requests" }, 429, {
+          "Retry-After": String(rateLimit.retryAfterSeconds),
+        });
+      }
+
+      const outcome = channels.handleWebhook(channelId.data, c.req.raw.headers, readResult.body);
+
+      if (outcome === "not_found") {
+        return c.json({ error: "not found" }, 404);
+      }
+
+      rateLimiter.record(rateKey, timestamp);
+
+      return c.json({ ok: true }, 200);
+    })
     .post(webhookPath(":botId", ":name"), async (c) => {
       if (hasOversizedContentLength(c.req.raw, maxBodyBytes)) {
         await c.req.raw.body?.cancel().catch(() => undefined);

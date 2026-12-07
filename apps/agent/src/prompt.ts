@@ -6,6 +6,8 @@ import {
   type NormalizedBuildSystemPromptOptions,
 } from "@earendil-works/pi-coding-agent";
 import {
+  CHANNEL_PROVIDER_LABELS,
+  CHANNEL_SILENT_REPLY,
   formatAttachedFiles,
   formatCurrentTime,
   integrationConfigSchema,
@@ -15,6 +17,7 @@ import {
   botLayout,
   type IntegrationConfig,
   type ModuleIssue,
+  type TurnSurface,
   type TurnTrigger,
 } from "@tetherbox/core";
 import { z } from "zod";
@@ -38,6 +41,22 @@ Don't put the user's personal details in URLs, search queries, or requests to ou
 
 const BACKGROUND_RUN_RULE =
   "This is a background run and nobody is watching. Don't ask questions. Make reasonable choices, say what you assumed, and finish. Skip outward actions that need approval and offer them in your reply instead.";
+
+const CHANNEL_BACKGROUND_RULE = `The user isn't chatting right now. Your final reply is texted to them, so send only what is worth a text. If nothing is, reply with exactly ${CHANNEL_SILENT_REPLY}. Don't ask questions unless you're blocked.`;
+
+function formatChannelSection(surface: Extract<TurnSurface, { kind: "channel" }>): string {
+  const provider = CHANNEL_PROVIDER_LABELS[surface.provider];
+
+  return [
+    "# Channel",
+    "",
+    `This session is a text conversation with ${surface.peerName} over ${provider}. The daemon sends your final reply to them as a text message. They can't see tool calls, rendered UI, or artifacts.`,
+    "- Write short plain-text replies. Skip markdown tables, headings, and code blocks unless they asked for code.",
+    "- Ask clarifying questions in your reply.",
+    "- Steps that need the web app, like entering secrets, wait until they open Tetherbox. Tell them so.",
+    "- To check on work in other sessions, use the orchestration tools. Pass notifyOnComplete so you can text them the result.",
+  ].join("\n");
+}
 
 function formatToolsSection(options: NormalizedBuildSystemPromptOptions, tools: string[]): string {
   const lines = tools.flatMap((name) => {
@@ -191,6 +210,7 @@ export async function loadSystemPromptAppendix(
     sessionId,
     sessionFile,
     timezone,
+    surface,
   }: Pick<
     TurnInput,
     | "botName"
@@ -201,6 +221,7 @@ export async function loadSystemPromptAppendix(
     | "sessionId"
     | "sessionFile"
     | "timezone"
+    | "surface"
   >,
   config: IntegrationConfig,
   moduleIssues: readonly ModuleIssue[] = [],
@@ -228,6 +249,10 @@ export async function loadSystemPromptAppendix(
     ].join("\n"),
   ];
 
+  if (surface.kind === "channel") {
+    sections.push(formatChannelSection(surface));
+  }
+
   if (botDescription !== "") {
     sections.push(
       `# Bot: ${botName}\n\nStanding instructions for this bot (already in every turn; do not copy to memory):\n\n${botDescription}`,
@@ -243,13 +268,43 @@ export async function loadSystemPromptAppendix(
   return sections;
 }
 
-export function formatTrigger(trigger: TurnTrigger, timezone: string): string {
-  const currentTime = formatCurrentTime(new Date(), timezone);
-  const body = formatTriggerBody(trigger);
+function backgroundRule(trigger: TurnTrigger, surface: TurnSurface): string | undefined {
+  if (trigger.kind === "user" || trigger.kind === "channel") {
+    return undefined;
+  }
 
-  return trigger.kind === "user"
-    ? `${currentTime}\n\n${body}`
-    : `${currentTime}\n\n${BACKGROUND_RUN_RULE}\n\n${body}`;
+  return surface.kind === "channel" ? CHANNEL_BACKGROUND_RULE : BACKGROUND_RUN_RULE;
+}
+
+export function formatTrigger({
+  trigger,
+  timezone,
+  surface,
+}: Pick<TurnInput, "trigger" | "timezone" | "surface">): string {
+  const rule = backgroundRule(trigger, surface);
+
+  return [formatCurrentTime(new Date(), timezone), rule, formatTriggerBody(trigger)]
+    .filter((part) => part !== undefined)
+    .join("\n\n");
+}
+
+function formatRunFinished(trigger: Extract<TurnTrigger, { kind: "run_finished" }>): string {
+  const header = `Run ${trigger.runId} you started in session ${trigger.sessionId} ("${trigger.sessionTitle}", bot "${trigger.botId}")`;
+  const { outcome } = trigger;
+
+  switch (outcome.status) {
+    case "completed":
+      return `${header} completed. Its final reply:\n\n${outcome.finalText ?? "(no text)"}`;
+    case "failed":
+      return `${header} failed: ${outcome.errorMessage}`;
+    case "aborted":
+      return `${header} was stopped before it finished.`;
+    default: {
+      const exhaustive: never = outcome;
+
+      return exhaustive;
+    }
+  }
 }
 
 function formatWebhookPayload(payload: unknown): string {
@@ -273,7 +328,8 @@ function formatWebhookPayload(payload: unknown): string {
 
 function formatTriggerBody(trigger: TurnTrigger): string {
   switch (trigger.kind) {
-    case "user": {
+    case "user":
+    case "channel": {
       if (trigger.attachments.length === 0) {
         return trigger.text;
       }
@@ -292,6 +348,8 @@ function formatTriggerBody(trigger: TurnTrigger): string {
       return `Reminder "${trigger.name}" fired.\n\n${trigger.prompt}`;
     case "agent":
       return `Session ${trigger.fromSessionId} from bot "${trigger.fromBotId}" sent this message. Reply in this session.\n\n${trigger.text}`;
+    case "run_finished":
+      return formatRunFinished(trigger);
     default: {
       const exhaustive: never = trigger;
 

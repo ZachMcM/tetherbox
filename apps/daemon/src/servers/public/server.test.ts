@@ -758,3 +758,33 @@ describe("public webhook server", () => {
     });
   });
 });
+
+describe("channel webhooks", () => {
+  const channelId = "44444444-4444-4444-8444-444444444444";
+  const server = createPublicServer({
+    registry: { get: () => undefined },
+    secrets: { get: async () => undefined },
+    turns: {
+      enqueue: () => {
+        throw new Error("channel webhooks never enqueue directly");
+      },
+    },
+    channels: {
+      handleWebhook: (id, headers) =>
+        id === channelId && headers.get("x-secret") === "ok" ? "accepted" : "not_found",
+    },
+  });
+  const post = (path: string, headers: Record<string, string> = {}) =>
+    server.request(path, { method: "POST", headers, body: "{}" });
+
+  it("acknowledges verified deliveries", async () => {
+    const response = await post(`/channels/${channelId}/webhook`, { "x-secret": "ok" });
+
+    assert.equal(response.status, 200);
+  });
+
+  it("returns 404 for unverified deliveries and unknown channels", async () => {
+    assert.equal((await post(`/channels/${channelId}/webhook`)).status, 404);
+    assert.equal((await post("/channels/not-a-uuid/webhook", { "x-secret": "ok" })).status, 404);
+  });
+});

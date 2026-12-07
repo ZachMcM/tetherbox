@@ -27,12 +27,12 @@ tetherbox CLI ── ssh ──▶ VM (install and update)
 The daemon listens on three sockets:
 
 - The **app server** (localhost:8788, exposed through Tailscale Serve on 443) serves the web app and `/api/*`, which requires the app token.
-- The **public server** (localhost:8787, exposed through Funnel on 8443 only after `tetherbox funnel on` or `install --funnel`) receives webhooks and OAuth callbacks. Treat every route on it as internet-facing.
+- The **public server** (localhost:8787, exposed through Funnel on 8443 only after `tetherbox funnel on` or `install --funnel`) receives webhooks, channel webhooks, and OAuth callbacks. Treat every route on it as internet-facing. While Funnel is on, the installer writes its URL to `/var/lib/tetherbox/public-url` so the daemon can register channel webhooks.
 - The **internal Unix socket** (`/run/tetherbox/internal.sock`) is the only way an agent run talks to the daemon.
 
 ## A turn, start to finish
 
-1. Something starts a turn: a chat message, a cron job, a webhook delivery, a reminder, or a poll job that finished or stalled.
+1. Something starts a turn: a chat message, a text from a channel, a cron job, a webhook delivery, a reminder, a poll job that finished or stalled, or a delegated run that finished.
 2. The daemon issues a run token and spawns the agent entry point as `tetherbox-agent`. The child's environment holds only `PATH` and `LANG`. The turn input, including the run token, model choice, and enabled integrations, arrives as JSON on stdin.
 3. The agent builds the session. It loads the built-in skills, the bot's enabled skills, modules, and remote MCP servers, then the bot's `MEMORY.md` and memory index into the system prompt.
 4. The model runs tool calls directly, loading deferred remote MCP tools on demand through `tool_search`.
@@ -44,15 +44,26 @@ A turn that runs longer than `TETHERBOX_TURN_TIMEOUT_SECONDS` (900 by default) i
 
 Turns started by cron, webhooks, reminders, and poll jobs run with a note in the prompt that nobody is watching. The agent makes reasonable choices, says what it assumed, and offers outward actions that need approval in its reply instead of taking them.
 
+## Channels
+
+A channel connects a messaging provider (Telegram or Sendblue) to one bot. The daemon owns the provider credentials and talks to the provider's REST API directly. Agent runs never see them.
+
+1. A message arrives by webhook on the public server or, for Telegram without Funnel, by long polling. The daemon checks the provider's shared secret and drops senders who aren't on the channel's allowlist.
+2. The daemon buffers each sender's messages for two seconds and holds them while that sender's turn is running, then starts one `channel` turn in the sender's inbox session. Photos and files are saved as attachments.
+3. The turn's system prompt says the reply goes out as a text, and web-only tools such as `ask_questions` are left out.
+4. When any turn in an inbox session finishes, the daemon texts its final reply back, unless the reply is exactly `NO_REPLY` or the turn came from the web app.
+
+Inbox sessions are keyed by channel and sender. After the channel's idle window, the next message archives the old session and starts a new one.
+
 ## Where state lives
 
-| Path                           | Owner       | Holds                                                                                     |
-| ------------------------------ | ----------- | ----------------------------------------------------------------------------------------- |
-| `/var/lib/tetherbox`           | Daemon only | SQLite database (sessions, bots, reminders, poll jobs, settings), credentials, app token. |
-| `/srv/tetherbox/bots/<id>`     | Shared      | One git repo per bot: `MEMORY.md`, `memory/`, `cron/`, `webhooks/`, `artifacts/`.         |
-| `/srv/tetherbox/integrations`  | Shared      | One git repo for the VM: `skills/`, `modules/`, `mcp/`, and `config.json`.                |
-| `/srv/tetherbox/sessions/<id>` | Shared      | One bot's session transcripts as JSONL, one file per session.                             |
-| `tetherbox-agent`'s `HOME`     | Agent user  | CLI logins (such as `gh`). Every run shares them.                                         |
+| Path                           | Owner       | Holds                                                                                               |
+| ------------------------------ | ----------- | --------------------------------------------------------------------------------------------------- |
+| `/var/lib/tetherbox`           | Daemon only | SQLite database (sessions, bots, channels, reminders, poll jobs, settings), credentials, app token. |
+| `/srv/tetherbox/bots/<id>`     | Shared      | One git repo per bot: `MEMORY.md`, `memory/`, `cron/`, `webhooks/`, `artifacts/`.                   |
+| `/srv/tetherbox/integrations`  | Shared      | One git repo for the VM: `skills/`, `modules/`, `mcp/`, and `config.json`.                          |
+| `/srv/tetherbox/sessions/<id>` | Shared      | One bot's session transcripts as JSONL, one file per session.                                       |
+| `tetherbox-agent`'s `HOME`     | Agent user  | CLI logins (such as `gh`). Every run shares them.                                                   |
 
 Integrations live once per VM. Each bot chooses which of them to enable, and that choice is stored in SQLite.
 

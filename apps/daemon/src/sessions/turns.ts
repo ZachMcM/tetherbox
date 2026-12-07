@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
+  CHANNEL_PROVIDER_LABELS,
   formatRunError,
   RpcError,
   runIdSchema,
@@ -21,6 +22,7 @@ import {
   type TurnAttachment,
   type TurnModelAuth,
   type TurnStreamEvent,
+  type TurnSurface,
   type TurnTrigger,
 } from "@tetherbox/core";
 import type { LlmProxyFailure } from "../proxy/llm-proxy.ts";
@@ -96,6 +98,8 @@ function turnPriority(trigger: TurnTrigger): TurnPriority {
   switch (trigger.kind) {
     case "user":
     case "agent":
+    case "channel":
+    case "run_finished":
       return "interactive";
     case "cron":
     case "webhook":
@@ -137,6 +141,15 @@ interface ActiveExecution {
   done: Promise<void>;
 }
 
+export interface SettledTurn {
+  botId: BotId;
+  sessionId: SessionId;
+  trigger: TurnTrigger;
+  run: RunRecord;
+}
+
+const APP_SURFACE: TurnSurface = { kind: "app" };
+
 export interface TurnRunnerDeps {
   config: DaemonConfig;
   registry: BotRegistry;
@@ -150,6 +163,8 @@ export interface TurnRunnerDeps {
   integrations: IntegrationRegistry;
   telemetry: Telemetry;
   runAgent?: typeof runAgent;
+  surfaceFor?(sessionId: SessionId): TurnSurface | undefined;
+  onTurnSettled?(turn: SettledTurn): void;
   onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
   onBotReloaded(bot: LoadedBot): Promise<BotIssue[]>;
 }
@@ -164,6 +179,8 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
       return `Webhook: ${trigger.hook}`;
     case "agent":
       return sessionTitleFromText(trigger.text);
+    case "channel":
+      return `${CHANNEL_PROVIDER_LABELS[trigger.provider]}: ${trigger.peerName}`;
     default: {
       const exhaustive: never = trigger;
 
@@ -237,7 +254,11 @@ export class TurnRunner {
     }
 
     if (existing === undefined) {
-      if (trigger.kind === "poll" || trigger.kind === "reminder") {
+      if (
+        trigger.kind === "poll" ||
+        trigger.kind === "reminder" ||
+        trigger.kind === "run_finished"
+      ) {
         throw new RpcError(404, `session "${sessionId}" not found`);
       }
 
@@ -528,12 +549,32 @@ export class TurnRunner {
         }
 
         turn.resolveDone();
+        this.#notifySettled(turn);
         this.#drain();
       }
     })();
 
     execution.done = done;
     this.#activeExecutions.set(turn.sessionId, execution);
+  }
+
+  #notifySettled(turn: QueuedTurn): void {
+    const run = this.#deps.runs.get(turn.runId);
+
+    if (run === undefined || this.#deps.onTurnSettled === undefined) {
+      return;
+    }
+
+    try {
+      this.#deps.onTurnSettled({
+        botId: turn.botId,
+        sessionId: turn.sessionId,
+        trigger: turn.trigger,
+        run,
+      });
+    } catch (error) {
+      console.error(`turn settled handler failed for run ${turn.runId}`, error);
+    }
   }
 
   resolveRun(token: string): RunContext | undefined {
@@ -769,6 +810,7 @@ export class TurnRunner {
           model,
           modelAuth,
           trigger,
+          surface: this.#deps.surfaceFor?.(sessionId) ?? APP_SURFACE,
           leaf,
           timezone: this.#deps.settings.userTimezone(),
         },

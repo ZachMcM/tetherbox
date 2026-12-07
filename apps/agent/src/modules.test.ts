@@ -226,6 +226,7 @@ test("loadSystemPromptAppendix includes module load errors and missing secrets",
         sessionId: sessionIdSchema.parse("11111111-1111-4111-8111-111111111111"),
         sessionFile: join(dir, "session.jsonl"),
         timezone: "UTC",
+        surface: { kind: "app" },
       },
       {},
       [

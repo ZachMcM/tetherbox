@@ -9,6 +9,7 @@ export * from "./api/internal/client.ts";
 export * from "./api/internal/routes/index.ts";
 export * from "./attachments.ts";
 export * from "./artifact.ts";
+export * from "./channel.ts";
 export * from "./cli.ts";
 export * from "./ids.ts";
 export * from "./llm-auth.ts";

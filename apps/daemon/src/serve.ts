@@ -23,7 +23,9 @@ import { ReminderStore } from "./jobs/reminders.ts";
 import { Scheduler } from "./jobs/scheduler.ts";
 import { CliCatalog } from "./clis/cli-catalog.ts";
 import type { SecretStore } from "./credentials/secret-store.ts";
+import { ChannelManager } from "./channels/manager.ts";
 import { McpElicitationStore } from "./sessions/elicitations.ts";
+import { RunNotifications } from "./sessions/run-notifications.ts";
 import { TurnRunner } from "./sessions/turns.ts";
 import { Telemetry } from "./telemetry.ts";
 
@@ -113,6 +115,15 @@ export async function serveDaemon(
     pollJobs: db.pollJobs,
     reminders: db.reminders,
   });
+  const notifications = new RunNotifications({ sessions: db.sessions, turns: () => turns });
+  const channels = new ChannelManager({
+    config,
+    table: db.channels,
+    sessions: db.sessions,
+    events,
+    hasBot: (botId) => registry.get(botId) !== undefined,
+    turns: () => turns,
+  });
   const turns = new TurnRunner({
     config,
     integrations,
@@ -125,6 +136,11 @@ export async function serveDaemon(
     events,
     elicitations,
     telemetry,
+    surfaceFor: (sessionId) => channels.surfaceFor(sessionId),
+    onTurnSettled(turn) {
+      notifications.onTurnSettled(turn);
+      channels.onTurnSettled(turn);
+    },
     async onBotReloaded(bot) {
       return scheduler.sync(bot);
     },
@@ -153,6 +169,7 @@ export async function serveDaemon(
   poller.loadAll();
   reminders.loadAll();
   telemetry.start();
+  await channels.start();
 
   const shutdownController = new AbortController();
   const bots = createBotHandlers({
@@ -180,12 +197,13 @@ export async function serveDaemon(
     oauth,
     elicitations,
     turns,
+    notifications,
     poller,
     reminders,
     bots,
   });
   const publicServer = serve({
-    fetch: createPublicServer({ registry, secrets, turns }).fetch,
+    fetch: createPublicServer({ registry, secrets, turns, channels }).fetch,
     hostname: config.publicHost,
     port: config.publicPort,
   });
@@ -211,6 +229,7 @@ export async function serveDaemon(
     agentRunner,
     clis,
     bots,
+    channels,
     shutdownSignal: shutdownController.signal,
   });
   const appServer = serve({ fetch: app.fetch, hostname: config.appHost, port: config.appPort });
@@ -226,6 +245,7 @@ export async function serveDaemon(
       scheduler.stopAll();
       poller.stopAll();
       reminders.stopAll();
+      await channels.stop();
       llmWebAuth.stopAll();
       cliInstalls.stop();
       cliAuthFlows.stop();

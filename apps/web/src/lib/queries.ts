@@ -135,3 +135,9 @@ export function invalidateLlmCredentialQueries(queryClient: QueryClient): void {
     void queryClient.invalidateQueries({ queryKey });
   }
 }
+
+export const channelsQueryOptions = queryOptions({
+  queryKey: queryKeys.channels,
+  queryFn: async () => unwrapJson(await appClient.channels.$get()),
+  refetchInterval: 10_000,
+});

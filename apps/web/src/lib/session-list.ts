@@ -38,6 +38,10 @@ export function matchesSessionFilter(
     return false;
   }
 
+  if (session.triggerKind === "channel" && !filter.triggerKinds.includes("channel")) {
+    return false;
+  }
+
   if (filter.triggerKinds.length > 0 && !filter.triggerKinds.includes(session.triggerKind)) {
     return false;
   }
