@@ -197,6 +197,7 @@ async function createTurnHarness(maxConcurrentTurns: number) {
   const bots = createBotHandlers({
     integrations,
     config,
+    runner,
     sessions: db.sessions,
     records: db.bots,
     events,
