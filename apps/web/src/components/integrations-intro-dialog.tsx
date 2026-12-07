@@ -189,7 +189,8 @@ export function IntegrationsIntroDialog() {
               Paste a URL. The daemon runs the OAuth sign-in and keeps the login.
             </Highlight>
             <Highlight icon={<KeyRoundIcon />} title="Keys stay on the daemon">
-              Agent runs call APIs through the secret proxy and never see your tokens.
+              Agent runs call APIs through the secret proxy and never see the keys and tokens you
+              store here. CLI logins are the exception.
             </Highlight>
           </ul>
         </div>

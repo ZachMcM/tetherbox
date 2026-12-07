@@ -11,8 +11,9 @@ const runs: Run[] = [
   {
     time: "07:00",
     trigger: "Cron",
-    bot: "Personal",
-    result: "Three meetings, rent due Friday, and rain after 4. I moved your run to 6:30.",
+    bot: "Work",
+    result:
+      "Two PRs wait on your review, and last night's build on main failed at the migration step.",
   },
   {
     time: "10:12",
@@ -41,7 +42,8 @@ export function Triggers() {
       <Container>
         <SectionHeading eyebrow="Always on" title="It keeps working after you close the tab.">
           Cron jobs, webhooks, reminders, and poll jobs each start a turn on their own. Ask in plain
-          words and the agent writes the job for you. What it finds waits in a conversation.
+          words and the agent writes the job for you. What it finds waits in a conversation, or
+          reaches your phone through Telegram, iMessage, or ntfy.
         </SectionHeading>
         <ol className="mt-16 grid md:grid-cols-4">
           {runs.map((run) => (
@@ -59,7 +61,9 @@ export function Triggers() {
           ))}
         </ol>
         <p className="mt-14 text-sm text-muted-foreground">
-          Webhooks are reachable from the internet only if you install with{" "}
+          Webhooks are reachable from the internet only after you run{" "}
+          <code className="font-mono whitespace-nowrap text-foreground">tetherbox funnel on</code>{" "}
+          or install with{" "}
           <code className="font-mono whitespace-nowrap text-foreground">--funnel</code>.
         </p>
       </Container>

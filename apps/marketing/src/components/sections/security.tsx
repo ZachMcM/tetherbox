@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import { CheckIcon, XIcon } from "lucide-react";
 import { Container, Eyebrow } from "../section";
+import { repoUrl } from "@/lib/site";
 
 interface Column {
   title: string;
@@ -22,8 +23,8 @@ const columns: Column[] = [
     title: "No turn can",
     icon: XIcon,
     items: [
-      "Read an API key or OAuth token you saved in Tetherbox.",
-      "Send your GitHub key anywhere except GitHub.",
+      "Read an API key or OAuth token you stored in Tetherbox.",
+      "Send a stored key to any host other than the ones it's pinned to.",
       "Leak your model login. The agent holds a stand-in token that works nowhere else.",
     ],
   },
@@ -36,12 +37,12 @@ export function Security() {
         <Eyebrow className="mb-6">Your keys</Eyebrow>
         <p className="max-w-[30ch] text-[1.9rem] leading-[1.15] font-medium tracking-[-0.03em] text-balance sm:text-[2.6rem]">
           The agent uses your accounts.{" "}
-          <span className="text-muted-foreground">It never sees the keys.</span>
+          <span className="text-muted-foreground">It never sees the keys you store.</span>
         </p>
         <p className="mt-6 max-w-[58ch] text-[17px] leading-relaxed text-muted-foreground">
-          Tetherbox adds your credentials to each request after it leaves the agent, and only for
-          the site they belong to. A prompt injection or a bad skill can&apos;t copy out a key the
-          agent never had.
+          Tetherbox adds stored API keys and OAuth tokens to each request after it leaves the agent,
+          and only for the hosts they&apos;re pinned to. A prompt injection or a bad skill
+          can&apos;t copy out a key the agent never had.
         </p>
         <div className="mt-14 grid gap-4 md:grid-cols-2">
           {columns.map((column) => (
@@ -60,6 +61,19 @@ export function Security() {
             </div>
           ))}
         </div>
+        <p className="mt-8 max-w-[70ch] text-[15px] leading-relaxed text-muted-foreground">
+          The proxy guards keys, not data. Turns can run shell commands and reach the internet, so a
+          prompt-injected turn can misuse an API you connected or send out what it has read. A CLI
+          you sign in to keeps its login in the agent user&apos;s home directory, where any turn can
+          read it.{" "}
+          <a
+            href={`${repoUrl}/blob/main/SECURITY.md`}
+            className="underline underline-offset-2 transition-colors hover:text-foreground"
+          >
+            Read the security policy
+          </a>
+          .
+        </p>
       </Container>
     </section>
   );

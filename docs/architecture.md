@@ -63,7 +63,7 @@ Inbox sessions are keyed by channel and sender. After the channel's idle window,
 | `/srv/tetherbox/bots/<id>`     | Shared      | One git repo per bot: `MEMORY.md`, `memory/`, `cron/`, `webhooks/`, `artifacts/`.                   |
 | `/srv/tetherbox/integrations`  | Shared      | One git repo for the VM: `skills/`, `modules/`, `mcp/`, and `config.json`.                          |
 | `/srv/tetherbox/sessions/<id>` | Shared      | One bot's session transcripts as JSONL, one file per session.                                       |
-| `tetherbox-agent`'s `HOME`     | Agent user  | CLI logins (such as `gh`). Every run shares them.                                                   |
+| `tetherbox-agent`'s `HOME`     | Agent user  | Logins for CLIs wrapped as skills. Every run shares them.                                           |
 
 Integrations live once per VM. Each bot chooses which of them to enable, and that choice is stored in SQLite.
 
@@ -76,7 +76,8 @@ The daemon is the only process that can read stored API keys, OAuth tokens, and 
 - **Remote MCP servers.** The daemon runs the OAuth flow and injects the token through the same proxy.
 - **Integration code.** The daemon never imports or runs files from the integrations directory. Modules load only inside agent runs, under Node's type stripping, and get network access to credentials only through `ModuleContext`.
 - **Bots.** A bot controls which memory loads into a turn's prompt by default and which integrations and declared secret keys the turn starts with. Bots are not an OS-level or security boundary. Every turn runs as `tetherbox-agent` with group access to all bot and session directories on disk. Through the internal API, a turn can enable or disable installed integrations for itself or another bot, and list, read, create, or message sessions in any bot. A prompt-injected turn can read other bots' files, change other bots' integrations, or enable another installed integration for itself and make proxied requests using its credentials. The security boundary is the daemon's secret proxy, which keeps stored secret values out of agent runs and injects a secret only for a declared key and only to that secret's pinned domains or their subdomains.
-- **CLI logins** are the exception. A CLI wrapped as a skill reads its own login from the agent user's `HOME`, so any run can use it. Prefer a module behind the proxy when a credential must stay hidden from the agent.
+- **CLI logins** are the exception. A CLI wrapped as a skill reads its own login from the agent user's `HOME`, so any run can read it. Prefer a module or MCP server behind the proxy when a credential must stay hidden from the agent.
+- **Network.** Agent runs can run shell commands and reach any host directly. The proxy controls where stored secrets go, not where the agent sends data it has read.
 
 Credential files on disk are plaintext, readable by the daemon account only.
 

@@ -14,12 +14,12 @@ export function Hero() {
         <div className="grid items-center gap-10 lg:grid-cols-[1fr_auto]">
           <div className="animate-rise">
             <h1 className="max-w-[13ch] text-[2.9rem] leading-[1.02] font-medium tracking-[-0.045em] text-balance sm:text-[4.4rem]">
-              Your own agent, on your own VM.
+              An <span className="whitespace-nowrap">always-on</span> agent for engineers.
             </h1>
             <p className="mt-6 max-w-[54ch] text-[17px] leading-relaxed text-muted-foreground sm:text-lg">
-              Tetherbox is an open-source personal agent you host yourself. It keeps your calendar,
-              inbox, and errands moving, hands coding work to the agents you already use, and calls
-              your APIs without ever seeing your keys.
+              Tetherbox runs on a Linux VM you own. It watches GitHub, CI, and your tickets, hands
+              coding work to Cursor, OpenCode, or Rex, and texts you when something needs you. API
+              keys you store in it stay in a separate daemon the agent can&apos;t read.
             </p>
             <div className="mt-9 flex flex-wrap items-center gap-2">
               <InstallCommand location="hero" className="w-full sm:w-auto" />
@@ -34,7 +34,7 @@ export function Hero() {
               </Button>
             </div>
             <p className="mt-5 font-mono text-[11px] text-muted-foreground">
-              1 GB RAM Linux VM · x86-64 or ARM64 · Reached over Tailscale · MIT
+              Core fits in 1 GB RAM · x86-64 or ARM64 · Reached over Tailscale · MIT
             </p>
           </div>
           <div className="relative hidden size-[340px] place-items-center lg:grid">

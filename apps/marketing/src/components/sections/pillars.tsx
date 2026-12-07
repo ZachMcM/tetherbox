@@ -6,7 +6,7 @@ const pillars: { fig: string; title: string; body: string; figure: ReactNode }[]
   {
     fig: "Fig 0.1",
     title: "Keys stay in the daemon",
-    body: "Each turn runs in a separate unprivileged process with no credentials. The daemon adds a token only when a request goes to the host it belongs to.",
+    body: "Each turn runs in a separate unprivileged process. API keys and OAuth tokens you store stay in the daemon, which adds one only to requests for the hosts it's pinned to.",
     figure: <SecretProxyFigure />,
   },
   {
@@ -30,7 +30,8 @@ export function Pillars() {
         <p className="max-w-[30ch] text-[1.9rem] leading-[1.15] font-medium tracking-[-0.03em] text-balance sm:text-[2.6rem]">
           A chat app on the front, a daemon on the back.{" "}
           <span className="text-muted-foreground">
-            Every turn gets a fresh process, one bot's context, and no access to your keys.
+            Every turn gets a fresh process, one bot&apos;s context, and no access to the keys you
+            store.
           </span>
         </p>
         <div className="mt-20 grid gap-px overflow-hidden rounded-xl bg-border ring-1 ring-foreground/10 md:grid-cols-3">

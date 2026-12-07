@@ -1,9 +1,10 @@
 import { CheckIcon } from "lucide-react";
 import { InstallCommand } from "../install-command";
 import { Container, Eyebrow, WindowCard } from "../section";
+import { repoUrl } from "@/lib/site";
 
 const points = [
-  "Runs on a 1 GB RAM VPS",
+  "Core fits in 1 GB of RAM",
   "Installs over SSH once you approve the plan",
   "Private on your tailnet by default",
   "Updates roll back if the health check fails",
@@ -59,8 +60,9 @@ export function Vm() {
             It lives on a box you own.
           </h2>
           <p className="mt-5 text-[17px] leading-relaxed text-muted-foreground">
-            Any x86-64 or ARM64 Linux VM with 1 GB RAM. No local browser or coding tools on the box,
-            and your data and logins stay on it.
+            Any x86-64 or ARM64 Linux VM. The core fits in 1 GB of RAM, so the cheapest VPS tier
+            works, and you can size up when you add heavier tools. Your data and logins stay on the
+            box.
           </p>
           <InstallCommand location="vm" className="mt-7 flex w-full sm:w-auto" />
           <ul className="mt-8 grid gap-2.5 text-[15px] text-muted-foreground">
@@ -71,6 +73,17 @@ export function Vm() {
               </li>
             ))}
           </ul>
+          <p className="mt-6 text-[13px] leading-relaxed text-muted-foreground">
+            The daemon sends anonymous usage events by default, with no prompts, messages, or
+            secrets.{" "}
+            <a
+              href={`${repoUrl}#telemetry`}
+              className="underline underline-offset-2 transition-colors hover:text-foreground"
+            >
+              See what it sends and how to turn it off
+            </a>
+            .
+          </p>
         </div>
         <WindowCard>
           <div className="p-5 font-mono text-[12px] leading-7 break-words text-muted-foreground sm:text-[13px]">
