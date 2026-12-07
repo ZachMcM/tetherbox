@@ -1,29 +1,37 @@
 import type { SessionDigestMessage } from "@tetherbox/core";
 
 const SNIPPET_CONTEXT_BEFORE = 40;
-const SNIPPET_LENGTH = 140;
+const SNIPPET_CONTEXT_AFTER = 100;
 
 export function findMessageSnippet(
   messages: readonly SessionDigestMessage[],
   query: string,
 ): string | undefined {
-  const needle = query.toLowerCase();
+  const pattern = new RegExp(escapeRegExp(collapseWhitespace(query)), "i");
 
   for (const message of messages) {
-    const text = message.text.replace(/\s+/g, " ");
-    const index = text.toLowerCase().indexOf(needle);
+    const text = collapseWhitespace(message.text);
+    const match = pattern.exec(text);
 
-    if (index !== -1) {
-      return snippetAround(text, index);
+    if (match !== null) {
+      return snippetAround(text, match.index, match[0].length);
     }
   }
 
   return undefined;
 }
 
-function snippetAround(text: string, index: number): string {
+function collapseWhitespace(text: string): string {
+  return text.replace(/\s+/g, " ");
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function snippetAround(text: string, index: number, length: number): string {
   const start = Math.max(0, index - SNIPPET_CONTEXT_BEFORE);
-  const end = Math.min(text.length, start + SNIPPET_LENGTH);
+  const end = Math.min(text.length, index + length + SNIPPET_CONTEXT_AFTER);
   const prefix = start > 0 ? "…" : "";
   const suffix = end < text.length ? "…" : "";
 

@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { attachmentIdSchema, botIdSchema, type EntryName, type BotId } from "../../ids.ts";
+import {
+  attachmentIdSchema,
+  botIdSchema,
+  type EntryName,
+  type BotId,
+  type SessionId,
+} from "../../ids.ts";
 import { MAX_ATTACHMENTS_PER_MESSAGE, uploadedAttachmentSchema } from "../../attachments.ts";
 import type { CliInstallJobState } from "../../cli.ts";
 import type { LlmAuthKind, LlmProvider } from "../../llm-auth.ts";
@@ -263,4 +269,9 @@ export interface IntegrationsResponse {
   integrations: InstalledIntegration[];
   config: IntegrationConfig;
   issues: BotIssue[];
+}
+
+export interface SessionSearchMatch {
+  sessionId: SessionId;
+  snippet: string;
 }

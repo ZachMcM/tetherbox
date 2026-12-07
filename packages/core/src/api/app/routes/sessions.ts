@@ -6,12 +6,7 @@ import {
   mcpElicitationResponseSchema,
   type McpElicitationResponse,
 } from "../../../mcp-elicitation.ts";
-import {
-  SESSION_SEARCH_QUERY_MAX_LENGTH,
-  type SessionRecord,
-  type SessionSearchMatch,
-  type TranscriptEntry,
-} from "../../../session.ts";
+import type { SessionRecord, TranscriptEntry } from "../../../session.ts";
 import { botIdParam, sessionElicitationParam, sessionIdParam } from "../../params.ts";
 import {
   createSessionInputSchema,
@@ -21,6 +16,7 @@ import {
   type CreateSessionInput,
   type RewindSessionInput,
   type SendSessionMessageInput,
+  type SessionSearchMatch,
   type UpdateSessionInput,
 } from "../schemas.ts";
 
@@ -51,10 +47,7 @@ export function createSessionRoutes(handlers: SessionHandlers) {
     )
     .get(
       "/sessions/search",
-      zValidator(
-        "query",
-        z.object({ q: z.string().trim().min(1).max(SESSION_SEARCH_QUERY_MAX_LENGTH) }),
-      ),
+      zValidator("query", z.object({ q: z.string().trim().min(1).max(200) })),
       async (c) => c.json({ matches: await handlers.search(c.req.valid("query").q) }, 200),
     )
     .post(

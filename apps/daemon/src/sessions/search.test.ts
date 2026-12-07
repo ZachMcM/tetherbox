@@ -28,6 +28,24 @@ describe("findMessageSnippet", () => {
     assert.ok(snippet?.startsWith("…"));
     assert.ok(snippet?.endsWith("…"));
     assert.ok(snippet?.includes("needle b b"));
-    assert.ok((snippet?.length ?? 0) <= 142);
+  });
+
+  it("keeps a long query inside the snippet", () => {
+    const query = "x".repeat(150);
+    const snippet = findMessageSnippet([message(`${"a ".repeat(60)}${query} tail`)], query);
+
+    assert.ok(snippet?.includes(query));
+  });
+
+  it("matches queries with repeated whitespace against collapsed message text", () => {
+    assert.equal(
+      findMessageSnippet([message("run foo\n\n bar now")], "foo  bar"),
+      "run foo bar now",
+    );
+  });
+
+  it("treats regex metacharacters in the query literally", () => {
+    assert.equal(findMessageSnippet([message("call fn(a.b)")], "fn(a.b)"), "call fn(a.b)");
+    assert.equal(findMessageSnippet([message("call fnXaYb")], "fn(a.b)"), undefined);
   });
 });

@@ -82,7 +82,8 @@ function CommandPalette({
   const openSettings = useOpenSettings();
   const { theme, setTheme } = useTheme();
   const [query, setQuery] = useState("");
-  const messageQuery = useDebouncedValue(query.trim(), MESSAGE_SEARCH_DEBOUNCE_MS);
+  const trimmedQuery = query.trim();
+  const messageQuery = useDebouncedValue(trimmedQuery, MESSAGE_SEARCH_DEBOUNCE_MS);
   const messageSearch = useQuery({
     ...sessionSearchQueryOptions(messageQuery),
     enabled: open && messageQuery.length >= MESSAGE_SEARCH_MIN_LENGTH,
@@ -91,7 +92,7 @@ function CommandPalette({
   const botById = new Map(bots.map((bot) => [bot.id, bot]));
   const sessionById = new Map(sessions.map((session) => [session.id, session]));
   const messageMatches =
-    query.trim().length >= MESSAGE_SEARCH_MIN_LENGTH
+    trimmedQuery.length >= MESSAGE_SEARCH_MIN_LENGTH
       ? (messageSearch.data?.matches ?? []).flatMap((match) => {
           const session = sessionById.get(match.sessionId);
 
@@ -172,8 +173,7 @@ function CommandPalette({
                   return (
                     <CommandItem
                       key={session.id}
-                      value={`${session.id}-message`}
-                      keywords={[snippet]}
+                      value={`${session.id}-message ${snippet}`}
                       onSelect={() => openSession(session.id)}
                     >
                       {bot !== undefined && <Buddy {...bot.buddy} size={20} />}
