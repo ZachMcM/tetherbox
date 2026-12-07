@@ -356,7 +356,7 @@ test("prepareSetup reports manifest errors, uninstalled starters, and missing in
     await assert.rejects(
       () =>
         harness.integrationHandlers.prepareSetup(harness.run, {
-          ref: { kind: "skill", id: "gh" },
+          ref: { kind: "skill", id: "rex" },
         }),
       (error: unknown) => {
         assert.ok(error instanceof RpcError);

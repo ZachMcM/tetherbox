@@ -20,52 +20,12 @@ function proxySecret(
   return { kind: "fixed", key, binding: { kind: "proxy", domains, inject } };
 }
 
-const GH_USER_INSTALL_SCRIPT = [
-  "set -eu",
-  'mkdir -p "$HOME/.local/bin"',
-  'OS=$(uname -s | tr "[:upper:]" "[:lower:]")',
-  "ARCH=$(uname -m)",
-  'case "$ARCH" in x86_64|amd64) ARCH="amd64" ;; aarch64|arm64) ARCH="arm64" ;; *) echo "Unsupported arch: $ARCH" >&2; exit 1 ;; esac',
-  'case "$OS" in linux) EXT="tar.gz" ;; darwin) OS="macOS"; EXT="zip" ;; *) echo "Unsupported OS: $OS" >&2; exit 1 ;; esac',
-  'TAG=$(curl -fsSL https://api.github.com/repos/cli/cli/releases/latest | sed -n \'s/.*"tag_name"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' | head -n 1)',
-  'VER="${TAG#v}"',
-  "TMP=$(mktemp -d)",
-  "trap 'rm -rf \"$TMP\"' EXIT",
-  'URL="https://github.com/cli/cli/releases/download/${TAG}/gh_${VER}_${OS}_${ARCH}.${EXT}"',
-  'curl -fsSL "$URL" -o "$TMP/gh.${EXT}"',
-  'if [ "$EXT" = "tar.gz" ]; then tar -xzf "$TMP/gh.tar.gz" -C "$TMP"; else unzip -q "$TMP/gh.zip" -d "$TMP"; fi',
-  'install -m 0755 "$TMP/gh_${VER}_${OS}_${ARCH}/bin/gh" "$HOME/.local/bin/gh"',
-].join("; ");
-
 export const templatesDir = fileURLToPath(new URL("../templates", import.meta.url));
 
+const GITHUB_SETUP_NOTE =
+  "Create a fine-grained personal access token at https://github.com/settings/personal-access-tokens/new. Under Repository access, pick only the repositories the agent should reach. Under Repository permissions, grant Read and write for Issues and Pull requests, and Read-only for Actions, Checks, Commit statuses, and Contents (Metadata is added automatically). Organization repositories may need an owner to approve the token. Tetherbox sends it only to GitHub's MCP server, so agent runs never see it.";
+
 const integrationStarterInputs = [
-  {
-    kind: "skill",
-    id: "gh",
-    name: "GitHub CLI",
-    description: "Issues, pull requests, and checks through the GitHub CLI",
-    cli: {
-      binary: "gh",
-      install: {
-        description: "Download GitHub CLI into ~/.local/bin",
-        command: ["sh", "-c", GH_USER_INSTALL_SCRIPT],
-      },
-      auth: {
-        checkCommand: ["gh", "auth", "status"],
-        loginCommand: [
-          "gh",
-          "auth",
-          "login",
-          "--hostname",
-          "github.com",
-          "--web",
-          "--git-protocol",
-          "https",
-        ],
-      },
-    },
-  },
   {
     kind: "skill",
     id: "orca",
@@ -186,6 +146,17 @@ function googleWorkspaceAuth(scopes: [string, ...string[]]): McpAuth {
 }
 
 const mcpStarterInputs = [
+  {
+    kind: "mcp",
+    id: "github",
+    name: "GitHub",
+    url: { kind: "fixed", url: "https://api.githubcopilot.com/mcp/" },
+    server: {
+      description: "Repositories, issues, pull requests, and Actions runs and logs",
+      auth: { kind: "api-key" },
+    },
+    setupNote: GITHUB_SETUP_NOTE,
+  },
   {
     kind: "mcp",
     id: "linear",

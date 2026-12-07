@@ -12,7 +12,7 @@ export function Extend() {
         <div className="mt-16 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <FeatureCard
             title="Skills and CLIs"
-            description="Wrap a small headless CLI in a Markdown skill. Starters cover gh, Orca, and Rex."
+            description="Wrap a small headless CLI in a Markdown skill. Starters cover Orca and Rex."
             figure={<SkillFigure />}
           />
           <FeatureCard
