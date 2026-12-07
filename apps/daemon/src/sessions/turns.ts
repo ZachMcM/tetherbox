@@ -90,12 +90,51 @@ function mergeDeltas(
   return undefined;
 }
 
+type TurnPriority = "interactive" | "background";
+
+function turnPriority(trigger: TurnTrigger): TurnPriority {
+  switch (trigger.kind) {
+    case "user":
+    case "agent":
+      return "interactive";
+    case "cron":
+    case "webhook":
+    case "poll":
+    case "reminder":
+      return "background";
+    default: {
+      const exhaustive: never = trigger;
+
+      return exhaustive;
+    }
+  }
+}
+
 interface ActiveRun {
   context: RunContext;
   runToken: string;
   controller: AbortController;
   model: ModelSelection;
   lastProxyFailure?: LlmProxyFailure;
+}
+
+interface QueuedTurn {
+  botId: BotId;
+  sessionId: SessionId;
+  runId: RunId;
+  trigger: TurnTrigger;
+  model: ModelSelection | undefined;
+  priority: TurnPriority;
+  seq: number;
+  resolveDone: () => void;
+}
+
+interface ActiveExecution {
+  runId: RunId;
+  botId: BotId;
+  controller: AbortController;
+  abortable: boolean;
+  done: Promise<void>;
 }
 
 export interface TurnRunnerDeps {
@@ -110,6 +149,7 @@ export interface TurnRunnerDeps {
   elicitations: McpElicitationStore;
   integrations: IntegrationRegistry;
   telemetry: Telemetry;
+  runAgent?: typeof runAgent;
   onIntegrationsReloaded(loaded: LoadedIntegrations): Promise<void>;
   onBotReloaded(bot: LoadedBot): Promise<BotIssue[]>;
 }
@@ -133,23 +173,29 @@ function deriveSessionTitle(trigger: Extract<TurnTrigger, { kind: SessionTrigger
 }
 
 /**
- * Runs agent turns sequentially within each session while allowing separate sessions to run in
- * parallel. Live Pi events stream over `events`, and session state is persisted in SQLite.
+ * Runs agent turns sequentially within each session while capping global concurrency across
+ * sessions and bots. Live Pi events stream over `events`, and session state is persisted in SQLite.
  */
 export class TurnRunner {
   readonly #deps: TurnRunnerDeps;
+  readonly #runAgent: typeof runAgent;
+  readonly #maxConcurrentTurns: number;
   readonly #runsByToken = new Map<string, ActiveRun>();
   readonly #runsById = new Map<RunId, ActiveRun>();
   readonly #activeBySession = new Map<SessionId, ActiveRun>();
-  readonly #queues = new Map<SessionId, Promise<void>>();
-  readonly #queuedBot = new Map<SessionId, BotId>();
+  readonly #activeExecutions = new Map<SessionId, ActiveExecution>();
+  readonly #sessionQueues = new Map<SessionId, QueuedTurn[]>();
   readonly #deletedSessions = new Set<SessionId>();
   readonly #deletingBots = new Set<BotId>();
   readonly #liveEvents = new Map<RunId, LiveRunEvent[]>();
+  #runningCount = 0;
+  #nextSeq = 0;
   #closing = false;
 
   constructor(deps: TurnRunnerDeps) {
     this.#deps = deps;
+    this.#runAgent = deps.runAgent ?? runAgent;
+    this.#maxConcurrentTurns = deps.config.maxConcurrentTurns;
   }
 
   liveRunEvents(): LiveRunEvent[] {
@@ -171,7 +217,7 @@ export class TurnRunner {
     botId: BotId,
     trigger: TurnTrigger,
     options: { sessionId?: SessionId | undefined; model?: ModelSelection | undefined } = {},
-  ): { sessionId: SessionId; run: RunRecord } {
+  ): { sessionId: SessionId; run: RunRecord; done: Promise<void> } {
     const { sessionId: existingSessionId, model } = options;
 
     if (this.#closing || this.#deletingBots.has(botId)) {
@@ -236,40 +282,31 @@ export class TurnRunner {
     }
 
     const run = this.#deps.runs.create(runIdSchema.parse(randomUUID()), sessionId);
-    const previous = this.#queues.get(sessionId) ?? Promise.resolve();
-    const next = previous
-      .then(async () => {
-        if (this.#isCancelled(botId, sessionId)) {
-          this.#deps.runs.finish(run.id, { status: "aborted" });
+    let resolveDone!: () => void;
+    const done = new Promise<void>((resolve) => {
+      resolveDone = resolve;
+    });
+    const turn: QueuedTurn = {
+      botId,
+      sessionId,
+      runId: run.id,
+      trigger,
+      model,
+      priority: turnPriority(trigger),
+      seq: this.#nextSeq++,
+      resolveDone,
+    };
+    const queue = this.#sessionQueues.get(sessionId);
 
-          return;
-        }
+    if (queue !== undefined) {
+      queue.push(turn);
+    } else {
+      this.#sessionQueues.set(sessionId, [turn]);
+    }
 
-        await this.#run(botId, sessionId, run.id, trigger, model);
-      })
-      .catch((error: unknown) => {
-        console.error(`turn for bot ${botId} session ${sessionId} failed`, error);
-        const runError: RunError = { kind: "unknown" };
-        const errorMessage = formatRunError(runError);
+    this.#drain();
 
-        this.#deps.runs.finish(run.id, {
-          status: "failed",
-          errorMessage,
-          error: runError,
-        });
-        this.#setSessionStatus(sessionId, "error", errorMessage, runError);
-      })
-      .finally(() => {
-        if (this.#queues.get(sessionId) === next) {
-          this.#queues.delete(sessionId);
-          this.#queuedBot.delete(sessionId);
-        }
-      });
-
-    this.#queues.set(sessionId, next);
-    this.#queuedBot.set(sessionId, botId);
-
-    return { sessionId, run };
+    return { sessionId, run, done };
   }
 
   isRunning(sessionId: SessionId): boolean {
@@ -277,17 +314,26 @@ export class TurnRunner {
   }
 
   abort(sessionId: SessionId): boolean {
-    const run = this.#activeBySession.get(sessionId);
+    let aborted = false;
+    const execution = this.#activeExecutions.get(sessionId);
 
-    if (run === undefined) {
-      return false;
+    if (execution !== undefined && execution.abortable) {
+      const run = this.#activeBySession.get(sessionId);
+
+      if (run !== undefined) {
+        this.#revokeRun(run);
+        this.#deps.elicitations.cancelRun(run.context.runId);
+      }
+
+      execution.controller.abort();
+      aborted = true;
     }
 
-    this.#revokeRun(run);
-    this.#deps.elicitations.cancelRun(run.context.runId);
-    run.controller.abort();
+    if (this.#abortQueued(sessionId)) {
+      aborted = true;
+    }
 
-    return true;
+    return aborted;
   }
 
   async cancelSession(sessionId: SessionId): Promise<void> {
@@ -295,10 +341,10 @@ export class TurnRunner {
     this.#deps.elicitations.cancelSession(sessionId);
     this.abort(sessionId);
 
-    const pending = this.#queues.get(sessionId);
+    const execution = this.#activeExecutions.get(sessionId);
 
-    if (pending !== undefined) {
-      await pending;
+    if (execution !== undefined) {
+      await execution.done;
     }
   }
 
@@ -307,8 +353,14 @@ export class TurnRunner {
 
     const targets = new Set<SessionId>(sessionIds);
 
-    for (const [sessionId, queuedBotId] of this.#queuedBot) {
-      if (queuedBotId === botId) {
+    for (const [sessionId, queue] of this.#sessionQueues) {
+      if (queue.some((turn) => turn.botId === botId)) {
+        targets.add(sessionId);
+      }
+    }
+
+    for (const [sessionId, execution] of this.#activeExecutions) {
+      if (execution.botId === botId) {
         targets.add(sessionId);
       }
     }
@@ -329,11 +381,155 @@ export class TurnRunner {
   async shutdown(): Promise<void> {
     this.#closing = true;
 
-    for (const sessionId of this.#activeBySession.keys()) {
+    for (const sessionId of this.#sessionQueues.keys()) {
+      this.#abortQueued(sessionId);
+    }
+
+    for (const sessionId of this.#activeExecutions.keys()) {
       this.abort(sessionId);
     }
 
-    await Promise.allSettled(this.#queues.values());
+    await Promise.allSettled(
+      [...this.#activeExecutions.values()].map((execution) => execution.done),
+    );
+  }
+
+  #abortQueued(sessionId: SessionId): boolean {
+    const queued = this.#sessionQueues.get(sessionId);
+
+    if (queued === undefined || queued.length === 0) {
+      return false;
+    }
+
+    this.#sessionQueues.delete(sessionId);
+
+    for (const turn of queued) {
+      this.#deps.runs.finish(turn.runId, { status: "aborted" });
+      turn.resolveDone();
+    }
+
+    return true;
+  }
+
+  #pickNextTurn(): QueuedTurn | undefined {
+    let best: QueuedTurn | undefined;
+
+    for (const [sessionId, queue] of this.#sessionQueues) {
+      if (this.#activeExecutions.has(sessionId)) {
+        continue;
+      }
+
+      const candidate = queue[0];
+
+      if (candidate === undefined) {
+        continue;
+      }
+
+      if (best === undefined || this.#hasHigherPriority(candidate, best)) {
+        best = candidate;
+      }
+    }
+
+    return best;
+  }
+
+  #hasHigherPriority(candidate: QueuedTurn, current: QueuedTurn): boolean {
+    if (candidate.priority !== current.priority) {
+      return candidate.priority === "interactive";
+    }
+
+    return candidate.seq < current.seq;
+  }
+
+  #shiftSessionQueue(sessionId: SessionId): void {
+    const queue = this.#sessionQueues.get(sessionId);
+
+    if (queue === undefined) {
+      return;
+    }
+
+    queue.shift();
+
+    if (queue.length === 0) {
+      this.#sessionQueues.delete(sessionId);
+    }
+  }
+
+  #drain(): void {
+    while (this.#runningCount < this.#maxConcurrentTurns) {
+      const next = this.#pickNextTurn();
+
+      if (next === undefined) {
+        return;
+      }
+
+      this.#shiftSessionQueue(next.sessionId);
+
+      if (this.#isCancelled(next.botId, next.sessionId)) {
+        this.#deps.runs.finish(next.runId, { status: "aborted" });
+        next.resolveDone();
+        continue;
+      }
+
+      this.#startTurn(next);
+    }
+  }
+
+  #startTurn(turn: QueuedTurn): void {
+    this.#runningCount += 1;
+    const controller = new AbortController();
+    const execution: ActiveExecution = {
+      runId: turn.runId,
+      botId: turn.botId,
+      controller,
+      abortable: true,
+      done: Promise.resolve(),
+    };
+
+    const done = (async () => {
+      await Promise.resolve();
+
+      try {
+        if (controller.signal.aborted || this.#isCancelled(turn.botId, turn.sessionId)) {
+          this.#deps.runs.finish(turn.runId, { status: "aborted" });
+
+          return;
+        }
+
+        await this.#run(
+          turn.botId,
+          turn.sessionId,
+          turn.runId,
+          turn.trigger,
+          turn.model,
+          execution,
+        );
+      } catch (error: unknown) {
+        console.error(`turn for bot ${turn.botId} session ${turn.sessionId} failed`, error);
+        const runError: RunError = { kind: "unknown" };
+        const errorMessage = formatRunError(runError);
+
+        this.#deps.runs.finish(turn.runId, {
+          status: "failed",
+          errorMessage,
+          error: runError,
+        });
+        this.#setSessionStatus(turn.sessionId, "error", errorMessage, runError);
+      } finally {
+        execution.abortable = false;
+        this.#runningCount -= 1;
+
+        if (this.#activeExecutions.get(turn.sessionId) === execution) {
+          this.#activeExecutions.delete(turn.sessionId);
+        }
+
+        turn.resolveDone();
+        this.#drain();
+      }
+    })();
+
+    execution.done = done;
+    this.#activeExecutions.set(turn.sessionId, execution);
   }
 
   resolveRun(token: string): RunContext | undefined {
@@ -433,6 +629,7 @@ export class TurnRunner {
     runId: RunId,
     trigger: TurnTrigger,
     requestedModel: ModelSelection | undefined,
+    execution: ActiveExecution,
   ): Promise<void> {
     const { config, registry, events } = this.#deps;
     const bot = registry.get(botId);
@@ -461,7 +658,7 @@ export class TurnRunner {
     }
 
     const runToken = randomBytes(32).toString("base64url");
-    const controller = new AbortController();
+    const { controller } = execution;
     const run: ActiveRun = {
       context: { runId, botId, sessionId },
       runToken,
@@ -551,7 +748,7 @@ export class TurnRunner {
 
       const record = this.#deps.bots.get(botId);
 
-      await runAgent(
+      await this.#runAgent(
         config.agent,
         {
           runId,
@@ -634,6 +831,8 @@ export class TurnRunner {
           console.error(`Could not reload integrations after turn ${runId}`, error);
         }
       }
+
+      execution.abortable = false;
 
       if (this.#activeBySession.get(sessionId) === run) {
         this.#activeBySession.delete(sessionId);
