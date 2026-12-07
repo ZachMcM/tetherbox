@@ -28,7 +28,7 @@ interface Satellite {
 }
 
 const SATELLITES: readonly Satellite[] = [
-  { id: "gh", x: 150, y: 40 },
+  { id: "github", x: 150, y: 40 },
   { id: "linear", x: 68, y: 66 },
   { id: "gmail", x: 52, y: 142 },
   { id: "slack", x: 146, y: 164 },
@@ -183,7 +183,7 @@ export function IntegrationsIntroDialog() {
           </div>
           <ul className="space-y-3.5">
             <Highlight icon={<BlocksIcon />} title="Starters, ready to install">
-              One click for gh, Sentry, Notion, Google Calendar, Cursor, and more.
+              One click for GitHub, Sentry, Notion, Google Calendar, Cursor, and more.
             </Highlight>
             <Highlight icon={<McpIcon />} title="Any remote MCP server">
               Paste a URL. The daemon runs the OAuth sign-in and keeps the login.

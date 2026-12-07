@@ -15,8 +15,7 @@
   },
   "scripts": {
     "build": "tsdown",
-    "typecheck": "tsc -p tsconfig.json",
-    "test": "node --test 'src/**/*.test.ts'"
+    "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@tetherbox/core": "workspace:*"
