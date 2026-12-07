@@ -1,9 +1,8 @@
-import { readFile, realpath, stat } from "node:fs/promises";
-import { resolve, sep } from "node:path";
+import { join } from "node:path";
 import { normalizeBotRelativePath, servedMimeTypeForPath, sessionIdSchema } from "@tetherbox/core";
 import type { Context } from "hono";
 import type { SessionTable } from "../../db/sessions.ts";
-import { isMissing } from "../../file-store.ts";
+import { ContainedFileError, isMissing, readContainedFile } from "../../file-store.ts";
 import type { BotRegistry } from "../../bots/registry.ts";
 
 const MAX_ARTIFACT_BYTES = 50 * 1024 * 1024;
@@ -52,35 +51,37 @@ export function createSessionArtifactHandler({
       return c.json({ error: `bot "${session.botId}" not found` }, 404);
     }
 
-    let botRoot: string;
-    let resolvedPath: string;
+    let bytes: Buffer;
 
     try {
-      botRoot = await realpath(bot.dir);
-      resolvedPath = await realpath(resolve(botRoot, relativePath));
+      bytes = await readContainedFile(bot.dir, join(bot.dir, relativePath), {
+        maxBytes: MAX_ARTIFACT_BYTES,
+      });
     } catch (error) {
       if (isMissing(error)) {
         return c.json({ error: "artifact not found" }, 404);
       }
 
+      if (error instanceof ContainedFileError) {
+        switch (error.kind) {
+          case "escapes-root":
+          case "symlink":
+            return c.json({ error: "artifact path escapes bot directory" }, 403);
+          case "not-regular-file":
+            return c.json({ error: "artifact path is not a file" }, 400);
+          case "too-large":
+            return c.json({ error: "artifact exceeds maximum allowed size" }, 413);
+          default: {
+            const exhaustive: never = error.kind;
+
+            throw exhaustive;
+          }
+        }
+      }
+
       throw error;
     }
 
-    if (resolvedPath === botRoot || !resolvedPath.startsWith(`${botRoot}${sep}`)) {
-      return c.json({ error: "artifact path escapes bot directory" }, 403);
-    }
-
-    const info = await stat(resolvedPath);
-
-    if (!info.isFile()) {
-      return c.json({ error: "artifact path is not a file" }, 400);
-    }
-
-    if (info.size > MAX_ARTIFACT_BYTES) {
-      return c.json({ error: "artifact exceeds maximum allowed size" }, 413);
-    }
-
-    const bytes = await readFile(resolvedPath);
     const headers = new Headers({
       "Content-Type": mimeType,
       "Content-Length": String(bytes.byteLength),
@@ -92,6 +93,6 @@ export function createSessionArtifactHandler({
       headers.set("Content-Security-Policy", "sandbox allow-scripts");
     }
 
-    return new Response(bytes, { status: 200, headers });
+    return new Response(new Uint8Array(bytes), { status: 200, headers });
   };
 }

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, join, sep } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import {
   attachmentIdSchema,
   MAX_ATTACHMENT_BYTES,
@@ -13,7 +13,14 @@ import {
   type TurnAttachment,
   type UploadedAttachment,
 } from "@tetherbox/core";
-import { isMissing } from "../file-store.ts";
+import {
+  assertContainedDirectory,
+  assertContainedFile,
+  ContainedFileError,
+  isMissing,
+  readContainedFile,
+  readContainedJson,
+} from "../file-store.ts";
 
 const MAX_FILENAME_CHARS = 180;
 
@@ -97,24 +104,41 @@ export async function readSessionAttachment(
 
   try {
     const record = turnAttachmentSchema.safeParse(
-      JSON.parse(await readFile(join(attachmentsDir, `${attachmentId}.json`), "utf8")),
+      await readContainedJson(sessionsDir, join(attachmentsDir, `${attachmentId}.json`)),
     );
 
     if (!record.success) {
       return undefined;
     }
 
-    const realDir = await realpath(attachmentsDir);
-    const realPath = await realpath(record.data.path);
+    await assertContainedDirectory(sessionsDir, attachmentsDir);
+    await assertContainedFile(attachmentsDir, record.data.path, {
+      maxBytes: MAX_ATTACHMENT_BYTES,
+    });
 
-    return realPath.startsWith(`${realDir}${sep}`) ? { ...record.data, path: realPath } : undefined;
+    return record.data;
   } catch (error) {
-    if (isMissing(error) || error instanceof SyntaxError) {
+    if (isMissing(error) || error instanceof SyntaxError || error instanceof ContainedFileError) {
       return undefined;
     }
 
     throw error;
   }
+}
+
+export async function readSessionAttachmentBytes(
+  sessionsDir: string,
+  botId: BotId,
+  sessionId: SessionId,
+  attachment: TurnAttachment,
+): Promise<Buffer> {
+  const attachmentsDir = sessionAttachmentsDir(sessionsDir, botId, sessionId);
+
+  await assertContainedDirectory(sessionsDir, attachmentsDir);
+
+  return readContainedFile(attachmentsDir, attachment.path, {
+    maxBytes: MAX_ATTACHMENT_BYTES,
+  });
 }
 
 export async function resolveSessionAttachments(

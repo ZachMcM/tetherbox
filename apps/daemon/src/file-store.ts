@@ -1,13 +1,45 @@
 import { randomBytes } from "node:crypto";
-import { link, lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { constants } from "node:fs";
+import {
+  link,
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
+import { isAbsolute, join, relative, resolve, sep } from "node:path";
+
+export const MAX_CONFIG_JSON_BYTES = 1024 * 1024;
+export const MAX_TRANSCRIPT_BYTES = 50 * 1024 * 1024;
+
+export type ContainedFileErrorKind = "escapes-root" | "symlink" | "not-regular-file" | "too-large";
+
+export class ContainedFileError extends Error {
+  readonly kind: ContainedFileErrorKind;
+
+  constructor(kind: ContainedFileErrorKind, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ContainedFileError";
+    this.kind = kind;
+  }
+}
+
+function hasErrno(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
 
 export function isMissing(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "ENOENT";
+  return hasErrno(error, "ENOENT");
 }
 
 export function isAlreadyExists(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "EEXIST";
+  return hasErrno(error, "EEXIST");
 }
 
 export async function pathExists(path: string): Promise<boolean> {
@@ -47,8 +79,171 @@ export function jsonFileContent(value: unknown): string {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
 
-export async function readJson(path: string): Promise<unknown> {
-  return JSON.parse(await readFile(path, "utf8"));
+function relativeWithin(root: string, target: string, { allowSame = false } = {}): string {
+  const rel = relative(root, target);
+
+  if ((!allowSame && rel === "") || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    throw new ContainedFileError("escapes-root", `${target} must be inside ${root}`);
+  }
+
+  return rel;
+}
+
+export async function assertContainedDirectory(root: string, dir: string): Promise<string> {
+  const resolvedRoot = resolve(root);
+  const resolvedDir = resolve(dir);
+  const rel = relativeWithin(resolvedRoot, resolvedDir, { allowSame: true });
+  const stats = await lstat(resolvedDir);
+
+  if (stats.isSymbolicLink()) {
+    throw new ContainedFileError("symlink", `${dir} must be a directory without symlinks`);
+  }
+
+  if (!stats.isDirectory()) {
+    throw new ContainedFileError("not-regular-file", `${dir} must be a directory`);
+  }
+
+  const [realRoot, realDir] = await Promise.all([realpath(resolvedRoot), realpath(resolvedDir)]);
+  const expected = rel === "" ? realRoot : join(realRoot, rel);
+
+  if (realDir !== expected) {
+    throw new ContainedFileError("symlink", `${dir} must be inside ${root} without symlinks`);
+  }
+
+  return realDir;
+}
+
+async function openContainedFile(
+  root: string,
+  path: string,
+  { maxBytes }: { maxBytes: number },
+): Promise<FileHandle> {
+  const resolvedRoot = resolve(root);
+  const resolvedPath = resolve(path);
+  const rel = relativeWithin(resolvedRoot, resolvedPath);
+
+  let handle: FileHandle;
+
+  try {
+    handle = await open(
+      resolvedPath,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+  } catch (error) {
+    if (hasErrno(error, "ELOOP")) {
+      throw new ContainedFileError("symlink", `${path} must be inside ${root} without symlinks`, {
+        cause: error,
+      });
+    }
+
+    if (hasErrno(error, "EISDIR")) {
+      throw new ContainedFileError("not-regular-file", `${path} must be a regular file`, {
+        cause: error,
+      });
+    }
+
+    throw error;
+  }
+
+  try {
+    const stats = await handle.stat();
+
+    if (!stats.isFile()) {
+      throw new ContainedFileError("not-regular-file", `${path} must be a regular file`);
+    }
+
+    const [realRoot, realPath] = await Promise.all([
+      realpath(resolvedRoot),
+      realpath(resolvedPath),
+    ]);
+
+    if (realPath !== join(realRoot, rel)) {
+      throw new ContainedFileError("symlink", `${path} must be inside ${root} without symlinks`);
+    }
+
+    const pathStats = await lstat(realPath);
+
+    if (pathStats.dev !== stats.dev || pathStats.ino !== stats.ino) {
+      throw new ContainedFileError("symlink", `${path} changed while opening`);
+    }
+
+    if (stats.size > maxBytes) {
+      throw new ContainedFileError(
+        "too-large",
+        `${path} exceeds maximum allowed size of ${maxBytes} bytes`,
+      );
+    }
+
+    return handle;
+  } catch (error) {
+    await handle.close();
+    throw error;
+  }
+}
+
+export async function assertContainedFile(
+  root: string,
+  path: string,
+  options: { maxBytes: number },
+): Promise<void> {
+  const handle = await openContainedFile(root, path, options);
+
+  await handle.close();
+}
+
+export async function readContainedFile(
+  root: string,
+  path: string,
+  { maxBytes }: { maxBytes: number },
+): Promise<Buffer> {
+  const handle = await openContainedFile(root, path, { maxBytes });
+
+  try {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    const chunkSize = Math.min(64 * 1024, maxBytes + 1);
+
+    while (true) {
+      const remaining = maxBytes + 1 - totalBytes;
+      const buf = Buffer.allocUnsafe(Math.min(chunkSize, remaining));
+      const { bytesRead } = await handle.read(buf, 0, buf.length, null);
+
+      if (bytesRead === 0) {
+        break;
+      }
+
+      totalBytes += bytesRead;
+
+      if (totalBytes > maxBytes) {
+        throw new ContainedFileError(
+          "too-large",
+          `${path} exceeds maximum allowed size of ${maxBytes} bytes`,
+        );
+      }
+
+      chunks.push(bytesRead === buf.length ? buf : buf.subarray(0, bytesRead));
+    }
+
+    return Buffer.concat(chunks, totalBytes);
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function readContainedUtf8(
+  root: string,
+  path: string,
+  options: { maxBytes: number },
+): Promise<string> {
+  return (await readContainedFile(root, path, options)).toString("utf8");
+}
+
+export async function readContainedJson(
+  root: string,
+  path: string,
+  { maxBytes = MAX_CONFIG_JSON_BYTES }: { maxBytes?: number } = {},
+): Promise<unknown> {
+  return JSON.parse(await readContainedUtf8(root, path, { maxBytes }));
 }
 
 export interface SchemaParser<T> {

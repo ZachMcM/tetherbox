@@ -1,4 +1,4 @@
-import { readFile, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   resolveActiveBranch,
@@ -11,7 +11,7 @@ import {
   type TranscriptEntry,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing } from "../file-store.ts";
+import { isMissing, MAX_TRANSCRIPT_BYTES, readContainedUtf8 } from "../file-store.ts";
 
 export function sessionTranscriptPath(
   sessionsDir: string,
@@ -29,7 +29,11 @@ export async function readSessionTranscript(
   let raw: string;
 
   try {
-    raw = await readFile(sessionTranscriptPath(sessionsDir, botId, sessionId), "utf8");
+    raw = await readContainedUtf8(
+      sessionsDir,
+      sessionTranscriptPath(sessionsDir, botId, sessionId),
+      { maxBytes: MAX_TRANSCRIPT_BYTES },
+    );
   } catch (error) {
     if (isMissing(error)) {
       return [];

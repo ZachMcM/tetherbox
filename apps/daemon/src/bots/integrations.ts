@@ -105,7 +105,11 @@ export class IntegrationRegistry {
     const mcpDir = join(this.dir, integrationsLayout.mcpDir);
     const [integrations, mcpServers, config] = await Promise.all([
       collect(this.dir, () => loadIntegrationDirs({ root: this.dir, issues, read }), []),
-      collect(mcpDir, () => loadEntries(mcpDir, mcpServerSchema, issues, read), new Map()),
+      collect(
+        mcpDir,
+        () => loadEntries(this.dir, mcpDir, mcpServerSchema, issues, read),
+        new Map(),
+      ),
       collect(join(this.dir, integrationsLayout.config), () => readIntegrationConfig(this.dir), {}),
     ]);
 

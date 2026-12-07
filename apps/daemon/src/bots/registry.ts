@@ -19,7 +19,12 @@ import {
   type Webhook,
 } from "@tetherbox/core";
 import { z } from "zod";
-import { isMissing, readJson } from "../file-store.ts";
+import {
+  assertContainedDirectory,
+  ContainedFileError,
+  isMissing,
+  readContainedJson,
+} from "../file-store.ts";
 
 export interface LoadedBot {
   id: BotId;
@@ -37,18 +42,26 @@ export function describe(error: unknown): string {
 }
 
 export async function loadEntries<T>(
+  root: string,
   dir: string,
   schema: z.ZodType<T>,
   issues: BotIssue[],
-  read: (path: string) => Promise<unknown> = readJson,
+  read: (path: string) => Promise<unknown> = (path) => readContainedJson(root, path),
 ): Promise<Map<EntryName, T>> {
   const entries = new Map<EntryName, T>();
   let files: string[];
 
   try {
+    await assertContainedDirectory(root, dir);
     files = await readdir(dir);
   } catch (error) {
     if (isMissing(error)) {
+      return entries;
+    }
+
+    if (error instanceof ContainedFileError) {
+      issues.push({ file: dir, message: describe(error) });
+
       return entries;
     }
 
@@ -92,12 +105,19 @@ export async function loadIntegrationDirs({
   const loaded: Integration[] = [];
 
   for (const kind of integrationKindSchema.options) {
+    const kindDir = join(root, integrationKindDirs[kind]);
     let entries;
 
     try {
-      entries = await readdir(join(root, integrationKindDirs[kind]), { withFileTypes: true });
+      await assertContainedDirectory(root, kindDir);
+      entries = await readdir(kindDir, { withFileTypes: true });
     } catch (error) {
       if (isMissing(error)) {
+        continue;
+      }
+
+      if (error instanceof ContainedFileError) {
+        issues.push({ file: kindDir, message: describe(error) });
         continue;
       }
 
@@ -152,8 +172,8 @@ export async function loadBot(id: BotId, dir: string): Promise<BotLoad> {
   const issues: BotIssue[] = [];
   const cronDir = join(dir, botLayout.cronDir);
   const webhooksDir = join(dir, botLayout.webhooksDir);
-  const cron = await loadEntries(cronDir, cronJobSchema, issues);
-  const webhooks = await loadEntries(webhooksDir, webhookSchema, issues);
+  const cron = await loadEntries(dir, cronDir, cronJobSchema, issues);
+  const webhooks = await loadEntries(dir, webhooksDir, webhookSchema, issues);
 
   const bot: LoadedBot = {
     id,
