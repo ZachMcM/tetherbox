@@ -22,6 +22,7 @@ import { dropStaleMcpCredentials } from "../../../credentials/mcp-logins.ts";
 import type { OAuthStore } from "../../../credentials/oauth-store.ts";
 import type { SecretStore } from "../../../credentials/secret-store.ts";
 import type { BotIntegrationTable } from "../../../db/bot-integrations.ts";
+import type { McpPolicyTable } from "../../../db/mcp-policies.ts";
 import { pathExists } from "../../../file-store.ts";
 import { checkConnection } from "../../../bots/connection-check.ts";
 import {
@@ -52,6 +53,7 @@ export function createIntegrationHandlers({
   integrations,
   registry,
   botIntegrations,
+  mcpPolicies,
   agentRunner,
   cliInstalls,
   secrets,
@@ -60,6 +62,7 @@ export function createIntegrationHandlers({
   integrations: IntegrationRegistry;
   registry: BotRegistry;
   botIntegrations: BotIntegrationTable;
+  mcpPolicies: McpPolicyTable;
   agentRunner: AgentProcessRunner;
   cliInstalls: CliInstallJobs;
   secrets: SecretStore;
@@ -131,6 +134,7 @@ export function createIntegrationHandlers({
           kind: "mcp" as const,
           name,
           server,
+          elicitationPolicy: mcpPolicies.get(name),
           enabledBotIds: enabledBots({ kind: "mcp", name }),
         })),
       ],
@@ -151,18 +155,36 @@ export function createIntegrationHandlers({
       return response(loaded);
     },
     async saveMcp(name, server) {
-      const updated = await integrations.change(`Save MCP ${name}`, async () => {
+      let urlChanged = false;
+      const updated = await integrations.change(`Save MCP ${name}`, async (loaded) => {
+        const previous = loaded.mcpServers.get(name);
         const isNew = !(await pathExists(join(dir, mcpServerPath(name))));
 
+        urlChanged = previous !== undefined && previous.url !== server.url;
         await writeMcpServer(dir, name, server);
         if (isNew) {
           botIntegrations.setInitialEnablement(integrationKey({ kind: "mcp", name }));
         }
       });
 
+      if (urlChanged) {
+        mcpPolicies.delete(name);
+      }
+
       await dropStaleMcpCredentials({ oauth, secrets, mcpServers: new Map([[name, server]]) });
 
       return response(updated);
+    },
+    async setMcpElicitationPolicy(name, policy) {
+      const loaded = await integrations.reload();
+
+      if (!loaded.mcpServers.has(name)) {
+        throw new RpcError(404, `No integration ${integrationKey({ kind: "mcp", name })}`);
+      }
+
+      mcpPolicies.set(name, policy);
+
+      return response(loaded);
     },
     async remove(ref) {
       const name = ref.kind === "mcp" ? ref.name : ref.id;
@@ -196,6 +218,7 @@ export function createIntegrationHandlers({
       });
 
       if (ref.kind === "mcp") {
+        mcpPolicies.delete(ref.name);
         const key = mcpSecretKey(ref.name);
         const { clientId, clientSecret } = mcpClientSecretKeys(ref.name);
 

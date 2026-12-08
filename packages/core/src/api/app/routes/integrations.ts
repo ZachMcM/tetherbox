@@ -11,6 +11,7 @@ import {
   type InstallStarterInput,
 } from "../../../integration.ts";
 import { mcpServerSchema, type McpServer } from "../../../mcp.ts";
+import { mcpElicitationPolicySchema, type McpElicitationPolicy } from "../../../mcp-elicitation.ts";
 import { entryNameParam, starterIdParam } from "../../params.ts";
 import {
   integrationConfigInputSchema,
@@ -27,6 +28,7 @@ const enablementParam = z.discriminatedUnion("kind", [
   mcpParam.extend({ botId: botIdSchema }),
 ]);
 const enablementInput = z.object({ enabled: z.boolean() });
+const elicitationPolicyInput = z.object({ policy: mcpElicitationPolicySchema });
 
 function toRef(param: z.infer<typeof refParam>): IntegrationRef {
   return param.kind === "mcp"
@@ -38,6 +40,10 @@ export interface IntegrationHandlers {
   list(): Promise<IntegrationsResponse>;
   install(starterId: string, input: InstallStarterInput): Promise<IntegrationsResponse>;
   saveMcp(name: EntryName, server: McpServer): Promise<IntegrationsResponse>;
+  setMcpElicitationPolicy(
+    name: EntryName,
+    policy: McpElicitationPolicy,
+  ): Promise<IntegrationsResponse>;
   remove(ref: IntegrationRef): Promise<IntegrationsResponse>;
   saveConfig(ref: FileIntegrationRef, input: IntegrationConfigInput): Promise<IntegrationsResponse>;
   check(
@@ -63,6 +69,19 @@ export function createIntegrationRoutes(handlers: IntegrationHandlers) {
       zValidator("json", mcpServerSchema),
       async (c) =>
         c.json(await handlers.saveMcp(c.req.valid("param").name, c.req.valid("json")), 200),
+    )
+    .put(
+      "/integrations/mcp/:name/elicitation-policy",
+      zValidator("param", entryNameParam),
+      zValidator("json", elicitationPolicyInput),
+      async (c) =>
+        c.json(
+          await handlers.setMcpElicitationPolicy(
+            c.req.valid("param").name,
+            c.req.valid("json").policy,
+          ),
+          200,
+        ),
     )
     .delete("/integrations/:kind/:name", zValidator("param", refParam), async (c) =>
       c.json(await handlers.remove(toRef(c.req.valid("param"))), 200),

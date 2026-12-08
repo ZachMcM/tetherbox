@@ -88,6 +88,14 @@ const CHANNELS = `
   CREATE INDEX idx_channel_inboxes_session ON channel_inboxes (session_id);
 `;
 
+const MCP_SERVER_POLICIES = `
+  CREATE TABLE mcp_server_policies (
+    server_name TEXT PRIMARY KEY,
+    elicitation_policy TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+`;
+
 const SCHEMA = `
   CREATE TABLE sessions (
     id TEXT PRIMARY KEY,
@@ -153,6 +161,7 @@ const SCHEMA = `
   ${BOT_INTEGRATIONS}
   ${RUNS}
   ${CHANNELS}
+  ${MCP_SERVER_POLICIES}
 `;
 
 const MIGRATIONS: readonly string[] = [
@@ -174,6 +183,7 @@ const MIGRATIONS: readonly string[] = [
     ALTER TABLE sessions ADD COLUMN error_json TEXT;
   `,
   CHANNELS,
+  MCP_SERVER_POLICIES,
 ];
 
 /** Keep `SCHEMA` as the full current schema and append each later change to `MIGRATIONS`. A new database runs only `SCHEMA`. */

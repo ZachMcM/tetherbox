@@ -61,6 +61,7 @@ export function createAppHandlers(deps: AppHandlerDeps): AppApiHandlers {
     integrations: createIntegrationHandlers({
       ...deps,
       botIntegrations: db.botIntegrations,
+      mcpPolicies: db.mcpPolicies,
     }),
     starters: createStarterHandlers(deps),
     clis: createCliHandlers(deps),

@@ -1,4 +1,5 @@
 import { serve } from "@hono/node-server";
+import { DEFAULT_MCP_ELICITATION_POLICY } from "@tetherbox/core";
 import { loadOrCreateAppToken } from "./servers/app/app-token.ts";
 import { createBotHandlers } from "./servers/app/handlers/bots.ts";
 import { createAppServer } from "./servers/app/server.ts";
@@ -50,7 +51,6 @@ export async function serveDaemon(
   db.runs.failUnfinished();
 
   const events = new DaemonEventBus();
-  const elicitations = new McpElicitationStore({ events });
   const llmWebAuth = new LlmWebAuthManager({ llmOAuth, allowLoopback: config.llmOAuthLoopback });
   const registry = new BotRegistry(config.botsDir);
   const agentRunner = new AgentProcessRunner(config.agent.user);
@@ -58,6 +58,16 @@ export async function serveDaemon(
     dir: config.integrationsDir,
     runner: agentRunner,
     table: db.botIntegrations,
+  });
+  const elicitations = new McpElicitationStore({
+    events,
+    getPolicy(botId, serverName) {
+      const enabled = integrations
+        .enabledRefs(botId)
+        .some((ref) => ref.kind === "mcp" && ref.name === serverName);
+
+      return enabled ? db.mcpPolicies.get(serverName) : DEFAULT_MCP_ELICITATION_POLICY;
+    },
   });
   const clis = new CliCatalog(integrations);
   const cliStatus = new CliStatusProbe({ runner: agentRunner, clis });
@@ -145,8 +155,10 @@ export async function serveDaemon(
     async onBotReloaded(bot) {
       return scheduler.sync(bot);
     },
-    onIntegrationsReloaded: ({ mcpServers }) =>
-      dropStaleMcpCredentials({ oauth, secrets, mcpServers }),
+    onIntegrationsReloaded: async ({ mcpServers }) => {
+      db.mcpPolicies.pruneMissing(new Set(mcpServers.keys()));
+      await dropStaleMcpCredentials({ oauth, secrets, mcpServers });
+    },
   });
 
   const reloadAll = async () => {
@@ -158,7 +170,10 @@ export async function serveDaemon(
       table: db.bots,
     });
 
-    issues.push(...(await integrations.reload()).issues);
+    const loadedIntegrations = await integrations.reload();
+
+    db.mcpPolicies.pruneMissing(new Set(loadedIntegrations.mcpServers.keys()));
+    issues.push(...loadedIntegrations.issues);
     issues.push(...scheduler.syncAll(registry.all()));
 
     for (const issue of issues) {
