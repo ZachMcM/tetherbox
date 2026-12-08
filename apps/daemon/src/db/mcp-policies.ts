@@ -72,4 +72,12 @@ export class McpPolicyTable {
   delete(serverName: EntryName): void {
     this.#db.prepare("DELETE FROM mcp_server_policies WHERE server_name = ?").run(serverName);
   }
+
+  pruneMissing(activeServers: ReadonlySet<EntryName>): void {
+    for (const serverName of this.list().keys()) {
+      if (!activeServers.has(serverName)) {
+        this.delete(serverName);
+      }
+    }
+  }
 }

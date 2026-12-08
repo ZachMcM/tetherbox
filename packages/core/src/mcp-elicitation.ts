@@ -397,6 +397,19 @@ export function validateMcpElicitationContent(
 
 const APPROVAL_FIELD_PATTERN = /(?:^|[\s_-])(?:approv|confirm|allow)/i;
 
+const BOOLEAN_APPROVAL_TOKENS = new Set([
+  "confirm",
+  "confirmed",
+  "confirm_action",
+  "approve",
+  "approved",
+  "allow",
+  "allow_action",
+  "allow_once",
+  "user_confirmed",
+  "user_approved",
+]);
+
 type ApprovalOptionKind = "negative" | "positive_once" | "positive" | "positive_always" | "unknown";
 
 const NEGATIVE_OPTION_TOKENS = new Set([
@@ -479,11 +492,26 @@ function classifyApprovalOption(option: McpElicitationSelectOption): ApprovalOpt
     return "negative";
   }
 
+  if (byValue === "positive_always" || byLabel === "positive_always") {
+    return "positive_always";
+  }
+
+  if (byValue !== "unknown" && byLabel !== "unknown" && byValue !== byLabel) {
+    return "unknown";
+  }
+
   return byValue !== "unknown" ? byValue : byLabel;
 }
 
 function isApprovalFieldName(field: Pick<McpElicitationField, "name" | "label">): boolean {
   return APPROVAL_FIELD_PATTERN.test(field.name) || APPROVAL_FIELD_PATTERN.test(field.label);
+}
+
+function isBooleanApprovalField(field: Pick<McpElicitationField, "name" | "label">): boolean {
+  return (
+    BOOLEAN_APPROVAL_TOKENS.has(normalizeOptionToken(field.name)) ||
+    BOOLEAN_APPROVAL_TOKENS.has(normalizeOptionToken(field.label))
+  );
 }
 
 /**
@@ -530,7 +558,7 @@ export function resolveAutoApprovedElicitation(
       ) {
         content = { [field.name]: positiveOptions[0].option.value };
       }
-    } else if (field.kind === "boolean" && isApprovalFieldName(field)) {
+    } else if (field.kind === "boolean" && isBooleanApprovalField(field)) {
       content = { [field.name]: true };
     }
   }

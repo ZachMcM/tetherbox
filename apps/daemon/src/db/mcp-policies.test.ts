@@ -28,6 +28,11 @@ describe("McpPolicyTable", () => {
       const reopened = openDaemonDb(dataDir);
 
       assert.equal(reopened.mcpPolicies.get(gmail), "always_allow");
+      reopened.mcpPolicies.set(gdrive, "always_allow");
+      reopened.mcpPolicies.pruneMissing(new Set([gmail]));
+      assert.equal(reopened.mcpPolicies.get(gmail), "always_allow");
+      assert.equal(reopened.mcpPolicies.get(gdrive), "ask");
+
       reopened.mcpPolicies.delete(gmail);
       assert.equal(reopened.mcpPolicies.get(gmail), "ask");
       reopened.close();

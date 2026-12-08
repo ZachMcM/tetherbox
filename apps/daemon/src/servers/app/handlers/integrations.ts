@@ -155,14 +155,21 @@ export function createIntegrationHandlers({
       return response(loaded);
     },
     async saveMcp(name, server) {
-      const updated = await integrations.change(`Save MCP ${name}`, async () => {
+      let urlChanged = false;
+      const updated = await integrations.change(`Save MCP ${name}`, async (loaded) => {
+        const previous = loaded.mcpServers.get(name);
         const isNew = !(await pathExists(join(dir, mcpServerPath(name))));
 
+        urlChanged = previous !== undefined && previous.url !== server.url;
         await writeMcpServer(dir, name, server);
         if (isNew) {
           botIntegrations.setInitialEnablement(integrationKey({ kind: "mcp", name }));
         }
       });
+
+      if (urlChanged) {
+        mcpPolicies.delete(name);
+      }
 
       await dropStaleMcpCredentials({ oauth, secrets, mcpServers: new Map([[name, server]]) });
 

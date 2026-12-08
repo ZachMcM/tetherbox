@@ -164,5 +164,21 @@ describe("McpElicitationStore", () => {
     assert.equal(store.pendingEvents().length, 1);
     store.cancelRun(runContext.runId);
     assert.deepEqual(await otherServerPromise, { action: "cancel" });
+
+    const aborted = new AbortController();
+
+    aborted.abort();
+    assert.deepEqual(
+      await store.request(
+        runContext,
+        {
+          serverName: gmail,
+          message: "Allow Gmail to send an email?",
+          requestedSchema: approvalSchema,
+        },
+        aborted.signal,
+      ),
+      { action: "cancel" },
+    );
   });
 });

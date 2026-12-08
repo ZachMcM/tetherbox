@@ -509,6 +509,20 @@ test("MCP elicitation policy updates through app handlers and clears when server
       (error: unknown) => error instanceof RpcError && error.status === 404,
     );
 
+    const repointed = await harness.appIntegrationHandlers.saveMcp(
+      gmail,
+      mcpServerSchema.parse({
+        url: "https://other.example.com/mcp",
+      }),
+    );
+    const afterRepoint = repointed.integrations.find(
+      (item) => item.kind === "mcp" && item.name === gmail,
+    );
+
+    assert.equal(afterRepoint?.kind, "mcp");
+    assert.equal(afterRepoint.elicitationPolicy, "ask");
+
+    await harness.appIntegrationHandlers.setMcpElicitationPolicy(gmail, "always_allow");
     await harness.appIntegrationHandlers.remove({ kind: "mcp", name: gmail });
     const readded = await harness.appIntegrationHandlers.saveMcp(gmail, server);
     const afterReadd = readded.integrations.find(

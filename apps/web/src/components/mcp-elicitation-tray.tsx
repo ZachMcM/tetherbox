@@ -539,6 +539,7 @@ export function McpElicitationTray({
                   onChange={(next) => {
                     setValidationError(null);
                     respondMutation.reset();
+                    alwaysAllowMutation.reset();
                     setValues((previous) => ({ ...previous, [field.name]: next }));
                   }}
                 />

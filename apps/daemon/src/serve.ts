@@ -154,8 +154,10 @@ export async function serveDaemon(
     async onBotReloaded(bot) {
       return scheduler.sync(bot);
     },
-    onIntegrationsReloaded: ({ mcpServers }) =>
-      dropStaleMcpCredentials({ oauth, secrets, mcpServers }),
+    onIntegrationsReloaded: async ({ mcpServers }) => {
+      db.mcpPolicies.pruneMissing(new Set(mcpServers.keys()));
+      await dropStaleMcpCredentials({ oauth, secrets, mcpServers });
+    },
   });
 
   const reloadAll = async () => {
@@ -167,7 +169,10 @@ export async function serveDaemon(
       table: db.bots,
     });
 
-    issues.push(...(await integrations.reload()).issues);
+    const loadedIntegrations = await integrations.reload();
+
+    db.mcpPolicies.pruneMissing(new Set(loadedIntegrations.mcpServers.keys()));
+    issues.push(...loadedIntegrations.issues);
     issues.push(...scheduler.syncAll(registry.all()));
 
     for (const issue of issues) {

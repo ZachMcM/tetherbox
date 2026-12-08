@@ -224,7 +224,7 @@ export function IntegrationSetupPanel({
       body = (
         <div className="space-y-6">
           <McpConnectionGroup entry={entry} connection={connection} />
-          <McpElicitationPolicyGroup entry={entry} />
+          <McpElicitationPolicyGroup key={entry.name} entry={entry} />
         </div>
       );
       break;

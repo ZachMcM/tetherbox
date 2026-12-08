@@ -266,6 +266,41 @@ describe("mcp-elicitation", () => {
       action: "accept",
       content: { confirm: true },
     });
+
+    const allowDenySchema = {
+      type: "object" as const,
+      properties: {
+        approval: {
+          type: "string" as const,
+          enum: ["ALLOW", "DENY"],
+        },
+      },
+      required: ["approval"],
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(allowDenySchema), {
+      action: "accept",
+      content: { approval: "ALLOW" },
+    });
+
+    const labelOnlyApprovalSchema = {
+      type: "object" as const,
+      properties: {
+        approval_choice: {
+          type: "string" as const,
+          oneOf: [
+            { const: "1", title: "Allow once" },
+            { const: "0", title: "Deny" },
+          ],
+        },
+      },
+      required: ["approval_choice"],
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(labelOnlyApprovalSchema), {
+      action: "accept",
+      content: { approval_choice: "1" },
+    });
   });
 
   it("refuses to auto-approve information requests, non-approval booleans, and ambiguous enums", () => {
@@ -331,6 +366,50 @@ describe("mcp-elicitation", () => {
           },
         },
         required: ["approval_choice"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_choice: {
+            type: "string" as const,
+            enum: ["ALLOW_ONCE", "ALLOW_ALWAYS"],
+          },
+        },
+        required: ["approval_choice"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_choice: {
+            type: "string" as const,
+            oneOf: [
+              { const: "allow", title: "Always allow" },
+              { const: "deny", title: "Deny" },
+            ],
+          },
+        },
+        required: ["approval_choice"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          allow_external_guests: { type: "boolean" as const, title: "Allow external guests" },
+        },
+        required: ["allow_external_guests"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          allow_public_access: { type: "boolean" as const },
+        },
+        required: ["allow_public_access"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_required: { type: "boolean" as const },
+        },
+        required: ["approval_required"],
       },
     ];
 
