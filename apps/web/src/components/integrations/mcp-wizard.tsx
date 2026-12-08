@@ -5,11 +5,13 @@ import {
   mcpServerSchema,
   type EntryName,
   type InstalledIntegration,
+  type McpElicitationPolicy,
   type McpServer,
 } from "@tetherbox/core/app";
 import { Button } from "@tetherbox/ui/components/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@tetherbox/ui/components/field";
 import { Input } from "@tetherbox/ui/components/input";
+import { Switch } from "@tetherbox/ui/components/switch";
 import { appClient, unwrapJson } from "../../lib/api.ts";
 import { integrationsQueryOptions, invalidateIntegrations } from "../../lib/queries.ts";
 import {
@@ -185,5 +187,49 @@ function DisconnectMcp({ entry }: { entry: InstalledMcpServer }) {
         <FieldError className="px-4 pb-3.5">{mutation.error.message}</FieldError>
       )}
     </div>
+  );
+}
+
+export function McpElicitationPolicyGroup({ entry }: { entry: InstalledMcpServer }) {
+  const queryClient = useQueryClient();
+  const mutation = useMutation({
+    mutationFn: async (policy: McpElicitationPolicy) =>
+      unwrapJson(
+        await appClient.integrations.mcp[":name"]["elicitation-policy"].$put({
+          param: { name: entry.name },
+          json: { policy },
+        }),
+      ),
+    onSuccess: (data) => {
+      queryClient.setQueryData(integrationsQueryOptions.queryKey, data);
+      invalidateIntegrations(queryClient);
+    },
+  });
+
+  const alwaysAllow = entry.elicitationPolicy === "always_allow";
+
+  return (
+    <SettingGroup
+      title="Approvals"
+      description="Control how Tetherbox handles approval prompts from this server."
+    >
+      <div>
+        <SettingRow
+          title="Always allow approvals"
+          description="Automatically approve confirmation prompts from this server. Forms that ask for information still prompt you. Untrusted content can trigger actions without confirmation when enabled."
+          control={
+            <Switch
+              checked={alwaysAllow}
+              disabled={mutation.isPending}
+              aria-label={`Always allow approvals for ${entry.name}`}
+              onCheckedChange={(checked) => mutation.mutate(checked ? "always_allow" : "ask")}
+            />
+          }
+        />
+        {mutation.error !== null && (
+          <FieldError className="px-4 pb-3.5">{mutation.error.message}</FieldError>
+        )}
+      </div>
+    </SettingGroup>
   );
 }

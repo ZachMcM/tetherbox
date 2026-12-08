@@ -102,4 +102,67 @@ describe("McpElicitationStore", () => {
     assert.deepEqual(await second, { action: "cancel" });
     assert.equal(store.pendingEvents().length, 0);
   });
+
+  it("auto-approves recognized approvals when policy is always_allow and still prompts for info forms", async () => {
+    const events = new DaemonEventBus();
+    const seen: DaemonEvent[] = [];
+
+    events.subscribe((event) => seen.push(event));
+
+    const gmail = entryNameSchema.parse("gmail");
+    const gdrive = entryNameSchema.parse("gdrive");
+    const store = new McpElicitationStore({
+      events,
+      getPolicy: (_botId, serverName) => (serverName === gmail ? "always_allow" : "ask"),
+    });
+
+    const approved = await store.request(runContext, {
+      serverName: gmail,
+      message: "Allow Gmail to send an email?",
+      requestedSchema: approvalSchema,
+    });
+
+    assert.deepEqual(approved, {
+      action: "accept",
+      content: { approval_choice: "ALLOW_ONCE" },
+    });
+    assert.equal(seen.length, 0);
+    assert.equal(store.pendingEvents().length, 0);
+
+    const infoPromise = store.request(runContext, {
+      serverName: gmail,
+      message: "Provide recipient email",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          recipient: { type: "string", format: "email" },
+        },
+        required: ["recipient"],
+      },
+    });
+
+    assert.equal(seen[0]?.kind, "mcp_elicitation_requested");
+    assert.equal(store.pendingEvents().length, 1);
+
+    const infoId = seen[0]?.kind === "mcp_elicitation_requested" ? seen[0].elicitation.id : "";
+
+    store.respond(runContext.sessionId, infoId, {
+      action: "accept",
+      content: { recipient: "alice@example.com" },
+    });
+    assert.deepEqual(await infoPromise, {
+      action: "accept",
+      content: { recipient: "alice@example.com" },
+    });
+
+    const otherServerPromise = store.request(runContext, {
+      serverName: gdrive,
+      message: "Allow Drive to share file?",
+      requestedSchema: approvalSchema,
+    });
+
+    assert.equal(store.pendingEvents().length, 1);
+    store.cancelRun(runContext.runId);
+    assert.deepEqual(await otherServerPromise, { action: "cancel" });
+  });
 });

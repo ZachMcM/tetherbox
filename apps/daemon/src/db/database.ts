@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { ChannelTable } from "./channels.ts";
 import { FavoriteModelTable } from "./favorite-models.ts";
+import { McpPolicyTable } from "./mcp-policies.ts";
 import { PollJobTable } from "./poll-jobs.ts";
 import { BotIntegrationTable } from "./bot-integrations.ts";
 import { BotTable } from "./bots.ts";
@@ -20,6 +21,7 @@ export interface DaemonDb {
   readonly settings: AppSettingsTable;
   readonly favoriteModels: FavoriteModelTable;
   readonly botIntegrations: BotIntegrationTable;
+  readonly mcpPolicies: McpPolicyTable;
   readonly bots: BotTable;
   readonly channels: ChannelTable;
   close(): void;
@@ -44,6 +46,7 @@ export function openDaemonDb(dataDir: string): DaemonDb {
     settings: new AppSettingsTable(db),
     favoriteModels: new FavoriteModelTable(db),
     botIntegrations: new BotIntegrationTable(db),
+    mcpPolicies: new McpPolicyTable(db),
     bots: new BotTable(db),
     channels: new ChannelTable(db),
     close: () => db.close(),

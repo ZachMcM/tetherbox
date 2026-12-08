@@ -25,7 +25,7 @@ import { SettingGroup } from "../settings/shared.tsx";
 import { CenteredSpinner } from "../centered-spinner.tsx";
 import type { useIntegrationSetupState } from "./installed-integration.tsx";
 import { findMcpStarter, useMcpStarters } from "./mcp-server-info.tsx";
-import { McpConnectionGroup } from "./mcp-wizard.tsx";
+import { McpConnectionGroup, McpElicitationPolicyGroup } from "./mcp-wizard.tsx";
 
 function ConfigurationForm({
   integration,
@@ -221,7 +221,12 @@ export function IntegrationSetupPanel({
         note = starter.setupNote;
       }
 
-      body = <McpConnectionGroup entry={entry} connection={connection} />;
+      body = (
+        <div className="space-y-6">
+          <McpConnectionGroup entry={entry} connection={connection} />
+          <McpElicitationPolicyGroup entry={entry} />
+        </div>
+      );
       break;
     }
     case "file":

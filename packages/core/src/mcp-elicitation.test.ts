@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  isApprovalElicitationSchema,
   mcpFormElicitationParamsSchema,
   parseMcpElicitationFields,
+  resolveAutoApprovedElicitation,
   validateMcpElicitationContent,
 } from "./mcp-elicitation.ts";
 
@@ -197,5 +199,144 @@ describe("mcp-elicitation", () => {
       }),
       null,
     );
+  });
+
+  it("auto-approves unambiguous confirmation and approval schemas", () => {
+    const emptySchema = {
+      type: "object" as const,
+      properties: {},
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(emptySchema), {
+      action: "accept",
+      content: {},
+    });
+    assert.equal(isApprovalElicitationSchema(emptySchema), true);
+
+    const googleOnceSchema = {
+      type: "object" as const,
+      properties: {
+        approval_choice: {
+          type: "string" as const,
+          title: "Approval",
+          enum: ["ALLOW_ONCE", "DENY_ONCE"],
+          enumNames: ["Allow once", "Don't allow"],
+        },
+      },
+      required: ["approval_choice"],
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(googleOnceSchema), {
+      action: "accept",
+      content: { approval_choice: "ALLOW_ONCE" },
+    });
+
+    const tieredApprovalSchema = {
+      type: "object" as const,
+      properties: {
+        approval_choice: {
+          type: "string" as const,
+          oneOf: [
+            { const: "ALLOW_ONCE", title: "Allow once" },
+            { const: "ALLOW_ALWAYS", title: "Allow always" },
+            { const: "DENY", title: "Deny" },
+          ],
+        },
+      },
+      required: ["approval_choice"],
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(tieredApprovalSchema), {
+      action: "accept",
+      content: { approval_choice: "ALLOW_ONCE" },
+    });
+
+    const booleanConfirmSchema = {
+      type: "object" as const,
+      properties: {
+        confirm: {
+          type: "boolean" as const,
+          title: "Confirm action",
+        },
+      },
+      required: ["confirm"],
+    };
+
+    assert.deepEqual(resolveAutoApprovedElicitation(booleanConfirmSchema), {
+      action: "accept",
+      content: { confirm: true },
+    });
+  });
+
+  it("refuses to auto-approve information requests, non-approval booleans, and ambiguous enums", () => {
+    const cases = [
+      {
+        type: "object" as const,
+        properties: {
+          dry_run: { type: "boolean" as const, title: "Dry run?" },
+        },
+        required: ["dry_run"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          recipient: { type: "string" as const, format: "email" as const },
+        },
+        required: ["recipient"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          replicas: { type: "integer" as const, minimum: 1, maximum: 5 },
+        },
+        required: ["replicas"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          env: {
+            type: "string" as const,
+            enum: ["staging", "prod"],
+          },
+        },
+        required: ["env"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_choice: {
+            type: "string" as const,
+            enum: ["ALLOW_ONCE", "EDIT_AND_SEND", "DENY"],
+          },
+        },
+        required: ["approval_choice"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_choice: {
+            type: "string" as const,
+            enum: ["ALLOW_ONCE", "DENY"],
+          },
+          note: { type: "string" as const },
+        },
+        required: ["approval_choice"],
+      },
+      {
+        type: "object" as const,
+        properties: {
+          approval_choice: {
+            type: "string" as const,
+            enum: ["ALLOW_ALWAYS", "DENY"],
+          },
+        },
+        required: ["approval_choice"],
+      },
+    ];
+
+    for (const schema of cases) {
+      assert.equal(resolveAutoApprovedElicitation(schema), null);
+      assert.equal(isApprovalElicitationSchema(schema), false);
+    }
   });
 });

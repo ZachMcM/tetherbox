@@ -27,6 +27,7 @@ import type {
   McpStarter,
 } from "../../integration.ts";
 import type { McpServer } from "../../mcp.ts";
+import type { McpElicitationPolicy } from "../../mcp-elicitation.ts";
 import type { ScheduledReminder } from "../../reminder.ts";
 import { secretBindingSchema } from "../../secrets.ts";
 
@@ -269,7 +270,13 @@ export type LlmOAuthFlowState =
 
 export type InstalledIntegration =
   | { kind: Integration["kind"]; integration: IntegrationSummary; enabledBotIds: BotId[] }
-  | { kind: "mcp"; name: EntryName; server: McpServer; enabledBotIds: BotId[] };
+  | {
+      kind: "mcp";
+      name: EntryName;
+      server: McpServer;
+      elicitationPolicy: McpElicitationPolicy;
+      enabledBotIds: BotId[];
+    };
 
 export interface IntegrationsResponse {
   integrations: InstalledIntegration[];

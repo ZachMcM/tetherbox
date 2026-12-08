@@ -175,6 +175,50 @@ function createStatelessGoogleLikeFetch({ acceptsLegacyInitialize = false } = {}
   return { fetch: fetchImpl, requests };
 }
 
+function createUrlElicitationFetch(): McpFetch {
+  return async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as {
+      id?: string | number;
+      method: string;
+    };
+
+    if (body.method === "server/discover") {
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result: {
+          supportedVersions: [STATELESS_PROTOCOL_VERSION],
+          capabilities: { tools: {} },
+        },
+      });
+    }
+
+    if (body.method === "tools/call") {
+      return Response.json({
+        jsonrpc: "2.0",
+        id: body.id,
+        result: {
+          resultType: "input_required",
+          requestState: "state-url",
+          inputRequests: {
+            auth: {
+              method: "elicitation/create",
+              params: {
+                mode: "url",
+                elicitationId: "elicit-1",
+                url: "https://example.com/authorize",
+                message: "Sign in to continue",
+              },
+            },
+          },
+        },
+      });
+    }
+
+    throw new Error(`Unexpected MCP method: ${body.method}`);
+  };
+}
+
 function makeServer(
   url = GMAIL_URL,
   protocol?: LoadedMcpServer["config"]["protocol"],
@@ -360,6 +404,24 @@ describe("createElicitationClient stateless form elicitation", () => {
       } finally {
         await client.close();
       }
+    }
+  });
+
+  it("rejects mode=url elicitations without invoking requestElicitation", async () => {
+    const fetch = createUrlElicitationFetch();
+
+    const client = createElicitationClient(makeServer(), async () => {
+      assert.fail("URL elicitation must not invoke requestElicitation");
+    });
+
+    try {
+      await client.connect(new StreamableHttpTransport({ url: GMAIL_URL, fetch }));
+      await assert.rejects(
+        () => client.callTool("send_message", { to: "alice@example.com" }),
+        /Unsupported elicitation request/,
+      );
+    } finally {
+      await client.close();
     }
   });
 });

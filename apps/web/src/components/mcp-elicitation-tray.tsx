@@ -1,7 +1,9 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  isApprovalElicitationSchema,
   parseMcpElicitationFields,
+  resolveAutoApprovedElicitation,
   validateMcpElicitationContent,
   type McpElicitationContent,
   type McpElicitationField,
@@ -17,6 +19,7 @@ import { Label } from "@tetherbox/ui/components/label";
 import { Switch } from "@tetherbox/ui/components/switch";
 import { cn } from "@tetherbox/ui/lib/utils";
 import { appClient, unwrapJson } from "../lib/api.ts";
+import { integrationsQueryOptions, invalidateIntegrations } from "../lib/queries.ts";
 
 type DraftFieldValue = string | boolean | string[];
 
@@ -183,20 +186,6 @@ function buildElicitationContent(
   }
 
   return { ok: true, content };
-}
-
-function isApprovalLike(fields: readonly McpElicitationField[]): boolean {
-  if (fields.length === 0) {
-    return true;
-  }
-
-  if (fields.length === 1 && fields[0]?.kind === "single_select") {
-    return (
-      /approv|confirm|allow/i.test(fields[0].name) || /approv|confirm|allow/i.test(fields[0].label)
-    );
-  }
-
-  return false;
 }
 
 function ElicitationFieldInput({
@@ -406,6 +395,7 @@ export function McpElicitationTray({
   elicitation: PendingMcpElicitation;
   pendingCount: number;
 }) {
+  const queryClient = useQueryClient();
   const fields = useMemo(
     () => parseMcpElicitationFields(elicitation.requestedSchema),
     [elicitation.requestedSchema],
@@ -424,9 +414,36 @@ export function McpElicitationTray({
         }),
       ),
   });
+  const alwaysAllowMutation = useMutation({
+    mutationFn: async () => {
+      const autoApproved = resolveAutoApprovedElicitation(elicitation.requestedSchema);
+
+      if (autoApproved === null) {
+        throw new Error("This request cannot be auto-approved.");
+      }
+
+      const integrations = await unwrapJson(
+        await appClient.integrations.mcp[":name"]["elicitation-policy"].$put({
+          param: { name: elicitation.serverName },
+          json: { policy: "always_allow" },
+        }),
+      );
+
+      queryClient.setQueryData(integrationsQueryOptions.queryKey, integrations);
+      invalidateIntegrations(queryClient);
+
+      return unwrapJson(
+        await appClient.sessions[":sessionId"].elicitations[":elicitationId"].$post({
+          param: { sessionId, elicitationId: elicitation.id },
+          json: autoApproved,
+        }),
+      );
+    },
+  });
 
   const submitResponse = (response: McpElicitationResponse) => {
     setValidationError(null);
+    alwaysAllowMutation.reset();
     respondMutation.mutate(response);
   };
 
@@ -452,9 +469,10 @@ export function McpElicitationTray({
     submitResponse({ action: "accept", content: built.content });
   };
 
-  const submitting = respondMutation.isPending;
-  const displayedError = validationError ?? respondMutation.error?.message ?? null;
-  const approvalLike = isApprovalLike(fields);
+  const submitting = respondMutation.isPending || alwaysAllowMutation.isPending;
+  const displayedError =
+    validationError ?? alwaysAllowMutation.error?.message ?? respondMutation.error?.message ?? null;
+  const approvalLike = isApprovalElicitationSchema(elicitation.requestedSchema);
   const approveLabel = approvalLike ? "Approve" : "Submit";
 
   return (
@@ -551,6 +569,22 @@ export function McpElicitationTray({
             >
               Decline
             </Button>
+            {approvalLike && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                disabled={submitting}
+                onClick={() => {
+                  setValidationError(null);
+                  respondMutation.reset();
+                  alwaysAllowMutation.mutate();
+                }}
+              >
+                Always allow
+              </Button>
+            )}
             <Button type="submit" size="sm" className="rounded-full px-3.5" disabled={submitting}>
               {approveLabel}
             </Button>

@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { botIdSchema, defaultBuddy, runIdSchema, sessionIdSchema } from "@tetherbox/core";
+import {
+  botIdSchema,
+  defaultBuddy,
+  entryNameSchema,
+  runIdSchema,
+  sessionIdSchema,
+} from "@tetherbox/core";
 import { openDaemonDb } from "./database.ts";
 
 const PROFILES_SCHEMA_V6 = `
@@ -250,6 +256,12 @@ test("migrates a v5 database without a runs table to the latest schema", async (
 
     assert.equal(finished?.status, "failed");
     assert.deepEqual(finished.error, { kind: "turn_timed_out" });
+
+    const gmail = entryNameSchema.parse("gmail");
+
+    assert.equal(db.mcpPolicies.get(gmail), "ask");
+    db.mcpPolicies.set(gmail, "always_allow");
+    assert.equal(db.mcpPolicies.get(gmail), "always_allow");
 
     db.close();
   } finally {

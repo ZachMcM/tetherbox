@@ -91,6 +91,10 @@ export type McpElicitationValue = z.infer<typeof mcpElicitationValueSchema>;
 export const mcpElicitationContentSchema = z.record(z.string(), mcpElicitationValueSchema);
 export type McpElicitationContent = z.infer<typeof mcpElicitationContentSchema>;
 
+export const mcpElicitationPolicySchema = z.enum(["ask", "always_allow"]);
+export type McpElicitationPolicy = z.infer<typeof mcpElicitationPolicySchema>;
+export const DEFAULT_MCP_ELICITATION_POLICY: McpElicitationPolicy = "ask";
+
 export const mcpElicitationResponseSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("accept"),
@@ -389,4 +393,155 @@ export function validateMcpElicitationContent(
   }
 
   return null;
+}
+
+const APPROVAL_FIELD_PATTERN = /(?:^|[\s_-])(?:approv|confirm|allow)/i;
+
+type ApprovalOptionKind = "negative" | "positive_once" | "positive" | "positive_always" | "unknown";
+
+const NEGATIVE_OPTION_TOKENS = new Set([
+  "deny",
+  "deny_once",
+  "deny_always",
+  "don_t_allow",
+  "dont_allow",
+  "do_not_allow",
+  "disallow",
+  "reject",
+  "decline",
+  "cancel",
+  "no",
+  "false",
+  "abort",
+  "block",
+  "refuse",
+]);
+
+const POSITIVE_ONCE_TOKENS = new Set(["allow_once", "approve_once", "yes_once", "once"]);
+
+const POSITIVE_TOKENS = new Set([
+  "allow",
+  "approve",
+  "approved",
+  "confirm",
+  "confirmed",
+  "yes",
+  "true",
+  "accept",
+  "proceed",
+  "ok",
+]);
+
+const POSITIVE_ALWAYS_TOKENS = new Set([
+  "allow_always",
+  "always_allow",
+  "approve_always",
+  "always_approve",
+  "allow_for_session",
+  "allow_session",
+]);
+
+function normalizeOptionToken(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9]+/g, "_")
+    .replaceAll(/^_+|_+$/g, "");
+}
+
+function classifyApprovalText(text: string): ApprovalOptionKind {
+  const token = normalizeOptionToken(text);
+
+  if (NEGATIVE_OPTION_TOKENS.has(token)) {
+    return "negative";
+  }
+
+  if (POSITIVE_ONCE_TOKENS.has(token)) {
+    return "positive_once";
+  }
+
+  if (POSITIVE_TOKENS.has(token)) {
+    return "positive";
+  }
+
+  if (POSITIVE_ALWAYS_TOKENS.has(token)) {
+    return "positive_always";
+  }
+
+  return "unknown";
+}
+
+function classifyApprovalOption(option: McpElicitationSelectOption): ApprovalOptionKind {
+  const byValue = classifyApprovalText(option.value);
+  const byLabel = classifyApprovalText(option.label);
+
+  if (byValue === "negative" || byLabel === "negative") {
+    return "negative";
+  }
+
+  return byValue !== "unknown" ? byValue : byLabel;
+}
+
+function isApprovalFieldName(field: Pick<McpElicitationField, "name" | "label">): boolean {
+  return APPROVAL_FIELD_PATTERN.test(field.name) || APPROVAL_FIELD_PATTERN.test(field.label);
+}
+
+/**
+ * Resolves an unambiguous approval/confirmation form elicitation into an
+ * accepted response. Returns null for information-gathering forms, multi-field
+ * forms, or any ambiguous schema so callers fail closed and prompt the user.
+ */
+export function resolveAutoApprovedElicitation(
+  schema: McpElicitationRequestedSchema,
+): Extract<McpElicitationResponse, { action: "accept" }> | null {
+  const fields = parseMcpElicitationFields(schema);
+  let content: McpElicitationContent | null = null;
+
+  if (fields.length === 0) {
+    content = {};
+  } else if (fields.length === 1 && fields[0] !== undefined) {
+    const field = fields[0];
+
+    if (field.kind === "single_select" && isApprovalFieldName(field)) {
+      const classified = field.options.map((option) => ({
+        option,
+        kind: classifyApprovalOption(option),
+      }));
+
+      if (classified.some((entry) => entry.kind === "unknown")) {
+        return null;
+      }
+
+      const hasNegative = classified.some((entry) => entry.kind === "negative");
+
+      if (!hasNegative) {
+        return null;
+      }
+
+      const onceOptions = classified.filter((entry) => entry.kind === "positive_once");
+      const positiveOptions = classified.filter((entry) => entry.kind === "positive");
+
+      if (onceOptions.length === 1 && onceOptions[0] !== undefined) {
+        content = { [field.name]: onceOptions[0].option.value };
+      } else if (
+        onceOptions.length === 0 &&
+        positiveOptions.length === 1 &&
+        positiveOptions[0] !== undefined
+      ) {
+        content = { [field.name]: positiveOptions[0].option.value };
+      }
+    } else if (field.kind === "boolean" && isApprovalFieldName(field)) {
+      content = { [field.name]: true };
+    }
+  }
+
+  if (content === null || validateMcpElicitationContent(schema, content) !== null) {
+    return null;
+  }
+
+  return { action: "accept", content };
+}
+
+export function isApprovalElicitationSchema(schema: McpElicitationRequestedSchema): boolean {
+  return resolveAutoApprovedElicitation(schema) !== null;
 }

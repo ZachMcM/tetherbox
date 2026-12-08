@@ -7,6 +7,7 @@ import {
   entryNameSchema,
   integrationKey,
   botIdSchema,
+  mcpServerSchema,
   RpcError,
   runIdSchema,
   secretKeySchema,
@@ -102,6 +103,7 @@ async function createTestHarness() {
     integrations,
     registry,
     botIntegrations: db.botIntegrations,
+    mcpPolicies: db.mcpPolicies,
     agentRunner: runner,
     cliInstalls,
     secrets,
@@ -471,6 +473,50 @@ test("app integrations handler includes runtime module issues and drops resolved
     assert.deepEqual(withUndeclared.issues, [
       { file: expectedFile, message: "missing required secrets: OTHER_BOT_SECRET" },
     ]);
+  } finally {
+    await harness.cleanup();
+  }
+});
+
+test("MCP elicitation policy updates through app handlers and clears when server is removed", async () => {
+  const harness = await createTestHarness();
+  const gmail = entryNameSchema.parse("gmail");
+  const missing = entryNameSchema.parse("missing");
+  const server = mcpServerSchema.parse({
+    url: "https://gmailmcp.googleapis.com/mcp/v1",
+  });
+
+  try {
+    const saved = await harness.appIntegrationHandlers.saveMcp(gmail, server);
+    const initial = saved.integrations.find((item) => item.kind === "mcp" && item.name === gmail);
+
+    assert.equal(initial?.kind, "mcp");
+    assert.equal(initial.elicitationPolicy, "ask");
+
+    const updated = await harness.appIntegrationHandlers.setMcpElicitationPolicy(
+      gmail,
+      "always_allow",
+    );
+    const afterUpdate = updated.integrations.find(
+      (item) => item.kind === "mcp" && item.name === gmail,
+    );
+
+    assert.equal(afterUpdate?.kind, "mcp");
+    assert.equal(afterUpdate.elicitationPolicy, "always_allow");
+
+    await assert.rejects(
+      () => harness.appIntegrationHandlers.setMcpElicitationPolicy(missing, "always_allow"),
+      (error: unknown) => error instanceof RpcError && error.status === 404,
+    );
+
+    await harness.appIntegrationHandlers.remove({ kind: "mcp", name: gmail });
+    const readded = await harness.appIntegrationHandlers.saveMcp(gmail, server);
+    const afterReadd = readded.integrations.find(
+      (item) => item.kind === "mcp" && item.name === gmail,
+    );
+
+    assert.equal(afterReadd?.kind, "mcp");
+    assert.equal(afterReadd.elicitationPolicy, "ask");
   } finally {
     await harness.cleanup();
   }

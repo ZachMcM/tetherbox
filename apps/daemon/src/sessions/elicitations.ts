@@ -1,9 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
+  DEFAULT_MCP_ELICITATION_POLICY,
+  resolveAutoApprovedElicitation,
   RpcError,
   validateMcpElicitationContent,
+  type BotId,
   type DaemonEvent,
+  type EntryName,
   type McpElicitationCreateInput,
+  type McpElicitationPolicy,
   type McpElicitationResponse,
   type PendingMcpElicitation,
   type RunContext,
@@ -19,20 +24,29 @@ interface PendingEntry {
   settle(response: McpElicitationResponse): void;
 }
 
+export type McpElicitationPolicyResolver = (
+  botId: BotId,
+  serverName: EntryName,
+) => McpElicitationPolicy;
+
 export class McpElicitationStore {
   readonly #events: DaemonEventBus;
   readonly #timeoutMs: number;
+  readonly #getPolicy: McpElicitationPolicyResolver;
   readonly #pending = new Map<string, PendingEntry>();
 
   constructor({
     events,
     timeoutMs = DEFAULT_ELICITATION_TIMEOUT_MS,
+    getPolicy = () => DEFAULT_MCP_ELICITATION_POLICY,
   }: {
     events: DaemonEventBus;
     timeoutMs?: number;
+    getPolicy?: McpElicitationPolicyResolver;
   }) {
     this.#events = events;
     this.#timeoutMs = timeoutMs;
+    this.#getPolicy = getPolicy;
   }
 
   request(
@@ -42,6 +56,18 @@ export class McpElicitationStore {
   ): Promise<McpElicitationResponse> {
     if (signal?.aborted) {
       return Promise.resolve({ action: "cancel" });
+    }
+
+    if (this.#getPolicy(run.botId, input.serverName) === "always_allow") {
+      const autoApproved = resolveAutoApprovedElicitation(input.requestedSchema);
+
+      if (autoApproved !== null) {
+        console.info(
+          `auto-approved MCP elicitation for server=${input.serverName} bot=${run.botId} session=${run.sessionId} run=${run.runId}`,
+        );
+
+        return Promise.resolve(autoApproved);
+      }
     }
 
     const id = randomUUID();
