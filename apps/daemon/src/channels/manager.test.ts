@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   botIdSchema,
+  entryNameSchema,
   runIdSchema,
   sessionIdSchema,
   type BotId,
@@ -17,6 +18,7 @@ import {
 } from "@tetherbox/core";
 import { openDaemonDb, type DaemonDb } from "../db/database.ts";
 import { DaemonEventBus } from "../events.ts";
+import { McpElicitationStore } from "../sessions/elicitations.ts";
 import type { ChannelConnector, ConnectorContext, InboundMessage } from "./connector.ts";
 import { ChannelManager, splitReply } from "./manager.ts";
 
@@ -86,6 +88,21 @@ describe("ChannelManager", () => {
   let enqueued: Enqueued[];
   let manager: ChannelManager;
   let channel: ChannelDetail;
+  let elicitations: McpElicitationStore;
+
+  const requestElicitation = (
+    index: number,
+    input: Pick<Parameters<McpElicitationStore["request"]>[1], "message" | "requestedSchema">,
+  ) => {
+    const call = enqueued[index];
+
+    assert.ok(call !== undefined);
+
+    return elicitations.request(
+      { botId: call.botId, sessionId: call.sessionId, runId: call.run.id },
+      { serverName: entryNameSchema.parse("gmail"), ...input },
+    );
+  };
 
   const settle = (index: number, finalText: string | null) => {
     const call = enqueued[index];
@@ -110,11 +127,15 @@ describe("ChannelManager", () => {
     db = openDaemonDb(dir);
     connector = new FakeConnector();
     enqueued = [];
+    const events = new DaemonEventBus();
+
+    elicitations = new McpElicitationStore({ events });
     manager = new ChannelManager({
       config: { dataDir: dir, sessionsDir: join(dir, "sessions"), publicUrl: undefined },
       table: db.channels,
       sessions: db.sessions,
-      events: new DaemonEventBus(),
+      events,
+      elicitations,
       hasBot: (botId) => botId === BOT_ID,
       connect: async () => connector,
       debounceMs: 10,
@@ -150,6 +171,7 @@ describe("ChannelManager", () => {
   });
 
   afterEach(async () => {
+    elicitations.stopAll();
     await manager.stop();
     db.close();
     await rm(dir, { recursive: true, force: true });
@@ -284,6 +306,115 @@ describe("ChannelManager", () => {
 
     assert.deepEqual(connector.sent.at(-1), { peerId: OWNER.id, text: "Build is green." });
     assert.equal(connector.typing, 0);
+  });
+
+  it("texts an MCP approval and answers it from the reply", async () => {
+    connector.receive({ peer: OWNER, text: "email alice" });
+    await sleep(40);
+
+    const response = requestElicitation(0, {
+      message: "Allow Gmail to send an email to alice@example.com?",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          approval_choice: {
+            type: "string",
+            title: "Approval",
+            enum: ["ALLOW_ONCE", "DENY_ONCE"],
+            enumNames: ["Allow once", "Don't allow"],
+          },
+        },
+        required: ["approval_choice"],
+      },
+    });
+
+    await sleep(10);
+    assert.equal(connector.typing, 0);
+    assert.equal(
+      connector.sent.at(-1)?.text,
+      "gmail is asking:\nAllow Gmail to send an email to alice@example.com?\n\n" +
+        "Approval\n1. Allow once\n2. Don't allow\nReply with a number.\n\n" +
+        "Reply CANCEL to stop at any point.",
+    );
+
+    connector.receive({ peer: OWNER, text: "3" });
+    await sleep(10);
+    assert.match(connector.sent.at(-1)?.text ?? "", /^That isn't one of the options\./);
+
+    connector.receive({ peer: OWNER, text: "1" });
+
+    assert.deepEqual(await response, {
+      action: "accept",
+      content: { approval_choice: "ALLOW_ONCE" },
+    });
+    await sleep(40);
+    assert.equal(enqueued.length, 1);
+    assert.equal(connector.typing, 1);
+  });
+
+  it("asks queued approvals one at a time and declines on NO", async () => {
+    connector.receive({ peer: OWNER, text: "do two things" });
+    await sleep(40);
+
+    const empty = { type: "object" as const, properties: {} };
+    const first = requestElicitation(0, { message: "Run step one?", requestedSchema: empty });
+    const second = requestElicitation(0, { message: "Run step two?", requestedSchema: empty });
+
+    await sleep(10);
+    assert.equal(connector.sent.length, 1);
+
+    connector.receive({ peer: OWNER, text: "yes" });
+    assert.deepEqual(await first, { action: "accept", content: {} });
+    await sleep(10);
+    assert.match(connector.sent.at(-1)?.text ?? "", /Run step two\?/);
+
+    connector.receive({ peer: OWNER, text: "no" });
+    assert.deepEqual(await second, { action: "decline" });
+  });
+
+  it("stops treating texts as answers once the approval resolves elsewhere", async () => {
+    connector.receive({ peer: OWNER, text: "email alice" });
+    await sleep(40);
+
+    const run = enqueued[0]?.run;
+
+    assert.ok(run !== undefined);
+    const response = requestElicitation(0, {
+      message: "Send it?",
+      requestedSchema: { type: "object", properties: {} },
+    });
+
+    elicitations.cancelRun(run.id);
+    assert.deepEqual(await response, { action: "cancel" });
+
+    settle(0, null);
+    connector.receive({ peer: OWNER, text: "yes" });
+    await sleep(40);
+    assert.equal(enqueued.length, 2);
+  });
+
+  it("cancels an open approval on /new so the next text starts a turn", async () => {
+    connector.receive({ peer: OWNER, text: "draft email" });
+    await sleep(40);
+
+    const response = requestElicitation(0, {
+      message: "Send it?",
+      requestedSchema: { type: "object", properties: {} },
+    });
+
+    await sleep(10);
+    connector.receive({ peer: OWNER, text: "/new" });
+    assert.deepEqual(await response, { action: "cancel" });
+    assert.equal(connector.typing, 1);
+
+    connector.receive({ peer: OWNER, text: "yes" });
+    await sleep(40);
+    assert.equal(enqueued.length, 1);
+
+    settle(0, null);
+    await sleep(40);
+    assert.equal(enqueued.length, 2);
+    assert.notEqual(enqueued[1]?.sessionId, enqueued[0]?.sessionId);
   });
 
   it("removes the provider webhook when disabled and reconnects when enabled", async () => {
