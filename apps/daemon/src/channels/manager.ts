@@ -18,6 +18,8 @@ import {
   type ChannelProvider,
   type ChannelRecord,
   type ChannelStatus,
+  type DaemonEvent,
+  type PendingMcpElicitation,
   type RunId,
   type RunRecord,
   type SessionId,
@@ -30,9 +32,11 @@ import type { ChannelTable } from "../db/channels.ts";
 import type { SessionTable } from "../db/sessions.ts";
 import type { DaemonEventBus } from "../events.ts";
 import { createKeyedJsonStore } from "../file-store.ts";
+import type { McpElicitationStore } from "../sessions/elicitations.ts";
 import { resolveSessionAttachments, saveSessionAttachments } from "../sessions/attachments.ts";
 import type { SettledTurn, TurnRunner } from "../sessions/turns.ts";
 import type { ChannelConnector, InboundMessage } from "./connector.ts";
+import { ElicitationDialog } from "./elicitation-dialog.ts";
 import { InboxBuffer } from "./inbox-buffer.ts";
 import { readPublicUrl } from "./public-url.ts";
 import { SendblueConnector } from "./sendblue.ts";
@@ -63,6 +67,12 @@ interface PendingMessage {
   message: InboundMessage;
 }
 
+interface PendingDialogs {
+  channelId: ChannelId;
+  peerId: string;
+  queue: ElicitationDialog[];
+}
+
 interface InFlightRun {
   channelId: ChannelId;
   peerId: string;
@@ -75,6 +85,7 @@ export interface ChannelManagerDeps {
   table: ChannelTable;
   sessions: SessionTable;
   events: DaemonEventBus;
+  elicitations: Pick<McpElicitationStore, "respond">;
   hasBot(botId: BotId): boolean;
   turns: () => Pick<TurnRunner, "enqueue">;
   connect?: (stored: StoredCredentials) => Promise<ChannelConnector>;
@@ -162,7 +173,9 @@ export class ChannelManager {
   readonly #inFlight = new Map<RunId, InFlightRun>();
   readonly #activations = new Map<ChannelId, Promise<void>>();
   readonly #buffer: InboxBuffer<PendingMessage>;
+  readonly #dialogs = new Map<string, PendingDialogs>();
   #resyncTimer: NodeJS.Timeout | undefined;
+  #unsubscribe: (() => void) | undefined;
 
   constructor(deps: ChannelManagerDeps) {
     this.#deps = deps;
@@ -181,6 +194,7 @@ export class ChannelManager {
   }
 
   async start(): Promise<void> {
+    this.#unsubscribe = this.#deps.events.subscribe((event) => this.#onDaemonEvent(event));
     await Promise.all(this.#deps.table.list().map((channel) => this.#activate(channel.id)));
     this.#resyncTimer = setInterval(() => void this.#resyncAll(), RESYNC_MS);
     this.#resyncTimer.unref();
@@ -188,7 +202,9 @@ export class ChannelManager {
 
   async stop(): Promise<void> {
     clearInterval(this.#resyncTimer);
+    this.#unsubscribe?.();
     this.#buffer.clear();
+    this.#dialogs.clear();
 
     for (const { stopTyping } of this.#inFlight.values()) {
       stopTyping();
@@ -320,7 +336,145 @@ export class ChannelManager {
       return;
     }
 
-    this.#buffer.push(inboxKey(channelId, message.peer.id), { channelId, message });
+    const key = inboxKey(channelId, message.peer.id);
+    const dialog = this.#dialogs.get(key)?.queue[0];
+
+    if (dialog !== undefined) {
+      this.#answerDialog(channelId, message.peer.id, dialog, message.text);
+
+      return;
+    }
+
+    this.#buffer.push(key, { channelId, message });
+  }
+
+  #onDaemonEvent(event: DaemonEvent): void {
+    switch (event.kind) {
+      case "mcp_elicitation_requested":
+        this.#openDialog(event.elicitation);
+        break;
+      case "mcp_elicitation_resolved":
+        this.#closeDialog(event.runId, event.elicitationId);
+        break;
+      default:
+        break;
+    }
+  }
+
+  #openDialog(elicitation: PendingMcpElicitation): void {
+    const recipient = this.#recipientFor(elicitation.sessionId);
+
+    if (recipient === undefined) {
+      return;
+    }
+
+    const key = inboxKey(recipient.channelId, recipient.peerId);
+    const pending = this.#dialogs.get(key) ?? { ...recipient, queue: [] };
+    const dialog = new ElicitationDialog(elicitation);
+
+    pending.queue.push(dialog);
+    this.#dialogs.set(key, pending);
+
+    if (pending.queue.length === 1) {
+      this.#pauseTyping(elicitation.runId);
+      void this.#reply(recipient.channelId, recipient.peerId, dialog.opening());
+    }
+  }
+
+  #closeDialog(runId: RunId, elicitationId: string): void {
+    for (const [key, pending] of this.#dialogs) {
+      const index = pending.queue.findIndex((dialog) => dialog.id === elicitationId);
+
+      if (index === -1) {
+        continue;
+      }
+
+      pending.queue.splice(index, 1);
+      const next = pending.queue[0];
+
+      if (next === undefined) {
+        this.#dialogs.delete(key);
+        this.#resumeTyping(runId);
+      } else if (index === 0) {
+        this.#pauseTyping(next.elicitation.runId);
+        void this.#reply(pending.channelId, pending.peerId, next.opening());
+      }
+
+      return;
+    }
+  }
+
+  #answerDialog(
+    channelId: ChannelId,
+    peerId: string,
+    dialog: ElicitationDialog,
+    text: string,
+  ): void {
+    const step = dialog.answer(text);
+
+    if (step.kind === "ask") {
+      void this.#reply(channelId, peerId, step.text);
+
+      return;
+    }
+
+    try {
+      this.#deps.elicitations.respond(dialog.elicitation.sessionId, dialog.id, step.response);
+    } catch (error) {
+      if (!(error instanceof RpcError)) {
+        throw error;
+      }
+
+      this.#closeDialog(dialog.elicitation.runId, dialog.id);
+    }
+  }
+
+  #cancelDialogs(key: string): void {
+    const pending = this.#dialogs.get(key);
+
+    if (pending === undefined) {
+      return;
+    }
+
+    this.#dialogs.delete(key);
+
+    for (const dialog of pending.queue) {
+      try {
+        this.#deps.elicitations.respond(dialog.elicitation.sessionId, dialog.id, {
+          action: "cancel",
+        });
+      } catch (error) {
+        if (!(error instanceof RpcError)) {
+          throw error;
+        }
+      }
+
+      this.#resumeTyping(dialog.elicitation.runId);
+    }
+  }
+
+  #pauseTyping(runId: RunId): void {
+    const inFlight = this.#inFlight.get(runId);
+
+    if (inFlight !== undefined) {
+      inFlight.stopTyping();
+      inFlight.stopTyping = () => undefined;
+    }
+  }
+
+  #resumeTyping(runId: RunId): void {
+    const inFlight = this.#inFlight.get(runId);
+
+    if (inFlight === undefined) {
+      return;
+    }
+
+    const connector = this.#runtimes.get(inFlight.channelId)?.connector;
+
+    if (connector !== undefined) {
+      inFlight.stopTyping();
+      inFlight.stopTyping = connector.startTyping(inFlight.peerId);
+    }
   }
 
   #recordBlocked(runtime: ChannelRuntime, peer: ChannelPeer): void {
@@ -433,6 +587,7 @@ export class ChannelManager {
     }
 
     this.#deps.table.deleteInbox(channel.id, peerId);
+    this.#cancelDialogs(inboxKey(channel.id, peerId));
     const archived =
       this.#deps.sessions.get(inbox.sessionId)?.archivedAt === null
         ? this.#deps.sessions.setArchived(inbox.sessionId, true)

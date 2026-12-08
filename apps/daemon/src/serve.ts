@@ -121,6 +121,7 @@ export async function serveDaemon(
     table: db.channels,
     sessions: db.sessions,
     events,
+    elicitations,
     hasBot: (botId) => registry.get(botId) !== undefined,
     turns: () => turns,
   });
