@@ -21,4 +21,4 @@ ssh -t tetherbox-vm 'sudo -v'
 
 If SSH asks you to trust the host key, compare the fingerprint with the one from your VM provider. If it times out, check the address, SSH port, and VM firewall. If it says `Permission denied`, check the username and which public key the VM has registered.
 
-Use `tetherbox-vm` when the wizard asks for an alias. See the [quickstart](../README.md#install-on-a-vm) to run setup.
+Use `tetherbox-vm` when the wizard asks for an alias. See the [install guide](install.md) to run setup.
